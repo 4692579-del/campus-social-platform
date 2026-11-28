@@ -1,3 +1,4 @@
+<navigation-header title="学校认证审核" back-label="返回管理工作台" bind:back="backToAdmin" />
 <view class="cs-page">
   <view class="filters">
     <button class="filter {{status === 'pending' ? 'selected' : ''}}" data-status="pending" bindtap="changeStatus" disabled="{{loading || loadingMore}}">待审核</button>
@@ -17,5 +18,4 @@
     <button class="cs-secondary" wx:if="{{hasMore}}" bindtap="loadMore" loading="{{loadingMore}}" disabled="{{loadingMore}}">{{loadingMore ? '正在加载…' : '加载更多'}}</button>
     <view class="cs-muted end-note" wx:elif="{{items.length}}">已显示当前列表。可下拉刷新查看变化。</view>
   </block>
-  <button class="cs-secondary back-button" bindtap="backToAdmin">返回管理工作台</button>
 </view>

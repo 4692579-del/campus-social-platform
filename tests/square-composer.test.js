@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { composerFixture, user } = require('./helpers/square-composer-fixture');
+const { glassStyle } = require('../miniprogram/utils/dock-transparency');
 const input = value => ({ detail: { value } });
 const option = key => ({ currentTarget: { dataset: { key } } });
 const panel = name => ({ currentTarget: { dataset: { panel: name } } });
@@ -163,7 +164,12 @@ test('优化与声明按实际出现先后排序；隐藏再出现排到末尾�
   assert.deepEqual(Array.from(c.data.noticeOrder), ['declaration']);
   c.onInput(input('后写正文'));
   assert.deepEqual(Array.from(c.data.noticeOrder), ['declaration', 'optimize']);
+  assert.equal(c.data.declarationOptions[0].key, 'none');
+  const requestId = c._requestId;
+  c.selectDeclaration(option('opinion'));
+  assert.equal(c.data.declaration, 'opinion'); assert.equal(c._requestId, requestId);
   c.selectDeclaration(option('none'));
+  assert.equal(c.data.declaration, 'none');
   assert.deepEqual(Array.from(c.data.noticeOrder), ['optimize']);
   c.selectDeclaration(option('fiction'));
   assert.deepEqual(Array.from(c.data.noticeOrder), ['optimize', 'declaration']);
@@ -299,7 +305,7 @@ test('键盘抬升仅缩短面板底部，顶部安全留白稳定，关闭后�
   assert.equal(c.data.editorFocused, true); assert.equal(c.data.viewportHeight - c.data.sheetTop - c.data.keyboardHeight, 370);
   c.onInput(input('保留内容')); c.openPanel(panel('options'));
   assert.equal(c.data.keyboardHeight, 0); assert.equal(c.data.editorFocused, false);
-  c.closePanel(); assert.equal(c.data.content, '保留内容'); assert.equal(c.data.sheetTop, 102);
+  c.closePanel(); f.flushClose(); assert.equal(c.data.content, '保留内容'); assert.equal(c.data.sheetTop, 102);
   c.cancel(); c.keyboard({ detail: { height: 340 } }); assert.equal(c.data.keyboardHeight, 0); assert.equal(c.data.closing, false);
   c.continueEditing(); c.keyboard({ detail: { height: 340 } }); assert.equal(c.data.keyboardHeight, 340);
 });
@@ -309,34 +315,109 @@ test('Android 输入时窗口缩小与键盘事件先后顺序不同，也不重
     const window = { windowHeight: 812, windowWidth: 375, statusBarHeight: 44 };
     const f = composerFixture({ window }); await f.attach(); const c = f.component;
     c.focusEditor(); window.windowHeight = 472;
-    if (!resizeFirst) c.keyboard({ detail: { height: 340 } });
+    if (!resizeFirst) c.keyboard({ detail: { height: 340, duration: 0.28 } });
     c.measure();
-    if (resizeFirst) c.keyboard({ detail: { height: 340 } });
+    if (resizeFirst) c.keyboard({ detail: { height: 340, duration: 0.28 } });
     assert.equal(c.data.viewportHeight, 812);
     assert.equal(c.data.viewportHeight - c.data.sheetTop - c.data.keyboardHeight, 370);
+    assert.equal(c.data.keyboardMotionMs, 280);
+
+    c.blurEditor();
+    c.keyboard({ detail: { height: 0, duration: 220 } });
+    c.measure();
+    assert.equal(c.data.keyboardMotionMs, 220);
+    assert.equal(c.data.keyboardHeight, 0);
+    assert.equal(c.data.viewportHeight, 812);
+    assert.equal(c.data.editorFocusRequested, false);
+    window.windowHeight = 812;
+    c.measure();
+    assert.equal(c.data.sheetTop, 102);
   }
 });
 
 test('动态设置的回复与查看范围独立选择且不传给云端，内容声明随真实发布提交', async () => {
   const f = composerFixture(); await f.attach(); const c = f.component;
   c.onInput(input('普通用户发布'));
-  c.openPanel(panel('options')); c.selectAudience(option('friends')); c.selectViewAudience(option('followers'));
+  assert.equal(c.data.declaration, 'none'); assert.equal(c.data.settingsCustomized, false);
+  c.openPanel(panel('settings')); assert.equal(c.data.panel, 'settings');
+  c.openPanel(panel('options'));
+  assert.equal(c.data.panel, 'settings'); assert.equal(c.data.settingsMenuClosing, true);
+  c.openPanel(panel('declaration'));
+  f.flushClose(); assert.equal(c.data.panel, 'options'); assert.equal(c.data.settingsMenuClosing, false);
+  c.selectAudience(option('friends')); c.selectViewAudience(option('followers'));
   assert.deepEqual(Array.from(c.data.audiences, item => item.label), ['任何人', '我的萃友', '我的粉丝', '我的关注']);
   assert.equal(c.data.replyAudience, 'friends'); assert.equal(c.data.viewAudience, 'followers');
   c.selectViewAudience(option('invalid')); assert.equal(c.data.viewAudience, 'followers');
   await c.publish(); assert.equal(f.calls.length, 0);
-  c.closePanel(); c.openPanel(panel('declaration')); c.selectDeclaration(option('ai')); c.closePanel();
+  assert.equal(c.data.settingsCustomized, false);
+  c.closePanel();
+  assert.equal(c.data.panel, 'options'); assert.equal(c.data.settingsSheetClosing, true);
+  assert.equal(c.data.settingsCustomized, false);
+  c.selectAudience(option('anyone')); c.closePanel();
+  assert.equal(c.data.replyAudience, 'friends');
+  assert.deepEqual([...f.delays.values()], [260]);
+  f.flushClose(); assert.equal(c.data.panel, ''); assert.equal(c.data.settingsSheetClosing, false);
+  assert.equal(c.data.settingsCustomized, true);
+  c.openPanel(panel('settings')); c.openPanel(panel('declaration')); f.flushClose();
+  c.selectDeclaration(option('ai')); c.closePanel();
+  assert.equal(c.data.panel, 'declaration'); assert.equal(c.data.settingsSheetClosing, true);
+  f.flushClose();
+  assert.equal(c.data.panel, '');
+  assert.equal(c.data.replyAudience, 'friends'); assert.equal(c.data.viewAudience, 'followers');
+  c.openPanel(panel('settings'));
+  c.closePanel(); assert.equal(c.data.settingsMenuClosing, true);
+  f.flushClose(); assert.equal(c.data.panel, '');
   assert.equal(c.data.declaration, 'ai'); assert.equal(f.calls.length, 0);
+  c.openPanel(panel('options')); c.selectAudience(option('anyone')); c.selectViewAudience(option('anyone')); c.closePanel(); f.flushClose();
+  assert.equal(c.data.settingsCustomized, true);
+  c.openPanel(panel('declaration')); c.selectDeclaration(option('none')); c.closePanel(); f.flushClose();
+  assert.equal(c.data.settingsCustomized, false);
+  c.openPanel(panel('declaration')); c.selectDeclaration(option('ai')); c.closePanel(); f.flushClose();
+  assert.equal(c.data.settingsCustomized, true);
   await c.publish();
   assert.deepEqual(Object.keys(f.calls[0]).sort(), ['content', 'declaration', 'id']); assert.equal(f.calls[0].content, '普通用户发布'); assert.equal(f.calls[0].declaration, 'ai');
   assert.equal(f.events.length, 0); f.flushClose(); assert.equal(f.events[0].detail.published, true);
+});
+
+test('发布去向菜单收起键盘并保留正文，关闭或隐藏时退出菜单，不改变发布参数', async () => {
+  const f = composerFixture(); await f.attach(); const c = f.component;
+  f.storage.set('dockTransparency', 28);
+  c.onInput(input('保留这段正文'));
+  c.focusEditor(); c.keyboard({ detail: { height: 310 } });
+  c.openPanel(panel('destination'));
+  assert.equal(c.data.panel, 'destination');
+  assert.equal(c.data.menuGlassStyle, glassStyle(28));
+  assert.equal(c.data.keyboardHeight, 0);
+  assert.equal(c.data.editorFocusRequested, false);
+  assert.equal(c.data.editorReady, true);
+  assert.equal(c.data.content, '保留这段正文');
+  c.openPanel(panel('settings'));
+  await c.publish();
+  assert.equal(c.data.panel, 'destination');
+  assert.equal(f.calls.length, 0);
+  c.closePanel();
+  assert.equal(c.data.settingsMenuClosing, true);
+  f.flushClose(); assert.equal(c.data.panel, '');
+  f.storage.set('dockTransparency', 74);
+  c.openPanel(panel('settings'));
+  assert.equal(c.data.menuGlassStyle, glassStyle(74));
+  c.closePanel(); f.flushClose();
+  c.openPanel(panel('destination'));
+  assert.equal(c.data.menuGlassStyle, glassStyle(74));
+  c.closePanel();
+  f.hide(); f.flushClose(); f.show();
+  assert.equal(c.data.panel, '');
+  assert.equal(c.data.settingsMenuClosing, false);
+  await c.publish();
+  assert.deepEqual(Object.keys(f.calls[0]).sort(), ['content', 'id']);
+  assert.equal(f.calls[0].content, '保留这段正文');
 });
 
 test('内容声明随文字和图片草稿恢复，修改声明会提示未保存并使用新的提交标识', async () => {
   const fileID = 'cloud://test.bucket/square-uploads/alice/one.jpg';
   const storage = new Map([['square.draft.alice', { content: '已有正文', declaration: 'opinion', requestId: 'saved-declaration-001', images: [{ key: 'one', fileID, type: 'jpg' }] }]]);
   const f = composerFixture({ storage }); await f.attach(); const c = f.component;
-  assert.equal(c.data.declaration, 'opinion');
+  assert.equal(c.data.declaration, 'opinion'); assert.equal(c.data.settingsCustomized, true);
   c.selectDeclaration(option('ai')); assert.notEqual(c._requestId, 'saved-declaration-001');
   c.cancel(); assert.equal(c.data.exitConfirmVisible, true); await c.saveAndClose();
   assert.equal(storage.get('square.draft.alice').declaration, 'ai');
@@ -724,8 +805,8 @@ test('设置声明与退出确认只覆盖和禁用编辑器，不卸载或替�
   const quote = { _id: 'p_' + 'd'.repeat(40), content: '原动态', images: ['published-photo'] };
   const f = composerFixture({ initialQuote: quote, detail: async () => quote }); await f.attach(); const c = f.component;
   c.onInput(input('本次正文')); const currentQuote = c.data.quote, images = c.data.quote.images;
-  const writes = [], update = c.setData; c.setData = function(value) { writes.push(value); update.call(this, value); };
-  for (const key of ['options', 'declaration', 'options']) { c.openPanel(panel(key)); assert.equal(c.data.editorReady, true); c.closePanel(); }
+  const writes = [], update = c.setData; c.setData = function(value, done) { writes.push(value); update.call(this, value, done); };
+  for (const key of ['options', 'declaration', 'options']) { c.openPanel(panel(key)); assert.equal(c.data.editorReady, true); c.closePanel(); f.flushClose(); }
   c.cancel(); assert.equal(c.data.exitConfirmVisible, true); assert.equal(c.data.editorReady, true); c.continueEditing();
   assert.equal(c.data.content, '本次正文'); assert.equal(c.data.quote, currentQuote); assert.equal(c.data.quote.images, images);
   assert.ok(writes.every(value => !('editorReady' in value)), '面板往返不能重新走挂载流程');

@@ -30,7 +30,7 @@ function selectFeedVideo(card, file) {
 Component({
   options: { multipleSlots: true },
   properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
-  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 471, photoFrames: [], photoStrip: false, likeMotionClass: '', feedVideo: null, avatarPulsing: false, morePulsing: false,
+  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 471, photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', feedVideo: null, avatarPulsing: false, morePulsing: false,
     likeParticleRays: [
       { angle: 0, color: '#b39ad4', accent: '#94c8d1' }, { angle: 51.4, color: '#ad83b3', accent: '#c1a4bf' },
       { angle: 102.9, color: '#a9d2a2', accent: '#86c6bd' }, { angle: 154.3, color: '#d4b275', accent: '#aec58e' },
@@ -47,7 +47,7 @@ Component({
     },
   },
   pageLifetimes: {
-    resize() { this.measureSevenLinePreview(); },
+    resize() { this._stripViewportWidth = 0; this.measureSevenLinePreview(); },
     hide() { this._pageHidden = true; this._moreMeasure = null; this.finishAvatarPulse(); this.finishMorePulse(); this.clearLikeMotion(); this.disconnectFeedVideo(); },
     show() {
       this._pageHidden = false;
@@ -132,9 +132,15 @@ Component({
       if (this._unloaded) return;
       const items = postMedia(post), files = items.map(item => item.fileID);
       // 点赞、时间等字段不重建媒体节点或改写轮播位置。
-      if (JSON.stringify(items) === JSON.stringify(this.data.mediaItems)) return;
-      const photoStrip = items.length > 1 && post.contentType !== 'news' && items.every(item => item.type === 'image');
-      this.setData({ imageFiles: files, mediaItems: items, photoStrip, photoFrames: [], ...imageLayout(files, this.data.detail), ...(this.data.imageIndex >= files.length && this.data.imageIndex !== 0 ? { imageIndex: 0 } : {}) }, () => this.watchFeedVideo());
+      if (JSON.stringify(items) === JSON.stringify(this.data.mediaItems)) {
+        if (this._pageHidden) this._pendingImageLayout = true;
+        else this.updateImageLayout();
+        return;
+      }
+      const mediaStrip = items.length > 1 && post.contentType !== 'news';
+      const photoStrip = mediaStrip && items.every(item => item.type === 'image');
+      const geometry = imageLayout(files, this.data.detail, undefined, { alignMediaHeight: mediaStrip && !photoStrip });
+      this.setData({ imageFiles: files, mediaItems: items, mediaStrip, photoStrip, photoFrames: [], ...geometry, ...(this.data.imageIndex >= files.length && this.data.imageIndex !== 0 ? { imageIndex: 0 } : {}) }, () => this.watchFeedVideo());
       if (this._videoVisibility) this.updateFeedVideo();
     },
     watchFeedVideo() {
@@ -287,7 +293,8 @@ Component({
     updateImageLayout() {
       if (this._unloaded) return;
       const changed = {};
-      patchImageLayout(changed, this.data, imageLayout(this.data.imageFiles, this.data.detail));
+      const { imageFiles, detail, mediaStrip, photoStrip } = this.data;
+      patchImageLayout(changed, this.data, imageLayout(imageFiles, detail, undefined, { alignMediaHeight: mediaStrip && !photoStrip }));
       if (Object.keys(changed).length) this.setData(changed);
     },
     photoLoaded(event) {
@@ -338,8 +345,28 @@ Component({
     finishMorePulse() {
       if (!this._unloaded && this.data.morePulsing) this.setData({ morePulsing: false });
     },
-    imageChanged(event) {
-      const index = event.detail.current, images = this.data.imageFiles;
+    mediaScrolled(event) {
+      const { photoFrames, mediaStrip, photoStrip } = this.data;
+      const { scrollLeft, scrollWidth } = event.detail;
+      if (this._unloaded || this._pageHidden || !mediaStrip || photoStrip || !photoFrames.length || !Number.isFinite(scrollLeft)) return;
+      if (!this._stripViewportWidth) this._stripViewportWidth = wx.getWindowInfo?.()?.windowWidth || 375;
+      const viewport = this._stripViewportWidth;
+      if (scrollLeft > 0 && scrollWidth > viewport && scrollLeft + viewport >= scrollWidth - 2) {
+        this.setMediaIndex(photoFrames.length - 1);
+        return;
+      }
+      const offset = scrollLeft * 750 / viewport;
+      let start = 0;
+      let index = 0;
+      while (index < photoFrames.length - 1 && offset >= start + photoFrames[index].widthRpx / 2) {
+        start += photoFrames[index].widthRpx + 12;
+        index += 1;
+      }
+      this.setMediaIndex(index);
+    },
+    imageChanged(event) { this.setMediaIndex(event.detail.current); },
+    setMediaIndex(index) {
+      const images = this.data.imageFiles;
       if (this._unloaded || this._pageHidden || !Number.isInteger(index) || index < 0 || index >= images.length || index === this.data.imageIndex) return;
       this.setData({ imageIndex: index });
       if (this._videoVisibility) this.updateFeedVideo();

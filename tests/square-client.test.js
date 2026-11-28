@@ -912,10 +912,10 @@ test('首次评论读取迟于发送返回时保留刚发布的评论', async ()
 });
 
 
-test('评论服务在调用云端前拒绝51个码点和空内容，保留emoji按码点规则', async () => {
+test('评论服务在调用云端前拒绝301个码点和空内容，保留emoji按码点规则', async () => {
   let calls = 0;
   const f = client(() => { calls++; throw new Error('不得请求云端'); });
-  for (const content of ['😊'.repeat(51), '字'.repeat(50) + ' ', '', '   ']) await assert.rejects(f.service.reply(post()._id, content, 'comment-limit-request1'), error => error.code === 'INVALID_POST');
+  for (const content of ['😊'.repeat(301), '字'.repeat(300) + ' ', '', '   ']) await assert.rejects(f.service.reply(post()._id, content, 'comment-limit-request1'), error => error.code === 'INVALID_POST');
   assert.equal(calls, 0);
 });
 

@@ -54,6 +54,7 @@
 .post-popover .post-popover-option.is-selected { color: #4775fa; font-weight: 600; }
 .post-popover-option::after { border: 0; }
 .post-popover-option image { width: 30rpx; height: 30rpx; flex-shrink: 0; }
+.post-popover-option.is-platform-option text { flex: 0 0 2em; text-align: left; }
 .post-popover .post-popover-pressed { background: rgba(104, 112, 126, .16); }
 @media (prefers-reduced-motion: reduce) {
   .post-popover-trigger-pulse { animation: post-trigger-pulse-reduced 1ms both; }

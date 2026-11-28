@@ -1,4 +1,27 @@
 const userService = require('../../services/user');
+const schools = require('./schools');
+
+const SCHOOL_PAGE_SIZE = 40;
+const schoolNames = new Set(schools.map(([name]) => name));
+
+function searchKey(text) { return text.normalize('NFKC').trim().toLowerCase(); }
+
+function findSchools(keyword) {
+  if (!keyword) return [];
+  const matches = [[], [], [], []];
+  for (const [name, location, level] of schools) {
+    const key = searchKey(name);
+    const index = key.indexOf(keyword);
+    if (index < 0 && !searchKey(location).includes(keyword)) continue;
+    const rank = key === keyword ? 0 : index === 0 ? 1 : index > 0 ? 2 : 3;
+    const end = index + keyword.length;
+    matches[rank].push({ name, location, level,
+      before: index < 0 ? name : name.slice(0, index),
+      match: index < 0 ? '' : name.slice(index, end),
+      after: index < 0 ? '' : name.slice(end) });
+  }
+  return matches.flat();
+}
 
 // 统一把微信回调接口转成 Promise，页面按“选择、压缩、读取、提交”的顺序执行。
 function wxCall(name, options) {
@@ -18,8 +41,7 @@ Page({
     stateText: '', submittedTime: '', maskedRealName: '', maskedStudentNumber: '',
     schoolName: '', realName: '', studentNumber: '', proofPath: '', agreed: false,
     stage: 'intro', navTitle: '校园认证', navTop: 28, navButtonHeight: 32, navHeight: 72,
-    schoolOption: '闽南科技学院', schoolQuery: '', hasSchoolResult: false,
-    matchBefore: '', matchText: '', matchAfter: '',
+    schoolQuery: '', schoolResults: [], schoolHasMore: false, schoolScrollTarget: '',
     reasons: [
       '核验学校身份，区分普通用户与认证学生，建立更可信的校园互动环境。',
       '明确学校归属与内容访问边界，让校园信息、闲置交易和互助需求与所在学校关联。',
@@ -106,8 +128,10 @@ Page({
     const values = { user, application, stateText, canApply, canWithdraw, withdrawalBlocked: false, error: '', submittedTime: '',
       maskedRealName: application ? maskTail(application.realName, 1) : '',
       maskedStudentNumber: application ? maskTail(application.studentNumber, 3) : '' };
+    if (!keepDraft) {
+      values.schoolName = application && (!canApply || schoolNames.has(application.schoolName)) ? application.schoolName : '';
+    }
     if (application && !keepDraft) {
-      values.schoolName = application.schoolName;
       values.realName = application.realName;
       values.studentNumber = application.studentNumber;
       const date = new Date(application.submittedAt);
@@ -139,22 +163,31 @@ Page({
     this.clearSchoolSearch(); this.setStage('search');
   },
   onSchoolSearch(event) {
+    if (this.data.stage !== 'search' || this.busy()) return;
     const schoolQuery = event.detail.value;
-    const query = schoolQuery.trim();
-    const index = query ? this.data.schoolOption.indexOf(query) : -1;
-    this.setData({ schoolQuery, hasSchoolResult: index >= 0,
-      matchBefore: index >= 0 ? this.data.schoolOption.slice(0, index) : '',
-      matchText: index >= 0 ? query : '', matchAfter: index >= 0 ? this.data.schoolOption.slice(index + query.length) : '' });
+    const matches = this._schoolMatches = findSchools(searchKey(schoolQuery));
+    const schoolScrollTarget = this.data.schoolScrollTarget === 'school-top-a' ? 'school-top-b' : 'school-top-a';
+    this.setData({ schoolQuery, schoolResults: matches.slice(0, SCHOOL_PAGE_SIZE),
+      schoolHasMore: matches.length > SCHOOL_PAGE_SIZE, schoolScrollTarget });
   },
-  clearSchoolSearch() { this.setData({ schoolQuery: '', hasSchoolResult: false, matchBefore: '', matchText: '', matchAfter: '' }); },
+  loadMoreSchools() {
+    if (this.data.stage !== 'search' || !this.data.schoolHasMore) return;
+    const end = this.data.schoolResults.length + SCHOOL_PAGE_SIZE;
+    this.setData({ schoolResults: this._schoolMatches.slice(0, end), schoolHasMore: this._schoolMatches.length > end });
+  },
+  clearSchoolSearch() {
+    this._schoolMatches = [];
+    this.setData({ schoolQuery: '', schoolResults: [], schoolHasMore: false, schoolScrollTarget: '' });
+  },
   cancelSchoolSearch() { if (!this.busy()) this.setStage('school'); },
-  selectSchool() {
-    if (!this.data.canApply || this.busy()) return;
-    this.setData({ schoolName: this.data.schoolOption, error: '' });
+  selectSchool(event) {
+    const name = event?.currentTarget?.dataset?.name;
+    if (!this.data.canApply || this.busy() || this.data.stage !== 'search' || !this.data.schoolResults.some(school => school.name === name)) return;
+    this.setData({ schoolName: name, error: '' });
     this.setStage('school');
   },
   continueSchool() {
-    if (!this.data.canApply || this.busy() || this.data.schoolName !== this.data.schoolOption) return;
+    if (!this.data.canApply || this.busy() || !schoolNames.has(this.data.schoolName)) return;
     this.setData({ error: '' }); this.setStage('proof');
   },
   backStep() {
@@ -165,7 +198,7 @@ Page({
   },
   onFieldInput(event) {
     const field = event.currentTarget.dataset.field;
-    if (!this.data.saving && ['schoolName', 'realName', 'studentNumber'].includes(field)) {
+    if (!this.data.saving && ['realName', 'studentNumber'].includes(field)) {
       this.setData({ [field]: event.detail.value });
     }
   },
@@ -221,12 +254,12 @@ Page({
     const textValid = (value, min, max) => Array.from(value).length >= min &&
       Array.from(value).length <= max && !/[\u0000-\u001f\u007f]/.test(value);
     let error = '';
-    if (schoolName !== this.data.schoolOption || schoolName !== this.data.schoolName) error = '请先选择闽南科技学院';
+    if (!schoolNames.has(schoolName) || schoolName !== this.data.schoolName) error = '请先从学校名单中选择学校';
     else if (!textValid(realName, 2, 30)) error = '请填写 2—30 个字的姓名';
     else if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(studentNumber)) error = '学号应为 3—32 位字母、数字、短横线或下划线';
     else if (!this._proofBase64) error = '请选择一张认证材料图片';
     else if (!this.data.agreed) error = '请先确认资料用途和填写内容';
-    this.setData({ schoolName, realName, studentNumber, error });
+    this.setData({ realName, studentNumber, error });
     if (error) return;
 
     const signature = JSON.stringify([schoolName, realName, studentNumber, this.data.proofPath]);

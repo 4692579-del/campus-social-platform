@@ -8,10 +8,10 @@
   <view wx:if="{{error}}" class="feed-error"><text>{{error}}</text><button size="mini" bindtap="retryFeed">重试</button></view>
   <view wx:for="{{loading && !items.length ? skeletons : []}}" wx:key="*this" class="feed-skeleton"><view class="skeleton-avatar"></view><view class="skeleton-body"><view></view><view></view><view></view></view></view>
   <view wx:for="{{items}}" wx:key="_id" id="{{(following ? 'home-following-row-' : 'home-row-') + item._id}}"
-    class="post-removal-row {{removal.id === item._id ? 'is-removing is-' + removal.phase + (removal.tiles ? ' has-tiles' : '') : ''}}"
-    style="{{removal.id === item._id ? '--remove-height: ' + removal.height + 'px; --fade-duration: ' + removal.fadeDuration + 'ms; --reflow-duration: ' + removal.reflowDuration + 'ms;' : ''}}"
-    data-id="{{item._id}}" data-phase="reflow" aria-hidden="{{removal.id === item._id}}" bindanimationend="onPostRemovalAnimationEnd">
-    <view class="post-removal-card" data-id="{{item._id}}" data-phase="scatter">
+    class="post-removal-row {{removal.id === item._id ? 'is-removing is-' + removal.phase : ''}}"
+    style="{{removal.id === item._id ? '--remove-height: ' + removal.height + 'px; --reflow-duration: ' + removal.reflowDuration + 'ms;' : ''}}"
+    aria-hidden="{{removal.id === item._id}}">
+    <view class="post-removal-card">
       <square-post id="{{(following ? 'home-following-post-' : 'home-post-') + item._id}}" home-feed="{{true}}"
         seven-line-preview="{{item._id === cuiWelcomePostId}}" feed-video-enabled="{{videoEnabled && (removal.id !== item._id || removal.phase === 'prepare')}}"
         follow-preview="{{followPreviews[item._id] || defaultPreview}}" post="{{item}}" viewer="{{user}}" like-motion="{{true}}"
@@ -35,9 +35,14 @@
     <view class="home-header" style="padding-top: {{navHeight}}px;">
       <template is="account-avatar" data="{{navTop: navTop, navButtonHeight: navButtonHeight, menuOpen: menuOpen, avatarSource: homeAvatarSource, avatarReady: homeAvatarReady}}" />
       <button size="mini" class="home-brand-button" style="top: {{navTop}}px; height: {{navButtonHeight}}px;" bindtap="backToFeedTop" disabled="{{menuOpen || commentPostId || composerOpen || loginSheetOpen || authChecking || brandRefreshPhase !== 'idle'}}" aria-hidden="{{menuOpen}}" aria-label="Cui，返回列表顶部" hover-class="none"><view class="home-brand-art {{brandBouncing ? 'is-bouncing' : ''}}" bindanimationend="finishBrandBounce"><cui-refresh id="home-cui" class="home-brand-icon" bind:ready="onHomeBrandReady" /></view></button>
-      <view class="home-tabs" role="tablist" aria-label="首页板块">
+      <view class="home-tabs" style="--home-tab-icon-width: {{tabIconWidth}}rpx; --home-tab-icon-gap: {{tabIconGap}}rpx;" role="tablist" aria-label="首页板块">
         <view wx:for="{{tabs}}" wx:key="key" class="home-tab-group">
-          <button size="mini" class="home-tab {{activeTab === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="selectTab" aria-role="tab" aria-selected="{{activeTab === item.key}}" hover-class="none"><view class="home-tab-label"><text class="home-tab-text">{{item.label}}</text></view></button>
+          <button size="mini" class="home-tab {{activeTab === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="selectTab" aria-role="tab" aria-selected="{{activeTab === item.key}}" hover-class="none">
+            <view class="home-tab-label">
+              <view class="home-tab-icon-slot tab-reveal" aria-hidden="true"><image class="home-tab-icon tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
+              <text class="home-tab-text">{{item.label}}</text>
+            </view>
+          </button>
         </view>
         <view class="home-tab-indicator label-indicator {{tabIndicatorDirection ? 'moving-' + tabIndicatorDirection : ''}}" style="left: {{tabIndicatorLeft}}px; right: calc(100% - {{tabIndicatorLeft + tabIndicatorWidth}}px);" aria-hidden="true"></view>
       </view>
@@ -50,7 +55,7 @@
     <view class="home-panels-viewport">
       <view class="home-panels" style="left: {{-100 * activeTabIndex}}%;">
         <scroll-view wx:for="{{tabs}}" wx:key="key" wx:for-item="tab" class="home-feed" data-feed="{{tab.key}}" aria-hidden="{{activeTab !== tab.key}}"
-          bindscroll="{{headerMotion.scroll}}" capture-bind:touchstart="onHomeFeedTouchStart" binddragstart="onHomeFeedDragStart" scroll-into-view="{{topTargets[tab.key]}}" scroll-with-animation="{{false}}"
+          bindscroll="{{headerMotion.scroll}}" capture-bind:touchstart="onHomeFeedTouchStart" binddragstart="onHomeFeedDragStart" scroll-into-view="{{topTargets[tab.key]}}" scroll-with-animation
           scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen}}" enhanced show-scrollbar="{{false}}" enable-back-to-top
           refresher-enabled="{{activeTab === tab.key && (tab.key === 'square' && !postRemoval || tab.key === 'following' && user) && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen}}"
           refresher-triggered="{{activeTab === tab.key && nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}" refresher-default-style="none" refresher-background="#FFFFFF"
@@ -77,7 +82,7 @@
   </view>
   <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems, loading: loading, coverBusy: false, confirmingLogout: confirmingLogout}}" />
   <template is="login-sheet" data="{{authChecking: authChecking, loginSheetOpen: loginSheetOpen, error: error, loading: loading}}" />
-  <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
+  <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" swipe-dismiss bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
 </view>
 
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" bind:close="closeComposer" bind:resumenavigation="syncNavigation" />

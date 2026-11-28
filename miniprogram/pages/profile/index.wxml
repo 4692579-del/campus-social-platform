@@ -13,19 +13,21 @@
       <view class="profile-nav-tint" style="opacity: {{navShadeOpacity}};"></view>
     </view>
     <view class="profile-header-controls" style="top: {{navTop - 4}}px; height: {{navButtonHeight + 8}}px;">
-      <button size="mini" class="profile-menu-toggle" style="width: {{navButtonHeight + 8}}px; height: {{navButtonHeight + 8}}px;" bindtap="backToHome" aria-label="返回"><image src="/images/interface/chevron-left-white.svg" mode="aspectFit" /></button>
+      <profile-nav-button class="profile-menu-toggle" diameter="{{navButtonHeight + 8}}" icon="/images/interface/chevron-left-white.svg" label="返回" bind:activate="backToHome" />
       <view class="profile-nav-title" style="left: {{navTitleInset}}px; right: {{navTitleInset}}px; opacity: {{navTitleOpacity}};" aria-hidden="{{navTitleOpacity === 0}}"><text class="profile-nav-name">{{profileUser.nickname}}</text><text class="profile-nav-count">{{postCountText}}</text></view>
-      <button size="mini" class="profile-search-button" style="left: {{searchLeft}}px; width: {{navButtonHeight + 8}}px; height: {{navButtonHeight + 8}}px;" bindtap="openSearch" aria-label="搜索"><image src="/images/interface/search-white.svg" mode="aspectFit" /></button>
+      <profile-nav-button class="profile-search-button" style="left: {{searchLeft}}px;" diameter="{{navButtonHeight + 8}}" icon="/images/interface/search-white.svg" label="搜索" bind:activate="openSearch" />
     </view>
   </view>
-  <scroll-view class="profile-scroll" scroll-y="{{!authChecking && !loginSheetOpen && !commentPostId && !postPopover && !postRemoval && !composerOpen && !unfollowTarget}}" enhanced bounces="{{false}}" show-scrollbar="{{false}}" enable-back-to-top bindscroll="onProfileScroll" bindscrolltoupper="onProfileScrollUpper" upper-threshold="1" bindscrolltolower="loadMoreOwnPosts" lower-threshold="160" bindtouchstart="startProfilePull" bindtouchmove="moveProfilePull" bindtouchend="finishProfilePull" bindtouchcancel="cancelProfilePull">
+  <scroll-view class="profile-scroll" scroll-y="{{!authChecking && !loginSheetOpen && !commentPostId && !postPopover && (!postRemoval || postRemoval.phase === 'pending') && !composerOpen && !unfollowTarget}}" enhanced bounces="{{false}}" show-scrollbar="{{false}}" enable-back-to-top bindscroll="onProfileScroll" bindscrolltoupper="onProfileScrollUpper" upper-threshold="1" bindscrolltolower="loadMoreOwnPosts" lower-threshold="160" bindtouchstart="startProfilePull" bindtouchmove="moveProfilePull" bindtouchend="finishProfilePull" bindtouchcancel="cancelProfilePull">
   <view class="profile-page">
   <view class="profile-cover" style="height: {{coverHeight}}px;">
-    <view class="profile-cover-art" style="height: {{coverArtHeight}}px;">
+    <view class="profile-cover-art {{pullDragging || (profileRefreshing && profileRefreshPhase !== 'closing') ? 'is-refresh-blurred' : ''}}" style="height: {{coverArtHeight}}px;">
     <image wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" binderror="onCoverError" />
     <view class="cover-shade"></view>
     </view>
-    <view wx:if="{{profileRefreshPhase !== 'idle'}}" class="profile-pull-indicator {{pullDragging ? 'is-pulling' : ''}}" style="top: calc({{coverHeight + profilePullOffset / 2}}px - 108rpx); opacity: {{profileRefreshPhase === 'pulling' ? pullOpacity : 1}};" role="status" aria-label="{{profileRefreshing ? '正在刷新' : '下拉刷新'}}"><cui-refresh id="profile-cui" bind:ready="onProfileCuiReady" /></view>
+    <view wx:if="{{profileRefreshPhase !== 'idle'}}" class="profile-pull-window {{pullDragging ? 'is-pulling' : ''}}" style="height: {{profilePullOffset}}px;" role="status" aria-label="{{profileRefreshing ? '正在刷新' : '下拉刷新'}}">
+      <view class="profile-pull-indicator"><cui-refresh id="profile-cui" bind:ready="onProfileCuiReady" /></view>
+    </view>
   </view>
 
   <view class="profile-white {{pullDragging ? 'is-pulling' : ''}}" style="transform: translateY({{profilePullOffset}}px);">
@@ -68,9 +70,14 @@
   <view class="content-tabs" style="top: {{navHeight}}px;" role="tablist">
     <button wx:for="{{contentTabs}}" wx:key="key" class="content-tab content-tab-{{item.key}} {{selectedContent === item.key ? 'selected' : ''}}" bindtap="selectContent" data-key="{{item.key}}" aria-label="{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.label}}" aria-role="tab" aria-selected="{{selectedContent === item.key}}">
       <image class="content-tab-icon" src="{{item.key === 'album' && mediaTab === 'videos' ? '/images/profile-tabs/videos' : item.iconSource || '/images/tab-bar/' + item.icon}}{{selectedContent === item.key ? '-active' : ''}}.{{item.iconExtension || 'png'}}" mode="aspectFit" />
-      <text wx:if="{{selectedContent === item.key}}" class="content-tab-label">{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.label}}</text>
-      <image wx:if="{{!isVisitor && item.key === 'posts' && selectedContent === 'posts'}}" class="tab-dropdown-chevron {{postPopover.kind === 'posts' && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" />
-      <view wx:if="{{item.key === 'album' && !profileBlocked}}" class="media-menu-trigger" catchtap="toggleMediaMenu" aria-role="button" aria-label="切换相册或视频" aria-expanded="{{postPopover.kind === 'media' && !postPopover.closing}}"><image class="tab-dropdown-chevron {{postPopover.kind === 'media' && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" /></view>
+      <view class="content-tab-reveal tab-reveal {{!isVisitor && item.key === 'posts' ? 'with-post-arrow' : ''}} {{item.key === 'album' && !profileBlocked ? 'with-media-arrow' : ''}}"
+        style="--content-tab-text-width: {{26 * (item.key === 'album' && mediaTab === 'videos' ? 2 : item.label.length)}}rpx;" aria-hidden="{{selectedContent !== item.key}}">
+        <view class="content-tab-caption tab-reveal-content">
+          <text class="content-tab-label">{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.label}}</text>
+          <image wx:if="{{!isVisitor && item.key === 'posts' && selectedContent === 'posts'}}" class="tab-dropdown-chevron {{postPopover.kind === 'posts' && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" />
+          <view wx:if="{{item.key === 'album' && selectedContent === 'album' && !profileBlocked}}" class="media-menu-trigger" catchtap="toggleMediaMenu" aria-role="button" aria-label="切换相册或视频" aria-expanded="{{postPopover.kind === 'media' && !postPopover.closing}}"><image class="tab-dropdown-chevron {{postPopover.kind === 'media' && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" /></view>
+        </view>
+      </view>
     </button>
     <view class="content-tab-indicator label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
   </view>
@@ -86,10 +93,10 @@
     <view wx:if="{{postsLoading && !ownPosts.length}}" class="content-empty"><view class="empty-title">正在读取动态…</view></view>
     <block wx:else>
       <view wx:for="{{ownPosts}}" wx:key="_id" id="{{'profile-posts-row-' + item._id}}"
-        class="post-removal-row {{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? 'is-removing is-' + postRemoval.phase + (postRemoval.tiles ? ' has-tiles' : '') : ''}}"
-        style="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? '--remove-height: ' + postRemoval.height + 'px; --fade-duration: ' + postRemoval.fadeDuration + 'ms; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
-        data-id="{{item._id}}" data-phase="reflow" aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts'}}" bindanimationend="onPostRemovalAnimationEnd">
-        <view class="post-removal-card" data-id="{{item._id}}" data-phase="scatter">
+        class="post-removal-row {{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? 'is-removing is-' + postRemoval.phase : ''}}"
+        style="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? '--remove-height: ' + postRemoval.height + 'px; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
+        aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts'}}">
+        <view class="post-removal-card">
           <square-post id="{{'profile-posts-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" profile-posts="{{!isVisitor && selectedContent === 'posts' && postScope === 'square'}}"
             seven-line-preview="{{profileUser.officialVerified || item.author.officialVerified}}"
             feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && selectedContent === 'posts' && !profileUnavailable && !menuOpen && !authChecking && !loginSheetOpen && !commentPostId && !postPopover && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
@@ -112,10 +119,10 @@
     <view wx:if="{{quotesLoading && !quotePosts.length}}" class="content-empty"><view class="empty-title">正在读取引用…</view></view>
     <block wx:else>
       <view wx:for="{{quotePosts}}" wx:key="_id" id="{{'profile-quotes-row-' + item._id}}"
-        class="post-removal-row {{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? 'is-removing is-' + postRemoval.phase + (postRemoval.tiles ? ' has-tiles' : '') : ''}}"
-        style="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? '--remove-height: ' + postRemoval.height + 'px; --fade-duration: ' + postRemoval.fadeDuration + 'ms; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
-        data-id="{{item._id}}" data-phase="reflow" aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes'}}" bindanimationend="onPostRemovalAnimationEnd">
-        <view class="post-removal-card" data-id="{{item._id}}" data-phase="scatter">
+        class="post-removal-row {{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? 'is-removing is-' + postRemoval.phase : ''}}"
+        style="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? '--remove-height: ' + postRemoval.height + 'px; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
+        aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes'}}">
+        <view class="post-removal-card">
           <square-post id="{{'profile-quotes-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-quotes' ? postRemoval : null, id: item._id}}" />
@@ -165,7 +172,7 @@
   </view>
   </scroll-view>
   <template is="login-sheet" data="{{authChecking: authChecking, loginSheetOpen: loginSheetOpen, error: error, loading: loading}}" />
-  <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" focus-reply-id="{{historyCommentPostId === commentPostId ? historyReplyId : ''}}" focus-reply-input="{{historyCommentPostId === commentPostId && historyReplyInput}}" bind:close="closeHistoryComments" bind:login="commentLogin" bind:changed="commentChanged" />
+  <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" swipe-dismiss focus-reply-id="{{historyCommentPostId === commentPostId ? historyReplyId : ''}}" focus-reply-input="{{historyCommentPostId === commentPostId && historyReplyInput}}" bind:close="closeHistoryComments" bind:login="commentLogin" bind:changed="commentChanged" />
 </view>
 
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" bind:close="closeComposer" bind:resumenavigation="syncNavigation" />

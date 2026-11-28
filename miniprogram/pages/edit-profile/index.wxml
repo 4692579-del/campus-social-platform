@@ -34,5 +34,5 @@
       <button wx:if="{{birthDate}}" size="mini" class="clear-date" bindtap="clearBirthDate" disabled="{{saving}}">清空</button>
     </view>
   </block>
-  <view wx:else class="page-notice"><view>{{error || '请先登录后编辑资料'}}</view><button class="cs-secondary retry" bindtap="loadProfile">重新读取</button><button class="toolbar-button" bindtap="backToProfile">返回上一页</button></view>
+  <view wx:else class="page-notice"><view>{{error || '请先登录后编辑资料'}}</view><button class="cs-secondary retry" bindtap="loadProfile">重新读取</button><navigation-back class="edit-return" bind:back="backToProfile" label="返回上一页" /></view>
 </form>

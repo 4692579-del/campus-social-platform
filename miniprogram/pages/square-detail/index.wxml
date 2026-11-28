@@ -3,8 +3,10 @@
 <import src="../../templates/xiaocui-icon.wxml" />
 <view class="square-page detail-page">
   <view class="square-nav" style="height: {{navHeight}}px;">
-    <button class="square-back" style="top: {{navTop}}px; height: {{navButtonHeight}}px;" bindtap="back" aria-label="返回"><image src="/images/interface/chevron-left.svg" mode="aspectFit" /></button>
-    <view class="square-nav-title" style="top: {{navTop}}px; line-height: {{navButtonHeight}}px;">动态详情</view>
+    <view class="square-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <navigation-back class="navigation-back-anchor" bind:back="back" />
+      <view class="square-nav-title" style="line-height: {{navButtonHeight}}px;">动态详情</view>
+    </view>
   </view>
   <view class="detail-body" style="top: {{navHeight}}px;">
     <block wx:if="{{posts.length}}">
@@ -14,7 +16,9 @@
           <square-post post="{{posts[0]}}" viewer="{{user}}" news-translation="{{newsTranslation}}" bind:author="viewAuthorProfile" like-motion="{{true}}" detail
             feed-video-enabled="{{!postPopover && !loginSheetOpen && !loginLoading && !composerOpen && !unfollowTarget}}"
             bind:react="reactPost" bind:reply="focusComments" bind:more="managePost" bind:quote="quotePost">
-            <button slot="header-actions" wx:if="{{!isNews && (!user || (user.accountId && posts[0].author.accountId ? posts[0].author.accountId !== user.accountId : !posts[0].isOwn))}}" class="detail-follow" catchtap="followDetailAuthor" aria-label="{{followByAccount[posts[0].author.accountId].following ? '已关注' : '关注'}}">{{followByAccount[posts[0].author.accountId].following ? '已关注' : '关注'}}</button>
+            <view slot="header-actions" wx:if="{{!isNews && (!user || (user.accountId && posts[0].author.accountId ? posts[0].author.accountId !== user.accountId : !posts[0].isOwn))}}" class="detail-follow-slot">
+              <button class="detail-follow" catchtap="followDetailAuthor" aria-label="{{followByAccount[posts[0].author.accountId].following ? '已关注' : '关注'}}">{{followByAccount[posts[0].author.accountId].following ? '已关注' : '关注'}}</button>
+            </view>
             <view slot="news-translation" wx:if="{{isNews && posts[0].translationVersion}}" class="news-translate">
               <view wx:if="{{translatingNews}}" class="xiaocui-ai-glow" aria-hidden="true"></view>
               <view wx:if="{{translatingNews}}" class="xiaocui-ai-rim" aria-hidden="true"></view>

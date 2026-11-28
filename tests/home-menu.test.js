@@ -1,4 +1,4 @@
-const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
+const { loadPostActions, applyPageData, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -60,30 +60,31 @@ test('首页广场的已删除卡片先消散再收起占位，切换标签会�
   const f = fixture({ cachedUser: user, cachedFeed: { items: [row, next], hasMore: false, nextOffset: 2 } });
   f.page.onLoad();
   const nextNode = f.page.data.posts[1];
-  f.page.selectComponent = () => null;
-  f.page.createSelectorQuery = () => ({
-    select(selector) { assert.equal(selector, '#home-row-' + row._id); return this; },
-    boundingClientRect(callback) { return { exec() { callback({ width: 375, height: 210, top: 120, bottom: 330 }); } }; },
-  });
+  const canvas = controlRemovalCanvas(f.page, { width: 375, height: 210, top: 120, bottom: 330 });
   let removals = 0;
   const remove = () => {
     removals++;
     f.page.setData({ posts: f.page.data.posts.filter(post => post._id !== row._id) });
   };
-  assert.equal(f.page.animateDeletedPost(row._id, remove), true);
+  const motion = f.page.prepareDeletedPost(row._id);
+  const starting = f.page.animateDeletedPost(motion, remove);
+  assert.equal(f.page.data.postRemoval.phase, 'prepare');
+  await canvas.finishCapture();
   assert.equal(f.page.data.postRemoval.phase, 'scatter');
-  assert.equal(f.page.data.postRemoval.tiles, false);
+  canvas.renderFrame(30);
+  assert.equal(await starting, true);
   assert.equal('particles' in f.page.data.postRemoval, false);
   assert.equal(f.page.data.posts[0]._id, row._id);
   assert.equal(removals, 0);
-  f.page.onPostRemovalAnimationEnd({ target: { dataset: { id: row._id, phase: 'scatter' } } });
+  canvas.renderFrame(SWEEP_MS);
   assert.equal(f.page.data.postRemoval.phase, 'reflow');
   assert.equal(f.page.data.posts[1], nextNode);
+  assert.equal(f.page.confirmPostRemoval(motion), true);
   await tapTab(f.page, 'campus');
   assert.equal(removals, 1);
   assert.equal(f.page.data.postRemoval, null);
   assert.equal(f.page.data.posts[0], nextNode);
-  assert.equal(f.page.animateDeletedPost(next._id, remove), false);
+  assert.equal(f.page.prepareDeletedPost(next._id), undefined);
 });
 
 test('广场与关注保存各自的列表，迟到结果不覆盖当前板块，未登录不加载关注', async () => {
@@ -327,7 +328,7 @@ test('关于小萃AI排在设置前，进入额度页保留菜单直到新页面
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'xiaocui' } } });
   assert.equal(f.routes[0], '/pages/xiaocui-about/index'); assert.equal(f.page.data.menuOpen, true);
   f.page.onHide(); assert.equal(f.page.data.menuOpen, true);
-  await f.page.onShow(); assert.equal(f.page.data.menuOpen, false);
+  await f.page.onShow(); assert.equal(f.page.data.menuOpen, true);
 });
 
 function fixture(options = {}) {
@@ -406,7 +407,9 @@ test('原生标签切换过程中，首页迟到的导航同步不覆盖目标�
   assert.equal(bar.data.selected, 3); assert.equal(bar.data.compact, false);
 });
 
-test('顶部Cui点击回到当前列表顶部，重复下滑后可再次使用，保留动态和图片且不查询云端', () => {
+test('顶部Cui通过原生动画回到当前列表顶部，重复使用保留动态和图片且不查询云端', () => {
+  const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8');
+  assert.match(template, /scroll-into-view="{{topTargets\[tab\.key\]}}" scroll-with-animation\s*\n/);
   const post = { _id: 'normal', content: '图文动态', images: ['cloud://test/photo.jpg'], author: { nickname: '同学' } };
   const f = fixture({ cachedUser: user, cachedFeed: { items: [post], hasMore: false, nextOffset: 1 } });
   f.page.onLoad(); const posts = f.page.data.posts, writes = [], update = f.page.setData.bind(f.page);
@@ -447,6 +450,7 @@ test('图文动态从菜单进入个人主页再返回保留完整卡片，相�
   const initialWrites = updates.filter(value => Object.hasOwn(value, 'posts')).length;
   for (let i = 0; i < 10; i++) {
     f.page.openMenu(); f.page.openProfile(); f.page.onHide(); f.page.prepareMenuReturn(); await f.page.onShow();
+    assert.equal(f.page.data.menuOpen, true);
     assert.equal(f.page.data.posts, posts);
     assert.equal(f.page.data.posts[0].author.nickname, '真实昵称'); assert.equal(f.page.data.posts[0].content, '图片也有正文');
     assert.equal(f.page.data.posts[0].likeCount, 1); assert.equal(f.page.data.posts[0].images.length, 1);
@@ -490,7 +494,8 @@ test('菜单收放及其他页面返回复用已加载头像，不重复写入�
     await f.page.onShow();
     assert.equal(f.page.data.homeAvatarReady, true);
     assert.equal(f.page.data.homeAvatarSource, user.avatarFileID);
-    assert.equal(f.page.data.menuOpen, false);
+    assert.equal(f.page.data.menuOpen, true);
+    f.page.closeMenu();
   }
   assert.equal(avatarWrites.length, 0);
 });
@@ -589,34 +594,39 @@ test('三个板块往返切换在同一帧提交内容位置和蓝条，保留�
   await Promise.resolve();
 });
 
-test('蓝条相对每个标签的实际文字居中，两端等量延长，过期测量不回写', () => {
+test('蓝条按文字和展开图标的总宽度居中，过期测量不回写', () => {
   const f = fixture(); f.page.onLoad();
+  assert.deepEqual(Array.from(f.page.data.tabs, tab => tab.icon),
+    ['/images/home-tabs/square.svg', '/images/home-tabs/campus.svg', '/images/home-tabs/following.svg']);
+  assert.match(fs.readFileSync('miniprogram/pages/home/index.wxml', 'utf8'), /home-tab-icon-slot tab-reveal[^>]*><image[^>]*src="{{item.icon}}"/);
   const reads = [];
   f.page.createSelectorQuery = () => {
     const query = { select: () => query, selectAll: () => query, boundingClientRect: () => query, exec: callback => reads.push(callback) };
     return query;
   };
   f.page.measureHomeTabs(); f.page.measureHomeTabs();
-  const rects = [{ left: 12 }, [{ left: 38, width: 64 }, { left: 164, width: 48 }, { left: 289, width: 32 }]];
-  reads[0](rects); assert.equal(f.page.data.tabIndicatorLeft, 22.5);
+  const groups = [{ left: 12, width: 117 }, { left: 129, width: 117 }, { left: 246, width: 117 }];
+  const labels = [{ left: 49, width: 64 }, { left: 164, width: 48 }, { left: 289, width: 32 }];
+  const rects = [{ left: 12 }, groups, labels];
+  reads[0](rects); assert.equal(f.page.data.tabIndicatorLeft, 12);
   tapTab(f.page, 'following');
   reads[1](rects);
   for (const [index, key] of ['square', 'campus', 'following'].entries()) {
-    const label = rects[1][index];
+    const group = groups[index];
     const { tabIndicatorLeft, tabIndicatorWidth } = f.page.tabIndicatorState(key);
-    assert.equal(tabIndicatorLeft + tabIndicatorWidth / 2, label.left - rects[0].left + label.width / 2);
-    assert.equal(tabIndicatorWidth - label.width, 8);
+    assert.equal(tabIndicatorLeft + tabIndicatorWidth / 2, group.left - rects[0].left + group.width / 2);
+    assert.equal(tabIndicatorWidth - labels[index].width, 29);
   }
-  assert.equal(f.page.data.tabIndicatorLeft, 273); assert.equal(f.page.data.tabIndicatorWidth, 40);
+  assert.equal(f.page.data.tabIndicatorLeft, 262); assert.equal(f.page.data.tabIndicatorWidth, 61);
   f.page.onResize({ size: { windowWidth: 430 } });
-  assert.ok(Math.abs(f.page.data.tabIndicatorWidth - 80 * 430 / 750) < .001);
+  assert.ok(Math.abs(f.page.data.tabIndicatorWidth - 122 * 430 / 750) < .001);
   const before = f.page.data.tabIndicatorLeft;
   f.page.onHide(); reads[2](rects);
   assert.equal(f.page.data.tabIndicatorLeft, before);
 });
 
 test('认证入口连接原有认证页，未登录头像先弹登录，其他菜单保持占位', async () => {
-  const f = fixture();
+  const f = fixture({ cachedUser: user });
   await f.page.onShow();
   f.page.openMenu();
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'certification' } } });
@@ -625,7 +635,7 @@ test('认证入口连接原有认证页，未登录头像先弹登录，其他�
   f.page.onHide();
   assert.equal(f.page.data.menuOpen, true);
   await f.page.onShow();
-  assert.equal(f.bar.menuOpen, false);
+  assert.equal(f.bar.menuOpen, true);
   f.page.applyUser({ ...user, role: 'admin' });
   f.page.openMenu();
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'certification' } } });
@@ -645,8 +655,8 @@ test('认证入口连接原有认证页，未登录头像先弹登录，其他�
   assert.deepEqual(guest.requests, ['restore']);
 });
 
-test('菜单头像与个人资料直接跳转，离开过程保持展开，返回时无动画恢复首页及底栏', async () => {
-  const f = fixture();
+test('菜单头像与个人资料直接跳转，原生返回保持来源侧栏和底栏展开', async () => {
+  const f = fixture({ cachedUser: user });
   await f.page.onShow();
   f.page.openMenu();
   f.page.openProfile();
@@ -657,14 +667,11 @@ test('菜单头像与个人资料直接跳转，离开过程保持展开，返�
   assert.equal(f.page.data.menuOpen, true);
   assert.equal(f.bar.menuOpen, true);
   await f.page.onShow();
-  assert.equal(f.page.data.menuOpen, false);
+  assert.equal(f.page.data.menuOpen, true);
   assert.equal(f.page.data.menuInstant, true);
-  assert.equal(f.bar.menuOpen, false);
+  assert.equal(f.bar.menuOpen, true);
   assert.equal(f.bar.menuInstant, true);
   assert.equal(f.page.data.menuItems[0].key, 'profile');
-  f.page.openMenu();
-  assert.equal(f.page.data.menuInstant, false);
-  assert.equal(f.bar.menuInstant, false);
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'profile' } } });
   assert.deepEqual(f.routes, ['/pages/profile/index', '/pages/profile/index']);
   assert.equal(f.page.data.menuOpen, true);
@@ -680,12 +687,29 @@ test('认证页覆盖首页期间可预先恢复菜单与底栏，保留头像�
   const reads = f.feedRequests.length;
   f.page.prepareMenuReturn();
   assert.equal(f.page._visible, false);
-  assert.equal(f.page.data.menuOpen, false); assert.equal(f.page.data.menuInstant, true);
-  assert.equal(f.bar.menuOpen, false); assert.equal(f.bar.menuInstant, true);
+  assert.equal(f.page.data.menuOpen, true); assert.equal(f.page.data.menuInstant, true);
+  assert.equal(f.bar.menuOpen, true); assert.equal(f.bar.menuInstant, true);
   assert.equal(f.page.data.homeAvatarReady, true);
   assert.equal(f.page.data.homeAvatarSource, user.avatarFileID);
   assert.equal(f.feedRequests.length, reads);
   assert.deepEqual(f.routes, ['/pages/certification/index']);
+  await f.page.onShow();
+  f.page.closeMenu();
+  assert.equal(f.page.data.menuOpen, false); assert.equal(f.page.data.menuInstant, false);
+  assert.equal(f.bar.menuOpen, false); assert.equal(f.bar.menuInstant, false);
+});
+
+test('非侧栏认证入口和侧栏跳转期间更换会话，返回时不恢复侧栏', async () => {
+  const options = { cachedUser: user, restore: () => options.cachedUser };
+  const f = fixture(options); await f.page.onShow();
+  f.page.openCampusCertification(); f.page.onHide(); f.page.prepareMenuReturn(); await f.page.onShow();
+  assert.equal(f.page.data.menuOpen, false);
+  f.page.openMenu(); f.page.openProfile(); f.page.onHide();
+  options.sessionVersion = 1;
+  f.page.prepareMenuReturn();
+  assert.equal(f.bar.menuOpen, false);
+  await f.page.onShow();
+  assert.equal(f.page.data.menuOpen, false);
 });
 
 test('菜单跳转期间阻止重复跳转和收起；跳转失败保留菜单并允许重试', async () => {
@@ -785,7 +809,7 @@ test('底栏最右入口为搜索，个人主页保留为独立页面，登录�
   assert.ok(config.pages.includes('pages/search/index'));
   const profile = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');
   assert.doesNotMatch(profile, /has-tab-bar/);
-  assert.match(profile, /bindtap="backToHome"/);
+  assert.match(profile, /bind:activate="backToHome"/);
 });
 
 test('首页菜单退出登录需确认，重复点击只确认一次，取消保留，确认后清空头像和ID', async () => {

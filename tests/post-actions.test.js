@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { applyPageData, loadPostActions, postMenuAnchor, choosePostMenu } = require('./helpers/post-actions-fixture');
+const { applyPageData, loadPostActions, postMenuAnchor, choosePostMenu, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
 
 const user = { _id: 'alice', accountId: '12345678' };
 const post = { _id: 'p_' + 'a'.repeat(40), content: '真实动态', isOwn: true, author: { accountId: user.accountId } };
@@ -19,7 +19,12 @@ function fixture(options = {}) {
       stored = options.react ? await options.react(id, kind, active, source) : { ...stored, liked: active, likeCount: active ? 1 : 0 };
       return stored;
     },
-    deletePost: async id => { deleted.push(id); if (options.failDelete) throw new Error('删除失败'); stored = null; },
+    deletePost: async id => {
+      deleted.push(id);
+      if (options.failDelete) throw new Error('删除失败');
+      if (options.deletePost) await options.deletePost(id);
+      stored = null;
+    },
     reportPost: async (id, reason) => { reports.push({ id, reason }); return { alreadyReported: false }; },
   };
   const wx = { showActionSheet: args => sheets.push(args), showModal: args => modals.push(args), showToast: args => toasts.push(args.title),
@@ -88,7 +93,7 @@ test('可见页面订阅共享点赞结果，离开解除订阅，不覆盖其�
   f.page.stopPostUpdates(); assert.equal(f.listeners.size, 0);
 });
 
-test('自己的动态有删除和数据分析入口；确认删除后才调用云端并同步列表', async () => {
+test('自己的动态有删除和数据分析入口；确认删除后调用云端，成功后静默同步列表', async () => {
   const f = fixture();
   let pending = f.page.managePost(event);
   assert.deepEqual(Array.from(f.page.data.postPopover.options, item => item.label), ['查看数据分析', '删除动态']);
@@ -105,7 +110,7 @@ test('自己的动态有删除和数据分析入口；确认删除后才调用�
   assert.deepEqual(f.deleted, [post._id]);
   assert.equal(f.page.data.posts.length, 0); assert.equal(f.page.data.ownPosts.length, 0);
   assert.equal(f.page.data.feedOffset, 0); assert.equal(f.page.data.postsOffset, 0);
-  assert.deepEqual(f.toasts, ['动态已删除']);
+  assert.deepEqual(f.toasts, []);
   const placeholder = fixture();
   const analytics = placeholder.page.managePost(event);
   await choosePostMenu(placeholder.page, 'analytics');
@@ -122,6 +127,52 @@ test('删除当前评论面板所属动态会关闭面板；云端失败不清�
   const deleting = failed.page.managePost(event);
   await choosePostMenu(failed.page, 'delete'); failed.modals[0].success({ confirm: true }); await deleting;
   assert.equal(failed.page.data.posts.length, 1); assert.deepEqual(failed.toasts, ['删除失败']);
+});
+
+test('快速确认等待真实粒子出现才请求删除，云端拒绝后恢复原卡片', async () => {
+  let rejectDelete;
+  const f = fixture({ deletePost: () => new Promise((resolve, reject) => { rejectDelete = reject; }) });
+  const card = f.page.data.posts[0];
+  f.page.postRemovalTarget = () => 'home';
+  f.page.currentView = () => true;
+  f.page.interactionBlocked = () => false;
+  const canvas = controlRemovalCanvas(f.page, { width: 375, height: 210, top: 120, bottom: 330 });
+  const deleting = f.page.managePost(event);
+  await choosePostMenu(f.page, 'delete');
+  assert.equal(f.page.data.postRemoval.phase, 'prepare');
+  f.modals[0].success({ confirm: true });
+  await Promise.resolve();
+  assert.equal(f.page.data.postRemoval.phase, 'prepare');
+  assert.deepEqual(f.deleted, []);
+  await canvas.finishCapture();
+  assert.equal(f.page.data.postRemoval.phase, 'scatter');
+  assert.deepEqual(f.deleted, []);
+  canvas.renderFrame(30);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.deleted, [post._id]);
+  assert.equal(f.page.data.posts[0], card);
+  assert.deepEqual(f.toasts, []);
+  rejectDelete(new Error('删除失败'));
+  await deleting;
+  assert.equal(f.page.data.postRemoval, null);
+  assert.equal(f.page.data.posts[0], card);
+  assert.deepEqual(f.toasts, ['删除失败']);
+});
+
+test('飞散画面无法准备时保留动态，删除请求不发出', async () => {
+  const f = fixture();
+  f.page.postRemovalTarget = () => 'home';
+  f.page.currentView = () => true;
+  f.page.interactionBlocked = () => false;
+  controlRemovalCanvas(f.page, null);
+  const deleting = f.page.managePost(event);
+  await choosePostMenu(f.page, 'delete');
+  f.modals[0].success({ confirm: true });
+  await deleting;
+  assert.deepEqual(f.deleted, []);
+  assert.equal(f.page.data.posts.length, 1);
+  assert.equal(f.page.data.postRemoval, null);
+  assert.deepEqual(f.toasts, ['删除动效未准备好，请重试']);
 });
 
 test('别人的动态提供举报而非删除，选择原因并确认后真实提交；切账号撤销旧确认', async () => {

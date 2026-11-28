@@ -575,7 +575,7 @@ function createSquareService(db, options = {}) {
       const mediaSources = postMedia(input.media, user, identity);
       const sources = mediaSources.length ? mediaSources.filter(item => item.type === 'image').map(item => item.fileID) : imageFiles(input.images, user, identity, 3);
       // 动态与回复都按原始 Unicode 码点计数，空格、换行和标点也占额度。
-      const maximum = isReply ? 50 : 150;
+      const maximum = isReply ? 300 : 150;
       if (typeof input.content === 'string' && Array.from(input.content).length > maximum) fail('INVALID_POST', `最多输入${maximum}字（含空格和标点）`);
       const content = (sources.length || mediaSources.length || quoteId) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, maximum);
       const token = requestId(input.requestId);

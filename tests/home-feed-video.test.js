@@ -96,7 +96,7 @@ test('混排动态只播当前视频，关闭面板或返回后重新判断视�
   a.see(.8);
   await flush();
   assert.deepEqual(f.requests, []);
-  a.c.imageChanged({ detail: { current: 1 } });
+  a.c.mediaScrolled({ detail: { scrollLeft: 130, scrollWidth: 500 } });
   await flush();
   a.enable(false);
   pending[0]();
@@ -158,6 +158,10 @@ test('首页未播放时只显示封面，循环由结束事件处理，播放�
   const uses = markup.match(/is="post-video"[^>]+/g);
   assert.equal(uses.length, 2);
   assert.ok(uses.every(use => use.includes('homeFeed: homeFeed')));
+  const strip = markup.match(/<scroll-view wx:if="{{mediaStrip}}"[\s\S]*?<\/scroll-view>/)[0];
+  assert.match(strip, /bindscroll="mediaScrolled"/);
+  assert.match(strip, /width: {{photoFrames\[index\]\.widthRpx}}rpx/);
+  assert.match(strip, /is="post-video"/);
 });
 
 test('从断点续播到结尾后跳回第0秒，片尾回调和旧播放器不能把续播点拉回结尾', async () => {

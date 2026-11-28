@@ -1,0 +1,7 @@
+<view class="navigation-header" style="height: {{navHeight}}px;">
+  <view class="navigation-header-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+    <navigation-back wx:if="{{!stackBackOnly || hasPreviousPage}}" class="navigation-header-back" label="{{backLabel}}" disabled="{{backDisabled}}" bind:back="onBack" />
+    <view class="navigation-header-title">{{title}}</view>
+  </view>
+</view>
+<view style="height: {{navHeight}}px;" aria-hidden="true"></view>

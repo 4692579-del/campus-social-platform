@@ -1,0 +1,15 @@
+@import "../../styles/glass-button-press.wxss";
+
+:host { display: block; width: 70rpx; }
+button.navigation-back {
+  display: flex; align-items: center; justify-content: center; width: 70rpx; height: 70rpx;
+  min-width: 0; margin: 0; padding: 0; box-sizing: border-box; border: 1rpx solid rgba(35, 39, 48, .23);
+  border-radius: 50%; background: rgba(240, 243, 248, .55); line-height: 1;
+  box-shadow: 0 6rpx 18rpx rgba(30, 33, 48, .035);
+}
+.navigation-back::after { border: 0; }
+.navigation-back image { width: 39rpx; height: 39rpx; }
+button.navigation-back[disabled] { opacity: .4; }
+button.navigation-back.is-glass-pressed:not([disabled]) {
+  background-color: rgba(255, 255, 255, .9);
+}

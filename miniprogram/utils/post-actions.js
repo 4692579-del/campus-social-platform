@@ -383,21 +383,25 @@ module.exports = {
         return;
       }
       if (choice === 'delete' && own) {
-        const view = this._viewVersion, target = this.postRemovalTarget?.(id);
-        const pixels = target ? this.prepareDeletedPost(id) : null;
-        const confirm = await popup('showModal', { title: '删除动态', content: '确定删除这条动态吗？删除后将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
-        if (!confirm.confirm || !current(this, account)) return;
-        await square.deletePost(id);
-        if (!current(this, account)) return;
+        const needsMotion = Boolean(this.postRemovalTarget?.(id));
+        const motion = needsMotion ? this.prepareDeletedPost(id) : null;
         const remove = () => {
           const latest = snapshot();
           if (this._unloaded || latest.id !== account.id || latest.version !== account.version) return;
           sync(this, id, true);
-          if (current(this, account)) wx.showToast({ title: '动态已删除' });
         };
-        if (target && this._viewVersion === view && this.postRemovalTarget(id) === target &&
-            this.animateDeletedPost(id, remove, pixels)) return;
-        remove();
+        try {
+          const confirm = await popup('showModal', { title: '删除动态', content: '确定删除这条动态吗？删除后将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
+          if (!confirm.confirm || !current(this, account)) return;
+          if (needsMotion) {
+            if (!motion) throw new Error('删除动效未准备好，请重试');
+            if (!await this.animateDeletedPost(motion, remove) || !current(this, account)) return;
+          }
+          await square.deletePost(id);
+          if (!motion || !this.confirmPostRemoval(motion)) remove();
+        } finally {
+          if (motion && this._postRemoval === motion && !motion.confirmed) this.finishPostRemoval();
+        }
       } else if (choice === 'report' && !own) {
         const selection = await this.openPostPopover(anchor, reasons, '举报原因');
         const reason = reasons.find(option => option.key === selection);

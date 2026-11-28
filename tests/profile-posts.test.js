@@ -1,4 +1,4 @@
-const { loadPostActions, applyPageData, postMenuAnchor, choosePostMenu } = require('./helpers/post-actions-fixture');
+const { loadPostActions, applyPageData, postMenuAnchor, choosePostMenu, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,7 +21,7 @@ function measureProfileMenu(page) {
       if (!callback) return;
       if (!this.selectors[0].endsWith(' .tab-dropdown-chevron')) { callback([]); return; }
       const left = this.selectors[0].startsWith('.content-tab-album ') ? 281.25 : 0;
-      callback([{ left: left + 64, top: 183, bottom: 195, width: 12 }, { left, width: 93.75 },
+      callback([{ left: left + 64, top: 183, bottom: 195, width: 12 },
         { bottom: 212 }, { left: left + 17, width: 20 }, { left: left + 43, width: 16 }]);
     },
   });
@@ -190,8 +190,19 @@ test('个人主页视频复用第四项位置，播放和动态详情分开，�
   const f = fixture({ albumCache: album, album: async () => album, videos: ({ cursor }) => ({ items: [video], hasMore: !cursor, nextCursor: cursor ? '' : 'older' }),
     resolveVideoPlayback: () => new Promise(resolve => { finish = resolve; }) });
   f.page.onLoad();
-  await f.page.selectContent(event('album'));
   measureProfileMenu(f.page);
+  await f.page.toggleMediaMenu();
+  assert.equal(f.page.data.selectedContent, 'posts');
+  assert.equal(f.page.data.postPopover, null);
+  const postsIndicator = f.page.data.labelIndicatorStyle;
+  await f.page.selectContent(event('album'));
+  assert.equal(f.page.data.postPopover, null);
+  assert.match(postsIndicator, /78rpx/);
+  assert.match(f.page.data.labelIndicatorStyle, /81rpx/);
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');
+  assert.match(markup, /<text class="content-tab-label">/);
+  assert.match(markup, /item.key === 'posts' && selectedContent === 'posts'/);
+  assert.match(markup, /item.key === 'album' && selectedContent === 'album' && !profileBlocked/);
   assert.equal(f.page.data.contentIndex, 3);
   const images = f.page.data.albumImages;
   const firstMenu = f.page.selectContent(event('album'));
@@ -331,29 +342,33 @@ test('引用标签同步预填真实缓存，独立分页和刷新，普通动�
   assert.match(template, /view wx:for="{{quotePosts}}" wx:key="_id" id="{{'profile-quotes-row-' \+ item\._id}}"/);
 });
 
-test('本人主页复用碎裂补位，动画期间延后更新列表，访客主页不启动动画', () => {
+test('本人主页复用碎裂补位，动画期间延后更新列表，访客主页不启动动画', async () => {
   const f = fixture();
   f.page.onLoad();
   const next = { ...post, _id: 'p_' + 'b'.repeat(40) };
   f.page.showOwnPosts({ ...result, items: [post, next] });
   const neighbor = f.page.data.ownPosts[1];
-  f.page.createSelectorQuery = () => ({
-    select(selector) { assert.equal(selector, '#profile-posts-row-' + post._id); return this; },
-    boundingClientRect(callback) { return { exec() { callback({ width: 375, height: 150, top: 200, bottom: 350 }); } }; },
-  });
+  const canvas = controlRemovalCanvas(f.page, { width: 375, height: 150, top: 200, bottom: 350 });
   const removed = () => f.page.setData({ ownPosts: [neighbor] });
-  assert.equal(f.page.animateDeletedPost(post._id, removed), true);
+  const motion = f.page.prepareDeletedPost(post._id);
+  await canvas.finishCapture();
+  const starting = f.page.animateDeletedPost(motion, removed);
+  await new Promise(resolve => setImmediate(resolve));
+  canvas.renderFrame(30);
+  assert.equal(await starting, true);
   assert.equal(f.page.data.postRemoval.target, 'profile-posts');
   f.page.showOwnPosts({ ...result, items: [next] });
   assert.equal(f.page.data.ownPosts[0]._id, post._id);
-  const animationEnd = phase => f.page.onPostRemovalAnimationEnd({ target: { dataset: { id: post._id, phase } } });
-  animationEnd('scatter');
+  canvas.renderFrame(1450);
   assert.equal(f.page.data.postRemoval.phase, 'reflow');
-  animationEnd('reflow');
+  canvas.renderFrame(2310);
+  assert.equal(f.page.data.postRemoval.phase, 'pending');
+  assert.equal(f.page.data.ownPosts[0]._id, post._id);
+  assert.equal(f.page.confirmPostRemoval(motion), true);
   assert.equal(f.page.data.postRemoval, null);
   assert.equal(f.page.data.ownPosts[0], neighbor);
   f.page.data.isVisitor = true;
-  assert.equal(f.page.animateDeletedPost(next._id, removed), false);
+  assert.equal(f.page.prepareDeletedPost(next._id), undefined);
 });
 
 test('引用读取失败保留旧卡片，换账号及隐藏后的迟到结果不恢复旧记录', async () => {

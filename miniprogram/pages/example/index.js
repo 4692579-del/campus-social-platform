@@ -1,5 +1,6 @@
 // pages/exampleDetail/index.js
 Page({
+  back() { wx.navigateBack(); },
   data: {
     type: "",
     envId: "",

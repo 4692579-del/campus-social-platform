@@ -5,11 +5,12 @@ const square = require('../../services/square');
 const { postPreview, postView } = require('../../utils/post-view');
 const postActions = require('../../utils/post-actions');
 const postRemovalMotion = require('../../utils/post-removal-motion');
-const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
+const { labelIndicator } = require('../../utils/label-indicator');
 const postImages = require('../../services/post-images');
 const publicProfile = require('../../utils/public-profile');
 const { navigationLayout, defaultGeometry, navigationState, pullState } = require('../../utils/profile-navigation');
 const { CYCLE, REFILL, clamp } = require('../../utils/cui-refresh-drawing');
+const PROFILE_PULL_MOTION_MS = 220;
 
 const userReportReasons = [
   { key: 'spam', label: '垃圾广告' },
@@ -44,7 +45,7 @@ Page({
     navTop: 28, navButtonHeight: 32, navHeight: 72, searchLeft: 68, navTitleInset: 116,
     coverHeight: 202, navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0, postCountText: '帖子',
     coverArtHeight: 250, pullMax: 48, pullThreshold: 30,
-    profilePullOffset: 0, pullOpacity: 0, pullDragging: false, profileRefreshing: false, profileRefreshPhase: 'idle',
+    profilePullOffset: 0, pullDragging: false, profileRefreshing: false, profileRefreshPhase: 'idle',
     menuOpen: false, confirmingLogout: false, composerOpen: false, profileUserMenuPulsing: false,
     authChecking: true, loginSheetOpen: false,
     menuItems, utilityMenuItems,
@@ -68,7 +69,11 @@ Page({
     this._menuSource = [...pages.slice(0, -1)].reverse().find(page => typeof page.prepareMenuReturn === 'function');
     this.updateNavigationLayout();
     const cached = userService.getCachedUser();
-    if (options.accountId !== undefined && (!cached || cached.accountId !== options.accountId)) { this.initializePublicProfile(options.accountId); return; }
+    if (options.accountId !== undefined && (!cached || cached.accountId !== options.accountId)) {
+      this.initializePublicProfile(options.accountId);
+      this.syncContentIndicator();
+      return;
+    }
     if (cached) this.applyUser(cached);
   },
   onUnload() {
@@ -83,7 +88,9 @@ Page({
     const bar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (bar) bar.setData({ composerOpen: false });
     this.stopPostUpdates();
-    this.prepareMenuSourceReturn();
+    // switchTab removes the profile instead of returning to its menu source.
+    if (this._openingSearch) this._menuSource?.abandonMenuReturn?.();
+    else this.prepareMenuSourceReturn();
     this._menuSource = null;
     this.resetProfilePull();
     this.clearProfileScrollSync();
@@ -99,7 +106,6 @@ Page({
   },
   onHide() {
     this._profileTabMenuMeasure = null;
-    this._indicatorMeasure = (this._indicatorMeasure || 0) + 1;
     this.finishPostRemoval();
     this.resetProfileUserMenu();
     this._videoRequest = null;
@@ -138,25 +144,25 @@ Page({
     this.syncNavigation();
     this.updateNavigationScroll();
     this.measureProfileNavigation();
-    this.measureContentIndicator();
+    this.syncContentIndicator();
     this.scheduleProfileScrollSync();
     return this.refresh(false);
   },
-  onReady() { this.syncNavigation(); this.measureProfileNavigation(); this.measureContentIndicator(); },
-  onResize() { this.finishPostRemoval(); this._profileUserMenuMeasurement = null; this._profileTabMenuMeasure = null; this.closePostPopover(true); this.updateNavigationLayout(); this.measureProfileNavigation(); this.measureContentIndicator(true); },
+  onReady() { this.syncNavigation(); this.measureProfileNavigation(); },
+  onResize() { this.finishPostRemoval(); this._profileUserMenuMeasurement = null; this._profileTabMenuMeasure = null; this.closePostPopover(true); this.updateNavigationLayout(); this.measureProfileNavigation(); },
   contentIndicatorState(index = this.data.contentIndex) {
-    const hasMediaArrow = index === 3 && !this.data.profileBlocked;
-    const width = index === 0 && !this.data.isVisitor ? 140 : hasMediaArrow ? 146 : 104;
+    const tab = this.data.contentTabs[index];
+    const hasPostsArrow = tab.key === 'posts' && !this.data.isVisitor;
+    const hasMediaArrow = tab.key === 'album' && !this.data.profileBlocked;
+    const textLength = tab.key === 'album' && this.data.mediaTab === 'videos' ? 2 : tab.label.length;
+    // 与标签展开后的文字槽和可见箭头等宽，不读取过渡中的中间尺寸。
+    const width = 40 + 12 + 26 * textLength + (hasPostsArrow ? 36 : hasMediaArrow ? 42 : 0);
     return labelIndicator(this, index, this.data.contentIndex, this.data.contentTabs.length, width, hasMediaArrow ? -3 : 0);
   },
-  measureContentIndicator(reset = false) {
-    if (reset) this._indicatorLabels = null;
-    measureIndicator(this, wx, '.content-tabs', [
-      '.content-tab.selected .content-tab-icon',
-      '.content-tab.selected .content-tab-label',
-      '.content-tab.selected .tab-dropdown-chevron',
-    ],
-      this.data.contentIndex, () => this.contentIndicatorState());
+  syncContentIndicator() {
+    if (this._unloaded || this._visible === false) return;
+    const patch = this.contentIndicatorState();
+    if (this.data.labelIndicatorStyle !== patch.labelIndicatorStyle) this.setData(patch);
   },
   updateNavigationLayout() {
     let info = {}, capsule;
@@ -300,26 +306,24 @@ Page({
   paintProfilePull() {
     if (!this._pullGesture || !this._pullGesture.active || this._unloaded || this._visible === false) return;
     this._pullFrameAt = Date.now();
-    const state = pullState(this._pullDistance, this.data.pullMax, this.data.pullThreshold);
+    const state = pullState(this._pullDistance, this.data.pullMax);
     const changed = Object.fromEntries(Object.entries(state).filter(([key, value]) => this.data[key] !== value));
     if (this.data.profileRefreshPhase !== 'pulling') changed.profileRefreshPhase = 'pulling';
     if (Object.keys(changed).length) this.setData(changed);
-    this.paintProfileCui({ phase: 'pulling', progress: clamp(state.profilePullOffset / this.data.pullThreshold) });
+    this.paintProfileCui({ phase: 'pulling', progress: clamp(state.profilePullOffset / this.data.pullThreshold), clipBottom: state.profilePullOffset });
   },
   finishProfilePull() {
     const active = this._pullGesture && this._pullGesture.active;
     this.clearPullFrame();
     this.scheduleProfileScrollSync();
     if (!active) { this._pullGesture = null; return; }
-    const state = pullState(this._pullDistance, this.data.pullMax, this.data.pullThreshold);
+    const state = pullState(this._pullDistance, this.data.pullMax);
     this._pullGesture = null;
-    this.setData({ profilePullOffset: 0, pullDragging: false, pullOpacity: 0 });
-    if (state.profilePullOffset >= this.data.pullThreshold) return this.refreshProfilePosts();
+    if (state.profilePullOffset >= this.data.pullThreshold && this.data.user && !this.interactionBlocked()) return this.refreshProfilePosts();
     this.returnProfileCui();
   },
   cancelProfilePull() {
     this._pullGesture = null; this.clearPullFrame();
-    this.setData({ profilePullOffset: 0, pullDragging: false, pullOpacity: 0 });
     if (!this.data.profileRefreshing) this.returnProfileCui();
     this.scheduleProfileScrollSync();
   },
@@ -334,23 +338,27 @@ Page({
     this._profileReturnTimer = null;
   },
   returnProfileCui() {
-    if (this.data.profileRefreshPhase !== 'pulling') return;
+    if (this.data.profileRefreshPhase !== 'pulling') {
+      if (this.data.pullDragging) this.resetProfilePull();
+      return;
+    }
     this.clearProfileReturn();
     const visual = this._profileCuiVisual || {}, duration = Math.max(160, Math.round((visual.progress || 0) * 440));
-    this.setData({ profileRefreshPhase: 'returning' });
-    this.paintProfileCui({ phase: 'returning', duration, startedAt: Date.now() });
+    this.paintProfileCui({ phase: 'returning', progress: visual.progress, duration, startedAt: Date.now(),
+      reveal: { from: this.data.profilePullOffset, to: 0, duration: PROFILE_PULL_MOTION_MS } });
+    this.setData({ profilePullOffset: 0, pullDragging: false, profileRefreshPhase: 'returning' });
     this._profileReturnTimer = setTimeout(() => {
       this._profileReturnTimer = null;
       if (this._unloaded || this._visible === false || this.data.profileRefreshPhase !== 'returning') return;
       this.setData({ profileRefreshPhase: 'idle' }); this.paintProfileCui({ phase: 'idle' });
-    }, duration);
+    }, Math.max(duration, PROFILE_PULL_MOTION_MS));
   },
   resetProfilePull() {
     const request = this._profilePullRequest;
     this._profilePullRequest = null;
     if (request) for (const timer of request.timers) clearTimeout(timer);
     this.clearProfileReturn(); this._pullGesture = null; this.clearPullFrame();
-    this.setData({ profilePullOffset: 0, pullDragging: false, pullOpacity: 0, profileRefreshing: false, profileRefreshPhase: 'idle' });
+    this.setData({ profilePullOffset: 0, pullDragging: false, profileRefreshing: false, profileRefreshPhase: 'idle' });
     this.paintProfileCui({ phase: 'idle' });
   },
   profileRefreshCurrent(request) {
@@ -375,7 +383,13 @@ Page({
     this.scheduleProfileRefresh(request, Math.max(0, finishAt - elapsed), () => {
       this.setData({ profileRefreshPhase: 'refill' });
       this.paintProfileCui({ phase: 'refill', duration: REFILL, startedAt: Date.now() });
-      this.scheduleProfileRefresh(request, REFILL, () => this.resetProfilePull());
+      this.scheduleProfileRefresh(request, REFILL, () => {
+        this.paintProfileCui({ phase: 'closing', progress: 0, startedAt: Date.now(),
+          reveal: { from: this.data.profilePullOffset, to: 0, duration: PROFILE_PULL_MOTION_MS } });
+        this.setData({ profilePullOffset: 0, profileRefreshPhase: 'closing' }, () => {
+          if (this._profilePullRequest === request) this.scheduleProfileRefresh(request, PROFILE_PULL_MOTION_MS, () => this.resetProfilePull());
+        });
+      });
     });
   },
   async refreshProfilePosts() {
@@ -383,14 +397,19 @@ Page({
     this.clearProfileReturn();
     const request = this._profilePullRequest = { account: this.data.user._id, session: typeof userService.getSessionVersion === 'function' ? userService.getSessionVersion() : 0,
       target: this.data.profileAccountId, tab: this.data.selectedContent, timers: new Set(), startedAt: null, done: false };
-    this.setData({ profilePullOffset: 0, pullDragging: false, profileRefreshing: true, profileRefreshPhase: 'settling' });
-    this.paintProfileCui({ phase: 'settling', progress: 1 });
-    // 先让原有白色资料区域完成回位，再播放与首页同一时间轴的字母起伏。
-    this.scheduleProfileRefresh(request, 220, () => {
-      request.startedAt = Date.now();
-      this.setData({ profileRefreshPhase: 'loading' });
-      this.paintProfileCui({ phase: 'loading', startedAt: request.startedAt });
-      if (request.done) this.completeProfileRefresh(request);
+    const { profilePullOffset, pullMax } = this.data;
+    this.paintProfileCui({ phase: 'settling', progress: 1, clipBottom: profilePullOffset });
+    this.setData({ profilePullOffset: pullMax, pullDragging: false, profileRefreshing: true, profileRefreshPhase: 'settling' }, () => {
+      if (this._profilePullRequest !== request) return;
+      this.paintProfileCui({ phase: 'settling', progress: 1, startedAt: Date.now(),
+        reveal: { from: profilePullOffset, to: pullMax, duration: PROFILE_PULL_MOTION_MS } });
+      // 资料卡停在展开位置，等 Cui 字标完全露出后再播放起伏。
+      this.scheduleProfileRefresh(request, PROFILE_PULL_MOTION_MS, () => {
+        request.startedAt = Date.now();
+        this.setData({ profileRefreshPhase: 'loading' });
+        this.paintProfileCui({ phase: 'loading', startedAt: request.startedAt });
+        if (request.done) this.completeProfileRefresh(request);
+      });
     });
     this.refreshOwnLikes(true);
     try { if (this.data.selectedContent === 'replies') { const history = this.selectComponent('#profile-replies'); if (history) await history.load(true); } else if (this.data.selectedContent === 'album') await this.loadProfileMedia(true); else if (this.data.selectedContent === 'reposts') await this.loadOwnQuotes(true); else await this.loadOwnPosts(true); }
@@ -608,6 +627,7 @@ Page({
     return true;
   },
   backToHome() {
+    if (this._openingSearch) return;
     if (this.data.isVisitor) return this.backFromPublicProfile();
     if (this._returningHome || this._unloaded) return;
     this._returningHome = true;
@@ -633,7 +653,7 @@ Page({
     else navigate();
   },
   openSearch() {
-    if (this.interactionBlocked() || this._openingSearch || this._unloaded || this._visible === false) return;
+    if (this.interactionBlocked() || this._openingSearch || this._returningHome || this._unloaded || this._visible === false) return;
     const id = this.data.isVisitor ? this.data.profileAccountId : this.data.user && this.data.user.accountId;
     if (this.data.isVisitor && !/^[1-9][0-9]{7}$/.test(id || '')) return;
     const ticket = typeof userService.stageProfileSearch === 'function' ? userService.stageProfileSearch(id) : null;
@@ -672,7 +692,6 @@ Page({
     this._profileTabMenuMeasure = null;
     if (profileTabMenus[this.data.postPopover?.kind]) this.closePostPopover(true);
     this.setData({ selectedContent: tab.key, contentIndex, ...this.contentIndicatorState(contentIndex), emptyText: tab.empty });
-    this.measureContentIndicator();
     if (this.data.profileBlocked) return;
     if (tab.key === 'posts' && this.data.postScope === 'square') this.loadOwnPosts();
     if (tab.key === 'reposts') return this.loadOwnQuotes();
@@ -683,11 +702,10 @@ Page({
     const menu = profileTabMenus[kind];
     if (!menu || typeof this.createSelectorQuery !== 'function') return;
     const view = this._viewVersion || 0, session = userService.getSessionVersion();
-    const selected = this.data.selectedContent;
     const current = () => this.currentView(view) && userService.getSessionVersion() === session &&
-      this.data.selectedContent === selected && !this.interactionBlocked() && !this.data.menuOpen &&
+      this.data.selectedContent === menu.tab && !this.interactionBlocked() && !this.data.menuOpen &&
       !this.data.commentPostId && !this.data.profileBlocked && !this.data.profileUnavailable &&
-      (kind !== 'posts' || (!this.data.isVisitor && selected === 'posts'));
+      (kind !== 'posts' || !this.data.isVisitor);
     if (!current() || this._postMenuBusy || this._profileUserMenu || this._postRemoval) return;
     if (this.data.postPopover?.kind === kind) { this.closePostPopover(); return; }
     if (this.data.postPopover || this._profileTabMenuMeasure) return;
@@ -695,10 +713,9 @@ Page({
     this.resetProfilePull();
     this.stopProfileVideo();
     const selector = `.content-tab-${menu.tab}`;
-    const [anchor, tab, indicator, icon, label] = await new Promise(resolve => {
+    const [anchor, indicator, icon, label] = await new Promise(resolve => {
       const query = this.createSelectorQuery();
       query.select(selector + ' .tab-dropdown-chevron').boundingClientRect();
-      query.select(selector).boundingClientRect();
       query.select('.content-tab-indicator').boundingClientRect();
       query.select(selector + ' .content-tab-icon').boundingClientRect();
       query.select(selector + ' .content-tab-label').boundingClientRect();
@@ -706,11 +723,9 @@ Page({
     });
     if (this._profileTabMenuMeasure !== ticket) return;
     this._profileTabMenuMeasure = null;
-    if (!current() || this.data.postPopover || !anchor?.width || !tab?.width || !Number.isFinite(indicator?.bottom)) return;
+    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(indicator?.bottom)) return;
     const parts = [anchor, icon, label].filter(part => part?.width > 0);
-    const center = selected === menu.tab
-      ? (Math.min(...parts.map(part => part.left)) + Math.max(...parts.map(part => part.left + part.width))) / 2
-      : tab.left + tab.width / 2;
+    const center = (Math.min(...parts.map(part => part.left)) + Math.max(...parts.map(part => part.left + part.width))) / 2;
     const choice = await this.openPostPopover(anchor, menu.options, menu.label, {
       kind, centered: true, selectedKey: this.data[menu.field],
       placement: { center, bottom: indicator.bottom, originY: (anchor.top + anchor.bottom) / 2, widthScale: 2 / 3 },
@@ -723,10 +738,8 @@ Page({
     if (this.data.selectedContent !== 'album') this.finishPostRemoval();
     this.resetProfilePull();
     const contentIndex = this.data.contentTabs.findIndex(tab => tab.key === 'album');
-    if (this._indicatorLabels) this._indicatorLabels[contentIndex] = undefined;
     this.setData({ mediaTab, selectedContent: 'album', contentIndex,
       ...this.contentIndicatorState(contentIndex), emptyText: this.data.contentTabs[contentIndex].empty });
-    this.measureContentIndicator();
     return this.loadProfileMedia();
   },
   openComments(event) {
@@ -1088,7 +1101,6 @@ Page({
         this.closeMenu();
         this.applyUser(null);
         this.setData({ error: '', selectedContent: 'posts', contentIndex: 0, ...this.contentIndicatorState(0), emptyText: '还没有发布动态' });
-        this.measureContentIndicator(true);
       },
       fail: () => {
         if (!this._unloaded && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });

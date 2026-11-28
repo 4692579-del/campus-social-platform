@@ -4,5 +4,4 @@
 .permission-note { font-size: 24rpx; margin-top: 20rpx; }
 .verified { color: #3d63c6; }
 .module-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 22rpx; }
-.back-button { margin-top: 24rpx; }
 .review-entry { margin-top: 24rpx; }

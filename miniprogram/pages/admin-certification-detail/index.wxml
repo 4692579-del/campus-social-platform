@@ -1,3 +1,4 @@
+<navigation-header title="认证申请详情" back-label="返回审核列表" back-disabled="{{saving || confirming}}" bind:back="backToList" />
 <view class="cs-page">
   <view class="cs-error" wx:if="{{error}}">{{error}}</view>
   <view class="notice" wx:if="{{notice}}">{{notice}}</view>
@@ -35,5 +36,4 @@
     </block>
   </block>
   <button class="cs-secondary" wx:if="{{!loading}}" bindtap="loadDetail" disabled="{{saving || confirming}}">重新读取申请</button>
-  <button class="cs-secondary back-button" bindtap="backToList" disabled="{{saving || confirming}}">返回审核列表</button>
 </view>

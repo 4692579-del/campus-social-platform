@@ -193,7 +193,7 @@ test('删除本人的详情后清理正文与评论，不多跳页面；远端�
   await choosePostMenu(f.page, 'delete');
   await deletion;
   assert.equal(f.page.data.posts.length, 0); assert.equal(f.calls.at(-1).type, 'delete');
-  assert.equal(f.routes.length, 0); assert.equal(f.toasts.at(-1), '动态已删除');
+  assert.equal(f.routes.length, 0); assert.deepEqual(f.toasts, []);
   const missing = fixture({ cached: post, detail: () => { throw Object.assign(new Error('不存在'), { code: 'POST_NOT_FOUND' }); } });
   await missing.start(); assert.equal(missing.page.data.posts.length, 0); assert.equal(missing.page.data.unavailable, true);
 });

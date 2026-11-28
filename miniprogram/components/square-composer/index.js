@@ -5,16 +5,22 @@ const { token } = require('../../utils/post-view');
 const media = require('../../services/post-images');
 const { declarations, declarationKey } = require('../../utils/content-declaration');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
+const { glassStyle, readTransparency } = require('../../utils/dock-transparency');
+const SETTINGS_MENU_CLOSE_MS = 200;
+const SETTINGS_SHEET_CLOSE_MS = 260;
+const KEYBOARD_MOTION_MS = 250;
+const KEYBOARD_RESIZE_GRACE_MS = 400;
 
 Component({
   properties: { initialQuote: Object, quoteOwnerId: String },
   data: { editorReady: false, user: null, content: '', images: [], count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
-    viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 92, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, closing: false,
-    panel: '', exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
+    viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 92, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
+    panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
+    menuGlassStyle: '',
     audiences: [{ key: 'anyone', label: '任何人' }, { key: 'friends', label: '我的萃友' },
       { key: 'followers', label: '我的粉丝' }, { key: 'following', label: '我的关注' }],
-    declarations,
+    declarationOptions: declarations,
     quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '',
     loginSheetOpen: false, loginLoading: false, loginError: '', emojiOpen: false, emojiChoices, editorCursor: -1 },
   lifetimes: {
@@ -26,6 +32,7 @@ Component({
       this._authVersion = (this._authVersion || 0) + 1;
       clearTimeout(this._closeTimer);
       clearTimeout(this._limitHintTimer);
+      this.resetSettingsClose();
     },
   },
   pageLifetimes: {
@@ -37,6 +44,7 @@ Component({
       this.cancelOptimization();
       this.hideLimitHint();
       this.closeOptimizeHelp();
+      if (this.data.panel === 'settings' || this.data.panel === 'destination' || this.data.settingsSheetClosing) this.finishPanelClose();
       this.setData({ keyboardHeight: 0, editorFocused: false, editorFocusRequested: false });
     },
     show() {
@@ -44,11 +52,12 @@ Component({
       this._pageHidden = false;
       const current = users.getCachedUser();
       if ((current && current._id) !== (this.data.user && this.data.user._id)) {
+        if (!current && this.data.panel) this.finishPanelClose();
         this._quoteSequence = (this._quoteSequence || 0) + 1;
         if (!current) { this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
-        else { this.cancelOptimization(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this.setData({ editorReady: false, user: null, content: '', images: [], declaration: 'none', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], exitConfirmVisible: false }); this.requestLogin(); }
+        else { this.cancelOptimization(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this.setData({ editorReady: false, user: null, content: '', images: [], declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
       }
     },
   },
@@ -91,6 +100,7 @@ Component({
       const changed = this._editorOwnerId !== user._id;
       this._editorOwnerId = user._id;
       if (changed) {
+        if (this.data.panel) this.finishPanelClose();
         this.closeEmoji(); this._editorSelection = null;
         this._quoteSequence = (this._quoteSequence || 0) + 1;
         this._savedQuoteId = '';
@@ -102,7 +112,7 @@ Component({
         this._savedImages = []; this._knownUploads = new Set();
         this.setData({ images: [], declaration: 'none', noticeOrder: [], optimizeHelpVisible: false });
         this.setContent(''); this._requestId = null;
-        this.setData({ replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none', panel: '', exitConfirmVisible: false, error: '', optimizeError: '', canUndoOptimization: false });
+        this.setData({ replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none', settingsCustomized: false, panel: '', exitConfirmVisible: false, error: '', optimizeError: '', canUndoOptimization: false });
       }
       this.setData({ user });
       if (!changed) return;
@@ -117,7 +127,7 @@ Component({
           this._knownUploads = new Set(images.flatMap(image => [image.fileID, ...(image.poster ? [image.poster.fileID] : [])]));
           this._savedDeclaration = declarationKey(draft.declaration);
           this._savedQuoteId = /^p_[a-f0-9]{40}$/.test(draft.quotePostId || '') ? draft.quotePostId : '';
-          this.setData({ images, declaration: this._savedDeclaration, ...this.noticeState(false, this._savedDeclaration) });
+          this.setData({ images, declaration: this._savedDeclaration, settingsCustomized: this._savedDeclaration !== 'none', ...this.noticeState(false, this._savedDeclaration) });
           this._savedContent = draft.content;
           this._requestId = draft.requestId || token();
           this.setContent(draft.content);
@@ -422,49 +432,108 @@ Component({
       if (Object.keys(patch).length) this.setData(patch);
     },
     keyboard(event) {
-      if (this._unloaded || this._closing || this.data.panel || this.data.exitConfirmVisible) return;
-      const keyboardHeight = Math.max(0, Number(event.detail.height) || 0);
-      if (keyboardHeight === this.data.keyboardHeight) return;
-      const patch = { keyboardHeight };
+      if (this._unloaded || this._closing || this._pageHidden || this.data.panel || this.data.exitConfirmVisible) return;
+      const keyboardHeight = Number(event.detail.height);
+      if (!Number.isFinite(keyboardHeight) || keyboardHeight < 0 || keyboardHeight === this.data.keyboardHeight) return;
+      const duration = Number(event.detail.duration);
+      const durationMs = duration > 0 && duration <= 1 ? duration * 1000 : duration;
+      const keyboardMotionMs = durationMs > 0 && durationMs <= 1000 ? durationMs : KEYBOARD_MOTION_MS;
+      const patch = { keyboardHeight, keyboardMotionMs };
       if (!keyboardHeight) {
-        this._editorFocusUntil = 0;
+        this.holdViewportDuringKeyboardClose(keyboardMotionMs);
         if (this.data.editorFocusRequested) patch.editorFocusRequested = false;
       }
       this.setData(patch);
     },
+    holdViewportDuringKeyboardClose(duration) {
+      // 键盘高度归零时，窗口可能仍处在收起过程的缩小状态。
+      this._editorFocusUntil = Date.now() + Math.max(KEYBOARD_RESIZE_GRACE_MS, duration);
+    },
     openPanel(event) {
-      if (this.busy() || this.data.loginSheetOpen || this.data.exitConfirmVisible) return;
+      if (this.busy() || this._pageHidden || this.data.settingsSheetClosing || this.data.loginSheetOpen || this.data.exitConfirmVisible) return;
       const panel = event.currentTarget.dataset.panel;
-      if (!['options', 'declaration'].includes(panel)) return;
+      if (!['settings', 'options', 'declaration', 'destination'].includes(panel)) return;
+      const activePanel = this.data.panel;
+      if (activePanel === 'destination') {
+        if (panel === activePanel) this.dismissPopover();
+        return;
+      }
+      if (panel === 'destination' && (!this.data.user || activePanel)) return;
+      if (activePanel === 'settings') {
+        this.dismissPopover(panel === 'settings' ? '' : panel);
+        return;
+      }
+      if (panel === activePanel) return;
       this.closeOptimizeHelp();
       this.closeEmoji();
+      if (this.data.keyboardHeight || this.data.editorFocused || this.data.editorFocusRequested) {
+        this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
+      }
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
-      this._editorFocusUntil = 0;
-      this.setData({ panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false });
+      const patch = { panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false };
+      if (panel === 'settings' || panel === 'destination') patch.menuGlassStyle = glassStyle(readTransparency(wx));
+      this.setData(patch);
     },
-    closePanel() { this.setData({ panel: '' }); },
+    dismissPopover(nextPanel = '') {
+      this.animateSettingsClose({ settingsMenuClosing: true }, SETTINGS_MENU_CLOSE_MS, () => {
+        this.setData({ panel: nextPanel, settingsMenuClosing: false });
+      });
+    },
+    animateSettingsClose(patch, duration, finish) {
+      if (this._settingsClose) return;
+      const close = this._settingsClose = {};
+      this.setData(patch, () => {
+        if (this._settingsClose !== close) return;
+        close.timer = setTimeout(() => {
+          if (this._settingsClose !== close) return;
+          this._settingsClose = null;
+          finish();
+        }, duration);
+      });
+    },
+    resetSettingsClose() {
+      clearTimeout(this._settingsClose?.timer);
+      this._settingsClose = null;
+    },
+    closePanel() {
+      if (this.data.panel === 'settings' || this.data.panel === 'destination') {
+        this.dismissPopover();
+        return;
+      }
+      if (this.data.panel !== 'options' && this.data.panel !== 'declaration') return;
+      this.animateSettingsClose({ settingsSheetClosing: true }, SETTINGS_SHEET_CLOSE_MS, () => this.finishPanelClose());
+    },
+    finishPanelClose() {
+      this.resetSettingsClose();
+      const { replyAudience, viewAudience, declaration } = this.data;
+      const settingsCustomized = replyAudience !== 'anyone' || viewAudience !== 'anyone' || declaration !== 'none';
+      this.setData({ panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized });
+    },
     selectAudience(event) {
+      if (this.data.settingsSheetClosing) return;
       const value = event.currentTarget.dataset.key;
       if (this.data.audiences.some(item => item.key === value)) this.setData({ replyAudience: value });
     },
     selectViewAudience(event) {
+      if (this.data.settingsSheetClosing) return;
       const value = event.currentTarget.dataset.key;
       if (this.data.audiences.some(item => item.key === value)) this.setData({ viewAudience: value });
     },
     selectDeclaration(event) {
-      const value = event.currentTarget.dataset.key;
-      if (this.busy() || this.data.declaration === value || !this.data.declarations.some(item => item.key === value)) return;
+      const declaration = event.currentTarget.dataset.key;
+      if (this.busy() || this.data.settingsSheetClosing || this.data.declaration === declaration || !this.data.declarationOptions.some(item => item.key === declaration)) return;
       this._requestId = token();
-      this.setData({ declaration: value, ...this.noticeState(this.data.canOptimize, value) });
+      this.setData({ declaration, ...this.noticeState(this.data.canOptimize, declaration) });
     },
     finishClose(published = false) {
       if (this._closing || this._unloaded) return;
+      this.resetSettingsClose();
       this.cancelOptimization();
       this.closeEmoji();
       this.hideLimitHint();
       this._closing = true;
       this._authVersion = (this._authVersion || 0) + 1;
-      this.setData({ closing: true, editorFocused: false, editorFocusRequested: false, panel: '', exitConfirmVisible: false, loginSheetOpen: false });
+      this.setData({ closing: true, editorFocused: false, editorFocusRequested: false, panel: '', settingsMenuClosing: false, settingsSheetClosing: false, exitConfirmVisible: false, loginSheetOpen: false });
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       this._closeTimer = setTimeout(() => { if (!this._unloaded) this.triggerEvent('close', { published }); }, 260);
     },
@@ -528,10 +597,14 @@ Component({
     },
     cancel() {
       if (this.busy() || this.data.exitConfirmVisible) return;
+      if (this.data.panel) { this.closePanel(); return; }
       this.cancelOptimization();
       this.closeEmoji();
       const imageKeys = this.data.images.map(image => image.fileID || image.key);
       if ((this.data.content.length || this.data.images.length || this.data.quotePostId) && (this.data.content !== (this._savedContent || '') || this.data.declaration !== (this._savedDeclaration || 'none') || JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) || this.data.quotePostId !== (this._savedQuoteId || ''))) {
+        if (this.data.keyboardHeight || this.data.editorFocused || this.data.editorFocusRequested) {
+          this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
+        }
         this.setData({ exitConfirmVisible: true, panel: '', keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, error: '' });
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
         return;

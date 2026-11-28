@@ -3,11 +3,12 @@ const square = require('../../services/square');
 const media = require('../../services/post-images');
 const { postView } = require('../../utils/post-view');
 const { rowView } = require('../../utils/comment-threads');
+const commentPress = require('../../utils/comment-press');
 const popup = (name, args) => new Promise((resolve, reject) => wx[name]({ ...args, success: resolve, fail: reject }));
 
 Component({
   properties: { active: Boolean, viewer: Object, accountId: String },
-  data: { items: [], loading: false, error: '', hasMore: false },
+  data: { items: [], loading: false, error: '', hasMore: false, pressedCommentId: '' },
   observers: { 'active, viewer, accountId': function () { if (this._ready) this.sync(); } },
   lifetimes: {
     attached() {
@@ -19,22 +20,25 @@ Component({
       });
       return this.sync();
     },
-    detached() { this._dead = true; if (this._stop) this._stop(); },
+    detached() { this._dead = true; this.cancelCommentPress(); if (this._stop) this._stop(); },
   },
   pageLifetimes: {
-    hide() { this._hidden = true; },
+    hide() { this._hidden = true; this.cancelCommentPress(); },
     show() { this._hidden = false; if (this._ready) return this.sync(); },
   },
   methods: {
+    ...commentPress,
     current(version = this._version) { return !this._dead && version === users.getSessionVersion(); },
     sync() {
       const version = users.getSessionVersion();
       const target = this.data.accountId || '';
       if (version !== this._version || target !== this._target) {
+        this.cancelCommentPress();
         this._target = target;
         this._version = version; this._request = null; this._cursor = '';
         this.setData({ items: [], loading: false, error: '', hasMore: false });
       }
+      if (!this.data.active) this.cancelCommentPress();
       this.showCached();
       if (this.data.active && users.getCachedUser() && !this._hidden) return this.load();
     },
@@ -107,10 +111,14 @@ Component({
       try { await square.commentState(item.postId, row._id, kind, kind === 'like' ? Boolean(row.folded || !row.liked) : !row.folded, row); }
       catch (error) { if (this.current(version)) wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' }); }
     },
+    commentForMenu(id) {
+      if (this.data.accountId || !this.data.active || this._menuBusy || !this.current() || this._hidden) return null;
+      const item = this.data.items.find(row => row._id === id);
+      return item && !item.reply.author.isAI ? item : null;
+    },
     async manageComment(event) {
-      const item = this.entry(event);
-      if (this.data.accountId) return;
-      if (!item || item.reply.author.isAI || this._menuBusy || !this.current() || this._hidden) return;
+      const item = this.commentForMenu(event.currentTarget.dataset.id);
+      if (!item) return;
       const version = this._version;
       this._menuBusy = true;
       try {

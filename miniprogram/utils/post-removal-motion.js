@@ -3,14 +3,17 @@ const { cardPixels } = require('./post-removal-pixels');
 const { SWEEP_MS, GRAIN_LIFE_MS, UPWARD_ROOM, createSandFrame, paintSand } = require('./post-removal-sand');
 
 const REFLOW_DURATION = 480;
-const MEASURE_TIMEOUT = 200;
-const CAPTURE_TIMEOUT = 2000;
-const PREPARE_TIMEOUT = 1050;
+const PREPARE_TIMEOUT = 6000;
+const START_TIMEOUT = 1200;
 const ANIMATION_GRACE = 50;
-const FADE_DURATION = 180;
 
 function removalOwner(page) {
   return page.followSessionKey?.() ?? `${page.data.user?._id || ''}:${users.getSessionVersion()}`;
+}
+
+function ownsRemoval(page, motion) {
+  return page._postRemoval === motion && page.currentView(motion.view) &&
+    page.postRemovalTarget(motion.id) === motion.target && removalOwner(page) === motion.owner;
 }
 
 function clearRemoval(page) {
@@ -19,8 +22,10 @@ function clearRemoval(page) {
   page._postRemoval = null;
   clearTimeout(motion.timer);
   if (motion.frame !== undefined) motion.canvas?.cancelAnimationFrame?.(motion.frame);
+  motion.resolveReady?.(false);
+  motion.resolveStarted?.(false);
   if (page._unloaded) return;
-  motion.remove();
+  if (motion.confirmed) motion.remove();
   page.setData({ postRemoval: null });
   if (motion.feedUpdated && page.currentView(motion.view) && motion.owner === removalOwner(page)) page.restorePostRemovalFeed(motion);
 }
@@ -35,140 +40,156 @@ function removalArea(page, rect) {
     canvasHeight: Math.ceil(height + top - canvasTop + 3) };
 }
 
-function runSweep(page, motion, area, canvas, pixels) {
-  if (page._postRemoval !== motion || motion.phase !== 'prepare') return;
-  clearTimeout(motion.timer);
-  let frame;
-  if (pixels?.surface && typeof canvas?.requestAnimationFrame === 'function') {
-    try {
-      const ratio = Math.min(wx.getWindowInfo?.().pixelRatio || 1, 2);
-      canvas.width = Math.ceil(area.width * ratio);
-      canvas.height = Math.ceil(area.canvasHeight * ratio);
-      const ctx = canvas.getContext('2d');
-      ctx.scale(ratio, ratio);
-      frame = createSandFrame(ctx, canvas, pixels, area);
-      paintSand(frame, 0);
-    } catch (_) { frame = null; }
+function prepareSweep(canvas, pixels, area) {
+  if (!pixels?.surface || typeof canvas?.requestAnimationFrame !== 'function') return;
+  const ratio = Math.min(wx.getWindowInfo?.().pixelRatio || 1, 2);
+  canvas.width = Math.ceil(area.width * ratio);
+  canvas.height = Math.ceil(area.canvasHeight * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio, ratio);
+  const frame = createSandFrame(ctx, canvas, pixels, area);
+  paintSand(frame, 0);
+  return frame;
+}
+
+async function captureSweep(page, card, rect, area, current) {
+  const surface = new Promise(resolve => {
+    const query = page.createSelectorQuery();
+    query.select('#post-removal-canvas').fields({ node: true });
+    query.exec(result => resolve(result?.[0]?.node));
+  });
+  const [canvas, firstCapture] = await Promise.all([surface, cardPixels(card, rect, area, current)]);
+  if (!canvas || !current()) return;
+  const pixels = firstCapture || await cardPixels(card, rect, area, current);
+  if (!current()) return;
+  const sand = prepareSweep(canvas, pixels, area);
+  if (sand) return { canvas, sand };
+}
+
+function animationFinished(page, motion) {
+  if (page._postRemoval !== motion) return;
+  if (motion.confirmed) {
+    page.finishPostRemoval();
+    return;
   }
-  const duration = frame ? SWEEP_MS + GRAIN_LIFE_MS : FADE_DURATION;
+  clearTimeout(motion.timer);
+  if (motion.frame !== undefined) motion.canvas?.cancelAnimationFrame?.(motion.frame);
+  motion.frame = undefined;
+  motion.canvas = null;
+  motion.sand = null;
+  motion.phase = 'pending';
+  page.setData({ 'postRemoval.phase': 'pending' });
+}
+
+function runSweep(page, motion, resolve) {
+  const { sand, canvas } = motion;
+  const duration = SWEEP_MS + GRAIN_LIFE_MS;
   motion.phase = 'scatter';
-  motion.canvas = frame ? canvas : null;
-  motion.startedAt = Date.now();
+  const settleStart = started => {
+    if (!motion.resolveStarted) return;
+    clearTimeout(motion.timer);
+    motion.resolveStarted = null;
+    resolve(started);
+  };
+  motion.resolveStarted = settleStart;
+  motion.timer = setTimeout(() => settleStart(false), START_TIMEOUT);
   const finish = () => {
     if (page._postRemoval !== motion) return;
-    if (motion.phase !== 'scatter') { page.finishPostRemoval(); return; }
+    if (motion.phase !== 'scatter') { animationFinished(page, motion); return; }
     page.advancePostRemoval(motion);
-    if (motion.canvas) motion.timer = setTimeout(() => page.finishPostRemoval(), REFLOW_DURATION + ANIMATION_GRACE);
+    motion.timer = setTimeout(() => animationFinished(page, motion), REFLOW_DURATION + ANIMATION_GRACE);
   };
-  motion.timer = setTimeout(finish, duration + ANIMATION_GRACE * 2);
-  page.setData({ 'postRemoval.phase': 'scatter', 'postRemoval.tiles': Boolean(frame) }, () => {
-    if (page._postRemoval !== motion || motion.phase !== 'scatter') return;
-    clearTimeout(motion.timer);
-    motion.timer = setTimeout(finish, duration + ANIMATION_GRACE);
-    if (!frame) return;
+  page.setData({ 'postRemoval.phase': 'scatter' }, () => {
+    if (page._postRemoval !== motion || !motion.resolveStarted) return;
     motion.startedAt = Date.now();
+    const failed = () => {
+      if (motion.resolveStarted) settleStart(false);
+      else finish();
+    };
+    const requestFrame = () => {
+      try { motion.frame = canvas.requestAnimationFrame(tick); } catch (_) { failed(); }
+    };
     const tick = () => {
       motion.frame = undefined;
       if (page._postRemoval !== motion || !motion.canvas) return;
       const elapsed = Date.now() - motion.startedAt;
-      if (elapsed >= duration && motion.phase === 'reflow') { page.finishPostRemoval(); return; }
-      paintSand(frame, elapsed);
-      if (frame.released === frame.tiles.length) page.advancePostRemoval(motion);
-      motion.frame = canvas.requestAnimationFrame(tick);
+      if (elapsed >= duration && motion.phase === 'reflow') { animationFinished(page, motion); return; }
+      try { paintSand(sand, elapsed); }
+      catch (_) { failed(); return; }
+      if (motion.resolveStarted && sand.flying.length) {
+        settleStart(true);
+        motion.timer = setTimeout(finish, Math.max(0, duration - elapsed) + ANIMATION_GRACE);
+      }
+      if (sand.released === sand.tiles.length) page.advancePostRemoval(motion);
+      requestFrame();
     };
-    motion.frame = canvas.requestAnimationFrame(tick);
+    requestFrame();
   });
 }
 
 module.exports = {
   prepareDeletedPost(id) {
     const target = this.postRemovalTarget(id);
-    if (!target || typeof this.createSelectorQuery !== 'function') return;
-    const card = this.selectComponent?.('#' + target + '-post-' + id);
-    if (!card) return;
-    const view = this._viewVersion || 0, owner = removalOwner(this);
-    let active = true;
-    const current = () => active && this.currentView(view) && this.postRemovalTarget(id) === target && removalOwner(this) === owner;
-    return new Promise(resolve => {
-      const done = value => { active = false; clearTimeout(timer); resolve(value); };
-      const timer = setTimeout(done, CAPTURE_TIMEOUT);
-      this.createSelectorQuery().select('#' + target + '-row-' + id).boundingClientRect(rect => {
-        const area = current() && removalArea(this, rect);
-        if (!area) { done(); return; }
-        cardPixels(card, rect, area, current).then(pixels => done({ rect, area, pixels }), () => done());
-      }).exec();
-    }).catch(() => undefined);
-  },
-  animateDeletedPost(id, remove, prepared) {
-    const target = this.postRemovalTarget(id);
-    if (!target || this.data.pullRefreshing || this.data.profileRefreshing || this.data.menuOpen || this.data.commentPostId ||
+    if (!target || this._postRemoval || this.data.pullRefreshing || this.data.profileRefreshing || this.data.menuOpen || this.data.commentPostId ||
         this.data.authorMenu || this.data.postPopover ||
         this.interactionBlocked() ||
-        typeof this.createSelectorQuery !== 'function') return false;
-    this.finishPostRemoval();
-    const motion = this._postRemoval = { id, target, remove, view: this._viewVersion || 0, owner: removalOwner(this) };
+        typeof this.createSelectorQuery !== 'function') return;
+    const motion = this._postRemoval = { id, target, phase: 'prepare', view: this._viewVersion || 0, owner: removalOwner(this) };
+    motion.ready = new Promise(resolve => {
+      motion.resolveReady = result => {
+        clearTimeout(motion.timer);
+        motion.resolveReady = null;
+        resolve(result);
+      };
+    });
+    const current = () => Boolean(motion.resolveReady && ownsRemoval(this, motion));
     const ready = rect => {
-      if (this._postRemoval !== motion) return;
+      if (!current()) return;
       const area = removalArea(this, rect);
-      if (!area) {
-        this.finishPostRemoval();
-        return;
-      }
-      clearTimeout(motion.timer);
-      motion.phase = 'prepare';
-      motion.timer = setTimeout(() => runSweep(this, motion, area), PREPARE_TIMEOUT);
       const card = this.selectComponent?.('#' + target + '-post-' + id);
-      const current = () => this._postRemoval === motion && motion.phase === 'prepare';
+      if (!area || !card) { motion.resolveReady(false); return; }
       this.setData({ postRemoval: {
         id, target, phase: 'prepare', height: rect.height, canvasTop: area.canvasTop, canvasHeight: area.canvasHeight,
-        fadeDuration: FADE_DURATION, reflowDuration: REFLOW_DURATION,
+        reflowDuration: REFLOW_DURATION,
       } }, () => {
         if (!current()) return;
-        if (!card) { runSweep(this, motion, area); return; }
-        const surface = new Promise(resolve => {
-          const query = this.createSelectorQuery();
-          query.select('#post-removal-canvas').fields({ node: true });
-          query.exec(result => resolve(result?.[0]?.node));
-        });
-        const readPixels = async () => {
-          const capture = await prepared;
+        captureSweep(this, card, rect, area, current).then(prepared => {
           if (!current()) return;
-          if (capture?.pixels && Math.abs(capture.rect.width - rect.width) < 1 && Math.abs(capture.rect.height - rect.height) < 1 &&
-              Math.abs(capture.area.top - area.top) < 1 && Math.abs(capture.area.height - area.height) < 1) return capture.pixels;
-          return cardPixels(card, rect, area, current);
-        };
-        Promise.all([surface, readPixels()]).then(
-          ([canvas, pixels]) => runSweep(this, motion, area, canvas, pixels),
-          () => runSweep(this, motion, area),
-        );
+          if (prepared) Object.assign(motion, prepared);
+          motion.resolveReady(Boolean(prepared));
+        }, () => {
+          if (current()) motion.resolveReady(false);
+        });
       });
     };
-    motion.timer = setTimeout(() => this.finishPostRemoval(), MEASURE_TIMEOUT);
-    this.createSelectorQuery().select('#' + target + '-row-' + id).boundingClientRect(ready).exec();
+    motion.timer = setTimeout(() => motion.resolveReady?.(false), PREPARE_TIMEOUT);
+    try {
+      this.createSelectorQuery().select('#' + target + '-row-' + id).boundingClientRect(ready).exec();
+    } catch (_) {
+      motion.resolveReady?.(false);
+    }
+    return motion;
+  },
+  async animateDeletedPost(motion, remove) {
+    const prepared = await motion.ready;
+    if (!ownsRemoval(this, motion)) return false;
+    if (!prepared) throw new Error('删除动效未准备好，请重试');
+    motion.remove = remove;
+    const started = await new Promise(resolve => runSweep(this, motion, resolve));
+    if (!ownsRemoval(this, motion)) return false;
+    if (!started) throw new Error('删除动效未能播放，请重试');
+    return started;
+  },
+  confirmPostRemoval(motion) {
+    if (this._postRemoval !== motion || !motion.remove || motion.owner !== removalOwner(this)) return false;
+    motion.confirmed = true;
+    if (motion.phase === 'pending') this.finishPostRemoval();
     return true;
   },
   advancePostRemoval(motion) {
     if (this._postRemoval !== motion || motion.phase !== 'scatter') return;
     motion.phase = 'reflow';
     this.setData({ 'postRemoval.phase': 'reflow' });
-    if (!motion.canvas) {
-      clearTimeout(motion.timer);
-      motion.timer = setTimeout(() => this.finishPostRemoval(), REFLOW_DURATION + ANIMATION_GRACE);
-    }
-  },
-  onPostRemovalAnimationEnd(event) {
-    const motion = this._postRemoval;
-    const { id, phase } = event.target.dataset || {};
-    if (!motion || motion.id !== id || motion.phase !== phase) return;
-    if (phase === 'scatter') {
-      if (motion.canvas) {
-        if (motion.frame !== undefined) motion.canvas.cancelAnimationFrame?.(motion.frame);
-        motion.frame = undefined;
-        motion.canvas = null;
-      }
-      this.advancePostRemoval(motion);
-    }
-    if (phase === 'reflow' && !motion.canvas) this.finishPostRemoval();
   },
   finishPostRemoval() { clearRemoval(this); },
 };

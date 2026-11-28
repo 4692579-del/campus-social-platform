@@ -1,14 +1,13 @@
 page { background: #fff; }
 .certification-page { min-height: 100vh; box-sizing: border-box; padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); color: #202833; background: #fff; }
 .cert-nav { position: fixed; z-index: 20; top: 0; left: 0; right: 0; background: #fff; color: #202833; }
-.certification-page .nav-back { position: absolute; left: 22rpx; display: flex; align-items: center; justify-content: center; width: 64rpx; min-width: 0; margin: 0; padding: 0; background: transparent; border-radius: 0; }
-.nav-arrow { width: 20rpx; height: 20rpx; border-left: 4rpx solid #202833; border-bottom: 4rpx solid #202833; transform: rotate(45deg); }
+.cert-nav-row { position: absolute; left: 0; right: 0; }
 .nav-title { position: absolute; left: 136rpx; right: 136rpx; text-align: center; font-size: 33rpx; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .page-error { margin: 24rpx; }
 .loading-state { padding: 48rpx 28rpx; text-align: center; color: #8b949e; font-size: 26rpx; }
 .certification-page .primary-action { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 88rpx; margin: 0; padding: 0 20rpx; box-sizing: border-box; border-radius: 20rpx; background: #4775fa; color: #fff; font-size: 30rpx; font-weight: 600; line-height: 1; }
 .certification-page .primary-action[disabled] { background: #dfe3eb; color: #fff; }
-.certification-page .plain-action { width: auto; margin: 24rpx auto 0; padding: 0 20rpx; background: transparent; color: #687580; font-size: 26rpx; }
+.cert-return { margin: 24rpx auto 0; }
 .stage-intro { background: #f3f7ff; }
 .intro-content { padding: 28rpx 24rpx 0; }
 .method-card, .explanation-card { background: #fff; border-radius: 28rpx; padding: 34rpx 28rpx; box-shadow: 0 8rpx 30rpx rgba(44, 79, 150, .04); }
@@ -28,7 +27,8 @@ page { background: #fff; }
 .row-arrow { flex-shrink: 0; width: 15rpx; height: 15rpx; border-top: 3rpx solid #798491; border-right: 3rpx solid #798491; transform: rotate(45deg); margin-right: 8rpx; }
 .placeholder { color: #929ba6; font-weight: 400; }
 .certification-page .school-next { width: 72%; margin: 43vh auto 0; border-radius: 60rpx; }
-.search-content { padding: 28rpx; }
+.stage-search { display: flex; flex-direction: column; height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
+.search-content { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; padding: 28rpx 28rpx 0; }
 .search-toolbar { display: flex; align-items: center; gap: 20rpx; }
 .search-input-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16rpx; padding: 0 22rpx; height: 76rpx; border-radius: 50rpx; background: #f0f3f6; }
 .search-icon { position: relative; width: 24rpx; height: 24rpx; border: 3rpx solid #b2bbc5; border-radius: 50%; flex-shrink: 0; }
@@ -36,7 +36,10 @@ page { background: #fff; }
 .search-input { flex: 1; min-width: 0; font-size: 28rpx; height: 76rpx; }
 .certification-page .search-cancel, .certification-page .search-clear { flex-shrink: 0; width: auto; min-width: 0; padding: 0; margin: 0; background: transparent; color: #929ba6; font-size: 27rpx; line-height: 1.5; }
 .certification-page .search-clear { font-size: 35rpx; width: 36rpx; }
-.certification-page .school-result { margin-top: 28rpx; border-bottom: 1rpx solid #edf0f3; font-weight: 400; }
+.school-results { flex: 1 1 0; height: 0; min-height: 0; margin-top: 12rpx; }
+.certification-page .school-result { border-bottom: 1rpx solid #edf0f3; font-weight: 400; }
+.school-result-copy { display: flex; flex-direction: column; min-width: 0; }
+.school-result-detail { color: #687580; font-size: 24rpx; line-height: 1.5; }
 .search-empty { padding: 48rpx 12rpx; color: #a0a8b2; font-size: 25rpx; text-align: center; }
 .proof-content { padding: 32rpx 36rpx 0; box-sizing: border-box; }
 .proof-card { padding: 28rpx; border-radius: 28rpx; background: #f0f5ff; }

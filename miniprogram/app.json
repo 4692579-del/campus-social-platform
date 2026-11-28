@@ -53,6 +53,10 @@
       }
     ]
   },
+  "usingComponents": {
+    "navigation-back": "/components/navigation-back/index",
+    "navigation-header": "/components/navigation-header/index"
+  },
   "sitemapLocation": "sitemap.json",
   "style": "v2",
   "lazyCodeLoading": "requiredComponents"

@@ -44,10 +44,10 @@ function composerFixture(options = {}) {
     Component: value => { definition = value; }, wx,
     setTimeout(fn, delay) { if (delay > 2500 && !options.manualOptimizationDelay) { queueMicrotask(fn); return ++timerId; } const id = ++timerId; timers.set(id, fn); delays.set(id, delay); return id; }, clearTimeout(id) { timers.delete(id); delays.delete(id); },
     require: name => name.includes('services/user') ? users : name.includes('services/square') ? square :
-      name.includes('services/post-images') ? media : name.includes('login-gate') ? gate.module.exports : name.includes('content-declaration') ? require('../../miniprogram/utils/content-declaration') : name.includes('emoji-input') ? require('../../miniprogram/utils/emoji-input') : require('../../miniprogram/utils/post-view'),
+      name.includes('services/post-images') ? media : name.includes('login-gate') ? gate.module.exports : require(name.replace('../../utils/', '../../miniprogram/utils/')),
   });
   const component = { ...definition.methods, data: { ...structuredClone(definition.data), initialQuote: options.initialQuote || null, quoteOwnerId: options.quoteOwnerId || 'alice' },
-    setData(values) { applyPageData(this.data, values); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
+    setData(values, done) { applyPageData(this.data, values); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
   return { component, page: component, calls, storage, events, toasts, requests, timers, delays,
     attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),
     hide: () => definition.pageLifetimes.hide.call(component), show: () => definition.pageLifetimes.show.call(component),

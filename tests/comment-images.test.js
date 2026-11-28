@@ -54,14 +54,14 @@ test('一级评论及楼中回复支持纯三图或图文，顺序和数量真�
   assert.equal(report.success, true); assert.deepEqual([...f.squareReports.values()][0].commentImages, root.images);
 });
 
-test('评论拒绝四图、外链、跨账号/环境、私密认证材料、重复及超50字，图片保存失败不写评论或增加计数', async () => {
+test('评论拒绝四图、外链、跨账号/环境、私密认证材料、重复及超300字，图片保存失败不写评论或增加计数', async () => {
   const f = await setup();
   const own = source(f.user, 0);
   for (const files of [[own, own], [0,1,2,3].map(i => source(f.user, i)), ['https://example.com/x.png'],
     [own.replace(f.user._id, 'another')], [own.replace('test.bucket', 'other.bucket')], [own.replace('square-uploads', 'certification-proofs')]]) {
     assert.equal((await f.send('', files)).code, 'INVALID_IMAGES');
   }
-  assert.equal((await f.send('字'.repeat(51), [own])).code, 'INVALID_POST');
+  assert.equal((await f.send('字'.repeat(301), [own])).code, 'INVALID_POST');
   assert.equal((await f.send('', [])).code, 'INVALID_POST');
   assert.equal(f.uploads.length, 0); assert.equal(f.squareReplies.size, 0);
   const failed = await setup({ processSquareImages: async () => { throw new Error('private storage details'); } });

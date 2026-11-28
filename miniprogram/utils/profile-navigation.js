@@ -32,8 +32,8 @@ function navigationState(scrollTop, navHeight, geometry) {
     navShadeOpacity: Math.round(blur * 68) / 100,
     navTitleOpacity: Math.round(smooth((top - start) / (end - start)) * 100) / 100 };
 }
-function pullState(distance, max, threshold) {
+function pullState(distance, max) {
   const offset = Math.round(Math.min(max, Math.max(0, distance) * .42));
-  return { profilePullOffset: offset, pullOpacity: Math.min(1, offset / 16) };
+  return { profilePullOffset: offset };
 }
 module.exports = { navigationLayout, defaultGeometry, navigationState, pullState };

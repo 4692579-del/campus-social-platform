@@ -2,10 +2,12 @@
 <import src="../../templates/login-sheet.wxml" />
 <view class="square-page news-page">
   <view class="square-nav" style="height:{{navHeight}}px;">
-    <button class="square-back" style="top:{{navTop}}px; height:{{navButtonHeight}}px;" bindtap="back" aria-label="返回"><image src="/images/interface/chevron-left.svg" mode="aspectFit" /></button>
-    <view class="square-nav-title" style="top:{{navTop}}px; line-height:{{navButtonHeight}}px;">全球新闻</view>
-    <view wx:if="{{brandRefreshPhase !== 'idle'}}" class="news-refresh-logo" style="top:{{navTop}}px; height:{{navButtonHeight}}px;">
-      <cui-refresh id="home-cui" bind:ready="onHomeBrandReady" />
+    <view class="square-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <navigation-back class="navigation-back-anchor" bind:back="back" />
+      <view class="square-nav-title" style="line-height: {{navButtonHeight}}px;">全球新闻</view>
+      <view wx:if="{{brandRefreshPhase !== 'idle'}}" class="news-refresh-logo" style="height: {{navButtonHeight}}px;">
+        <cui-refresh id="home-cui" bind:ready="onHomeBrandReady" />
+      </view>
     </view>
   </view>
   <scroll-view class="news-feed" style="top:{{navHeight}}px;" scroll-y="{{!postPopover && !commentPostId && !loginSheetOpen}}" enhanced show-scrollbar="{{false}}"

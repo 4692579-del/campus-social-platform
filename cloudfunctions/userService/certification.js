@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const schoolNames = new Set(require('./school-names'));
 
 const MAX_PROOF_BYTES = 1024 * 1024;
 const COLLECTION = 'certification_applications';
@@ -143,6 +144,7 @@ function createCertificationService(db, { uploadProof, proofStorageReady = false
     const incoming = validateApplication(value);
     const previous = await readApplication();
     if (!canSubmit(currentUser, previous, incoming)) return ownApplication(previous);
+    if (!schoolNames.has(incoming.schoolName)) fail('INVALID_CERTIFICATION', '请先从学校名单中选择学校');
     // 默认关闭真实材料上传，只有部署者配置好私有存储规则后才开启。
     if (!proofStorageReady || typeof uploadProof !== 'function') {
       fail('CERTIFICATION_NOT_READY', '认证材料存储尚未配置，请稍后再试');

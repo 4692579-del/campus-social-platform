@@ -26,7 +26,8 @@ module.exports = { methods: {
       this.closeComments();
       this.setData({ profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], albumImages: [], pinnedPostId: '',
         postsHasMore: false, quotesHasMore: false, albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postCountText: '帖子',
-        likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album' });
+        likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album' },
+      () => this.syncContentIndicator?.());
     }
     this._publicViewerVersion = users.getSessionVersion();
     this.setData({ user: viewer, identity: describeUser(viewer), authChecking: Boolean(checking && !viewer), loginSheetOpen: Boolean(!viewer && !checking) });
@@ -67,7 +68,9 @@ module.exports = { methods: {
         albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postsError: '', quotesError: '',
         albumError: '' });
     }
-    this.setData({ profileBlocked: blocked });
+    this.setData({ profileBlocked: blocked }, () => {
+      if (this.data.selectedContent === 'album') this.syncContentIndicator?.();
+    });
   },
   prefillPublicContent() {
     if (!this.data.user || this.data.profileBlocked || square.isBlocked?.(this.data.profileAccountId)) return;
@@ -95,7 +98,10 @@ module.exports = { methods: {
         this.applyPublicViewer(viewer, true);
         if (!viewer) return;
         if (viewer.accountId === request.accountId) {
-          this.setData({ isVisitor: false, profileAccountId: '', profileUnavailable: false }); this.applyUser(viewer); return;
+          this.setData({ isVisitor: false, profileAccountId: '', profileUnavailable: false });
+          this.syncContentIndicator?.();
+          this.applyUser(viewer);
+          return;
         }
         const profile = await users.getPublicProfile(request.accountId, { force: force !== false });
         if (!current()) return;

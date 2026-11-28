@@ -45,13 +45,17 @@ test('引用图片沿用动态原始比例，按引用正文实际宽度适配�
   }
   assert.ok(f.c.data.frames[0].galleryWidth<100);
 });
-test('引用多图滑到第二张后，隐藏期间首次解码只缓存比例，返回只修正几何并保留页码及图源', () => {
+test('引用多图由原生滚动保留位置，隐藏期解码返回时只修正几何', () => {
   const f = fixture(), images = ['quote-delayed-first','quote-delayed-second'];
   f.set({ ...quote, images });
-  f.c.imageChanged({ currentTarget: { dataset: { frame: 0 } }, detail: { current: 1 } });
+  const rowImages = f.c.data.frames[0].images;
   f.patches.length=0; f.hide();
   f.c.photoLoaded({ currentTarget: { dataset: { frame: 0, file: images[0] } }, detail: { width: 600,height: 1000 } });
   assert.equal(f.patches.length,0); f.show();
-  assert.equal(f.c.data.frames[0].imageIndex,1);
+  assert.equal(f.c.data.frames[0].images, rowImages);
+  const markup = fs.readFileSync('miniprogram/components/quote-card/index.wxml', 'utf8');
+  const strip = markup.match(/<scroll-view[\s\S]*?<\/scroll-view>/)[0];
+  assert.match(strip, /wx:key="fileID"/);
+  assert.doesNotMatch(strip, /scroll-left=|scroll-into-view=/);
   assert.ok(f.patches.every(patch => Object.keys(patch).every(key => /(?:gallery(?:Width|Height)|photoFrames\[\d+\])$/.test(key))));
 });

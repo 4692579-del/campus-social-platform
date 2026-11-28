@@ -24,11 +24,12 @@ function fixture(options = {}) {
     Component: value => { definition = value; },
     require: name => name.includes('services/user') ? { getCachedUser: () => current, getSessionVersion: () => version }
       : name.includes('services/square') ? square : name.includes('post-images') ? { previewImages: async (files, selected) => calls.push({ type: 'preview', files, selected }) }
+      : name.includes('comment-press') ? require('../miniprogram/utils/comment-press')
       : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : require('../miniprogram/utils/post-view'),
     wx: { showToast: args => toasts.push(args.title), showActionSheet: args => args.success({ tapIndex: 0 }), showModal: args => args.success({ confirm: true }) },
   });
   const c = { ...definition.methods, data: { ...structuredClone(definition.data), active: options.active !== false, viewer: current, accountId: options.accountId || '' },
-    setData(value) { patches.push(value); applyPageData(this.data, value); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
+    setData(value, done) { patches.push(value); applyPageData(this.data, value); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
   return { c, calls, events, patches, toasts, attach: () => definition.lifetimes.attached.call(c),
     detach: () => definition.lifetimes.detached.call(c), logout() { current = null; version++; cached = null; },
     setCache(value) { cached = value; listener({}); } };

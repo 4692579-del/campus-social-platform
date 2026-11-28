@@ -263,7 +263,7 @@ test('搜索页的侧栏使用已登录头像和统计，菜单跳转保留展�
   f.openHotboard();
   await f.page.selectHotPlatform({ currentTarget: { dataset: { type: 'baidu' } } });
   f.page.setData({ chromeCompact: true });
-  for (const [key, route] of [['profile', '/pages/profile/index'], ['certification', '/pages/certification/index'], ['xiaocui', '/pages/xiaocui-about/index']]) {
+  for (const [key, route] of [['profile', '/pages/profile/index'], ['certification', '/pages/certification/index'], ['xiaocui', '/pages/xiaocui-about/index'], ['settings', '/pages/settings/index']]) {
     f.page.openMenu();
     assert.equal(f.page.data.menuOpen, true);
     assert.equal(bar.data.menuOpen, true);
@@ -276,13 +276,19 @@ test('搜索页的侧栏使用已登录头像和统计，菜单跳转保留展�
     assert.equal(f.page.data.menuOpen, true);
     user = { ...user, avatarFileID: 'updated-avatar' };
     f.page.prepareMenuReturn();
-    assert.equal(bar.data.menuOpen, false);
+    assert.equal(bar.data.menuOpen, true);
+    assert.equal(bar.data.menuInstant, true);
     assert.equal(f.page.data.avatarSource, 'updated-avatar');
     f.page.onShow();
+    assert.equal(f.page.data.menuOpen, true);
+    assert.equal(bar.data.menuOpen, true);
     assert.equal(f.page.data.boardIndex, 2);
     assert.equal(f.page.data.hotType, 'baidu');
     assert.equal(f.page.data.chromeCompact, true);
   }
+  f.page.closeMenu();
+  assert.equal(bar.data.menuOpen, false);
+  assert.equal(bar.data.menuInstant, false);
 });
 test('初始显示10条，显示更多每次追加10条真实缓存词条，保留原排名和平台进度',async()=>{
   const f=pageFixture(async type=>makeBoard(type,35));f.page.onShow();f.openHotboard();await flush();
@@ -312,30 +318,47 @@ test('热搜点击进入现有站内动态搜索并移除作者限定，不打�
 test('探索平台菜单在蓝条下方居中且右边对齐卡片，隐藏后丢弃迟到测量', async () => {
   const f = pageFixture();
   f.page.onShow();
+  const markup = fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8');
+  assert.match(markup, /wx:if="{{index === hotBoardIndex && boardIndex === index}}" class="board-arrow"/);
+  assert.match(markup, /class="board-tab-icon-slot tab-reveal"[^>]*><image class="board-tab-icon tab-reveal-content" src="\/images\/search-tabs\/{{index === hotBoardIndex \? 'explore' : index === 0 \? 'hotboard' : 'campus'}}\.svg"/);
   let measure;
-  const anchor = { ...postMenuAnchor, left:305, right:329 };
-  const text = { left:267, right:303, width:36 };
+  const anchor = { ...postMenuAnchor, left:315, right:326.5, width:11.5 };
+  const text = { left:300, right:313, width:13 };
+  const tab = { left:246, width:117 };
   const indicator = { bottom:196, right:322 };
   const viewport = { right:375 };
   const panel = { right:410 };
   const card = { right:396, width:347 };
-  const bounds = [anchor, text, indicator, viewport, panel, card];
+  const bounds = [anchor, tab, indicator, viewport, panel, card];
   f.page.createSelectorQuery = () => ({
     selectors: [],
     select(selector) { this.selectors.push(selector); return this; },
     boundingClientRect() { return this; },
-    exec(callback) { if (this.selectors[0] === '.board-chevron') measure = callback; },
+    exec(callback) {
+      if (this.selectors[0] === '.board-tab.selected .board-chevron') measure = callback;
+      if (this.selectors[0] === '.search-board-tabs') callback([{ left: 24, width: 327 }, text, anchor]);
+    },
   });
+  await f.page.togglePlatformMenu();
+  assert.equal(f.page.data.boardIndex, 0);
+  assert.equal(measure, undefined);
+  f.openHotboard();
+  assert.match(f.page.data.labelIndicatorStyle, /83\.33333333333333% \+ 3\.25rpx/);
+  assert.match(f.page.data.labelIndicatorStyle, /13\.25px \+ 29rpx/);
   const opening = f.page.togglePlatformMenu();
   measure(bounds);
   await flush();
   assert.equal(f.page.data.boardIndex, 2);
-  assert.equal(f.page.data.postPopover.width, 126);
-  assert.equal(f.page.data.postPopover.originX + f.page.data.postPopover.left, 298);
-  assert.equal(f.page.data.postPopover.left + f.page.data.postPopover.width / 2, 298);
+  assert.equal(f.page.data.postPopover.width, 109.75);
+  assert.equal(f.page.data.postPopover.originX + f.page.data.postPopover.left, 306.125);
+  assert.equal(f.page.data.postPopover.left + f.page.data.postPopover.width / 2, 306.125);
   assert.equal(f.page.data.postPopover.left + f.page.data.postPopover.width, 361);
   assert.equal(f.page.data.postPopover.top, indicator.bottom + 6);
   assert.deepEqual(Array.from(f.page.data.postPopover.options, item => item.key), ['weibo', 'zhihu', 'bilibili', 'baidu']);
+  for (const { key, icon } of f.page.data.postPopover.options) {
+    assert.equal(icon, `platform-${key}`);
+    assert.ok(fs.existsSync(`miniprogram/images/interface/${icon}.svg`));
+  }
   const choosing = choosePostMenu(f.page, 'baidu', 'platform');
   assert.equal(f.page.data.postPopover.closing, true);
   assert.equal(f.page.data.hotType, 'weibo');
@@ -371,7 +394,7 @@ test('Cui 热榜在宣传片下读取今日头条缓存和真实排名，点击�
   assert.doesNotMatch(markup,/今日头条热搜/);
 });
 
-test('从底栏进入搜索时显示并播放宣传片，切走时暂停并复用播放地址', async () => {
+test('从底栏返回搜索保留在看的标签、热榜平台和展开数量，宣传片仅在 Cui 热榜播放', async () => {
   const playback = [];
   let loads = 0, pending = null;
   const f = pageFixture(undefined, {
@@ -392,11 +415,26 @@ test('从底栏进入搜索时显示并播放宣传片，切走时暂停并复�
   f.page.toggleCuiPromoSound();
   assert.equal(f.routes.length, 0);
   f.openHotboard();
+  await f.page.selectHotPlatform({ currentTarget: { dataset: { type: 'zhihu' } } });
+  f.page.showMoreHotwords();
+  const indicator = f.page.data.labelIndicatorStyle;
+  assert.equal(f.page.data.hotRows.length, 20);
   f.page.onHide();
   pending = 3;
   f.page.onShow();
-  assert.equal(f.page.data.boardIndex, 0);
-  assert.equal(f.page.data.cuiPromoMuted, true);
+  assert.equal(f.page.data.boardIndex, 2);
+  assert.equal(f.page.data.labelIndicatorStyle, indicator);
+  assert.equal(f.page.data.hotType, 'zhihu');
+  assert.equal(f.page.data.hotRows.length, 20);
+  assert.equal(f.page.data.cuiPromoMuted, false);
+  assert.deepEqual(playback.at(-1), ['pause', 'cui-promo']);
+
+  const selectTab = index => f.page.selectBoardTab({ currentTarget: { dataset: { index } } });
+  selectTab(1);
+  f.page.onHide(); f.page.onShow();
+  assert.equal(f.page.data.boardIndex, 1);
+
+  selectTab(0);
   assert.equal(loads, 1);
   assert.deepEqual(playback.at(-1), ['play', 'cui-promo']);
   f.page.onHide();

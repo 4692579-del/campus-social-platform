@@ -32,7 +32,8 @@ Component({
       this.stopFrame();
       if (state.phase === 'idle') { if (this.data.canvasVisible) this.setData({ canvasVisible: false }); this._progress = 0; return; }
       if (!this.data.canvasVisible) this.setData({ canvasVisible: true });
-      if (state.phase === 'pulling' || state.phase === 'settling') {
+      const { reveal } = state;
+      if (state.phase === 'pulling' || (state.phase === 'settling' && !reveal)) {
         this._progress = clamp(state.progress); this.paint({ progress: this._progress }); return;
       }
       const start = state.startedAt ?? Date.now(), from = clamp(state.progress ?? this._progress);
@@ -41,15 +42,21 @@ Component({
         const elapsed = Math.max(0, Date.now() - start);
         if (state.phase === 'loading') this.paint({ elapsed: elapsed % CYCLE });
         else {
-          const p = clamp(elapsed / state.duration);
-          this._progress = state.phase === 'returning' ? from * (1 - ease(p)) : p;
-          this.paint({ progress: this._progress, refill: state.phase === 'refill' });
-          if (p === 1) { this._frame = undefined; return; }
+          const p = clamp(elapsed / (state.duration || 1));
+          if (state.phase === 'returning') this._progress = from * (1 - ease(p));
+          else if (state.phase === 'refill') this._progress = p;
+          else this._progress = from;
+          const clipBottom = reveal && reveal.from + (reveal.to - reveal.from) * ease(elapsed / reveal.duration);
+          this.paint({ progress: this._progress, refill: state.phase === 'refill', clipBottom });
+          if (elapsed >= Math.max(state.duration || 0, reveal ? reveal.duration : 0)) { this._frame = undefined; return; }
         }
         this._frame = this._canvas.requestAnimationFrame(tick);
       };
       tick();
     },
-    paint(frame) { drawLogo(this._ctx, this._width, this._height, frame); },
+    paint(frame) {
+      const clipBottom = frame.clipBottom ?? this._state.clipBottom;
+      drawLogo(this._ctx, this._width, this._height, { ...frame, clipBottom });
+    },
   },
 });

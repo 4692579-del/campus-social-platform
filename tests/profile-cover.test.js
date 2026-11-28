@@ -265,13 +265,17 @@ test('主页使用真实身份与日期，不编造关注粉丝，只有认证�
   assert.equal(page.data.joinedText, '');
 });
 
-test('无首页页面栈时返回键兜底回首页，搜索按钮仍进入搜索底栏页面', () => {
+test('个人主页两个导航按钮各自沿用原路由，同一时刻只执行先触发的跳转', () => {
   const f = pageFixture();
   f.page.applyUser(ordinary);
   f.page.backToHome();
-  assert.deepEqual(f.routes, ['/pages/home/index']);
   f.page.openSearch();
-  assert.deepEqual(f.routes, ['/pages/home/index', '/pages/search/index']);
+  assert.deepEqual(f.routes, ['/pages/home/index']);
+  const search = pageFixture();
+  search.page.applyUser(ordinary);
+  search.page.openSearch();
+  search.page.backToHome();
+  assert.deepEqual(search.routes, ['/pages/search/index']);
 });
 
 test('个人主页先恢复首页与底栏，再沿页面栈原生返回，连续点击不重复跳转', () => {

@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const schools = require('../miniprogram/pages/certification/schools');
+const serverSchoolNames = require('../cloudfunctions/userService/school-names');
 
 const user = (extra = {}) => ({ _id: 'test-user', role: 'user', certificationStatus: 'unverified', ...extra });
 const pending = () => ({ user: user({ certificationStatus: 'pending' }), application: {
@@ -10,15 +12,18 @@ const pending = () => ({ user: user({ certificationStatus: 'pending' }), applica
   status: 'pending', revision: 1, hasProof: true, submittedAt: '2026-11-14T10:00:00Z',
 } });
 const formEvent = () => ({ detail: { value: { schoolName: ' 闽南科技学院 ', realName: '测试同学', studentNumber: '001234' } } });
+const search = (page, value) => page.onSchoolSearch({ detail: { value } });
+const select = (page, name) => page.selectSchool({ currentTarget: { dataset: { name } } });
+function chooseSchool(page, name = '闽南科技学院') {
+  page.beginCertification(); page.openSchoolSearch(); search(page, name); select(page, name); page.continueSchool();
+}
 
 test('认证介绍直接使用会话状态，后台刷新不打断已经选择学校的步骤', async () => {
   let resolve;
   const f = fixture({ cachedUser: user(), query: () => new Promise(done => { resolve = done; }) });
   const loading = f.page.loadApplication(false);
   assert.equal(f.page.data.loading, false);
-  f.page.beginCertification();
-  f.page.selectSchool();
-  f.page.continueSchool();
+  chooseSchool(f.page);
   assert.equal(f.page.data.stage, 'proof');
   f.page.setData({ realName: '草稿姓名' });
   await new Promise(setImmediate);
@@ -50,7 +55,7 @@ function fixture({ signedIn = user(), cachedUser = null, cachedCertification = n
     },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/certification/index.js'), 'utf8'), {
-    Page: value => { definition = value; }, require: () => service,
+    Page: value => { definition = value; }, require: name => name === './schools' ? schools : service,
     getCurrentPages: () => [...previousPages, page],
     wx: {
       chooseMedia(options) {
@@ -98,12 +103,12 @@ test('认证从个人主页进入仍返回个人主页，独立入口不先尝�
 
 async function fill(f) {
   await f.page.loadApplication();
-  f.page.selectSchool();
+  chooseSchool(f.page);
   await f.page.chooseProof();
   f.page.onAgreementChange({ detail: { value: ['agree'] } });
 }
 
-test('认证流程从介绍开始，选择唯一学校后才可进入材料页，返回不丢草稿', async () => {
+test('认证流程从介绍开始，选择学校后才可进入材料页，返回不丢草稿', async () => {
   const f = fixture(); await f.page.loadApplication();
   assert.equal(f.page.data.stage, 'intro');
   f.page.beginCertification();
@@ -112,12 +117,12 @@ test('认证流程从介绍开始，选择唯一学校后才可进入材料页�
   assert.equal(f.page.data.stage, 'school');
   f.page.openSchoolSearch();
   assert.equal(f.page.data.stage, 'search');
-  assert.equal(f.page.data.hasSchoolResult, false);
-  f.page.onSchoolSearch({ detail: { value: '闽南' } });
-  assert.equal(f.page.data.hasSchoolResult, true);
-  assert.equal(f.page.data.matchText, '闽南');
-  assert.equal(f.page.data.matchAfter, '科技学院');
-  f.page.selectSchool();
+  assert.equal(f.page.data.schoolResults.length, 0);
+  search(f.page, '闽南');
+  const result = f.page.data.schoolResults.find(school => school.name === '闽南科技学院');
+  assert.equal(result.match, '闽南');
+  assert.equal(result.after, '科技学院');
+  select(f.page, result.name);
   assert.equal(f.page.data.schoolName, '闽南科技学院');
   assert.equal(f.page.data.stage, 'school');
   f.page.continueSchool();
@@ -131,18 +136,29 @@ test('认证流程从介绍开始，选择唯一学校后才可进入材料页�
   assert.equal(f.submissions.length, 0);
 });
 
-test('搜索没有其他学校，清空及取消不更改已选学校', async () => {
-  const f = fixture(); await f.page.loadApplication(); f.page.selectSchool(); f.page.openSchoolSearch();
-  for (const value of ['清华', '闽南师范大学', '科技大学', '<script>', '   ']) {
-    f.page.onSchoolSearch({ detail: { value } });
-    assert.equal(f.page.data.hasSchoolResult, false);
+test('全国高校名单与云端校验一致，搜索支持关键词、所在地和分页，清空保留当前学校', async () => {
+  assert.deepEqual(schools.map(([name]) => name), serverSchoolNames);
+  assert.equal(new Set(serverSchoolNames).size, 3196);
+  assert.equal(schools.filter(([, , level]) => level === '本科').length, 1412);
+  assert.equal(schools.filter(([, , level]) => level === '专科').length, 1540);
+  assert.equal(schools.filter(([, , level]) => level === '成人高校').length, 244);
+  const f = fixture(); await f.page.loadApplication(); chooseSchool(f.page); f.page.backStep(); f.page.openSchoolSearch();
+  for (const value of ['<script>', '   ']) {
+    search(f.page, value);
+    assert.equal(f.page.data.schoolResults.length, 0);
   }
-  f.page.onSchoolSearch({ detail: { value: '  闽南科技学院  ' } });
-  assert.equal(f.page.data.hasSchoolResult, true);
-  assert.equal(f.page.data.matchText, '闽南科技学院');
+  for (const [value, expected] of [[' 清华 ', '清华大学'], ['闽南师范大学', '闽南师范大学'], ['和田', '和田地区教育学院']]) {
+    search(f.page, value);
+    assert.ok(f.page.data.schoolResults.some(school => school.name === expected));
+  }
+  search(f.page, '北京市');
+  assert.ok(f.page.data.schoolHasMore);
+  const firstLength = f.page.data.schoolResults.length;
+  f.page.loadMoreSchools();
+  assert.ok(f.page.data.schoolResults.length > firstLength);
   f.page.clearSchoolSearch();
   assert.equal(f.page.data.schoolQuery, '');
-  assert.equal(f.page.data.hasSchoolResult, false);
+  assert.equal(f.page.data.schoolResults.length, 0);
   f.page.cancelSchoolSearch();
   assert.equal(f.page.data.stage, 'school');
   assert.equal(f.page.data.schoolName, '闽南科技学院');
@@ -164,7 +180,8 @@ test('伪造表单学校不能绕过选择，学校不匹配时不提交材料',
   const event = formEvent(); event.detail.value.schoolName = '其他大学';
   await f.page.submit(event);
   assert.equal(f.submissions.length, 0);
-  assert.match(f.page.data.error, /闽南科技学院/);
+  assert.match(f.page.data.error, /选择学校/);
+  assert.equal(f.page.data.schoolName, '闽南科技学院');
 });
 
 test('旧版其他学校驳回申请可查看，重新申请仍需重新选择当前可用学校', async () => {
@@ -175,8 +192,9 @@ test('旧版其他学校驳回申请可查看，重新申请仍需重新选择�
   assert.equal(f.page.data.application.schoolName, '历史测试大学');
   f.page.beginCertification(); f.page.continueSchool();
   assert.equal(f.page.data.stage, 'school');
-  f.page.selectSchool(); f.page.continueSchool();
+  f.page.openSchoolSearch(); search(f.page, '厦门大学'); select(f.page, '厦门大学'); f.page.continueSchool();
   assert.equal(f.page.data.stage, 'proof');
+  assert.equal(f.page.data.schoolName, '厦门大学');
 });
 
 test('取消申请后返回认证介绍并清空学校搜索，忙碌时不能切换步骤', async () => {
@@ -185,7 +203,7 @@ test('取消申请后返回认证介绍并清空学校搜索，忙碌时不能�
   await f.page.withdraw();
   assert.equal(f.page.data.stage, 'intro');
   assert.equal(f.page.data.schoolQuery, '');
-  assert.equal(f.page.data.hasSchoolResult, false);
+  assert.equal(f.page.data.schoolResults.length, 0);
   f.page.data.saving = true;
   f.page.beginCertification(); f.page.backStep();
   assert.equal(f.page.data.stage, 'intro');
@@ -258,7 +276,7 @@ test('未登录、管理员和读取失败不展示申请表，不误报成未�
 
 test('拒绝无图片、未确认用途和不合法输入，不发送个人信息', async () => {
   const f = fixture(); await f.page.loadApplication();
-  f.page.selectSchool();
+  chooseSchool(f.page);
   await f.page.submit(formEvent());
   assert.match(f.page.data.error, /图片/);
   await f.page.chooseProof(); await f.page.submit(formEvent());

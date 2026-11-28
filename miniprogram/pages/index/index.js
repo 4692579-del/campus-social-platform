@@ -1,5 +1,6 @@
 // index.js
 Page({
+  back() { wx.navigateBack(); },
   data: {
     showTip: false,
     powerList: [

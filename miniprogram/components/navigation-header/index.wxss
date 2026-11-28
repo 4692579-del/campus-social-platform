@@ -1,0 +1,8 @@
+:host { display: block; flex-shrink: 0; }
+.navigation-header { position: fixed; z-index: 20; top: 0; left: 0; right: 0; background: #fff; }
+.navigation-header-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; }
+.navigation-header-back { position: absolute; left: 34rpx; }
+.navigation-header-title {
+  max-width: calc(100% - 288rpx); overflow: hidden; color: #171b20;
+  font-size: 32rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+}

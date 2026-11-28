@@ -2,9 +2,7 @@
 <view class="settings-page">
   <view class="settings-header" style="height: {{navHeight}}px;">
     <view class="settings-nav" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
-      <button class="settings-back" size="mini" bindtap="back" hover-class="settings-pressed" aria-label="返回">
-        <image src="/images/interface/chevron-left.svg" mode="aspectFit" />
-      </button>
+      <navigation-back class="navigation-back-anchor" bind:back="back" />
       <text class="settings-title">液态玻璃</text>
     </view>
   </view>

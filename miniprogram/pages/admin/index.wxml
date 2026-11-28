@@ -1,9 +1,9 @@
+<navigation-header title="管理工作台" bind:back="backToProfile" />
 <view class="cs-page admin-page">
   <view class="cs-card" wx:if="{{loading}}"><view class="cs-muted">正在确认管理权限…</view></view>
   <view wx:elif="{{error}}">
     <view class="cs-error">{{error}}</view>
     <button class="cs-primary" bindtap="loadDashboard">重新验证</button>
-    <button class="cs-secondary back-button" bindtap="backToProfile">返回上一页</button>
   </view>
   <block wx:elif="{{dashboard}}">
     <view class="cs-card operator-card">

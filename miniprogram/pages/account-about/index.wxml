@@ -1,7 +1,7 @@
 <view class="account-page">
   <view class="account-header" style="height: {{navHeight}}px;">
     <view class="header-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
-      <button size="mini" class="back-button" bindtap="back" aria-label="返回个人主页"><image class="back-icon" src="/images/interface/chevron-left.svg" mode="aspectFit" /></button>
+      <navigation-back class="navigation-back-anchor" bind:back="back" label="返回个人主页" />
       <view class="header-title">关于此账号</view>
     </view>
   </view>

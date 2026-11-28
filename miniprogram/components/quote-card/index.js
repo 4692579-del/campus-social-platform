@@ -2,6 +2,11 @@ const { postView } = require('../../utils/post-view');
 const { imageLayout, rememberSize, patchImageLayout } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
 const ID = /^p_[a-f0-9]{40}$/;
+
+function quoteImageLayout(row, width) {
+  return imageLayout(row.images, false, width, { alignMediaHeight: !row.photoStrip });
+}
+
 Component({
   properties: { quote: Object, removable: Boolean, disabled: Boolean },
   data: { frames: [] },
@@ -11,12 +16,12 @@ Component({
     for (let item = value; item && ID.test(item._id || '') && !seen.has(item._id) && frames.length < 4; item = item.quote) {
       seen.add(item._id);
       const mediaItems = postMedia(item), images = mediaItems.map(media => media.fileID);
-      const previous = this.data.frames.find(row => row._id === item._id);
       const { quote: nested, ...body } = item;
       const photoStrip = images.length > 1 && mediaItems.every(media => media.type === 'image');
-      frames.push({ ...postView({ content: '', author: null, declaration: 'none', createdAt: '', ...body }),
+      const row = { ...postView({ content: '', author: null, declaration: 'none', createdAt: '', ...body }),
         unavailable: Boolean(item.unavailable), collapsed: Boolean(item.collapsed), loading: Boolean(item.loading), failed: Boolean(item.failed), images, mediaItems,
-        imageIndex: previous && previous.imageIndex < images.length ? previous.imageIndex : 0, photoStrip, photoFrames: [], ...imageLayout(images, false, this._imageWidths?.get(item._id)) });
+        photoStrip, photoFrames: [] };
+      frames.push({ ...row, ...quoteImageLayout(row, this._imageWidths?.get(item._id)) });
     }
     const patch = {};
     if (frames.length !== this.data.frames.length || frames.some((row, i) => row._id !== this.data.frames[i]._id)) patch.frames = frames;
@@ -31,7 +36,7 @@ Component({
     this._hidden = false; this._opening = false;
     const patch = {};
     this.data.frames.forEach((row, i) => {
-      patchImageLayout(patch, row, imageLayout(row.images, false, this._imageWidths?.get(row._id)), `frames[${i}].`);
+      patchImageLayout(patch, row, quoteImageLayout(row, this._imageWidths?.get(row._id)), `frames[${i}].`);
     });
     if (Object.keys(patch).length) this.setData(patch);
     this.measureImages();
@@ -53,7 +58,7 @@ Component({
           if (!row || !(box.width > 0)) continue;
           const available = Math.round(box.width * 750 / width * 100) / 100;
           this._imageWidths.set(row._id, available);
-          patchImageLayout(patch, row, imageLayout(row.images, false, available), `frames[${i}].`);
+          patchImageLayout(patch, row, quoteImageLayout(row, available), `frames[${i}].`);
         }
         if (Object.keys(patch).length) this.setData(patch);
       });
@@ -71,18 +76,13 @@ Component({
         if (!this._dead && !this._hidden) wx.showToast({ title: '原动态打开失败，请重试', icon: 'none' });
       } });
     },
-    imageChanged(event) {
-      const i = Number(event.currentTarget.dataset.frame), row = this.data.frames[i], index = event.detail.current;
-      if (!this._dead && !this._hidden && row && Number.isInteger(index) && index >= 0 && index < row.images.length && index !== row.imageIndex)
-        this.setData({ [`frames[${i}].imageIndex`]: index });
-    },
     photoLoaded(event) {
       const i = Number(event.currentTarget.dataset.frame), row = this.data.frames[i], file = event.currentTarget.dataset.file;
       if (this._dead || !row || !row.images.includes(file)) return;
       rememberSize(file, event.detail.width, event.detail.height);
       if (!this._hidden) {
         const patch = {};
-        patchImageLayout(patch, row, imageLayout(row.images, false, this._imageWidths?.get(row._id)), `frames[${i}].`);
+        patchImageLayout(patch, row, quoteImageLayout(row, this._imageWidths?.get(row._id)), `frames[${i}].`);
         if (Object.keys(patch).length) this.setData(patch);
       }
     },

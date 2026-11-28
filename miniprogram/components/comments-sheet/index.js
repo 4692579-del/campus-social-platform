@@ -4,11 +4,17 @@ const media = require('../../services/post-images');
 const { token } = require('../../utils/post-view');
 const { commentGroups } = require('../../utils/comment-threads');
 const { reactComment: optimisticReaction } = require('../../utils/comment-state');
+const commentPress = require('../../utils/comment-press');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 // 原生首行保留98rpx给84rpx胶囊和14rpx间隔，后续行自然回到左边界。
 // 占位仅用于布局和捕获退格，解码后才计数/发送；不能作为真实空格提交。
-const COMMENT_MAX = 50;
+const COMMENT_MAX = 300;
 const COMMENT_WARNING = 10;
+const SWIPE_DISMISS_DISTANCE = 72;
+const SHEET_CLOSE_MS = 280;
+const KEYBOARD_MOTION_MS = 250;
+const KEYBOARD_FOCUS_GRACE_MS = 1000;
+const KEYBOARD_RESIZE_GRACE_MS = 400;
 const AI_MENTION_CHARS = 4; // @小萃及正文前的空格
 const AI_MARKER = '\u200B';
 const AI_PREFIX = AI_MARKER + '\u3000\u3000\u3000\u2002';
@@ -29,7 +35,7 @@ const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...
 
 Component({
   options: { multipleSlots: true },
-  properties: { postId: String, viewer: Object, embedded: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean },
+  properties: { postId: String, viewer: Object, embedded: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean },
   observers: { topOffset() { if (this._sheetStops && this.data.embedded) this.measureSheet(); },
     focusReplyId() { if (this._roots) this.locateReply(); },
     'commentsDisabled, commentsClosed, newsComments': function () { if (this.commentsAreClosed()) this.closeEmoji(); },
@@ -37,13 +43,14 @@ Component({
       const owner = `${id || ''}:${account || ''}`;
       if (owner === this._commentMotionOwner) return;
       this._commentMotionOwner = owner;
+      this.cancelCommentPress();
       this.clearCommentMotions();
       this.closeEmoji(); this._commentSelection = null;
     } },
   data: { items: [], loading: false, loadingMore: false, error: '', sendError: '', hasMore: false, nextOffset: 0, commentsClosed: false,
-    selectedImages: [], choosingImages: false,
-    text: '', inputValue: '', nativeInputValue: '', inputCursor: -1, askAI: false, count: 0, remainingCount: COMMENT_MAX, countWarning: false, countProgress: 0, limitHintVisible: false, canSend: false, sending: false, keyboardHeight: 0, keyboardTop: 0,
-    viewportHeight: 812, sheetTop: 260, expanded: false, dragging: false,
+    selectedImages: [], choosingImages: false, pressedCommentId: '',
+    text: '', inputValue: '', nativeInputValue: '', inputCursor: -1, askAI: false, count: 0, commentLimit: COMMENT_MAX, remainingCount: COMMENT_MAX, countWarning: false, countProgress: 0, limitHintVisible: false, canSend: false, sending: false, keyboardHeight: 0, keyboardTop: 0,
+    viewportHeight: 812, sheetTop: 260, keyboardMotionMs: KEYBOARD_MOTION_MS, expanded: false, dragging: false, dismissOffset: 0, closing: false,
     replyTarget: null, inputFocused: false, inputFocusRequested: false, nativeTextareaMetrics: false, scrollIntoView: '', emojiOpen: false, emojiChoices },
   lifetimes: {
     attached() {
@@ -75,9 +82,12 @@ Component({
       if (cached) this.showReplies(cached);
       return this.load().then(() => this.locateReply());
     },
-    detached() { this.clearCommentMotions('', false); this.discardCommentUploads(); clearTimeout(this._limitHintTimer); this._dead = true; this._drag = null; this.clearAITimers(); this._epoch = (this._epoch || 0) + 1; if (this._stopComments) this._stopComments(); if (this._stopAI) this._stopAI(); },
+    detached() { this.clearCommentMotions('', false); this.discardCommentUploads(); clearTimeout(this._limitHintTimer); clearTimeout(this._sheetCloseTimer); this._dead = true; this.cancelCommentPress(); this._drag = null; this.clearAITimers(); this._epoch = (this._epoch || 0) + 1; if (this._stopComments) this._stopComments(); if (this._stopAI) this._stopAI(); },
   },
-  pageLifetimes: { resize() { this.measureSheet(); }, hide() { this.hideLimitHint(); this._pageHidden = true; this.closeEmoji(); this.clearCommentMotions(); this.clearAITimers(); }, show() {
+  pageLifetimes: { resize() { this.measureSheet(); }, hide() {
+    this.hideLimitHint(); this._pageHidden = true; this.cancelCommentPress(); this.closeEmoji(); this.clearCommentMotions(); this.clearAITimers();
+    if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.resetKeyboard();
+  }, show() {
     this._pageHidden = false;
     if (this._mediaVersion !== users.getSessionVersion()) {
       this.clearCommentMotions('', false);
@@ -88,6 +98,7 @@ Component({
     if (this.data.focusReplyId) this.locateReply();
   } },
   methods: {
+    ...commentPress,
     stopEvent() {},
     commentsAreClosed() { return this.data.newsComments || this.data.commentsDisabled || this.data.commentsClosed; },
     clearCommentMotions(id = '', render = true) {
@@ -151,8 +162,8 @@ Component({
       const epoch = this._epoch, version = users.getSessionVersion();
       this.closeEmoji();
       this._nativeMediaActive = true;
-      this.setData({ choosingImages: true, sendError: '', inputFocused: false, inputFocusRequested: false, keyboardHeight: 0 });
-      if (typeof wx.hideKeyboard === 'function') { try { wx.hideKeyboard({ fail() {} }); } catch (error) { /* 收键盘失败仍允许选择图片。 */ } }
+      this.setData({ choosingImages: true, sendError: '' });
+      this.dismissKeyboard();
       try {
         const selected = await media.chooseImages(3 - this.data.selectedImages.length);
         if (!this.valid(epoch, version) || !selected.length) return;
@@ -221,6 +232,7 @@ Component({
       if (row && row.aiCanRetry) return this.startAIReply(row);
     },
     measureSheet() {
+      if (this.data.closing || this._pageHidden) return;
       let width = 375;
       let height = 812, capsuleBottom = 84;
       try {
@@ -231,14 +243,18 @@ Component({
         const capsule = wx.getMenuButtonBoundingClientRect();
         if (capsule && capsule.height > 0 && capsule.top >= (info.statusBarHeight || 0)) capsuleBottom = capsule.top + capsule.height;
       } catch (error) { /* 不支持布局 API 的客户端使用默认安全位置。 */ }
-      if (this._layoutWidth === width && (this.data.inputFocused || this.data.keyboardHeight)) height = Math.max(height, this.data.viewportHeight);
+      // 安卓可能在原生键盘高度事件前缩小窗口。面板只使用一次键盘偏移。
+      const keyboardResize = this.data.inputFocused || this.data.inputFocusRequested || this.data.keyboardHeight || Date.now() < (this._keyboardResizeUntil || 0);
+      if (this._layoutWidth === width && keyboardResize) height = Math.max(height, this.data.viewportHeight);
       this._layoutWidth = width;
       this._windowHeight = height;
       const compact = this.data.embedded ? this.data.topOffset : Math.round(height * .32);
       this._sheetStops = { compact, expanded: this.data.embedded ? compact : Math.min(compact, capsuleBottom + 12) };
       this._drag = null;
       const sheetTop = this.data.expanded ? this._sheetStops.expanded : compact;
-      this.setData({ viewportHeight: height, sheetTop, dragging: false, keyboardTop: this.keyboardTop(sheetTop, this.data.keyboardHeight) });
+      const layout = { viewportHeight: height, sheetTop, dragging: false, dismissOffset: 0, keyboardTop: this.keyboardTop(sheetTop, this.data.keyboardHeight) };
+      const changed = Object.fromEntries(Object.entries(layout).filter(([key, value]) => this.data[key] !== value));
+      if (Object.keys(changed).length) this.setData(changed);
     },
     keyboardTop(top, height) {
       if (this.data.embedded) return this.data.topOffset;
@@ -250,44 +266,62 @@ Component({
     },
     dragStart(event) {
       const y = this.touchY(event);
-      if (this.data.embedded || this._dead || typeof y !== 'number' || !this._sheetStops) return;
+      if (this.data.embedded || this.data.closing || this._dead || typeof y !== 'number' || !this._sheetStops) return;
       this.closeEmoji();
-      if (this.data.keyboardHeight && typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       this._drag = { y, top: this.data.sheetTop, expanded: this.data.expanded };
-      this.setData({ dragging: true, keyboardHeight: 0 });
+      this.setData({ dragging: true });
+      if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.dismissKeyboard();
     },
     dragMove(event) {
       const y = this.touchY(event);
       if (!this._drag || typeof y !== 'number') return;
       const { compact, expanded } = this._sheetStops;
-      this.setData({ sheetTop: Math.max(expanded, Math.min(compact, this._drag.top + y - this._drag.y)) });
+      const top = this._drag.top + y - this._drag.y;
+      const dismissOffset = this.data.swipeDismiss && !this.data.sending && !this.data.choosingImages
+        ? Math.max(0, Math.min(top, this.data.viewportHeight) - compact) : 0;
+      this.setData({ sheetTop: Math.max(expanded, Math.min(compact, top)), dismissOffset });
     },
     dragEnd(event) {
       if (!this._drag) return;
       this.dragMove(event);
+      if (this.data.dismissOffset >= SWIPE_DISMISS_DISTANCE) { this.close(); return; }
       const { compact, expanded } = this._sheetStops;
       const midpoint = (compact + expanded) / 2;
       // 松手后只停靠在两个固定位置；恰好一半时保留开始拖动前的档位。
       const expand = this.data.sheetTop === midpoint ? this._drag.expanded : this.data.sheetTop < midpoint;
       this._drag = null;
-      this.setData({ expanded: expand, sheetTop: expand ? expanded : compact, dragging: false });
+      this.setData({ expanded: expand, sheetTop: expand ? expanded : compact, dragging: false, dismissOffset: 0 });
     },
     dragCancel() {
       if (!this._drag) return;
       const expanded = this._drag.expanded;
       this._drag = null;
-      this.setData({ expanded, sheetTop: this._sheetStops[expanded ? 'expanded' : 'compact'], dragging: false });
+      this.setData({ expanded, sheetTop: this._sheetStops[expanded ? 'expanded' : 'compact'], dragging: false, dismissOffset: 0 });
     },
     toggleExpanded() {
-      if (this.data.embedded || this._dead || !this._sheetStops) return;
+      if (this.data.embedded || this.data.closing || this._dead || !this._sheetStops) return;
       this._drag = null;
       const expanded = !this.data.expanded;
       const sheetTop = this._sheetStops[expanded ? 'expanded' : 'compact'];
       this.setData({ expanded, sheetTop, dragging: false, keyboardTop: this.keyboardTop(sheetTop, this.data.keyboardHeight) });
     },
     close() {
-      if (this.data.sending || this.data.choosingImages) return;
-      if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+      if (this._dead || this.data.closing || this.data.sending || this.data.choosingImages) return;
+      this.cancelCommentPress();
+      if (this.data.swipeDismiss && !this.data.embedded) {
+        this._drag = null;
+        this.setData({ closing: true, dragging: false, inputFocusRequested: false }, () => {
+          if (!this._dead && !this._sheetCloseFinished) this._sheetCloseTimer = setTimeout(() => this.finishSheetClose(), SHEET_CLOSE_MS + 60);
+        });
+      }
+      try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 收键盘失败时继续关闭。 */ }
+      if (!this.data.closing) this.triggerEvent('close');
+    },
+    finishSheetClose(event) {
+      if (!this.data.closing || this._dead || this._sheetCloseFinished ||
+          (event && event.detail?.animationName !== 'comments-slide-out')) return;
+      this._sheetCloseFinished = true;
+      clearTimeout(this._sheetCloseTimer);
       this.triggerEvent('close');
     },
     login() { this.triggerEvent('login'); },
@@ -296,7 +330,8 @@ Component({
       if (!users.getCachedUser()) { this.login(); return; }
       this.closeEmoji();
       this.cancelReply();
-      this.setData({ inputFocused: true, inputFocusRequested: true });
+      this.prepareKeyboardFocus();
+      this.setData({ inputFocusRequested: true });
     },
     valid(epoch, version) { return !this._dead && this._epoch === epoch && users.getSessionVersion() === version; },
     renderComments() {
@@ -371,18 +406,22 @@ Component({
         this.triggerEvent('author', { author: row.author });
       }
     },
+    commentForMenu(id) {
+      if (this._commentMenuBusy || this.data.sending || this.data.closing || this._dead || this._pageHidden || this._mediaVersion !== users.getSessionVersion()) return null;
+      const row = this.findComment(id);
+      return row && !row.pending && !row.hiddenByAncestor ? row : null;
+    },
     async manageComment(event) {
-      if (this._commentMenuBusy || this.data.sending || this._dead || this._pageHidden) return;
+      const id = event.currentTarget.dataset.id, row = this.commentForMenu(id);
+      if (!row) return;
       const user = users.getCachedUser();
       if (!user) { this.login(); return; }
-      const id = event.currentTarget.dataset.id, row = this.findComment(id);
-      if (!row || row.pending) return;
       const epoch = this._epoch, version = users.getSessionVersion();
       const valid = () => this.valid(epoch, version) && !this._pageHidden && Boolean(this.findComment(id));
       const own = !row.author.isAI && (row.isOwn === true || Boolean(user.accountId && row.author.accountId === user.accountId));
       this._commentMenuBusy = true;
-      if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       try {
+        try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 收键盘失败时继续打开菜单。 */ }
         const choice = await popup('showActionSheet', { itemList: [own ? '删除' : '举报', '分享', '复制'], itemColor: '#171b20' });
         if (!valid()) return;
         const action = [own ? 'delete' : 'report', 'share', 'copy'][choice.tapIndex];
@@ -491,15 +530,22 @@ Component({
       if (thread && thread.items.some(item => item.folded && (row.ancestorIds || []).includes(item._id))) return;
       this.closeEmoji();
       this._requestId = token();
-      this.setData({ replyTarget: { id: row._id, rootId: row.rootId || row._id, nickname: row.author.nickname }, inputFocused: true, inputFocusRequested: true, sendError: '' });
+      this.prepareKeyboardFocus();
+      this.setData({ replyTarget: { id: row._id, rootId: row.rootId || row._id, nickname: row.author.nickname }, inputFocusRequested: true, sendError: '' });
     },
     cancelReply() {
       if (this.data.sending) return;
       this._requestId = token();
       this.setData({ replyTarget: null });
     },
+    prepareKeyboardFocus() {
+      this._keyboardResizeUntil = Date.now() + KEYBOARD_FOCUS_GRACE_MS;
+      this._keyboardDismissUntil = 0;
+    },
     // 原生focus只更新观测值，不把这个事件反写成另一次focus请求。
     focusInput(event) {
+      if (this._dead || this._pageHidden || this.data.closing) return;
+      this._keyboardResizeUntil = Date.now() + KEYBOARD_FOCUS_GRACE_MS;
       this.traceInput('focus'); this.closeEmoji();
       this._commentSelection = selectionOf(this.data.inputValue, event?.detail) || this._commentSelection;
       if (!this.data.inputFocused) this.setData({ inputFocused: true });
@@ -685,11 +731,17 @@ Component({
     askXiaocui() {
       if (this.data.newsComments || this.data.sending || this._dead) return;
       if (!users.getCachedUser()) { this.login(); return; }
+      if (Array.from(replyText(this.data.text, true)).length > COMMENT_MAX) {
+        wx.showToast({ title: '请缩短正文后再添加 @小萃', icon: 'none' });
+        return;
+      }
       this.closeEmoji();
       if (!this.data.askAI) this._requestId = token();
       this.setReplyInput(this.data.text, true);
       // hold-keyboard 保留原生焦点；已聚焦时只插入胶囊，不重放 focus。
-      this.setData({ ...(!this.data.inputFocused ? { inputFocused: true, inputFocusRequested: true } : {}), inputCursor: this.data.inputValue.length });
+      const focus = !this.data.inputFocused && !this.data.inputFocusRequested;
+      if (focus) this.prepareKeyboardFocus();
+      this.setData({ ...(focus ? { inputFocusRequested: true } : {}), inputCursor: this.data.inputValue.length });
     },
     showLimitHint() {
       clearTimeout(this._limitHintTimer);
@@ -698,27 +750,36 @@ Component({
     },
     hideLimitHint() { clearTimeout(this._limitHintTimer); if (this.data.limitHintVisible) this.setData({ limitHintVisible: false }); },
     keyboard(event) {
-      const height = Math.max(0, event.detail.height || 0);
+      if (this._dead || this._pageHidden || this.data.closing || this.data.dragging) return;
+      const height = Number(event.detail.height);
+      if (!Number.isFinite(height) || height < 0 || height && Date.now() < (this._keyboardDismissUntil || 0)) return;
+      if (!height) this._keyboardDismissUntil = 0;
       this.traceInput('keyboard', { height });
       if (height === this.data.keyboardHeight) return;
-      this.setData({ keyboardHeight: height, keyboardTop: this.keyboardTop(this.data.sheetTop, height),
+      const duration = Number(event.detail.duration);
+      const durationMs = duration > 0 && duration <= 1 ? duration * 1000 : duration;
+      const keyboardMotionMs = durationMs > 0 && durationMs <= 1000 ? durationMs : KEYBOARD_MOTION_MS;
+      if (!height) this._keyboardResizeUntil = Date.now() + Math.max(KEYBOARD_RESIZE_GRACE_MS, keyboardMotionMs);
+      this.setData({ keyboardHeight: height, keyboardTop: this.keyboardTop(this.data.sheetTop, height), keyboardMotionMs,
         ...(!height && this.data.inputFocusRequested ? { inputFocusRequested: false } : {}) });
     },
-    dismissKeyboardOnSend() {
-      this.closeEmoji();
+    resetKeyboard() {
+      this._keyboardDismissUntil = this._keyboardResizeUntil = Date.now() + Math.max(KEYBOARD_RESIZE_GRACE_MS, this.data.keyboardMotionMs);
       this.setData({ inputFocused: false, inputFocusRequested: false, keyboardHeight: 0,
         keyboardTop: this.keyboardTop(this.data.sheetTop, 0) });
-      // 仅点击发送时执行，云端回调不再操作键盘；API失败不能中断评论提交。
-      if (!this._dead && !this._pageHidden && typeof wx.hideKeyboard === 'function') {
-        try { wx.hideKeyboard({ fail() {} }); } catch (error) { /* 继续提交评论。 */ }
-      }
+    },
+    dismissKeyboard() {
+      if (this._dead || this._pageHidden || this.data.closing) return;
+      if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.resetKeyboard();
+      try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 保留输入内容，原生焦点请求已解除。 */ }
     },
     async send() {
       if (this.commentsAreClosed()) return;
       const content = replyText(this.data.text, this.data.askAI);
       if (this._dead || this._pageHidden || this.data.sending || this.data.choosingImages || !content.trim() && !this.data.selectedImages.length || Array.from(content).length > COMMENT_MAX) return;
       if (!users.getCachedUser()) { this.login(); return; }
-      this.dismissKeyboardOnSend();
+      this.closeEmoji();
+      this.dismissKeyboard();
       const epoch = this._epoch, version = users.getSessionVersion();
       this._requestId = this._requestId || token();
       const original = { text: this.data.text, askAI: this.data.askAI, count: this.data.count, target: this.data.replyTarget, images: this.data.selectedImages.map(image => ({ ...image })) };

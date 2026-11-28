@@ -1,0 +1,5 @@
+<button class="profile-nav-button glass-press-button {{glassPressed ? 'is-glass-pressed' : ''}}" size="mini"
+  style="width: {{diameter}}px; height: {{diameter}}px;" disabled="{{disabled}}" aria-label="{{label}}" hover-class="none"
+  bindtouchstart="onPressStart" bindtouchend="onPressEnd" bindtouchcancel="onPressCancel" bindtap="activateAfterPress">
+  <image src="{{icon}}" mode="aspectFit" aria-hidden="true" />
+</button>

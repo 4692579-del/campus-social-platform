@@ -1,0 +1,5 @@
+<button class="navigation-back glass-press-button {{glassPressed ? 'is-glass-pressed' : ''}}" size="mini" bindtap="onBack"
+  bindtouchstart="onPressStart" bindtouchend="onPressEnd" bindtouchcancel="onPressCancel"
+  disabled="{{disabled}}" hover-class="none" aria-label="{{label}}">
+  <image src="/images/interface/chevron-left.svg" mode="aspectFit" aria-hidden="true" />
+</button>

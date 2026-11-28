@@ -1,0 +1,13 @@
+button.glass-press-button {
+  transition-property: transform, background-color;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(.22, .68, .24, 1);
+}
+button.glass-press-button.is-glass-pressed:not([disabled]) {
+  transform: scale(1.12);
+  transition-duration: 170ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.glass-press-button { transition: none; }
+  button.glass-press-button.is-glass-pressed:not([disabled]) { transform: none; }
+}

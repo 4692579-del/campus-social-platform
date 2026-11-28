@@ -190,7 +190,7 @@ test('内容长度、文字校验拒绝和服务异常均不写入动态', async
   assert.equal(failed.squarePosts.size, 0);
 });
 
-test('动态150字包含空格、换行和标点且不按UTF16拆分表情，回复单独限制50字', async () => {
+test('动态150字包含空格、换行和标点且不按UTF16拆分表情，回复单独限制300字', async () => {
   const f = fixture(); await f.login();
   for (const [index, content] of ['字'.repeat(149) + '！', '😊'.repeat(150), '字'.repeat(148) + ' \n'].entries()) {
     const result = await publish(f, content, f.alice, `length-valid-request${index}`);
@@ -200,9 +200,9 @@ test('动态150字包含空格、换行和标点且不按UTF16拆分表情，回
     assert.equal((await publish(f, content)).code, 'INVALID_POST');
   }
   const id = (await publish(f)).square.post._id;
-  const reply = await f.handle({ action: 'publishSquareReply', post: { scope: 'square', postId: id, content: '回'.repeat(50), requestId: 'reply-length-500001' } }, f.alice);
+  const reply = await f.handle({ action: 'publishSquareReply', post: { scope: 'square', postId: id, content: '回'.repeat(300), requestId: 'reply-length-500001' } }, f.alice);
   assert.equal(reply.success, true, reply.message);
-  for (const content of ['😊'.repeat(51), '回'.repeat(50) + ' ', '\n' + '回'.repeat(50)]) {
+  for (const content of ['😊'.repeat(301), '回'.repeat(300) + ' ', '\n' + '回'.repeat(300)]) {
     assert.equal((await f.handle({ action: 'publishSquareReply', post: { scope: 'square', postId: id, content, requestId: 'reply-over-limit-0001' } }, f.alice)).code, 'INVALID_POST');
   }
 });
@@ -350,16 +350,16 @@ test('删除和举报遇到账号失效或写入失败不提示成功、不留�
 });
 
 
-test('普通及楼中回复按50个码点限制，空格换行计入，@小萃前缀也计入', async () => {
+test('普通及楼中回复按300个码点限制，空格换行计入，@小萃前缀也计入', async () => {
   const f = fixture(); await f.login(); const id = (await publish(f)).square.post._id;
   const send = (content, requestId, extra = {}) => f.handle({ action: 'publishSquareReply', post: { scope: 'square', postId: id, content, requestId, ...extra } }, f.alice);
-  const root = await send('😊'.repeat(50), 'comment-emoji-limit-01'); assert.equal(root.success, true);
+  const root = await send('😊'.repeat(300), 'comment-emoji-limit-01'); assert.equal(root.success, true);
   const rootId = root.square.reply._id;
-  const child = await send('回'.repeat(50), 'comment-child-limit-01', { replyToId: rootId }); assert.equal(child.success, true);
-  for (const [i, content] of ['😊'.repeat(51), '字'.repeat(50) + ' ', '\n' + '字'.repeat(50), '@小萃 ' + '问'.repeat(47)].entries()) {
+  const child = await send('回'.repeat(300), 'comment-child-limit-01', { replyToId: rootId }); assert.equal(child.success, true);
+  for (const [i, content] of ['😊'.repeat(301), '字'.repeat(300) + ' ', '\n' + '字'.repeat(300), '@小萃 ' + '问'.repeat(297)].entries()) {
     for (const nested of [false, true]) assert.equal((await send(content, 'comment-over-limit-' + i + '-' + nested, nested ? { replyToId: rootId } : {})).code, 'INVALID_POST');
   }
-  assert.equal((await send('@小萃 ' + '问'.repeat(46), 'comment-ai-limit-001', { askAI: true })).success, true);
+  assert.equal((await send('@小萃 ' + '问'.repeat(296), 'comment-ai-limit-001', { askAI: true })).success, true);
 });
 
 

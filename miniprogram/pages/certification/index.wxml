@@ -1,7 +1,9 @@
 <view class="certification-page stage-{{stage}}" style="padding-top: {{navHeight}}px;">
   <view class="cert-nav" style="height: {{navHeight}}px;">
-    <button size="mini" class="nav-back" bindtap="backStep" disabled="{{loading || saving || choosing || withdrawing || confirmingWithdrawal}}" aria-label="返回" style="top: {{navTop}}px; height: {{navButtonHeight}}px;"><view class="nav-arrow"></view></button>
-    <view class="nav-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px; line-height: {{navButtonHeight}}px;">{{navTitle}}</view>
+    <view class="cert-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <navigation-back class="navigation-back-anchor" bind:back="backStep" disabled="{{loading || saving || choosing || withdrawing || confirmingWithdrawal}}" />
+      <view class="nav-title" style="line-height: {{navButtonHeight}}px;">{{navTitle}}</view>
+    </view>
   </view>
 
   <view wx:if="{{error}}" class="cs-error page-error">{{error}}</view>
@@ -26,18 +28,26 @@
 
     <block wx:elif="{{stage === 'school'}}">
       <view class="school-content">
-        <button size="mini" class="school-selector" bindtap="openSchoolSearch"><text class="{{schoolName === schoolOption ? '' : 'placeholder'}}">{{schoolName === schoolOption ? schoolName : '请选择学校'}}</text><view class="row-arrow"></view></button>
-        <button size="mini" class="primary-action school-next" bindtap="continueSchool" disabled="{{schoolName !== schoolOption}}">下一步</button>
+        <button size="mini" class="school-selector" bindtap="openSchoolSearch"><text class="{{schoolName ? '' : 'placeholder'}}">{{schoolName || '请选择学校'}}</text><view class="row-arrow"></view></button>
+        <button size="mini" class="primary-action school-next" bindtap="continueSchool" disabled="{{!schoolName}}">下一步</button>
       </view>
     </block>
 
     <block wx:elif="{{stage === 'search'}}">
       <view class="search-content">
         <view class="search-toolbar">
-          <view class="search-input-wrap"><view class="search-icon"></view><input class="search-input" value="{{schoolQuery}}" bindinput="onSchoolSearch" placeholder="搜学校" confirm-type="search" focus="{{true}}" maxlength="60" /><button wx:if="{{schoolQuery}}" size="mini" class="search-clear" bindtap="clearSchoolSearch" aria-label="清空搜索">×</button></view>
+          <view class="search-input-wrap"><view class="search-icon"></view><input class="search-input" value="{{schoolQuery}}" bindinput="onSchoolSearch" placeholder="搜学校名称或所在地" confirm-type="search" focus="{{true}}" maxlength="60" /><button wx:if="{{schoolQuery}}" size="mini" class="search-clear" bindtap="clearSchoolSearch" aria-label="清空搜索">×</button></view>
           <button size="mini" class="search-cancel" bindtap="cancelSchoolSearch">取消</button>
         </view>
-        <button wx:if="{{hasSchoolResult}}" size="mini" class="school-result" bindtap="selectSchool"><text>{{matchBefore}}<text class="blue-text">{{matchText}}</text>{{matchAfter}}</text><view class="row-arrow"></view></button>
+        <scroll-view wx:if="{{schoolResults.length}}" class="school-results" scroll-y show-scrollbar="{{false}}" scroll-into-view="{{schoolScrollTarget}}" bindscrolltolower="loadMoreSchools" lower-threshold="160">
+          <view id="school-top-a"></view><view id="school-top-b"></view>
+          <button wx:for="{{schoolResults}}" wx:key="name" size="mini" class="school-result" data-name="{{item.name}}" bindtap="selectSchool">
+            <view class="school-result-copy">
+              <text>{{item.before}}<text class="blue-text">{{item.match}}</text>{{item.after}}</text>
+              <text class="school-result-detail">{{item.location}} · {{item.level}}</text>
+            </view><view class="row-arrow"></view>
+          </button>
+        </scroll-view>
         <view wx:elif="{{schoolQuery}}" class="search-empty">没有找到匹配学校</view>
       </view>
     </block>
@@ -93,5 +103,5 @@
       <view wx:if="{{canWithdraw}}" class="withdraw-section"><button size="mini" class="withdraw-button" bindtap="withdraw" loading="{{withdrawing}}" disabled="{{loading || saving || choosing || withdrawing || confirmingWithdrawal || withdrawalBlocked}}">{{application.status === 'pending' ? '取消认证' : '撤回认证'}}</button><view class="withdraw-hint">{{application.status === 'pending' ? '取消后可修改资料并重新申请。' : '撤回后恢复未认证状态，可重新申请学校认证。'}}</view></view>
     </view>
   </block>
-  <view wx:else class="unauthenticated"><button size="mini" class="primary-action" bindtap="loadApplication">重新读取</button><button size="mini" class="plain-action" bindtap="backToProfile">返回上一页</button></view>
+  <view wx:else class="unauthenticated"><button size="mini" class="primary-action" bindtap="loadApplication">重新读取</button><navigation-back class="cert-return" bind:back="backToProfile" label="返回上一页" /></view>
 </view>

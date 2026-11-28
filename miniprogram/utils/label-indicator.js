@@ -1,17 +1,20 @@
-function labelIndicator(page, index, previous, count, fallbackWidth, offset = 0) {
+function labelIndicator(page, index, previous, count, fallbackWidth, offset = 0, leadingWidth = 0) {
   const label = page._indicatorLabels?.[index];
-  const halfWidth = label ? `${label.width / 2}px + 8rpx` : `${fallbackWidth / 2 + 8}rpx`;
-  const center = label ? `${label.center}px` : `${(index + .5) * 100 / count}% ${offset < 0 ? '-' : '+'} ${Math.abs(offset)}rpx`;
+  const inset = leadingWidth / 2 + 8;
+  const halfWidth = label ? `${label.width / 2}px + ${inset}rpx` : `${fallbackWidth / 2 + inset}rpx`;
+  // Measuring the text and trailing controls gives a stable width while the leading icon animates.
+  const center = label && !leadingWidth ? `${label.center}px` : `${(index + .5) * 100 / count}% ${offset < 0 ? '-' : '+'} ${Math.abs(offset)}rpx`;
   return {
     labelIndicatorStyle: `left:calc((${center}) - (${halfWidth}));right:calc(100% - (${center}) - (${halfWidth}));`,
     ...(index === previous ? {} : { labelIndicatorDirection: index > previous ? 'right' : 'left' }),
   };
 }
 
-function measureIndicator(page, api, tabs, parts, index, state) {
+function measureIndicator(page, api, tabs, parts, selectedIndex, state) {
   if (typeof page.createSelectorQuery !== 'function') return;
+  const index = selectedIndex();
   const version = page._indicatorMeasure = (page._indicatorMeasure || 0) + 1;
-  const current = () => !page._unloaded && page._visible !== false && version === page._indicatorMeasure;
+  const current = () => !page._unloaded && page._visible !== false && version === page._indicatorMeasure && selectedIndex() === index;
   const measure = () => {
     if (!current()) return;
     const query = page.createSelectorQuery();

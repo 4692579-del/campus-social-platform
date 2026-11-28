@@ -9,22 +9,28 @@ function rememberSize(file, width, height) {
   if (sizes.size > MAX_ENTRIES) sizes.delete(sizes.keys().next().value);
   return true;
 }
-function imageLayout(files = [], detail = false, contentWidth) {
+function imageLayout(files = [], detail = false, contentWidth, { alignMediaHeight = false } = {}) {
   const available = Number.isFinite(contentWidth) && contentWidth > 0 ? contentWidth : detail ? 718 : 628;
   const size = sizes.get(files[0]), ratio = size ? size.width / size.height : 4 / 3;
   if (files.length <= 1) {
     const width = Math.min(available, 840 * ratio);
     return { galleryWidth: Math.max(.1, round(width / available * 100)), galleryHeight: Math.max(1, round(width / ratio)) };
   }
-  // 44rpx露出下一项，每项右侧12rpx留白；整组高度只由首图确定，滑动不改高。
-  const frameWidth = available - 44 - 12;
-  const height = round(Math.max(360, Math.min(640, frameWidth / ratio)));
-  const slideWidth = Math.max(1, frameWidth);
-  const photoFrames = files.map(file => {
+  // 视频组以最宽的比例定共同高度。极宽媒体在最小高度内等比留白。
+  // 纯照片沿用首图定高，连续滑动时每张仍用自己的画框。
+  const slideWidth = Math.max(1, available - 44 - 12);
+  const aspects = files.map(file => {
     const decoded = sizes.get(file);
-    const aspect = decoded ? decoded.width / decoded.height : 4 / 3;
+    return decoded ? decoded.width / decoded.height : 4 / 3;
+  });
+  const groupAspect = alignMediaHeight ? Math.max(...aspects) : ratio;
+  const height = round(Math.max(alignMediaHeight ? 280 : 360, Math.min(640, slideWidth / groupAspect)));
+  const photoFrames = aspects.map(aspect => {
     const width = Math.min(slideWidth, height * aspect);
-    return { width: Math.max(.1, round(width / slideWidth * 100)), widthRpx: Math.max(1, round(width)), height: Math.max(1, round(width / aspect)) };
+    return {
+      widthRpx: Math.max(1, round(width)),
+      height: alignMediaHeight ? height : Math.max(1, round(width / aspect)),
+    };
   });
   return { galleryWidth: 100, galleryHeight: height, photoFrames };
 }
@@ -37,7 +43,7 @@ function patchImageLayout(patch, current, next, prefix = '') {
   const previous = current.photoFrames || [];
   if (frames.length !== previous.length) patch[prefix + 'photoFrames'] = frames;
   else frames.forEach((frame, index) => {
-    if (frame.widthRpx !== previous[index].widthRpx || frame.width !== previous[index].width || frame.height !== previous[index].height) {
+    if (frame.widthRpx !== previous[index].widthRpx || frame.height !== previous[index].height) {
       patch[`${prefix}photoFrames[${index}]`] = frame;
     }
   });

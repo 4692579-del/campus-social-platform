@@ -63,11 +63,18 @@ function eye(ctx, x) {
   ctx.beginPath(); ctx.moveTo(x, 57.5); ctx.arc(x + 10.5, 57.5, 10.5, Math.PI, 0);
   ctx.lineTo(x + 21, 82.5); ctx.arc(x + 10.5, 82.5, 10.5, 0, Math.PI); ctx.closePath(); ctx.fill();
 }
-function drawLogo(ctx, width, height, { progress = 0, refill = false, elapsed = null } = {}) {
+function drawLogo(ctx, width, height, { progress = 0, refill = false, elapsed = null, clipBottom = height } = {}) {
   ctx.clearRect(0, 0, width, height);
+  if (clipBottom <= 0) return;
   const scale = Math.min(width / 900, height / 2 / 470), parts = splitProgress(progress);
   const base = refill || elapsed !== null ? GRAY : BLUE, overlay = refill ? BLUE : GRAY;
-  ctx.save(); ctx.translate((width - 900 * scale) / 2, (height - 470 * scale) / 2); ctx.scale(scale, scale);
+  ctx.save();
+  if (clipBottom < height) {
+    ctx.beginPath();
+    ctx.rect(0, 0, width, clipBottom);
+    ctx.clip();
+  }
+  ctx.translate((width - 900 * scale) / 2, (height - 470 * scale) / 2); ctx.scale(scale, scale);
   for (let i = 0; i < 3; i++) {
     ctx.save(); ctx.translate(0, elapsed === null ? 0 : waveOffset(elapsed, i)); ctx.fillStyle = base; ctx.strokeStyle = base;
     [drawC, drawU, drawI][i](ctx);

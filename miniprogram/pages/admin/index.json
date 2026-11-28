@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "管理工作台", "enablePullDownRefresh": true }
+{ "navigationStyle": "custom", "navigationBarTitleText": "管理工作台", "enablePullDownRefresh": true }

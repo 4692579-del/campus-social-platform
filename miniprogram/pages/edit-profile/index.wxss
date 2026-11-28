@@ -2,7 +2,6 @@ page { background: #fff; }
 .edit-page { min-height: 100vh; padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); box-sizing: border-box; color: #171b20; background: #fff; }
 .edit-header { position: relative; background: #fff; }
 .edit-toolbar { position: relative; height: 92rpx; padding: 0 24rpx; }
-.toolbar-button { width: 100rpx; margin: 0; padding: 0; background: transparent; color: #171b20; font-size: 29rpx; line-height: 76rpx; }
 .edit-page .edit-toolbar .toolbar-button { position: absolute; top: 8rpx; display: flex; align-items: center; justify-content: center; width: 104rpx; min-width: 0; height: 76rpx; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: #171b20; font-size: 29rpx; box-sizing: border-box; line-height: 1; white-space: nowrap; }
 .edit-toolbar .cancel-button { left: 24rpx; }
 .edit-toolbar .done-button { right: 24rpx; }
@@ -40,6 +39,6 @@ page { background: #fff; }
 .date-value.placeholder { color: #8a949e; }
 .edit-page .clear-date { flex: 0 0 60rpx; width: 60rpx; min-width: 0; margin: 0; padding: 0 4rpx; background: transparent; font-size: 23rpx; line-height: 52rpx; color: #89939e; }
 .page-notice { padding: 40rpx 28rpx; color: #687580; font-size: 27rpx; text-align: center; }
-.page-notice .toolbar-button { width: auto; margin: 20rpx auto 0; white-space: nowrap; }
+.edit-return { margin: 20rpx auto 0; }
 .retry { margin-top: 24rpx; }
 .edit-error { margin: 0 24rpx 20rpx; }

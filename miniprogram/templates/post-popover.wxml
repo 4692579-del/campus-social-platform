@@ -8,8 +8,8 @@
       <view class="post-popover-surface">
         <template is="nav-glass-surface" />
         <view class="post-popover-items">
-          <button wx:for="{{options}}" wx:key="key" class="post-popover-option {{item.danger ? 'is-danger' : ''}} {{item.key === selectedKey ? 'is-selected' : ''}}" data-kind="{{kind}}" data-action="{{item.key}}" bindtap="onPostPopoverSelect" hover-class="post-popover-pressed" aria-role="menuitem" aria-current="{{item.key === selectedKey ? 'true' : 'false'}}">
-            <image wx:if="{{item.icon}}" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" />
+          <button wx:for="{{options}}" wx:key="key" class="post-popover-option {{kind === 'platform' ? 'is-platform-option' : ''}} {{item.danger ? 'is-danger' : ''}} {{item.key === selectedKey ? 'is-selected' : ''}}" data-kind="{{kind}}" data-action="{{item.key}}" bindtap="onPostPopoverSelect" hover-class="post-popover-pressed" aria-role="menuitem" aria-current="{{item.key === selectedKey ? 'true' : 'false'}}">
+            <image wx:if="{{item.icon}}" src="/images/interface/{{item.icon}}{{kind === 'platform' && item.key === selectedKey ? '-active' : ''}}.svg" mode="aspectFit" aria-hidden="true" />
             <text>{{item.label}}</text>
           </button>
         </view>

@@ -1,0 +1,17 @@
+.tab-reveal {
+  --tab-reveal-ease: cubic-bezier(.22, .67, .35, 1);
+  flex: none; width: 0; margin-left: 0; margin-right: 0; overflow: hidden; opacity: 0;
+  transition: width .26s var(--tab-reveal-ease), margin-left .26s var(--tab-reveal-ease),
+    margin-right .26s var(--tab-reveal-ease), opacity .22s ease;
+}
+.selected .tab-reveal {
+  width: var(--tab-reveal-width);
+  margin-left: var(--tab-reveal-margin-left, 0rpx);
+  margin-right: var(--tab-reveal-margin-right, 0rpx);
+  opacity: 1;
+}
+.tab-reveal-content { transform: translateX(var(--tab-reveal-offset, -6rpx)); transition: transform .26s var(--tab-reveal-ease); }
+.selected .tab-reveal-content { transform: translateX(0); }
+@media (prefers-reduced-motion: reduce) {
+  .tab-reveal, .tab-reveal-content { transition: none; }
+}

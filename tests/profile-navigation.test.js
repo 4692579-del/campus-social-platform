@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const { navigationLayout, defaultGeometry, navigationState, pullState } = require('../miniprogram/utils/profile-navigation');
 const { describeUser } = require('../miniprogram/utils/user-role');
+const { accountMenuRoutes } = require('../miniprogram/utils/account-menu');
 const info = { windowWidth: 375, windowHeight: 812, statusBarHeight: 44 };
 const capsule = { top: 52, height: 32, left: 278 };
 
@@ -48,10 +49,10 @@ function fixture(options = {}) {
     setTimeout: (fn, delay) => { const id = ++timerSequence; timers.set(id, { fn, delay, at: now + delay }); return id; }, clearTimeout: id => timers.delete(id),
     require: name => name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/utils/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, {}) :
       name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : users,
-    wx: { getWindowInfo: () => info, getMenuButtonBoundingClientRect: () => capsule },
+    wx: { getWindowInfo: () => info, getMenuButtonBoundingClientRect: () => capsule, ...options.wx },
   });
   const page = { ...definition, data: structuredClone(definition.data), _visible: true,
-    setData(values) { updates.push(values); Object.assign(this.data, values); },
+    setData(values, callback) { updates.push(values); Object.assign(this.data, values); callback?.(); },
     createSelectorQuery() {
       const selectors = [];
       const query = { select: name => { selectors.push(name); return query; }, boundingClientRect: () => query, selectViewport: () => query, scrollOffset: () => query,
@@ -76,6 +77,32 @@ function fixture(options = {}) {
     },
   };
 }
+
+test('本人主页切去搜索时清除来源侧栏的返回状态，搜索跳转失败仍可正常返回侧栏', () => {
+  for (const fails of [false, true]) {
+    const user = { _id: 'alice', accountId: '12345678' };
+    const owner = { getSessionVersion: () => 0 };
+    const dock = { menuOpen: true };
+    const home = { ...accountMenuRoutes({ navigateTo() {} }, owner), data: { menuOpen: true, user },
+      interactionBlocked: () => false, setData(values) { Object.assign(this.data, values); },
+      syncNavigation() { dock.menuOpen = this.data.menuOpen; },
+      prepareMenuReturn() { this.setData({ menuOpen: this.canRestoreMenu(user) }); this.syncNavigation(); } };
+    const { page } = fixture({ wx: { switchTab({ url, fail }) {
+      assert.equal(url, '/pages/search/index');
+      if (fails) fail();
+    }, showToast() {} } });
+    home.openProfile();
+    page._menuSource = home;
+    page.setData({ user, authChecking: false });
+    page.openSearch();
+    assert.equal(page._openingSearch, !fails);
+    assert.equal(home.data.menuOpen, true);
+    page.onUnload();
+    assert.equal(home.canRestoreMenu(user), fails);
+    assert.equal(home.data.menuOpen, fails);
+    assert.equal(dock.menuOpen, fails);
+  }
+});
 
 test('标题阈值取实际布局坐标与视口偏移，忽略过期测量，已读资料不会被滚动修改', () => {
   const f = fixture(); f.page.data.user = { nickname: '真实昵称', bio: '真实简介' };
@@ -137,6 +164,7 @@ test('只有顶部纵向下拉移动白色区域，封面与固定导航不变�
   const f = readyPullPage(), page = f.page;
   page.startProfilePull(touch(100, 300)); page.moveProfilePull(touch(100, 330));
   assert.equal(page.data.profilePullOffset, 13); assert.ok(page._profileCuiVisual.progress > 0);
+  assert.equal(page._profileCuiVisual.clipBottom, page.data.profilePullOffset);
   const progress = page._profileCuiVisual.progress;
   f.tick(1020); page.moveProfilePull(touch(100, 390));
   assert.ok(page._profileCuiVisual.progress > progress); assert.equal(page.data.navCoverOffset, 0);
@@ -144,7 +172,7 @@ test('只有顶部纵向下拉移动白色区域，封面与固定导航不变�
   for (const width of [320, 360, 375, 430]) {
     const layout = navigationLayout({ windowWidth: width }, capsule);
     assert.ok(layout.coverArtHeight - layout.coverHeight >= layout.pullMax - .001);
-    assert.ok(pullState(10000, layout.pullMax, layout.pullThreshold).profilePullOffset <= layout.pullMax + .5);
+    assert.ok(pullState(10000, layout.pullMax).profilePullOffset <= layout.pullMax + .5);
   }
   page.cancelProfilePull(); assert.equal(page.data.profilePullOffset, 0);
   for (const end of [touch(140, 302), touch(100, 270)]) {
@@ -156,37 +184,58 @@ test('只有顶部纵向下拉移动白色区域，封面与固定导航不变�
   assert.equal(page.data.profilePullOffset, 0);
 });
 
-test('松手立即复位，短拉不联网，超过阈值只发一次刷新且保留已有资料和动态', async () => {
+test('短拉复位且不联网，超过阈值后资料卡保持露出区域，只刷新一次', async () => {
   const f = readyPullPage(), page = f.page;
   const posts = [{ _id: 'existing' }]; page.data.ownPosts = posts;
   let calls = 0, resolve;
   page.loadOwnPosts = force => { assert.equal(force, true); calls++; return new Promise(done => { resolve = done; }); };
   page.startProfilePull(touch(100, 300)); page.moveProfilePull(touch(100, 330));
   await page.finishProfilePull(); assert.equal(calls, 0); assert.equal(page.data.profilePullOffset, 0);
+  assert.equal(page._profileCuiVisual.reveal.from, 13);
+  assert.equal(page._profileCuiVisual.reveal.to, 0);
   page.startProfilePull(touch(100, 300)); page.moveProfilePull(touch(100, 420));
   const pending = page.finishProfilePull();
-  assert.equal(page.data.profilePullOffset, 0); assert.equal(page.data.pullDragging, false);
+  assert.equal(page.data.profilePullOffset, page.data.pullMax); assert.equal(page.data.pullDragging, false);
   assert.equal(page.data.profileRefreshing, true); assert.equal(page.data.ownPosts, posts);
+  page.cancelProfilePull(); assert.equal(page.data.profilePullOffset, page.data.pullMax);
   await page.finishProfilePull(); await page.refreshProfilePosts(); assert.equal(calls, 1);
   resolve(); await pending; assert.equal(page.data.profileRefreshing, true);
-  await f.advance(1720); assert.equal(page.data.profileRefreshing, false);
+  await f.advance(1720); assert.equal(page.data.profileRefreshPhase, 'closing');
+  await f.advance(220); assert.equal(page.data.profileRefreshing, false);
 });
 
-test('Cui先随资料区域回位，再至少完整起伏一轮，依次补色后隐藏，保留旧图片引用', async () => {
+test('Cui 完全露出后起伏，补色完成后由资料卡盖回去，保留旧图片引用', async () => {
   const f = readyPullPage(), page = f.page, states = [];
   const posts = [{ _id:'existing', images:['public-image'] }]; page.data.ownPosts = posts;
   page.selectComponent = id => id === '#profile-cui' ? { setState: value => states.push(value) } : null;
   page.loadOwnPosts = async () => {};
   await page.refreshProfilePosts(); assert.equal(page.data.profileRefreshPhase, 'settling');
+  assert.equal(page.data.profilePullOffset, page.data.pullMax);
   await f.advance(219); assert.equal(page.data.profileRefreshPhase, 'settling');
   await f.advance(1); assert.equal(page.data.profileRefreshPhase, 'loading');
   await f.advance(899); assert.equal(page.data.profileRefreshPhase, 'loading');
   await f.advance(1); assert.equal(page.data.profileRefreshPhase, 'refill');
   assert.equal(states.at(-1).duration, 600);
   await f.advance(599); assert.equal(page.data.profileRefreshing, true);
+  await f.advance(1); assert.equal(page.data.profileRefreshPhase, 'closing'); assert.equal(page.data.profilePullOffset, 0);
+  assert.equal(states.at(-1).phase, 'closing');
+  assert.equal(states.at(-1).reveal.from, page.data.pullMax);
+  assert.equal(states.at(-1).reveal.to, 0);
+  await f.advance(219); assert.equal(page.data.profileRefreshPhase, 'closing');
   await f.advance(1); assert.equal(page.data.profileRefreshPhase, 'idle'); assert.equal(page.data.profileRefreshing, false);
-  assert.deepEqual(states.map(value => value.phase), ['settling','loading','refill','idle']);
+  assert.deepEqual(states.map(value => value.phase), ['settling','settling','loading','refill','closing','idle']);
   assert.equal(page.data.ownPosts, posts); assert.equal(page.data.ownPosts[0].images, posts[0].images);
+});
+
+test('下拉模糊整张封面，Cui 位于封面和白色资料卡之间', () => {
+  const markup = fs.readFileSync('miniprogram/pages/profile/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/pages/profile/index.wxss', 'utf8');
+  assert.match(markup, /class="profile-cover-art {{pullDragging \|\| \(profileRefreshing && profileRefreshPhase !== 'closing'\)/);
+  assert.match(markup, /class="profile-pull-window[^>]*style="height: {{profilePullOffset}}px;"[^>]*>\s*<view class="profile-pull-indicator"[^>]*><cui-refresh[^>]*\/><\/view>\s*<\/view>\s*<\/view>\s*<view class="profile-white/);
+  assert.match(css, /\.profile-cover \{[^}]*z-index: 0/);
+  assert.match(css, /\.profile-white \{[^}]*z-index: 1/);
+  assert.match(css, /\.profile-pull-window \{[^}]*overflow: hidden/);
+  assert.match(css, /\.profile-cover-art\.is-refresh-blurred \.cover-image \{[^}]*filter: blur/);
 });
 
 test('慢请求和失败都等当前Cui整轮结束，切换内容标签取消动画及迟到回填', async () => {
@@ -216,7 +265,7 @@ test('取消、离开页面及账号更换清理下拉状态，迟到刷新不�
   const newRequest = page.refreshProfilePosts();
   finishOld(); await oldRequest; assert.equal(page.data.profileRefreshing, true);
   finishNew(); await newRequest; assert.equal(page.data.profileRefreshing, true);
-  await f.advance(1720); assert.equal(page.data.profileRefreshing, false);
+  await f.advance(1940); assert.equal(page.data.profileRefreshing, false);
   page.startProfilePull(touch(100, 300)); page.moveProfilePull(touch(100, 400));
   page.applyUser(null); assert.equal(page.data.profilePullOffset, 0); assert.equal(page.data.profileRefreshing, false);
 });
@@ -245,7 +294,7 @@ test('漏掉回顶滚动事件时以实际封面位置恢复导航，随后仍�
   page.startProfilePull(touch(100, 300)); page.moveProfilePull(touch(100, 420));
   assert.ok(page.data.profilePullOffset > 0);
   await page.finishProfilePull(); assert.equal(refreshed, 1);
-  await f.advance(1720);
+  await f.advance(1940);
   assert.equal(page.data.profilePullOffset, 0); assert.equal(page.data.profileRefreshing, false);
 });
 

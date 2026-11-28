@@ -3,5 +3,3 @@
 .search-toolbar-field { flex:1 1 0%; width:0; min-width:0; }
 .search-toolbar-inset { flex-shrink:0; width:calc(100% - 56rpx); margin:24rpx 28rpx 0; }
 .search-toolbar-action { display:flex; align-items:center; justify-content:center; flex-shrink:0; height:80rpx; margin:0; padding:0; box-sizing:border-box; }
-.search-toolbar-back { flex:0 0 56rpx; width:56rpx; margin-right:8rpx; }
-.search-toolbar-back-icon { display:block; width:34rpx; height:34rpx; }

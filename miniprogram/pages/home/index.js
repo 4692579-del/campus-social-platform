@@ -11,11 +11,14 @@ const postRemovalMotion = require('../../utils/post-removal-motion');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
 const DEFAULT_AVATAR = '/images/avatar.png';
 const CUI_WELCOME_POST_ID = 'p_1efff1a54dbe48e2e8e6ceb309fc2f56bde1a7e6';
-const TAB_INDICATOR_OVERHANG = 8; // rpx on each side of the label
+const TAB_INDICATOR_OVERHANG = 8; // 两侧各延伸 8rpx。
+const TAB_ICON_WIDTH = 32;
+const TAB_ICON_GAP = 10;
+const TAB_ICON_SPACE = TAB_ICON_WIDTH + TAB_ICON_GAP;
 const HOME_TABS = [
-  { key: 'square', label: '动态广场' },
-  { key: 'campus', label: '校园圈' },
-  { key: 'following', label: '关注' },
+  { key: 'square', label: '动态广场', icon: '/images/home-tabs/square.svg' },
+  { key: 'campus', label: '校园圈', icon: '/images/home-tabs/campus.svg' },
+  { key: 'following', label: '关注', icon: '/images/home-tabs/following.svg' },
 ];
 const FEED_FIELDS = {
   square: { posts: 'posts', loading: 'feedLoading', error: 'feedError', more: 'feedHasMore', position: 'feedOffset', appending: 'feedMoreLoading' },
@@ -23,7 +26,7 @@ const FEED_FIELDS = {
 };
 
 Page({
-  ...accountMenuRoutes(wx),
+  ...accountMenuRoutes(wx, userService),
   ...postActions,
   ...homeRefresh,
   ...homeScrollChrome.methods,
@@ -40,10 +43,11 @@ Page({
     brandBouncing: false, topTargets: { square: '', campus: '', following: '' },
     menuLikeCount: '—', followerCount: '—', followingCount: '—', menuItems, utilityMenuItems,
     activeTab: 'square', activeTabIndex: 0, authorMenu: null, followPreviews: {}, defaultFollowPreview: { followed: false }, followingPreview: { followed: true, phase: 'followed' }, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false, commentPostId: '',
-    authorMenuExpanded: false, postRemoval: null, tabIndicatorLeft: 22.5, tabIndicatorWidth: 72, tabIndicatorDirection: '',
+    authorMenuExpanded: false, postRemoval: null,
+    tabIndicatorLeft: 22.5 - TAB_ICON_SPACE / 4, tabIndicatorWidth: 72 + TAB_ICON_SPACE / 2, tabIndicatorDirection: '',
     posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: false, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
     followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false,
-    tabs: HOME_TABS,
+    tabs: HOME_TABS, tabIconWidth: TAB_ICON_WIDTH, tabIconGap: TAB_ICON_GAP,
   },
   onLoad() {
     const { windowWidth, ...layout } = readTabLayout(wx);
@@ -63,12 +67,12 @@ Page({
     this._visible = true;
     this.startPostUpdates();
     this._viewVersion = (this._viewVersion || 0) + 1;
-    this._menuNavigating = false;
-    // 返回时直接呈现首页，离开时保留的菜单不再播放收起动画。
+    const menuOpen = this.canRestoreMenu(userService.getCachedUser());
+    this._menuNavigating = null;
     patchState(this, { menuInstant: true });
-    // 先同步当前账号及头像，再露出首页，避免显示上一账号的图片。
+    // 返回前同步当前账号，侧栏延续离开时的画面。
     const account = this.refreshUser(false);
-    patchState(this, { menuOpen: false });
+    patchState(this, { menuOpen });
     if (square.consumePublication()) this.setHomeTab('square');
     this.syncNavigation();
     if (!this._tabAnchors) this.measureHomeTabs();
@@ -163,7 +167,7 @@ Page({
     const labelWidth = measured ? measured.width : HOME_TABS[index].label.length * 32 * scale;
     const groupWidth = ((this._homeWidth || 375) - 48 * scale) / HOME_TABS.length;
     const center = measured ? measured.center : groupWidth * (index + .5);
-    const width = labelWidth + 2 * TAB_INDICATOR_OVERHANG * scale;
+    const width = labelWidth + (TAB_ICON_SPACE + 2 * TAB_INDICATOR_OVERHANG) * scale;
     return { activeTabIndex: index, tabIndicatorLeft: center - width / 2, tabIndicatorWidth: width };
   },
   setHomeTab(key) {
@@ -181,12 +185,15 @@ Page({
         typeof wx.createSelectorQuery === 'function' ? wx.createSelectorQuery().in(this) : null;
       if (!query) return;
       query.select('.home-tabs').boundingClientRect();
+      query.selectAll('.home-tab-group').boundingClientRect();
       query.selectAll('.home-tab-text').boundingClientRect();
       query.exec(result => {
         if (this._unloaded || this._visible === false || version !== this._tabMeasureVersion) return;
-        const [tabs, labels] = result || [];
-        if (!tabs || !labels || labels.length !== HOME_TABS.length || labels.some(label => !label || !label.width)) return;
-        this._tabAnchors = labels.map(label => ({ center: label.left + label.width / 2 - tabs.left, width: label.width }));
+        const [tabs, groups, labels] = result || [];
+        if (!tabs || groups?.length !== HOME_TABS.length || labels?.length !== HOME_TABS.length ||
+            groups.some(group => !group?.width) || labels.some(label => !label?.width)) return;
+        // 标签格的位置不受图标展开影响，始终用最终组合宽度驱动蓝条。
+        this._tabAnchors = groups.map((group, i) => ({ center: group.left + group.width / 2 - tabs.left, width: labels[i].width }));
         const state = this.tabIndicatorState(this.data.activeTab);
         const changed = Object.fromEntries(Object.entries(state).filter(([key, value]) => this.data[key] !== value));
         if (Object.keys(changed).length) this.setData(changed);
@@ -314,7 +321,7 @@ Page({
   },
   closeMenu() {
     if (!this.data.menuOpen || this._menuNavigating) return;
-    this.setData({ menuOpen: false });
+    this.setData({ menuOpen: false, menuInstant: false });
     this.setMenuTabBarOpen(false);
   },
   stopMenuEvent() {},
@@ -344,11 +351,9 @@ Page({
     this.setAuthBlocked(false);
   },
   prepareMenuReturn() {
-    if (this._unloaded) return;
-    // 在子页面仍覆盖首页时恢复底层画面，不在返回动画中收起菜单。
-    this._menuNavigating = false;
-    this.setData({ menuOpen: false, menuInstant: true });
+    if (this._unloaded || !this._menuNavigating) return;
     const cached = userService.getCachedUser();
+    patchState(this, { menuOpen: this.canRestoreMenu(cached), menuInstant: true });
     if (cached !== this.data.user) this.applyUser(cached);
     this.syncNavigation(true);
   },

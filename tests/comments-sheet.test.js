@@ -32,8 +32,14 @@ function fixture(options = {}) {
     discardUploads: async files => { requests.push({ type: 'discard-images', files }); },
     previewImages: async (files, current) => { requests.push({ type: 'preview-images', files, current }); },
   };
+  const timers = {
+    setTimeout: options.setTimeout || ((fn, ms) => { const timer = setTimeout(fn, ms); timer.unref(); return timer; }),
+    clearTimeout: options.clearTimeout || clearTimeout,
+  };
+  const pressModule = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/utils/comment-press'), 'utf8'), { module: pressModule, ...timers });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/comments-sheet/index.js'), 'utf8'), {
-    setTimeout: options.setTimeout || ((fn, ms) => { const timer = setTimeout(fn, ms); timer.unref(); return timer; }), clearTimeout: options.clearTimeout || clearTimeout,
+    ...timers,
     Component: value => { definition = value; }, wx: { hideKeyboard(args) { keyboardHides++; if (options.hideKeyboard) options.hideKeyboard(args); }, showToast: value => toasts.push(value.title),
       showActionSheet: args => { requests.push({ type: 'sheet', itemList: args.itemList, itemColor: args.itemColor }); if (options.actionSheet) options.actionSheet(args); else args.success((options.choices || []).shift() || { tapIndex: 0 }); },
       setClipboardData: args => { requests.push({ type: 'clipboard', text: args.data }); if (options.copyFail) args.fail({ errMsg: 'setClipboardData:fail' }); else args.success({}); },
@@ -42,10 +48,10 @@ function fixture(options = {}) {
       getSelectedTextRange: options.getSelectedTextRange,
       getWindowInfo: () => options.window || { windowHeight: 812, statusBarHeight: 44 },
       getMenuButtonBoundingClientRect: () => options.capsule || { top: 52, height: 32 } },
-    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('services/post-images') ? media : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : name.includes('emoji-input') ? require('../miniprogram/utils/emoji-input') : require('../miniprogram/utils/post-view'),
+    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('services/post-images') ? media : name.includes('comment-press') ? pressModule.exports : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : name.includes('emoji-input') ? require('../miniprogram/utils/emoji-input') : require('../miniprogram/utils/post-view'),
   });
-  const component = { ...definition.methods, data: { ...structuredClone(definition.data), postId: id, viewer: current, focusReplyId: options.focusReplyId || '', focusReplyInput: Boolean(options.focusReplyInput) },
-    setData(value) { applyPageData(this.data, value);    }, triggerEvent(name, detail) { events.push({ name, detail }); } };
+  const component = { ...definition.methods, data: { ...structuredClone(definition.data), postId: id, viewer: current, swipeDismiss: Boolean(options.swipeDismiss), focusReplyId: options.focusReplyId || '', focusReplyInput: Boolean(options.focusReplyInput) },
+    setData(value, done) { applyPageData(this.data, value); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
   return { component, events, requests, toasts, keyboardHides: () => keyboardHides, emitAI: result => aiListener && aiListener(result), attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),
     hide: () => definition.pageLifetimes.hide.call(component), show: () => definition.pageLifetimes.show.call(component),
     logout() { current = null; version++; },
@@ -68,9 +74,9 @@ test('评论面板插入标准 Emoji，保留小萃胶囊与光标并按码点�
   await c.send();
   assert.equal(c.data.emojiOpen, false);
   assert.equal(f.requests.find(x => x.type === 'send').content, '@小萃 你👍👍好');
-  c.input({ detail: { value: '字'.repeat(50), cursor: 1 } });
+  c.input({ detail: { value: '字'.repeat(300), cursor: 1 } });
   c.toggleEmoji(); c.chooseEmoji(emoji);
-  assert.equal(c.data.text, '字'.repeat(50));
+  assert.equal(c.data.text, '字'.repeat(300));
   assert.equal(c.data.limitHintVisible, true);
   f.hide(); assert.equal(c.data.emojiOpen, false); f.detach();
 });
@@ -132,7 +138,10 @@ test('评论图片先上传并在输入框上方显示，分次最多三张，�
   let n = 0;
   const f = fixture({ chooseImages: count => Array.from({ length: Math.min(2, count) }, () => ({ key: 'photo' + (++n), path: '/photo' + n + '.jpg', type: 'jpg' })) });
   await f.attach(); const c = f.component;
+  c.input({ detail: { value: '先写正文' } });
   await c.chooseCommentImages(); assert.equal(c.data.selectedImages.length, 2); assert.equal(c.data.canSend, true);
+  assert.equal(c.data.text, '先写正文');
+  c.input({ detail: { value: '' } });
   assert.ok(c.data.selectedImages.every(image => image.fileID.startsWith('cloud://')));
   await c.chooseCommentImages(); assert.equal(c.data.selectedImages.length, 3);
   assert.deepEqual(f.requests.filter(row => row.type === 'choose-images').map(row => row.count), [3, 1]);
@@ -235,17 +244,22 @@ test('点击问问小萃插入可退格删除的胶囊，手动输入昵称不�
   assert.equal(c.data.askAI, false); assert.equal(c.data.canSend, false);
   c.input({ detail: { value: '@小萃小萃 怎么看' } }); await c.send();
   assert.equal(f.requests.filter(row => row.type === 'send').at(-1).askAI, false);
-  c.askXiaocui(); c.input({ detail: { value: marker + '保留正文' } });
+  const longText = '字'.repeat(297);
+  c.input({ detail: { value: longText } }); c.askXiaocui();
+  assert.equal(c.data.askAI, false); assert.equal(c.data.text, longText);
+  assert.equal(f.toasts.at(-1), '请缩短正文后再添加 @小萃');
+  c.input({ detail: { value: '保留正文' } }); c.askXiaocui();
+  assert.equal(c.data.askAI, true); assert.equal(c.data.inputValue, marker + '保留正文');
   c.input({ detail: { value: '保留正文' } }); assert.equal(c.data.askAI, false); assert.equal(c.data.text, '保留正文');
 });
 
-test('胶囊发送失败保留选择与正文和提交标识，胶囊本身也可发送且总长度受50字限制', async () => {
+test('胶囊发送失败保留选择与正文和提交标识，胶囊本身也可发送且总长度受300字限制', async () => {
   let fail = true;
   const f = fixture({ send: () => { if (fail) throw new Error('网络失败'); return { reply }; } }); await f.attach(); const c = f.component;
   c.askXiaocui(); const marker = c.data.inputValue;
-  c.input({ detail: { value: marker + '字'.repeat(47) } }); assert.equal(c.data.count, 50); assert.equal(c.data.limitHintVisible, true);
-  c.input({ detail: { value: marker + '字'.repeat(46) } }); assert.equal(c.data.canSend, true);
-  await c.send(); assert.equal(c.data.askAI, true); assert.equal(c.data.text.length, 46); assert.equal(c.data.count, 50);
+  c.input({ detail: { value: marker + '字'.repeat(297) } }); assert.equal(c.data.count, 300); assert.equal(c.data.limitHintVisible, true);
+  c.input({ detail: { value: marker + '字'.repeat(296) } }); assert.equal(c.data.canSend, true);
+  await c.send(); assert.equal(c.data.askAI, true); assert.equal(c.data.text.length, 296); assert.equal(c.data.count, 300);
   const requestId = f.requests.filter(row => row.type === 'send')[0].requestId;
   fail = false; await c.send(); assert.equal(f.requests.filter(row => row.type === 'send')[1].requestId, requestId);
   c.askXiaocui(); await c.send();
@@ -254,6 +268,43 @@ test('胶囊发送失败保留选择与正文和提交标识，胶囊本身也�
 
 const touch = y => ({ touches: [{ clientY: y }] });
 const release = y => ({ touches: [], changedTouches: [{ clientY: y }] });
+
+test('首页和个人主页评论面板隐藏右上按钮，短下拉复位，长下拉在退出动画结束后关闭', async () => {
+  const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
+  for (const page of ['home', 'profile']) {
+    const pageMarkup = fs.readFileSync(`miniprogram/pages/${page}/index.wxml`, 'utf8');
+    assert.match(pageMarkup, /<comments-sheet[^>]*\bswipe-dismiss\b/);
+  }
+  assert.match(markup, /wx:if="{{!swipeDismiss}}" class="comments-header-actions"/);
+  const f = fixture({ swipeDismiss: true }); await f.attach(); const c = f.component;
+  c.dragStart(touch(300)); c.dragMove(touch(340));
+  assert.equal(c.data.dismissOffset, 40);
+  c.dragEnd(release(340)); assert.equal(c.data.dismissOffset, 0);
+  assert.equal(c.data.closing, false);
+  c.dragStart(touch(300)); c.dragEnd(release(390));
+  assert.equal(c.data.closing, true); assert.equal(c.data.dismissOffset, 90);
+  c.close(); c.finishSheetClose({ detail: { animationName: 'comments-rise' } });
+  assert.equal(f.events.length, 0);
+  c.finishSheetClose({ detail: { animationName: 'comments-slide-out' } });
+  c.finishSheetClose();
+  assert.deepEqual(f.events.map(event => event.name), ['close']);
+  f.detach();
+});
+
+test('首页点遮罩关闭时固定键盘布局直到滑出，异常动画回调由计时兜底', async () => {
+  const timers = new Map();
+  const f = fixture({ swipeDismiss: true,
+    setTimeout(fn, delay) { timers.set(fn, delay); return fn; }, clearTimeout(fn) { timers.delete(fn); } });
+  await f.attach(); const c = f.component;
+  c.keyboard({ detail: { height: 390 } }); c.close();
+  c.keyboard({ detail: { height: 0 } });
+  assert.equal(c.data.keyboardHeight, 390); assert.equal(c.data.closing, true);
+  assert.equal(f.events.length, 0); assert.equal(timers.size, 1);
+  const [[finish, delay]] = timers;
+  assert.equal(delay, 340); finish();
+  assert.equal(timers.size, 0); assert.deepEqual(f.events.map(event => event.name), ['close']);
+  f.detach();
+});
 
 test('展开按钮往返两个固定高度，与拖动共用展开状态，保留正文、回复目标和评论', async () => {
   const f = fixture(); await f.attach(); const c = f.component;
@@ -349,8 +400,8 @@ test('游客可读评论，发送需登录；超长内容不能提交，登录�
   assert.equal(guest.events[0].name, 'login'); assert.equal(guest.requests.filter(request => request.type === 'send').length, 0);
   const f = fixture(); await f.attach();
   f.component.input({ detail: { value: '😊'.repeat(301) } });
-  assert.equal(Array.from(f.component.data.text).length, 50); assert.equal(f.component.data.canSend, true);
-  f.component.setData({ text: '字'.repeat(51) }); await f.component.send();
+  assert.equal(Array.from(f.component.data.text).length, 300); assert.equal(f.component.data.canSend, true);
+  f.component.setData({ text: '字'.repeat(301) }); await f.component.send();
   assert.equal(f.requests.filter(request => request.type === 'send').length, 0);
   let fail;
   const expired = fixture({ send: () => new Promise((resolve, reject) => { fail = reject; }) }); await expired.attach();
@@ -472,6 +523,12 @@ test('一级评论发送中可见但不进入真实缓存，关闭后的迟到�
 });
 
 test('详情内嵌评论占据导航下方，键盘仅压缩正文区域，不能误触面板拖动', async () => {
+  const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/components/comments-sheet/index.wxss', 'utf8');
+  assert.ok(markup.includes("height: {{embedded ? 'auto' : viewportHeight + 'px'}}"));
+  assert.match(css, /\.comments-layer\.is-embedded\s*\{[^}]*bottom:\s*0;/);
+  assert.match(markup, /bottom: \{\{keyboardHeight - dismissOffset\}\}px/);
+  assert.match(css, /\.comments-panel\s*\{[^}]*bottom var\(--keyboard-motion-duration\)/);
   const f = fixture({ cached: roots(0), list: () => roots(0) });
   const c = f.component;
   Object.assign(c.data, { embedded: true, topOffset: 92 });
@@ -485,7 +542,10 @@ test('详情内嵌评论占据导航下方，键盘仅压缩正文区域，不�
   assert.equal(c.data.viewportHeight - c.data.keyboardTop - c.data.keyboardHeight, 330);
   c.keyboard({ detail: { height: 0 } }); c.measureSheet();
   assert.equal(c.data.sheetTop, 92); assert.equal(c.data.text, '保留输入');
-  c.focusComposer(); assert.equal(c.data.inputFocused, true);
+  c.focusComposer();
+  assert.equal(c.data.inputFocusRequested, true);
+  assert.equal(c.data.inputFocused, false);
+  c.focusInput(); assert.equal(c.data.inputFocused, true);
   const guest = fixture({ guest: true }); await guest.attach(); guest.component.focusComposer();
   assert.equal(guest.events.at(-1).name, 'login');
 });
@@ -579,16 +639,16 @@ test('已点赞又心碎的评论再次点击爱心发送点赞目标状态，�
 });
 
 
-test('评论码点50字截断、圆环阈值、删除重置及小萃焦点保留', async () => {
+test('评论码点300字截断、圆环阈值、删除重置及小萃焦点保留', async () => {
   const f = fixture(); await f.attach(); const c = f.component;
   c.focusInput(); c.keyboard({ detail: { height: 320 } });
   const updates = []; const update = c.setData; c.setData = function(v) { updates.push(v); update.call(this, v); };
   c.askXiaocui(); assert.ok(!updates.some(v => Object.hasOwn(v, 'inputFocused'))); assert.equal(c.data.keyboardHeight, 320);
-  const marker = c.data.inputValue; c.input({ detail: { value: marker + '😊'.repeat(160) } });
-  assert.equal(c.data.count, 50); assert.equal(c.data.remainingCount, 0); assert.equal(c.data.countProgress, 360); assert.equal(c.data.limitHintVisible, true);
-  assert.equal(Array.from(c.data.text).length, 46);
-  c.input({ detail: { value: '字'.repeat(39) } }); assert.equal(c.data.countWarning, false);
-  c.input({ detail: { value: '字'.repeat(40) } }); assert.equal(c.data.countWarning, true); assert.equal(c.data.remainingCount, 10);
+  const marker = c.data.inputValue; c.input({ detail: { value: marker + '😊'.repeat(310) } });
+  assert.equal(c.data.count, 300); assert.equal(c.data.remainingCount, 0); assert.equal(c.data.countProgress, 360); assert.equal(c.data.limitHintVisible, true);
+  assert.equal(Array.from(c.data.text).length, 296);
+  c.input({ detail: { value: '字'.repeat(289) } }); assert.equal(c.data.countWarning, false);
+  c.input({ detail: { value: '字'.repeat(290) } }); assert.equal(c.data.countWarning, true); assert.equal(c.data.remainingCount, 10);
   c.input({ detail: { value: '' } }); assert.equal(c.data.count, 0); assert.equal(c.data.countProgress, 0); assert.equal(c.data.limitHintVisible, false);
   const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
   assert.match(markup, /textarea[^>]* fixed hold-keyboard/); assert.ok(!markup.includes('<input '));
@@ -636,14 +696,21 @@ test('小萃首行占位不计数不提交，部分退格原子删除胶囊且�
   f.detach();
 });
 
-test('胶囊属于首行内容，原生输入自然增减高度；计数器始终在输入区域外右下对齐', async () => {
+test('首行胶囊与原生输入同区，计数圈常驻 GIF 旁，发送按钮在输入框右侧展开', async () => {
   const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
   const css = fs.readFileSync('miniprogram/components/comments-sheet/index.wxss', 'utf8');
   assert.match(markup, /class="comment-input-content"><textarea[^>]*auto-height[^>]*\/>\s*<view[^>]*class="composer-ai-chip composer-ai-mention"/);
   assert.match(markup, /class="composer-tool composer-emoji/);
-  assert.match(markup, /<\/view>\s*<\/view>\s*<view class="comment-counter-slot/);
-  assert.match(css, /\.composer-ai-mention[^}]*position: absolute[^}]*top: 3rpx[^}]*left: 0[^}]*width: 84rpx/);
-  assert.match(css, /\.comment-counter-slot[^}]*align-self: flex-end[^}]*margin-bottom: 6rpx/);
+  const toolbar = markup.slice(markup.indexOf('class="comment-composer-toolbar '), markup.indexOf('class="comment-composer-input-row"'));
+  assert.match(toolbar, /composer-gif[\s\S]*<view class="comment-counter-slot"><view class="comment-counter-divider"><\/view>/);
+  assert.ok(!toolbar.includes('composer-send-slot'));
+  assert.match(markup.slice(markup.indexOf('class="comment-composer-input-row"')), /comment-input-pill[\s\S]*composer-send-slot/);
+  assert.match(css, /\.composer-ai-mention[^}]*position: absolute[^}]*left: 0[^}]*width: 84rpx[^}]*transform: translateY\(-50%\)/);
+  assert.match(markup, /<text class="composer-ai-mention-label">@小萃<\/text>/);
+  assert.match(css, /\.comment-composer-toolbar[^}]*align-items: center/);
+  assert.match(css, /\.comment-input-pill[^}]*flex: 1 1 0/);
+  assert.match(css, /\.composer-send-slot[^}]*width: 0[^}]*transition: width \.26s/);
+  assert.match(css, /\.has-content \.composer-send-slot[^}]*width: 90rpx/);
   assert.match(css, /\.comment-textarea[^}]*max-height: 200rpx/);
   assert.ok(!css.includes('.comment-input-scroll'));
   assert.ok(!markup.includes('<scroll-view class="comment-input-scroll"')); // 不再让原生textarea成为滚动组件子节点。
@@ -652,17 +719,50 @@ test('胶囊属于首行内容，原生输入自然增减高度；计数器始�
   f.detach();
 });
 
-test('评论工具按小萃、图片、表情、GIF 排列，保留独立安全区与固定按钮宽度', () => {
+test('评论工具按小萃、图片、表情、GIF 排列，输入后仍常驻并保留固定按钮宽度', () => {
   const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
   const css = fs.readFileSync('miniprogram/components/comments-sheet/index.wxss', 'utf8');
   const tools = markup.slice(markup.indexOf('class="composer-tools"'), markup.indexOf('class="comment-counter-slot'));
   assert.match(tools, /composer-ask-ai[\s\S]*composer-image-trigger[\s\S]*composer-emoji[\s\S]*comment-gif\.svg/);
-  assert.match(css, /\.composer-tools \.composer-tool \{[^}]*flex: 0 0 52rpx[^}]*width: 52rpx[^}]*margin: 0[^}]*padding: 0/);
-  assert.match(css, /\.has-text \.composer-tool-group \{[^}]*width: 0[^}]*pointer-events: none/);
+  assert.match(tools, /composer-ask-ai[^>]*disabled="{{sending}}"/);
+  assert.match(tools, /composer-image-trigger[^>]*disabled="{{sending \|\| choosingImages}}"/);
+  assert.match(css, /\.comment-composer-toolbar \.composer-tool \{[^}]*flex: 0 0 52rpx[^}]*width: 52rpx[^}]*margin: 0[^}]*padding: 0/);
+  assert.match(tools, /<view class="composer-tool-group">/);
+  assert.doesNotMatch(markup, /has-text/);
+  assert.doesNotMatch(css, /\.has-text\s+\.composer-tool-group/);
   assert.match(markup, /class="comment-emoji-panel"[^>]*env\(safe-area-inset-bottom\)/);
   assert.match(markup, /class="comment-composer[^>]*keyboardHeight \|\| emojiOpen/);
 });
 
+
+test('工具栏随真实输入焦点在输入框上方升起和降下，键盘高度为零时也可用', async () => {
+  const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/components/comments-sheet/index.wxss', 'utf8');
+  assert.match(markup, /comment-composer-toolbar \{\{inputFocused \? 'is-visible' : ''\}\}" aria-hidden="\{\{!inputFocused\}\}"/);
+  assert.match(markup, /comment-counter-slot[\s\S]*composer-keyboard-dismiss" catchtap="dismissKeyboard" disabled="\{\{!inputFocused\}\}"[\s\S]*comment-composer-input-row/);
+  assert.match(css, /\.comment-composer-toolbar \{[^}]*height: 0;[^}]*margin-bottom: 0;[^}]*pointer-events: none[^}]*transition: height var\(--keyboard-motion-duration\)[^}]*visibility 0s linear var\(--keyboard-motion-duration\)/);
+  assert.match(css, /\.comment-composer-toolbar\.is-visible \{[^}]*height: 56rpx;[^}]*margin-bottom: 12rpx;[^}]*pointer-events: auto[^}]*transition-delay: 0s/);
+  assert.doesNotMatch(css, /\.comment-composer-toolbar(?:\.is-visible)? \{[^}]*translateX/);
+  const f = fixture(); await f.attach(); const c = f.component;
+  c.focusComposer();
+  assert.equal(c.data.inputFocused, false);
+  c.focusInput();
+  c.keyboard({ detail: { height: 0 } });
+  assert.equal(c.data.inputFocused, true);
+  assert.equal(c.data.keyboardHeight, 0);
+  c.blurInput();
+  assert.equal(c.data.inputFocused, false);
+  c.focusInput();
+  c.askXiaocui();
+  c.input({ detail: { value: c.data.inputValue + '保留正文' } });
+  c.dismissKeyboard();
+  assert.equal(f.keyboardHides(), 1);
+  assert.equal(c.data.inputFocused, false);
+  assert.equal(c.data.keyboardHeight, 0); assert.equal(c.data.inputFocusRequested, false);
+  assert.equal(c.data.text, '保留正文'); assert.equal(c.data.askAI, true);
+  assert.equal(f.requests.some(row => row.type === 'send'), false);
+  f.detach();
+});
 
 test('评论回车保留原生键盘，普通及小萃多行输入都不收键盘、不重聚焦、不直接发送', async () => {
   const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
@@ -698,9 +798,9 @@ test('正常键入、回车与软换行不回写原生value/cursor/focus，显�
   assert.ok(writes.every(v => !['nativeInputValue', 'inputCursor', 'inputFocusRequested', 'inputHeight', 'inputScrollTop'].some(key => Object.hasOwn(v, key))));
   writes.length = 0; c.setReplyInput('', false);
   assert.equal(c.data.nativeInputValue, ''); assert.ok(writes.some(v => v.nativeInputValue === '软换行'.repeat(12))); assert.equal(writes.at(-1).nativeInputValue, '');
-  const over = '字'.repeat(51); c.input({ detail: { value: over } }); assert.equal(c.data.nativeInputValue, '字'.repeat(50));
+  const over = '字'.repeat(301); c.input({ detail: { value: over } }); assert.equal(c.data.nativeInputValue, '字'.repeat(300));
   writes.length = 0; c.input({ detail: { value: over } });
-  assert.equal(writes.filter(v => Object.hasOwn(v, 'nativeInputValue'))[0].nativeInputValue, over); assert.equal(writes.at(-1).nativeInputValue, '字'.repeat(50));
+  assert.equal(writes.filter(v => Object.hasOwn(v, 'nativeInputValue'))[0].nativeInputValue, over); assert.equal(writes.at(-1).nativeInputValue, '字'.repeat(300));
   c.askXiaocui(); writes.length = 0;
   c.setReplyInput('短正文', true); writes.length = 0;
   c.input({ detail: { value: c.data.inputValue + '\n' } });
@@ -728,6 +828,52 @@ test('评论textarea无scroll-view或拦截祖先，不绑定行高回写；安�
   f.detach();
 });
 
+test('浮层和详情评论在键盘升降时使用键盘动画时长，窗口先缩小也不会令输入区跳动', async () => {
+  for (const embedded of [false, true]) {
+    const window = { windowHeight: 812, windowWidth: 375, statusBarHeight: 44 };
+    const f = fixture({ window, platform: 'android' });
+    const c = f.component;
+    Object.assign(c.data, { embedded, topOffset: 92 });
+    await f.attach();
+    const initialTop = c.data.sheetTop;
+    const writes = [];
+    const update = c.setData;
+    c.setData = function (values) { writes.push(values); update.call(this, values); };
+
+    c.prepareKeyboardFocus();
+    window.windowHeight = 492;
+    c.measureSheet();
+    assert.equal(writes.length, 0);
+
+    c.focusInput();
+    c.keyboard({ detail: { height: 320, duration: 0.28 } });
+    assert.equal(c.data.keyboardHeight, 320);
+    assert.equal(c.data.keyboardMotionMs, 280);
+    const updateCount = writes.length;
+    c.keyboard({ detail: { height: 320, duration: 280 } });
+    assert.equal(writes.length, updateCount);
+
+    c.blurInput();
+    c.keyboard({ detail: { height: 0, duration: 220 } });
+    c.measureSheet();
+    assert.equal(c.data.keyboardHeight, 0);
+    assert.equal(c.data.keyboardMotionMs, 220);
+    assert.equal(c.data.viewportHeight, 812);
+    assert.equal(c.data.sheetTop, initialTop);
+    window.windowHeight = 812;
+    c.measureSheet();
+
+    c.prepareKeyboardFocus();
+    c.keyboard({ detail: { height: 320 } });
+    assert.equal(c.data.keyboardMotionMs, 250);
+    c.dismissKeyboard();
+    c.keyboard({ detail: { height: 320 } });
+    assert.equal(c.data.keyboardHeight, 0);
+    assert.equal(f.keyboardHides(), 1);
+    f.detach();
+  }
+});
+
 
 test('换行诊断零界面更新，增行和退格缩行均不更新高度或原生绑定', async () => {
   const f = fixture(); await f.attach(); const c = f.component;
@@ -745,13 +891,13 @@ test('换行诊断零界面更新，增行和退格缩行均不更新高度或�
 test('普通与小萃输入和退格合并换行不回写原生值/光标/焦点，清空亦不设置高度', async () => {
   for (const askAI of [false, true]) {
     const f = fixture(); await f.attach(); const c = f.component;
-    c.focusComposer(); c.keyboard({ detail: { height: 320 } }); if (askAI) c.askXiaocui();
+    c.focusComposer(); c.focusInput(); c.keyboard({ detail: { height: 320 } }); if (askAI) c.askXiaocui();
     const prefix = askAI ? c.data.inputValue : '';
     const writes = [], update = c.setData;
     c.setData = function(value) { writes.push(value); update.call(this, value); };
     // 包括实际回车删除、单纯字数减少引起的软折行合并及删除到临界字数以下。
     for (const text of ['第一行', '第一行\n第二行', '第一行\n第二行\n第三行', '第一行\n第二行\n第三',
-      '第一行\n第二行第三', '第一行第二行第三', '字'.repeat(46), '字'.repeat(39), '字'.repeat(20), '字', '']) {
+      '第一行\n第二行第三', '第一行第二行第三', '字'.repeat(296), '字'.repeat(289), '字'.repeat(20), '字', '']) {
       c.input({ detail: { value: prefix + text } });
       c.traceInputLines({ detail: { lineCount: Math.max(1, text.split('\n').length) } });
       assert.equal(c.data.text, text); assert.equal(c.data.inputFocused, true); assert.equal(c.data.inputFocusRequested, true);
@@ -811,7 +957,7 @@ test('空白、超限、隐藏或卸载组件不进入发送，也不收键盘',
     const f = fixture(); await f.attach(); const c = f.component;
     c.setReplyInput('正文', false);
     if (invalid === 'empty') c.setReplyInput('', false);
-    if (invalid === 'long') c.setData({ text: '字'.repeat(51) });
+    if (invalid === 'long') c.setData({ text: '字'.repeat(301) });
     if (invalid === 'hidden') c._pageHidden = true;
     if (invalid === 'dead') f.detach();
     await c.send(); assert.equal(f.keyboardHides(), 0, invalid);
@@ -854,25 +1000,18 @@ test('立即收键盘的API失败仍继续提交评论，不误报发送失败',
 });
 
 
-test('评论单行文字和胶囊居中，多行时表情按钮与字数圆环对齐末行', async () => {
+test('评论首行文字和胶囊居中，上方工具栏与输入行数独立', async () => {
   const css = fs.readFileSync('miniprogram/components/comments-sheet/index.wxss', 'utf8');
   const rule = name => css.slice(css.indexOf(name + ' {') + name.length + 2).split('}')[0];
   const dimension = (selector, key) => Number(rule(selector).match(new RegExp('(?:^|[;\\s])' + key + ': ([0-9.]+)rpx'))[1]);
   const line = dimension('.comment-textarea', 'line-height'), font = dimension('.comment-textarea', 'font-size');
   const inset = dimension('.comment-input-content', 'padding');
   const baseline = dimension('.has-native-textarea-metrics .comment-textarea', 'top');
-  const chip = dimension('.composer-ai-mention', 'top') + dimension('.composer-ai-chip', 'height') / 2;
+  const chip = dimension('.composer-ai-mention', 'top');
   assert.equal(baseline, (line - font) / 2);
-  assert.match(rule('.composer-tools'), /align-self: flex-end/);
-  for (const lines of [1, 2, 5]) {
-    const contentHeight = inset * 2 + line * lines;
-    const lastTextCenter = inset + baseline + font / 2 + line * (lines - 1);
-    const counterCenter = contentHeight - dimension('.comment-counter-slot', 'margin-bottom') - dimension('.comment-progress-anchor', 'height') / 2;
-    const emojiCenter = contentHeight - dimension('.composer-tools', 'height') / 2;
-    assert.equal(lastTextCenter, counterCenter);
-    assert.equal(emojiCenter, counterCenter);
-    assert.equal(chip, inset + baseline + font / 2);
-  }
+  assert.equal(chip, dimension('.comment-input-content', 'min-height') / 2);
+  assert.equal(chip, inset + baseline + font / 2);
+  assert.ok(dimension('.comment-composer-toolbar.is-visible', 'height') >= dimension('.comment-progress.is-warning', 'height'));
   assert.equal(dimension('.comment-input-content', 'min-height'), line + inset * 2);
   for (const platform of ['ios', 'android', 'ohos', 'devtools', 'windows']) {
     const f = fixture({ platform }); await f.attach();
@@ -985,6 +1124,38 @@ test('楼中回复沿用原生菜单复制规则，分享不执行操作，纯�
   assert.equal(f.requests.filter(row => row.type === 'clipboard').length, 1); assert.equal(f.toasts.length, 0); f.detach();
 });
 
+test('评论保持按压650毫秒才打开菜单，松手、滚动或隐藏会取消，弹出前完成淡出', async () => {
+  let menu;
+  const timers = new Map();
+  const data = { items: [rootComment], hasMore: false, nextOffset: 1 };
+  const f = fixture({ cached: data, list: () => data,
+    setTimeout(fn, delay) { timers.set(fn, delay); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    actionSheet: args => { menu = args; } });
+  await f.attach(); const c = f.component;
+  const press = x => ({ ...commentEvent('root'), touches: [{ identifier: 1, clientX: x, clientY: 90 }] });
+  const advance = ms => {
+    const timer = [...timers.keys()].find(fn => timers.get(fn) === ms);
+    assert.ok(timer); timers.delete(timer); timer();
+  };
+  c.beginCommentPress(press(10)); assert.equal(c.data.pressedCommentId, 'root');
+  c.moveCommentPress(press(25)); assert.equal(c.data.pressedCommentId, '');
+  assert.equal(timers.size, 0);
+  c.beginCommentPress(press(10)); advance(520);
+  c.cancelCommentPress(); assert.equal(timers.size, 0); assert.equal(menu, undefined);
+  c.beginCommentPress(press(10)); f.hide();
+  assert.equal(c.data.pressedCommentId, ''); assert.equal(timers.size, 0);
+  f.show(); c.beginCommentPress(press(10)); c.moveCommentPress(press(13));
+  assert.equal(c.data.pressedCommentId, 'root');
+  advance(520); assert.equal(c.data.pressedCommentId, ''); assert.equal(menu, undefined);
+  advance(130);
+  assert.ok(menu);
+  c.cancelCommentPress(); assert.equal(c.data.pressedCommentId, '');
+  menu.fail({ errMsg: 'showActionSheet:fail cancel' }); await Promise.resolve();
+  c.beginCommentPress(press(10)); assert.equal(c.data.pressedCommentId, 'root');
+  f.detach();
+  assert.equal(timers.size, 0);
+});
+
 test('原生菜单取消和失效来源不复制，失败提示真实错误，独立菜单代码已移除', async () => {
   const data = { items: [{ ...rootComment, isOwn: true }], hasMore: false, nextOffset: 1 };
   const failed = fixture({ choices: [{ tapIndex: 2 }], copyFail: true, cached: data, list: () => data }); await failed.attach();
@@ -993,6 +1164,7 @@ test('原生菜单取消和失效来源不复制，失败提示真实错误，�
     let menu;
     const f = fixture({ actionSheet: args => { menu = args; }, cached: data, list: () => data }); await f.attach(); const c = f.component;
     const selecting = c.manageComment(commentEvent('root'));
+    await Promise.resolve();
     if (mode === 'cancel') menu.fail({ errMsg: 'showActionSheet:fail cancel' });
     if (mode === 'hide') f.hide();
     if (mode === 'delete') c.removeCommentRow({ ...data.items[0], postId: id, status: 'deleted' });
@@ -1005,5 +1177,10 @@ test('原生菜单取消和失效来源不复制，失败提示真实错误，�
   for (const ext of ['js', 'wxml', 'wxss']) {
     const source = fs.readFileSync(path.join(__dirname, `../miniprogram/components/comments-sheet/index.${ext}`), 'utf8');
     assert.doesNotMatch(source, /commentMenu:|_commentMenuResolve|openCommentMenu|cancelCommentMenu|selectCommentMenuAction|comment-menu-/);
+    if (ext === 'wxml') {
+      assert.doesNotMatch(source, /comment-more|menu-two\.svg/);
+      assert.match(source, /bindtouchstart="{{row\.pending \|\| historyReadOnly \? '' : 'beginCommentPress'}}"/);
+      assert.match(source, /catchlongpress="{{row\.pending \|\| historyReadOnly \? '' : 'stopEvent'}}"/);
+    }
   }
 });

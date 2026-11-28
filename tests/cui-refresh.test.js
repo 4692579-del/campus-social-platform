@@ -173,3 +173,28 @@ test('搜索字标在松手后才完成画布初始化时，仍从松手时的�
   f.frame();
   assert.equal(f.paints.at(-1).progress, 0);
 });
+
+test('个人主页的白卡同步裁切画布，回位时先清除上一帧再限制可见范围', async () => {
+  const f = rendererFixture();
+  f.component.initializeCanvas(); f.measure();
+  f.component.setState({ phase: 'pulling', progress: .5, clipBottom: 20 });
+  assert.equal(f.paints.at(-1).clipBottom, 20);
+  f.component.setState({ phase: 'closing', progress: 0, startedAt: 0,
+    reveal: { from: 48, to: 0, duration: 220 } });
+  assert.equal(f.paints.at(-1).clipBottom, 48);
+  await f.time.advance(110); f.frame();
+  assert.equal(f.paints.at(-1).clipBottom, 6);
+  await f.time.advance(110); f.frame();
+  assert.equal(f.paints.at(-1).clipBottom, 0);
+  assert.equal(f.frames.size, 0);
+
+  const calls = [];
+  const ctx = new Proxy({}, { get: (_, method) => (...args) => calls.push([method, ...args]) });
+  drawing.drawLogo(ctx, 52, 54, { clipBottom: 20 });
+  assert.deepEqual(calls.slice(0, 5), [
+    ['clearRect', 0, 0, 52, 54], ['save'], ['beginPath'], ['rect', 0, 0, 52, 20], ['clip'],
+  ]);
+  calls.length = 0;
+  drawing.drawLogo(ctx, 52, 54, { clipBottom: 0 });
+  assert.deepEqual(calls, [['clearRect', 0, 0, 52, 54]]);
+});

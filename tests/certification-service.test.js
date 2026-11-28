@@ -4,7 +4,7 @@ const { createUserService, userIdFor } = require('../cloudfunctions/userService/
 
 // 材料为合成的 PNG 文件头与测试字节，不包含任何真实学生信息。
 const proofBase64 = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(32)]).toString('base64');
-const application = (extra = {}) => ({ schoolName: '测试大学', realName: '测试同学', studentNumber: '00123456',
+const application = (extra = {}) => ({ schoolName: '清华大学', realName: '测试同学', studentNumber: '00123456',
   proofBase64, requestId: 'test-request-00000001', ...extra });
 
 function fixture({ ready = true, beforeTransaction, failUserUpdate = false, failUpload = false } = {}) {
@@ -73,14 +73,14 @@ test('首次提交原子保存申请与待审核状态，保留资料、普通�
   const f = fixture();
   const user = await f.login();
   f.users.get(user._id).nickname = '原昵称';
-  const result = await f.submit(application({ schoolName: ' 测试大学 ' }));
+  const result = await f.submit(application({ schoolName: ' 清华大学 ' }));
   assert.equal(result.success, true);
   assert.equal(result.certification.user.role, 'user');
   assert.equal(result.certification.user.schoolId, '');
   assert.equal(result.certification.user.certificationStatus, 'pending');
   assert.equal(result.certification.user.nickname, '原昵称');
   assert.equal(result.certification.application.studentNumber, '00123456');
-  assert.equal(result.certification.application.schoolName, '测试大学');
+  assert.equal(result.certification.application.schoolName, '清华大学');
   assert.equal(f.applications.size, 1);
   assert.equal(f.uploads.length, 1);
   assert.match(f.uploads[0].cloudPath, new RegExp(`^certification-proofs/${user._id}/[a-f0-9]{32}\\.png$`));
@@ -188,7 +188,7 @@ test('已认证账号拒绝重复申请，异常状态不能绕过', async () =>
 
 test('认证表单拒绝空值、超长值、非法学号及伪造审核字段', async () => {
   const f = fixture(); await f.login();
-  for (const invalid of [null, [], application({ schoolName: '' }), application({ realName: '\n' }),
+  for (const invalid of [null, [], application({ schoolName: '' }), application({ schoolName: '测试大学' }), application({ realName: '\n' }),
     application({ schoolName: '学'.repeat(61) }), application({ studentNumber: '12' }),
     application({ studentNumber: '12 345' }), application({ requestId: '../escape' }),
     application({ role: 'student' }), application({ status: 'approved' }), application({ userId: userIdFor('bob') })]) {
@@ -213,11 +213,12 @@ test('驳回后的重提更新同一槽位，重置审核信息而不改变原�
   const existing = [...f.applications.values()][0];
   Object.assign(existing, { status: 'rejected', rejectionReason: '材料不清晰', reviewerId: 'reviewer', reviewedAt: 'old-date' });
   Object.assign(f.users.get(userIdFor('alice')), { certificationStatus: 'rejected' });
-  const result = await f.submit(application({ requestId: 'test-request-00000002', schoolName: '另一测试大学' }));
+  const result = await f.submit(application({ requestId: 'test-request-00000002', schoolName: '和田地区教育学院' }));
   assert.equal(result.success, true);
   assert.equal(f.applications.size, 1);
   const latest = [...f.applications.values()][0];
   assert.equal(latest.revision, 2);
+  assert.equal(latest.schoolName, '和田地区教育学院');
   assert.equal(latest.rejectionReason, '');
   assert.equal(latest.reviewerId, '');
   assert.equal(latest.reviewedAt, null);

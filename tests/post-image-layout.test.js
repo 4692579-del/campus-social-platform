@@ -22,7 +22,7 @@ test('多图轮播高度稳定，横图和竖图分别以各自的长宽比确�
   const [wide, tall] = value.photoFrames;
   assert.ok(Math.abs(wide.widthRpx / wide.height - 1600 / 900) < .001);
   assert.ok(Math.abs(tall.widthRpx / tall.height - 900 / 1600) < .001);
-  assert.ok(wide.width > tall.width && wide.height < tall.height);
+  assert.ok(wide.widthRpx > tall.widthRpx && wide.height < tall.height);
   layout.rememberSize('carousel-second',1000,1000);
   const updated = layout.imageLayout(['carousel-first','carousel-second']);
   assert.equal(updated.galleryHeight, value.galleryHeight);
@@ -89,4 +89,47 @@ test('已测量的公开图片在其他卡片立即复用尺寸，详情使用�
   const third=fixture(['shared-photo']); assert.equal(third.c.data.galleryHeight,first.c.data.galleryHeight);
   second.c.data.detail=true;second.definition.observers.detail.call(second.c);
   assert.ok(second.c.data.galleryHeight>first.c.data.galleryHeight);
+});
+
+test('图视频混排以共同高度完整显示，滑动维持组高和媒体源', () => {
+  const f = fixture([]);
+  const media = [
+    { type: 'image', fileID: 'mixed-wide-photo' },
+    { type: 'video', fileID: 'mixed-portrait-video', width: 900, height: 1600 },
+  ];
+  f.definition.observers['post.media'].call(f.c, media);
+  const files = f.c.data.imageFiles;
+  f.load(media[0].fileID, 1600, 900);
+  const { galleryHeight, photoFrames: [photo, video] } = f.c.data;
+  assert.equal(f.c.data.photoStrip, false);
+  assert.equal(f.c.data.mediaStrip, true);
+  assert.equal(photo.height, galleryHeight);
+  assert.equal(video.height, galleryHeight);
+  assert.ok(Math.abs(photo.widthRpx / photo.height - 16 / 9) < .001);
+  assert.ok(Math.abs(video.widthRpx / video.height - 9 / 16) < .001);
+  assert.equal(f.c.data.imageFiles, files);
+  f.c.mediaScrolled({ detail: { scrollLeft: 160, scrollWidth: 600 } });
+  assert.equal(f.c.data.galleryHeight, galleryHeight);
+  assert.equal(f.c.data.imageFiles, files);
+  assert.deepEqual(Object.keys(f.writes.at(-1)), ['imageIndex']);
+  assert.equal(f.writes.at(-1).imageIndex, 1);
+});
+
+test('多视频从首帧按真实宽高排版，极宽媒体在稳定位高内留白', () => {
+  const f = fixture([]);
+  const media = [
+    { type: 'video', fileID: 'multi-portrait-video', width: 720, height: 1280 },
+    { type: 'video', fileID: 'multi-landscape-video', width: 1280, height: 720 },
+  ];
+  f.definition.observers['post.media'].call(f.c, media);
+  const [portrait, landscape] = f.c.data.photoFrames;
+  assert.equal(portrait.height, landscape.height);
+  assert.ok(Math.abs(portrait.widthRpx / portrait.height - 9 / 16) < .001);
+  assert.ok(Math.abs(landscape.widthRpx / landscape.height - 16 / 9) < .001);
+  assert.equal(f.c.data.galleryHeight, layout.imageLayout(media.map(item => item.fileID).reverse(), false, undefined, { alignMediaHeight: true }).galleryHeight);
+  layout.rememberSize('panoramic-media', 4096, 256);
+  const panorama = layout.imageLayout(['panoramic-media', media[0].fileID], false, undefined, { alignMediaHeight: true });
+  assert.equal(panorama.galleryHeight, 280);
+  assert.equal(panorama.photoFrames[0].widthRpx, 572);
+  assert.equal(panorama.photoFrames[0].height, panorama.photoFrames[1].height);
 });

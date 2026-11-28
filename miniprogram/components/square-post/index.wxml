@@ -25,41 +25,50 @@
   </view>
 </template>
 <view wx:if="{{(profilePosts || showPin) && pinned}}" class="post-pin" aria-label="置顶动态"><image src="/images/interface/pin.svg" mode="aspectFit" /><text>置顶</text></view>
-<view class="post-card {{detail ? 'is-detail' : ''}} {{(profilePosts || showPin) && pinned ? 'is-pinned' : ''}}" bindtap="open">
+<view class="post-card {{detail ? 'is-detail' : ''}} {{homeFeed || detail ? 'has-compact-actions' : ''}} {{(profilePosts || showPin) && pinned ? 'is-pinned' : ''}}" bindtap="open">
   <view wx:if="{{homeFeed && !detail}}" class="post-avatar-anchor" catchtap="avatarMenu" aria-role="{{viewer && (viewer.accountId && post.author.accountId ? post.author.accountId === viewer.accountId : post.isOwn) ? 'img' : 'button'}}" aria-label="作者头像"><image class="post-avatar avatar-outline {{avatarPulsing ? 'is-pulsing' : ''}}" src="{{post.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" bindanimationend="finishAvatarPulse" /><view wx:if="{{!viewer || (viewer.accountId && post.author.accountId ? post.author.accountId !== viewer.accountId : !post.isOwn)}}" class="post-avatar-follow {{followPreview.phase === 'following' ? 'is-demo-following' : followPreview.followed ? 'is-demo-followed' : ''}}" aria-hidden="true"><image class="follow-plus" src="/images/interface/plus-white.svg" mode="aspectFit" /><image class="follow-check" src="/images/interface/follow-check-white.svg" mode="aspectFit" /></view></view>
   <image wx:elif="{{post.contentType === 'news'}}" class="post-avatar avatar-outline" src="{{post.author.avatarFileID}}" mode="aspectFill" />
   <image wx:else catchtap="viewAuthor" aria-role="button" aria-label="查看作者主页" class="post-avatar avatar-outline" src="{{post.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
   <view class="post-main">
-    <view class="post-author-details"><view class="post-heading"><text class="post-name" catchtap="viewAuthor">{{post.author.nickname}}</text><image wx:if="{{post.author.verified || post.author.officialVerified}}" class="author-badge {{post.author.officialVerified ? '' : 'is-student'}}" src="/images/verification/{{post.author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{post.author.officialVerified ? 'Cui官方' : '学生已认证'}}" /><text wx:if="{{!detail}}" class="post-time">· {{post.timeText}}</text><view class="post-header-actions"><slot name="header-actions"></slot><button class="post-more" catchtap="more" aria-label="动态更多操作"><image class="post-more-icon {{morePulsing ? 'is-pulsing' : ''}}" src="/images/interface/menu-two.svg" mode="aspectFit" bindanimationend="finishMorePulse" /></button></view></view>
-    <text wx:if="{{detail && post.author.accountId}}" class="post-handle">@{{post.author.accountId}}</text>
-    <slot wx:if="{{detail && post.contentType === 'news'}}" name="news-translation"></slot>
-    </view>
-    <view wx:if="{{post.contentType === 'news'}}" class="{{sevenLinePreview && !detail ? (expanded ? 'post-news-body' : 'post-news-body post-news-clip') : ''}}">
-      <view class="{{sevenLinePreview && !detail ? 'post-news-preview' : ''}}">
-        <text class="post-text news-post-title" selectable="{{detail}}">{{newsTranslation ? newsTranslation.title : post.title}}</text>
-        <text wx:if="{{post.content}}" class="post-text" selectable>{{newsTranslation ? newsTranslation.content : post.content}}</text>
+    <view class="{{mediaStrip && !detail ? 'post-copy-above-strip' : ''}}">
+      <view class="post-author-details">
+        <view class="post-heading">
+          <text class="post-name" catchtap="viewAuthor">{{post.author.nickname}}</text><image wx:if="{{post.author.verified || post.author.officialVerified}}" class="author-badge {{post.author.officialVerified ? '' : 'is-student'}}" src="/images/verification/{{post.author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{post.author.officialVerified ? 'Cui官方' : '学生已认证'}}" /><text wx:if="{{!detail}}" class="post-time">· {{post.timeText}}</text>
+          <view class="post-header-actions">
+            <view class="post-header-slot"><slot name="header-actions"></slot></view>
+            <button class="post-more" catchtap="more" aria-label="动态更多操作"><image class="post-more-icon {{morePulsing ? 'is-pulsing' : ''}}" src="/images/interface/menu-two.svg" mode="aspectFit" bindanimationend="finishMorePulse" /></button>
+          </view>
+        </view>
+        <text wx:if="{{detail && post.author.accountId}}" class="post-handle">@{{post.author.accountId}}</text>
+        <slot wx:if="{{detail && post.contentType === 'news'}}" name="news-translation"></slot>
       </view>
+      <view wx:if="{{post.contentType === 'news'}}" class="{{sevenLinePreview && !detail ? (expanded ? 'post-news-body' : 'post-news-body post-news-clip') : ''}}">
+        <view class="{{sevenLinePreview && !detail ? 'post-news-preview' : ''}}">
+          <text class="post-text news-post-title" selectable="{{detail}}">{{newsTranslation ? newsTranslation.title : post.title}}</text>
+          <text wx:if="{{post.content}}" class="post-text" selectable>{{newsTranslation ? newsTranslation.content : post.content}}</text>
+        </view>
+      </view>
+      <view wx:else class="{{sevenLinePreview && !detail && !expanded ? 'post-text-clip' : ''}}">
+        <text class="post-text {{sevenLinePreview && !detail ? 'post-text-seven-lines' : ''}}" selectable>{{detail || expanded || sevenLinePreview ? (post.fullContent || post.content) : post.content}}</text>
+      </view>
+      <view wx:if="{{detail && post.contentType === 'news' && post.sourceUrl}}" class="news-post-source">
+        <text wx:if="{{post.bodyMissing}}">全文暂不可用。</text><text catchtap="copyNewsSource" aria-role="button">复制原文链接</text>
+      </view>
+      <view wx:if="{{!detail && (sevenLinePreview && sevenLineOverflow !== null ? sevenLineOverflow : post.truncated)}}" class="expand-post" catchtap="toggleExpanded">{{expanded ? '收起' : '展开全文'}}</view>
     </view>
-    <view wx:else class="{{sevenLinePreview && !detail && !expanded ? 'post-text-clip' : ''}}">
-      <text class="post-text {{sevenLinePreview && !detail ? 'post-text-seven-lines' : ''}}" selectable>{{detail || expanded || sevenLinePreview ? (post.fullContent || post.content) : post.content}}</text>
-    </view>
-    <view wx:if="{{detail && post.contentType === 'news' && post.sourceUrl}}" class="news-post-source">
-      <text wx:if="{{post.bodyMissing}}">全文暂不可用。</text><text catchtap="copyNewsSource" aria-role="button">复制原文链接</text>
-    </view>
-    <view wx:if="{{!detail && (sevenLinePreview && sevenLineOverflow !== null ? sevenLineOverflow : post.truncated)}}" class="expand-post" catchtap="toggleExpanded">{{expanded ? '收起' : '展开全文'}}</view>
-    <view wx:if="{{imageFiles.length}}" class="post-image-gallery {{photoStrip ? 'is-photo-strip' : ''}}" style="{{photoStrip ? '' : 'width:' + galleryWidth + '%;'}} height: {{galleryHeight}}rpx;" catchtap="stopEvent">
-      <scroll-view wx:if="{{photoStrip}}" class="post-image-strip" scroll-x enhanced show-scrollbar="{{false}}" aria-label="动态照片，左右滑动查看">
+    <view wx:if="{{imageFiles.length}}" class="post-image-gallery {{mediaStrip ? 'is-media-strip' : ''}}" style="{{mediaStrip ? '' : 'width:' + galleryWidth + '%;'}} height: {{galleryHeight}}rpx;" catchtap="stopEvent">
+      <scroll-view wx:if="{{mediaStrip}}" class="post-image-strip" scroll-x enhanced show-scrollbar="{{false}}" bindscroll="mediaScrolled" aria-label="动态媒体，左右滑动查看">
         <view class="post-image-track">
-          <view wx:for="{{imageFiles}}" wx:key="*this" class="post-photo-frame post-image-strip-item sand-media {{index ? 'has-gap' : ''}}" data-source="{{item}}" data-mode="aspectFit" style="width: {{photoFrames[index].widthRpx}}rpx; height: {{photoFrames[index].height}}rpx;">
-            <media-image class="post-photo" src="{{item}}" mode="aspectFit" lazy-load data-index="{{index}}" data-file="{{item}}" bindload="photoLoaded" catchtap="previewImage" />
+          <view wx:for="{{mediaItems}}" wx:key="fileID" class="post-photo-frame post-image-strip-item {{item.type === 'image' ? 'sand-media' : ''}} {{index ? 'has-gap' : ''}}" data-source="{{item.fileID}}" data-mode="aspectFit" style="width: {{photoFrames[index].widthRpx}}rpx; height: {{photoFrames[index].height}}rpx;">
+            <template wx:if="{{item.type === 'video'}}" is="post-video" data="{{item: item, index: index, mode: 'aspectFit', feedVideo: feedVideo, homeFeed: homeFeed}}" />
+            <media-image wx:else class="post-photo" src="{{item.fileID}}" mode="aspectFit" lazy-load="{{photoStrip}}" data-index="{{index}}" data-file="{{item.fileID}}" bindload="photoLoaded" catchtap="previewImage" />
           </view>
         </view>
       </scroll-view>
       <swiper wx:elif="{{imageFiles.length > 1}}" class="post-image-swiper" current="{{imageIndex}}" duration="240" next-margin="44rpx" bindchange="imageChanged" indicator-dots="{{false}}" circular="{{false}}" aria-label="动态媒体，左右滑动查看">
-        <swiper-item wx:for="{{mediaItems}}" wx:key="fileID" class="post-image-slide">
-          <view class="post-photo-frame {{item.type === 'image' ? 'sand-media' : ''}}" data-source="{{item.fileID}}" data-mode="{{post.contentType === 'news' ? 'aspectFill' : 'aspectFit'}}" style="{{item.type === 'image' && post.contentType !== 'news' ? ('width:' + photoFrames[index].width + '%;height:' + photoFrames[index].height + 'rpx;') : ''}}">
-            <template wx:if="{{item.type === 'video'}}" is="post-video" data="{{item: item, index: index, mode: 'aspectFill', feedVideo: feedVideo, homeFeed: homeFeed}}" />
-            <media-image wx:else class="post-photo" src="{{item.fileID}}" mode="{{post.contentType === 'news' ? 'aspectFill' : 'aspectFit'}}" lazy-load data-index="{{index}}" data-file="{{item.fileID}}" bindload="photoLoaded" catchtap="previewImage" />
+        <swiper-item wx:for="{{imageFiles}}" wx:key="*this" class="post-image-slide">
+          <view class="post-photo-frame sand-media" data-source="{{item}}" data-mode="aspectFill">
+            <media-image class="post-photo" src="{{item}}" mode="aspectFill" lazy-load data-index="{{index}}" data-file="{{item}}" bindload="photoLoaded" catchtap="previewImage" />
           </view>
         </swiper-item>
       </swiper>

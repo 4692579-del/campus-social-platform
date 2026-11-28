@@ -1,0 +1,4 @@
+{
+  "component": true,
+  "usingComponents": { "navigation-back": "../navigation-back/index" }
+}

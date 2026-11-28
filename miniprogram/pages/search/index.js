@@ -1,6 +1,5 @@
 const secondaryTabPage = require('../../utils/secondary-tab-page');
 const users = require('../../services/user');
-const tabSelection = require('../../utils/tab-selection');
 const { resultUrl } = require('../../utils/search-query');
 const hotboard = require('../../services/hotboard');
 const square = require('../../services/square');
@@ -13,6 +12,9 @@ const base = secondaryTabPage(3);
 const DEFAULT_HOT_VISIBLE = 10;
 const HOT_VISIBLE_INCREMENT = 10;
 const HOT_BOARD_INDEX = 2;
+const BOARD_TAB_ICON_SPACE = 32 + 10;
+// The 23rpx chevron extends 6.5rpx past the arrow's flex space after its negative margin.
+const EXPLORE_INDICATOR_OFFSET = 3.25;
 const CUI_HOT_TYPE = 'toutiao';
 const RECOMMENDED_ACCOUNTS = ['10000001', '19090448', '58732480', '45214114'];
 const DEFAULT_AVATAR = '/images/avatar.png';
@@ -21,7 +23,7 @@ const CUI_PROMO_FILE = 'cloud://campus-social-dev-d3dmcsfefdcae4.6361-campus-soc
 const CUI_PROMO_POST_ID = 'p_1efff1a54dbe48e2e8e6ceb309fc2f56bde1a7e6';
 Page({
   ...base,
-  ...accountMenuRoutes(wx),
+  ...accountMenuRoutes(wx, users),
   ...searchRefresh.methods,
   openPostPopover: postActions.openPostPopover,
   closePostPopover: postActions.closePostPopover,
@@ -32,35 +34,36 @@ Page({
     user:null, avatarSource:DEFAULT_AVATAR, avatarReady:true, loading:false, accountError:'', accountHint:'未登录',
     menuOpen:false, menuInstant:false, authChecking:false, loginSheetOpen:false, confirmingLogout:false, membershipOpen:false,
     menuLikeCount:'—', followerCount:'—', followingCount:'—', menuItems, utilityMenuItems,
-    hotPlatforms: [{ key:'weibo', label:'微博' }, { key:'zhihu', label:'知乎' }, { key:'bilibili', label:'B站' }, { key:'baidu', label:'百度' }],
-    hotType:'weibo', hotRows:[], hotHasMore:false, hotLoading:false, hotError:'', hotWarning:'',
-    cuiHotRows:[], cuiHotHasMore:false, cuiHotLoading:false, cuiHotError:'', cuiHotWarning:'',
+    hotPlatforms: [
+      { key:'weibo', label:'微博', icon:'platform-weibo' },
+      { key:'zhihu', label:'知乎', icon:'platform-zhihu' },
+      { key:'bilibili', label:'B站', icon:'platform-bilibili' },
+      { key:'baidu', label:'百度', icon:'platform-baidu' },
+    ],
+    hotType:'weibo', hotRows:[], hotHasMore:false, hotLoading:false, hotError:'', hotWarning:'', hotRevealFrom:-1,
+    cuiHotRows:[], cuiHotHasMore:false, cuiHotLoading:false, cuiHotError:'', cuiHotWarning:'', cuiHotRevealFrom:-1,
     boardMinHeight:300, boardsMounted:false,
     cuiPromoSrc:'', cuiPromoError:false, cuiPromoLoading:false, cuiPromoMuted:true,
     recommendations:[],
     boardIndex:0, boardTabs:['Cui热榜','校园热榜','探索'], hotBoardIndex:HOT_BOARD_INDEX, postPopover:null, chromeCompact:false, searchActive:false,
-    ...labelIndicator({}, 0, 0, 3, 109),
+    ...labelIndicator({}, 0, 0, 3, 109, 0, BOARD_TAB_ICON_SPACE),
   },
   onLoad() { base.onLoad.call(this); this._searchSession = users.searchSessionKey(); this.applyMenuUser(users.getCachedUser()); },
   onShow() {
     this._openingNews = false;
     this._openingAuthor = false;
     this._openingCuiPromoPost = false;
-    const returningFromMenu = this._menuNavigating || this._menuReturning;
     const firstShow = !this.data.boardsMounted;
     const session = users.searchSessionKey(), entry = users.consumeSearchEntry();
-    const enteredFromTabBar = !returningFromMenu && tabSelection.pendingIndex() === 3;
+    const cachedUser = users.getCachedUser();
+    const menuOpen = !entry && this.canRestoreMenu(cachedUser);
     this._searchSession = session;
     this._openingResults = false;
     this._openingSearchEntry = false;
-    this._menuNavigating = false;
-    this._menuReturning = false;
+    this._menuNavigating = null;
     this._searchContentPending = true;
-    this.applyMenuUser(users.getCachedUser());
-    this.setData({ ...(returningFromMenu ? {} : { chromeCompact:false }), menuOpen:false, menuInstant:true,
-      searchActive:true, cuiPromoMuted:true, ...(enteredFromTabBar ? {
-        boardIndex:0, ...this.boardIndicatorState(0), labelIndicatorDirection:'',
-      } : {}) });
+    this.applyMenuUser(cachedUser);
+    patchState(this, { ...(menuOpen ? {} : { chromeCompact:false }), menuOpen, menuInstant:true, searchActive:true });
     base.onShow.call(this);
     this._stopRecommendationFollows?.();
     this._stopRecommendationFollows = square.subscribeFollow?.(({ accountId }) => {
@@ -230,16 +233,15 @@ Page({
   },
   closeMenu() {
     if (!this.data.menuOpen || this._menuNavigating) return;
-    patchState(this, { menuOpen:false });
+    patchState(this, { menuOpen:false, menuInstant:false });
     this.syncNavigation();
     this.playCuiPromo();
   },
   prepareMenuReturn() {
-    if (this._unloaded || (!this._menuNavigating && !this.data.menuOpen)) return;
-    this._menuReturning = true;
-    this._menuNavigating = false;
-    this.applyMenuUser(users.getCachedUser());
-    patchState(this, { menuOpen:false, menuInstant:true });
+    if (this._unloaded || !this._menuNavigating) return;
+    const cachedUser = users.getCachedUser();
+    this.applyMenuUser(cachedUser);
+    patchState(this, { menuOpen:this.canRestoreMenu(cachedUser), menuInstant:true });
     this.syncNavigation(true);
   },
   logout() {
@@ -371,9 +373,11 @@ Page({
   paintFollowPresentation(accountId) {
     if (RECOMMENDED_ACCOUNTS.includes(accountId) && this._visible !== false && this.data.searchActive && this.data.boardIndex === 0) this.syncRecommendations();
   },
-  showCuiHotboard(board) {
+  showCuiHotboard(board, revealMore = false) {
     const count = this._cuiHotVisible || DEFAULT_HOT_VISIBLE;
+    const revealFrom = revealMore ? this.data.cuiHotRevealFrom : -1;
     this.setData({ cuiHotRows:board.list.slice(0, count), cuiHotHasMore:count < board.list.length, cuiHotError:'',
+      cuiHotRevealFrom:revealMore && revealFrom < 0 ? this.data.cuiHotRows.length : revealFrom,
       cuiHotWarning:board.stale ? '更新暂不可用，显示上次获取的榜单' : '' });
   },
   loadCuiHotboard(force = false) {
@@ -398,19 +402,21 @@ Page({
     const board = hotboard.cached(CUI_HOT_TYPE);
     if (!board) return this.loadCuiHotboard();
     this._cuiHotVisible = (this._cuiHotVisible || DEFAULT_HOT_VISIBLE) + HOT_VISIBLE_INCREMENT;
-    this.showCuiHotboard(board);
+    this.showCuiHotboard(board, true);
   },
-  showHotboard(board) {
+  showHotboard(board, revealMore = false) {
     if (board.type !== this.data.hotType) return;
     const count = Math.min(this._hotVisible?.[board.type] || DEFAULT_HOT_VISIBLE, board.list.length);
+    const revealFrom = revealMore ? this.data.hotRevealFrom : -1;
     this.setData({ hotRows:board.list.slice(0, count), hotHasMore:count < board.list.length, hotError:'',
+      hotRevealFrom:revealMore && revealFrom < 0 ? this.data.hotRows.length : revealFrom,
       hotWarning:board.stale ? '更新暂不可用，显示上次获取的榜单' : '' });
   },
   showMoreHotwords() {
-    if (this._visible === false || this._unloaded || !this.data.hotHasMore) return;
+    if (this._visible === false || this._unloaded || this.data.boardIndex !== HOT_BOARD_INDEX || !this.data.hotHasMore) return;
     const board = hotboard.cached(this.data.hotType); if (!board) return this.loadHotboard();
     const counts = this._hotVisible || (this._hotVisible = {});
-    counts[board.type] = (counts[board.type] || DEFAULT_HOT_VISIBLE) + HOT_VISIBLE_INCREMENT; this.showHotboard(board);
+    counts[board.type] = (counts[board.type] || DEFAULT_HOT_VISIBLE) + HOT_VISIBLE_INCREMENT; this.showHotboard(board, true);
   },
   loadHotboard(force = false) {
     if (this._visible === false || this._unloaded) return Promise.resolve();
@@ -431,7 +437,7 @@ Page({
     this.stopSearchRefresh();
     this._hotView = (this._hotView || 0) + 1; this._hotRequest = null;
     const cached = hotboard.cached(type);
-    this.setData({ hotType:type, hotRows:[], hotHasMore:false, hotError:'', hotWarning:'' });
+    this.setData({ hotType:type, hotRows:[], hotHasMore:false, hotError:'', hotWarning:'', hotRevealFrom:-1 });
     if (cached) this.showHotboard(cached);
     return this.loadHotboard();
   },
@@ -476,11 +482,11 @@ Page({
   },
   boardIndicatorState(index = this.data.boardIndex) {
     return labelIndicator(this, index, this.data.boardIndex, this.data.boardTabs.length,
-      [109, 128, 95][index], index === HOT_BOARD_INDEX ? 3 : 0);
+      [109, 128, 95][index], index === HOT_BOARD_INDEX ? EXPLORE_INDICATOR_OFFSET : 0, BOARD_TAB_ICON_SPACE);
   },
   measureBoardIndicator() {
     measureIndicator(this, wx, '.search-board-tabs', ['.board-tab.selected .board-tab-text', '.board-tab.selected .board-chevron'],
-      this.data.boardIndex, () => this.boardIndicatorState());
+      () => this.data.boardIndex, () => this.boardIndicatorState());
   },
   selectBoardTab(event) {
     if (this.data.menuOpen || this.interactionBlocked()) return;
@@ -489,8 +495,7 @@ Page({
     if (index !== this.data.boardIndex) this.stopSearchRefresh();
     if (index !== 0) this.pauseCuiPromo();
     this.cancelPlatformMenu();
-    this.setData({ boardIndex:index, ...this.boardIndicatorState(index) });
-    this.measureBoardIndicator();
+    this.setData({ boardIndex:index, ...this.boardIndicatorState(index) }, () => this.measureBoardIndicator());
     if (index === 0) this.activateCuiBoard();
     else if (index === HOT_BOARD_INDEX) this.activateHotboard();
   },
@@ -510,22 +515,18 @@ Page({
     } });
   },
   async togglePlatformMenu() {
-    if (this._unloaded || this._visible === false || this.data.menuOpen || this.interactionBlocked()) return;
+    if (this._unloaded || this._visible === false || this.data.boardIndex !== HOT_BOARD_INDEX || this.data.menuOpen || this.interactionBlocked()) return;
     if (this.data.postPopover || this._platformMenuMeasure) { this.closePlatformMenu(); return; }
     this.stopSearchRefresh();
-    this.pauseCuiPromo();
-    this.setData({ boardIndex:HOT_BOARD_INDEX, ...this.boardIndicatorState(HOT_BOARD_INDEX) });
-    this.measureBoardIndicator();
-    this.activateHotboard();
     if (typeof this.createSelectorQuery !== 'function') return;
     const ticket = this._platformMenuMeasure = {};
     const session = users.searchSessionKey();
     const current = () => !this._unloaded && this._visible !== false && this.data.boardIndex === HOT_BOARD_INDEX &&
       !this.data.menuOpen && !this.interactionBlocked() && users.searchSessionKey() === session;
-    const [anchor, label, indicator, viewport, panel, card] = await new Promise(resolve => {
+    const [anchor, tab, indicator, viewport, panel, card] = await new Promise(resolve => {
       const query = this.createSelectorQuery();
-      query.select('.board-chevron').boundingClientRect();
-      query.select('.board-tab.selected .board-tab-text').boundingClientRect();
+      query.select('.board-tab.selected .board-chevron').boundingClientRect();
+      query.select('.board-tab.selected').boundingClientRect();
       query.select('.board-indicator').boundingClientRect();
       query.select('.board-viewport').boundingClientRect();
       query.select('.global-trends-panel').boundingClientRect();
@@ -534,10 +535,10 @@ Page({
     });
     if (this._platformMenuMeasure !== ticket) return;
     this._platformMenuMeasure = null;
-    if (!current() || !anchor?.width || !label?.width || !card?.width ||
-        ![anchor.right, label.left, label.right, indicator?.bottom, viewport?.right, panel?.right, card.right].every(Number.isFinite)) return;
+    if (!current() || !anchor?.width || !tab?.width || !card?.width ||
+        ![anchor.left, tab.left, tab.width, indicator?.bottom, viewport?.right, panel?.right, card.right].every(Number.isFinite)) return;
     // Use the settled tab and card positions even when their transitions are still running.
-    const centerX = (Math.min(anchor.left, label.left) + Math.max(anchor.right, label.right)) / 2;
+    const centerX = tab.left + tab.width / 2 + EXPLORE_INDICATOR_OFFSET * anchor.width / 23;
     const right = viewport.right - (panel.right - card.right);
     const width = 2 * (right - centerX);
     if (!(width > 0)) return;
@@ -561,7 +562,7 @@ Page({
   syncNavigation(preparingReturn = false) {
     const bar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (!bar || this._unloaded || (this._visible === false && !preparingReturn) || bar._switching) return;
-    const values = { compact:Boolean(this.data.chromeCompact), menuOpen:this.data.menuOpen, menuInstant:this.data.menuInstant,
+    const values = { compact:Boolean(this.data.chromeCompact && !this.data.menuOpen), menuOpen:this.data.menuOpen, menuInstant:this.data.menuInstant,
       authBlocked:Boolean(this.interactionBlocked()), commentsOpen:false, composerOpen:false };
     if (typeof bar.syncFromPage === 'function' && !preparingReturn) bar.syncFromPage(3, values);
     else if (typeof bar.syncFromPage === 'function') patchState(bar, values);

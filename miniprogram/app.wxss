@@ -22,6 +22,8 @@ button::after{
   border: none;
 }
 
+.navigation-back-anchor { position: absolute; left: 34rpx; top: 50%; transform: translateY(-50%); }
+
 /* 四个原生 tab 页面采用相同的全屏视窗，不在切换时增删系统导航栏。 */
 .tab-secondary-page { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #fff; }
 .tab-page-header { position: relative; flex-shrink: 0; width: 100%; background: #fff; }

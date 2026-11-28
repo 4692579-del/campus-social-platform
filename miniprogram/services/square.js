@@ -927,7 +927,7 @@ function bookmarkNews(id, active) {
 async function reply(id, content, requestId, replyToId, askAI = false, images = []) {
   if (!Array.isArray(images) || images.length > 3 || new Set(images).size !== images.length || images.some(file => typeof file !== 'string' || !file.startsWith('cloud://')))
     throw Object.assign(new Error('一次最多发送3张已上传图片'), { code: 'INVALID_IMAGES' });
-  if (typeof content !== 'string' || !content.trim() && !images.length || Array.from(content).length > 50) throw Object.assign(new Error('评论最多输入50字（含空格和标点）'), { code: 'INVALID_POST' });
+  if (typeof content !== 'string' || !content.trim() && !images.length || Array.from(content).length > 300) throw Object.assign(new Error('评论最多输入300字（含空格、换行和标点）'), { code: 'INVALID_POST' });
   const result = await call('publishSquareReply', { post: { postId: id, content, requestId, scope: 'square', ...(replyToId ? { replyToId } : {}), ...(askAI === true ? { askAI: true } : {}), ...(images.length ? { images: [...images] } : {}) } }, true);
   unavailable(id);
   revisions.set(id, ++mutation);

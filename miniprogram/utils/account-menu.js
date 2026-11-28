@@ -13,7 +13,7 @@ const utilityMenuItems = [
   { key: 'help', label: '帮助中心', icon: 'help-circle' },
 ];
 
-function accountMenuRoutes(api) {
+function accountMenuRoutes(api, users) {
   return {
     closeMembership() {
       if (!this.data.membershipOpen) return;
@@ -27,12 +27,26 @@ function accountMenuRoutes(api) {
     },
     navigateFromMenu(url, failureMessage) {
       if (this._menuNavigating || this._unloaded || this._visible === false) return;
-      this._menuNavigating = true;
-      // 等目标页覆盖后再恢复底层，避免离开时先播放收起动画。
+      const navigation = this._menuNavigating = {
+        ownerId: this.data.menuOpen ? this.data.user?._id : null,
+        session: users.getSessionVersion(),
+      };
       api.navigateTo({ url, fail: () => {
-        this._menuNavigating = false;
+        if (this._menuNavigating !== navigation) return;
+        this._menuNavigating = null;
         if (!this._unloaded && this._visible !== false) api.showToast({ title: failureMessage, icon: 'none' });
       } });
+    },
+    canRestoreMenu(user) {
+      const navigation = this._menuNavigating;
+      return Boolean(navigation?.ownerId && navigation.ownerId === user?._id && navigation.session === users.getSessionVersion());
+    },
+    abandonMenuReturn() {
+      if (this._unloaded || !this._menuNavigating) return;
+      this._menuNavigating = null;
+      if (!this.data.menuOpen) return;
+      this.setData({ menuOpen: false, menuInstant: true });
+      this.syncNavigation(true);
     },
     selectMenuItem(event) {
       if (this._menuNavigating || this.interactionBlocked() || this.data.loading || this.data.confirmingLogout) return;

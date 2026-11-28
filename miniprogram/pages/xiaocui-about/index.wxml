@@ -2,7 +2,7 @@
 <view class="ai-about-page">
   <view class="ai-about-header" style="height: {{navHeight}}px;">
     <view class="ai-about-nav" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
-      <button size="mini" class="ai-about-back" bindtap="back" hover-class="ai-about-back-pressed" aria-label="返回"><image class="ai-about-back-icon" src="/images/interface/chevron-left.svg" mode="aspectFit" /></button>
+      <navigation-back class="navigation-back-anchor" bind:back="back" />
       <text class="ai-about-title">关于小萃AI</text>
     </view>
   </view>
