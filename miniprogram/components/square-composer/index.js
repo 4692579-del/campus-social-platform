@@ -5,7 +5,7 @@ const { token } = require('../../utils/post-view');
 const media = require('../../services/post-images');
 const { declarations, declarationKey } = require('../../utils/content-declaration');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
-const { glassStyle, readTransparency } = require('../../utils/dock-transparency');
+const { readGlassMaterial } = require('../../utils/dock-transparency');
 const SETTINGS_MENU_CLOSE_MS = 200;
 const SETTINGS_SHEET_CLOSE_MS = 260;
 const KEYBOARD_MOTION_MS = 250;
@@ -471,7 +471,7 @@ Component({
       }
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       const patch = { panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false };
-      if (panel === 'settings' || panel === 'destination') patch.menuGlassStyle = glassStyle(readTransparency(wx));
+      if (panel === 'settings' || panel === 'destination') patch.menuGlassStyle = readGlassMaterial(wx);
       this.setData(patch);
     },
     dismissPopover(nextPanel = '') {

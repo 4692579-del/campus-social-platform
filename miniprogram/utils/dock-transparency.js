@@ -1,21 +1,16 @@
-const STORAGE_KEY = 'dockTransparency';
-const MIN_TRANSPARENCY = 20;
-const MAX_TRANSPARENCY = 80;
-const DEFAULT_TRANSPARENCY = (MIN_TRANSPARENCY + MAX_TRANSPARENCY) / 2;
+const { DEFAULT_BLUR, blurStyle, readBlur, transparencyForBlur } = require('./dock-blur');
+
+const DEFAULT_TRANSPARENCY = transparencyForBlur(DEFAULT_BLUR);
 // Preserve the material already assigned to each transparency value.
 const OPTICS_REFERENCE_TRANSPARENCY = 53;
-const listeners = new Set();
-
 function normalizeTransparency(value) {
-  return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : DEFAULT_TRANSPARENCY;
-}
-
-function clampTransparency(value) {
-  return Math.min(MAX_TRANSPARENCY, Math.max(MIN_TRANSPARENCY, normalizeTransparency(value)));
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : DEFAULT_TRANSPARENCY;
 }
 
 function glassStyle(transparency) {
   const value = normalizeTransparency(transparency);
+  const materialOffset = (DEFAULT_TRANSPARENCY - Math.min(80, Math.max(20, value))) / 100;
+  const materialFallback = .95 + (materialOffset > 0 ? materialOffset / 6 : materialOffset);
   const fill = 1 - value / 100;
   const clearProgress = Math.max(0, (value - OPTICS_REFERENCE_TRANSPARENCY) / (100 - OPTICS_REFERENCE_TRANSPARENCY));
   const fallback = value <= OPTICS_REFERENCE_TRANSPARENCY
@@ -27,6 +22,8 @@ function glassStyle(transparency) {
   const surfaceSaturation = (100 + 40 * strength).toFixed(2);
   const lensSaturation = (100 + 45 * strength).toFixed(2);
   return [
+    `--dock-material-opacity:${(.60 + materialOffset).toFixed(3)};`,
+    `--dock-material-fallback-opacity:${materialFallback.toFixed(3)};`,
     `--dock-glass-fill:${fill.toFixed(3)};`,
     `--dock-glass-fallback:${fallback.toFixed(3)};`,
     `--dock-glass-strength:${strength.toFixed(3)};`,
@@ -36,23 +33,12 @@ function glassStyle(transparency) {
   ].join(' ');
 }
 
-function readTransparency(api) {
-  try { return clampTransparency(api.getStorageSync(STORAGE_KEY)); }
-  catch (error) { return DEFAULT_TRANSPARENCY; }
+function glassMaterialStyle(blur) {
+  return `${glassStyle(transparencyForBlur(blur))} ${blurStyle(blur)}`;
 }
 
-function saveTransparency(api, value) {
-  const transparency = clampTransparency(value);
-  api.setStorageSync(STORAGE_KEY, transparency);
-  for (const listener of listeners) listener(transparency);
+function readGlassMaterial(api) {
+  return glassMaterialStyle(readBlur(api));
 }
 
-function observeTransparency(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-module.exports = {
-  DEFAULT_TRANSPARENCY, MIN_TRANSPARENCY, MAX_TRANSPARENCY,
-  clampTransparency, glassStyle, readTransparency, saveTransparency, observeTransparency,
-};
+module.exports = { DEFAULT_TRANSPARENCY, glassStyle, glassMaterialStyle, readGlassMaterial };

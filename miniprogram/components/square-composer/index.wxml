@@ -19,7 +19,7 @@
             <button class="compose-scope" data-panel="destination" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || !user || closing || loginSheetOpen || exitConfirmVisible}}" aria-haspopup="menu" aria-expanded="{{panel === 'destination' && !settingsMenuClosing}}">动态广场</button>
             <view wx:if="{{panel === 'destination'}}" class="post-popover compose-destination-menu {{settingsMenuClosing ? 'is-closing' : ''}}" style="{{menuGlassStyle}}" aria-role="menu" aria-label="发布到" aria-hidden="{{settingsMenuClosing}}" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent">
               <view class="post-popover-surface">
-                <template is="nav-glass-surface" />
+                <template is="dock-glass-surface" data="{{popover: true}}" />
                 <view class="post-popover-items">
                   <view class="compose-destination-heading">发布到...</view>
                   <button class="post-popover-option is-selected" bindtap="closePanel" disabled="{{settingsMenuClosing}}" hover-class="post-popover-pressed" aria-role="menuitem" aria-current="true">动态广场</button>
@@ -82,7 +82,7 @@
           <button class="post-options" data-panel="settings" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages}}" aria-haspopup="menu" aria-expanded="{{panel === 'settings' && !settingsMenuClosing}}"><image src="{{settingsCustomized ? '/images/interface/sliders-filled.svg' : '/images/interface/sliders.svg'}}" mode="aspectFit" aria-hidden="true" /><text>动态设置</text></button>
           <view wx:if="{{panel === 'settings'}}" class="post-popover compose-settings-menu {{settingsMenuClosing ? 'is-closing' : ''}}" style="{{menuGlassStyle}}" aria-role="menu" aria-label="动态设置" aria-hidden="{{settingsMenuClosing}}">
             <view class="post-popover-surface">
-              <template is="nav-glass-surface" />
+              <template is="dock-glass-surface" data="{{popover: true}}" />
               <view class="post-popover-items">
                 <button class="post-popover-option" data-panel="options" bindtap="openPanel" disabled="{{settingsMenuClosing}}" hover-class="post-popover-pressed" aria-role="menuitem"><image src="/images/interface/shield-check.svg" mode="aspectFit" aria-hidden="true" /><text>权限设置</text></button>
                 <button class="post-popover-option" data-panel="declaration" bindtap="openPanel" disabled="{{settingsMenuClosing}}" hover-class="post-popover-pressed" aria-role="menuitem"><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /><text>添加内容声明</text></button>

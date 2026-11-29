@@ -222,7 +222,7 @@ test('测量到头像右下边缘后立即展开玻璃菜单，点击外部原�
   open();
   const menu = f.page.data.authorMenu;
   const { glassStyle } = require('../miniprogram/utils/dock-transparency');
-  assert.equal(menu.glassStyle, glassStyle(36));
+  assert.equal(menu.glassStyle, glassStyle(36) + ' --dock-material-blur:11.5px;');
   const edgeOffset = 18 * Math.SQRT1_2;
   assert.ok(Math.abs(menu.left + menu.originX - (26 + edgeOffset)) < .001);
   assert.ok(Math.abs(menu.top + menu.originY - (623 + edgeOffset)) < .001);
@@ -241,7 +241,8 @@ test('测量到头像右下边缘后立即展开玻璃菜单，点击外部原�
   assert.equal(f.page.data.authorMenu, null);
 
   options.dockTransparency = 72;
-  open(); assert.equal(f.page.data.authorMenu.glassStyle, glassStyle(72)); f.page.dismissAuthorMenu();
+  options.dockBlur = 12;
+  open(); assert.equal(f.page.data.authorMenu.glassStyle, glassStyle(34) + ' --dock-material-blur:12px;'); f.page.dismissAuthorMenu();
   f.runTimer(200);
   assert.equal(f.page.data.authorMenu, null);
   assert.equal(f.delays.size, 0);
@@ -368,7 +369,7 @@ function fixture(options = {}) {
     Page: value => { definition = value; },
     setTimeout: setTimer, clearTimeout: clearTimer,
     require: name => name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
-    wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: () => options.dockTransparency,
+    wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: key => options[key],
       ...(options.nextTick ? { nextTick: options.nextTick } : {}),
       navigateTo: value => { routes.push(value.url); navigation.push(value); }, switchTab: value => routes.push(value.url),
       showToast: value => toasts.push(value.title), showModal: value => modals.push(value) },

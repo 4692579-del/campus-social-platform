@@ -119,6 +119,7 @@ button::after { border: 0; }
   transform-origin: 24rpx calc(100% + 44rpx);
 }
 .is-closing > .post-popover-surface,
+.is-closing > .post-popover-surface > .dock-glass-backdrop,
 .is-closing > .post-popover-surface > .post-popover-items { animation-play-state: paused; }
 .compose-settings { position: absolute; left: 12rpx; right: 12rpx; bottom: 0; display: flex; flex-direction: column; padding: 0 28rpx; border-radius: 38rpx 38rpx 0 0; box-sizing: border-box; background: #f3f5f7; overflow: hidden; animation: compose-rise .24s cubic-bezier(.22, .68, .2, 1) both; }
 .compose-settings-layer.is-closing .compose-settings { pointer-events: none; animation: compose-fall .26s cubic-bezier(.4, 0, .78, .32) both; }

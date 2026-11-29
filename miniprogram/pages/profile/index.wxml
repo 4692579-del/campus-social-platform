@@ -98,7 +98,7 @@
         aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts'}}">
         <view class="post-removal-card">
           <square-post id="{{'profile-posts-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" profile-posts="{{!isVisitor && selectedContent === 'posts' && postScope === 'square'}}"
-            seven-line-preview="{{profileUser.officialVerified || item.author.officialVerified}}"
+            compact-actions="{{true}}" seven-line-preview="{{profileUser.officialVerified || item.author.officialVerified}}"
             feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && selectedContent === 'posts' && !profileUnavailable && !menuOpen && !authChecking && !loginSheetOpen && !commentPostId && !postPopover && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
             pinned="{{item._id === pinnedPostId}}" show-pin="{{isVisitor}}" like-motion="{{true}}" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
         </view>

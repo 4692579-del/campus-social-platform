@@ -17,11 +17,15 @@ const FRAME_TIMES = [
 const STRETCH_LIMIT = .30;
 const COMPRESSION_LIMIT = .21;
 const HALF_CELL = 50;
-// 与 index.wxss 的四等分导航格、10rpx 内边距和 44rpx 图标对应。
-const CELL_WIDTH = 132.5;
+const PUBLISH_SLOT = 2;
+const DOCK_SLOT_COUNT = 5;
+// 底栏有五个等宽格，原生标签索引跳过中间的发布格。
+const tabPosition = index => (index < PUBLISH_SLOT ? index : index + 1) * 100;
+// 与 index.wxss 的 40rpx 外边距、10rpx 内边距和 44rpx 图标对应。
+const CELL_WIDTH = (750 - 2 * (40 + 10)) / DOCK_SLOT_COUNT;
 const OUTER_EDGE_PADDING = 10 / CELL_WIDTH * 100;
 const ICON_HALF_WIDTH = 22 / CELL_WIDTH * 100;
-const LAST_TAB_CENTER = 300;
+const LAST_TAB_CENTER = (DOCK_SLOT_COUNT - 1) * 100;
 
 // 与 WXSS 的 cubic-bezier(.22, .75, .3, 1) 保持一致。
 function ease(progress) {
@@ -160,19 +164,19 @@ function createTabSelection(now = () => Date.now()) {
   let flight = null, sequence = 0, pending = null;
   const bars = new Map();
   function makeFlight(index, current, startedAt) {
-    const to = index * 100;
+    const to = tabPosition(index);
     const from = current.position;
     const frames = makeFrames(from, to, current);
     const iconLeaves = {};
     for (const icon of current.litIcons) {
       if (icon === index) continue;
-      iconLeaves[icon] = crossingTime(frames, frame => iconEdge(frame) - Math.abs(frame.position - icon * 100));
+      iconLeaves[icon] = crossingTime(frames, frame => iconEdge(frame) - Math.abs(frame.position - tabPosition(icon)));
     }
     return { id: ++sequence, index, from, to, startedAt, iconLeaves, iconFrom: current.litIcons, frames, motionStyle: frameStyles(frames),
       iconContact: crossingTime(frames, frame => Math.abs(to - frame.position) - iconEdge(frame)) };
   }
   function read(index) {
-    const settled = { id: 0, position: index * 100, litIcons: [index], active: false };
+    const settled = { id: 0, position: tabPosition(index), litIcons: [index], active: false };
     if (!flight || flight.index !== index) return settled;
     if (flight.startedAt === null && pendingIndex() === index) {
       return { ...flight, ...flight.frames[0], litIcons: flight.iconFrom, waiting: true, active: false };
@@ -205,7 +209,7 @@ function createTabSelection(now = () => Date.now()) {
   function rollback(id, index) {
     if (!flight || flight.id !== id) return false;
     const current = read(flight.index);
-    flight = current.position !== index * 100 || current.velocity ? makeFlight(index, current, now()) : null;
+    flight = current.position !== tabPosition(index) || current.velocity ? makeFlight(index, current, now()) : null;
     pending = null;
     return true;
   }
@@ -222,4 +226,4 @@ function createTabSelection(now = () => Date.now()) {
 }
 
 // 缓存页从交接帧起跑，首次打开的页面接续来源页已开始的动画。
-module.exports = { ...createTabSelection(), createTabSelection };
+module.exports = { ...createTabSelection(), createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT };

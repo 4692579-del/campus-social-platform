@@ -21,8 +21,32 @@
 .post-popover.is-closing { transform: scale(.06); opacity: 0; pointer-events: none; }
 .post-popover-surface {
   --popover-radius: 32rpx;
+  --popover-rounding-motion: 330ms cubic-bezier(.36, 0, .38, 1) backwards;
   position: relative; display: flex; align-items: center; height: 100%; padding: 9rpx; box-sizing: border-box; border-radius: var(--popover-radius); transform-origin: inherit;
-  animation: post-popover-expand 460ms both, post-popover-rounding 330ms cubic-bezier(.36, 0, .38, 1) both;
+  animation: post-popover-expand 460ms, post-popover-rounding var(--popover-rounding-motion);
+}
+/* Mask the sampled backdrop on the filter itself, using the same outline as the fill and border. */
+.post-popover-surface > .dock-glass-backdrop {
+  border-radius: var(--popover-radius);
+  animation: post-popover-rounding var(--popover-rounding-motion);
+}
+@supports ((clip-path: inset(0 round 1px)) or (-webkit-clip-path: inset(0 round 1px))) {
+  .post-popover-surface > .dock-glass-backdrop {
+    border-radius: 0;
+    -webkit-clip-path: inset(0 round var(--popover-radius));
+    clip-path: inset(0 round var(--popover-radius));
+    animation: post-popover-backdrop-mask var(--popover-rounding-motion);
+  }
+}
+@keyframes post-popover-backdrop-mask {
+  0%, 22% {
+    -webkit-clip-path: inset(0 round 50%);
+    clip-path: inset(0 round 50%);
+  }
+  100% {
+    -webkit-clip-path: inset(0 round var(--popover-radius));
+    clip-path: inset(0 round var(--popover-radius));
+  }
 }
 @keyframes post-popover-expand {
   0% {
@@ -33,7 +57,7 @@
     transform: translate3d(0, 0, 0) scale(1.11, 1.12);
     animation-timing-function: cubic-bezier(.36, 0, .28, 1);
   }
-  100% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: none; }
 }
 @keyframes post-popover-rounding {
   0%, 22% { border-radius: 50%; }
@@ -59,5 +83,5 @@
 @media (prefers-reduced-motion: reduce) {
   .post-popover-trigger-pulse { animation: post-trigger-pulse-reduced 1ms both; }
   .post-popover { transition: none; }
-  .post-popover .post-popover-surface, .post-popover .post-popover-items { animation: none; }
+  .post-popover .post-popover-surface, .post-popover .post-popover-items, .post-popover-surface > .dock-glass-backdrop { animation: none; }
 }

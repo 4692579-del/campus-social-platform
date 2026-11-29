@@ -382,11 +382,12 @@ test('动态设置的回复与查看范围独立选择且不传给云端，内�
 test('发布去向菜单收起键盘并保留正文，关闭或隐藏时退出菜单，不改变发布参数', async () => {
   const f = composerFixture(); await f.attach(); const c = f.component;
   f.storage.set('dockTransparency', 28);
+  f.storage.set('dockBlur', 3);
   c.onInput(input('保留这段正文'));
   c.focusEditor(); c.keyboard({ detail: { height: 310 } });
   c.openPanel(panel('destination'));
   assert.equal(c.data.panel, 'destination');
-  assert.equal(c.data.menuGlassStyle, glassStyle(28));
+  assert.equal(c.data.menuGlassStyle, glassStyle(70) + ' --dock-material-blur:3px;');
   assert.equal(c.data.keyboardHeight, 0);
   assert.equal(c.data.editorFocusRequested, false);
   assert.equal(c.data.editorReady, true);
@@ -399,11 +400,12 @@ test('发布去向菜单收起键盘并保留正文，关闭或隐藏时退出�
   assert.equal(c.data.settingsMenuClosing, true);
   f.flushClose(); assert.equal(c.data.panel, '');
   f.storage.set('dockTransparency', 74);
+  f.storage.set('dockBlur', 12);
   c.openPanel(panel('settings'));
-  assert.equal(c.data.menuGlassStyle, glassStyle(74));
+  assert.equal(c.data.menuGlassStyle, glassStyle(34) + ' --dock-material-blur:12px;');
   c.closePanel(); f.flushClose();
   c.openPanel(panel('destination'));
-  assert.equal(c.data.menuGlassStyle, glassStyle(74));
+  assert.equal(c.data.menuGlassStyle, glassStyle(34) + ' --dock-material-blur:12px;');
   c.closePanel();
   f.hide(); f.flushClose(); f.show();
   assert.equal(c.data.panel, '');

@@ -3,8 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createTabSelection } = require('../miniprogram/utils/tab-selection');
+const { createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT } = require('../miniprogram/utils/tab-selection');
 const dockTransparency = require('../miniprogram/utils/dock-transparency');
+const dockBlur = require('../miniprogram/utils/dock-blur');
+const tabPosition = index => [0, 100, 300, 400][index];
 
 function fixture(options = {}) {
   let definition;
@@ -17,8 +19,9 @@ function fixture(options = {}) {
     Component: value => { definition = value; },
     require: name => {
       if (name === '../utils/dock-transparency') return dockTransparency;
+      if (name === '../utils/dock-blur') return dockBlur;
       assert.equal(name, '../utils/tab-selection');
-      return selection;
+      return { ...selection, DOCK_SLOT_COUNT, PUBLISH_SLOT };
     },
     setTimeout: (callback, delay) => { const id = ++timerSequence; timers.set(id, { callback: () => { timers.delete(id); callback(); }, delay }); return id; },
     clearTimeout: id => timers.delete(id),
@@ -26,7 +29,7 @@ function fixture(options = {}) {
     wx: { getStorageSync: options.getStorageSync, switchTab: value => { routes.push(value.url); navigation.push(value); if (options.switchTab) options.switchTab(value); else value.complete(); },
       showToast: value => toasts.push(value.title), ...(options.nextTick ? { nextTick: options.nextTick } : {}) },
   });
-  const bar = { ...definition.methods, data: { ...structuredClone(definition.data), previewTransparency: options.previewTransparency ?? -1 }, setData(values, callback) {
+  const bar = { ...definition.methods, data: { ...structuredClone(definition.data), previewBlur: options.previewBlur ?? -1 }, setData(values, callback) {
     const before = { ...this.data }; Object.assign(this.data, values);
     if (['authBlocked', 'commentsOpen', 'composerOpen', 'menuOpen'].some(key => before[key] !== this.data[key]))
       definition.observers['authBlocked, commentsOpen, composerOpen, menuOpen'].call(this);
@@ -38,28 +41,32 @@ function fixture(options = {}) {
     detach: () => definition.lifetimes.detached.call(bar) };
 }
 
-test('底栏材质设置在首次挂载及缓存页面同步，预览不参与真实标签切换', () => {
-  let stored = 0;
-  const api = { setStorageSync: (key, value) => { stored = value; } };
-  const source = fixture({ getStorageSync: () => stored });
-  const cached = fixture({ getStorageSync: () => stored, selection: source.selection });
-  const preview = fixture({ previewTransparency: 60, selection: source.selection });
+test('玻璃设置同时同步两项材质到缓存底栏，预览保持独立', () => {
+  const storage = new Map([['dockTransparency', 22], ['dockBlur', 0]]);
+  const getStorageSync = key => storage.get(key);
+  const api = { setStorageSync: (key, value) => storage.set(key, value) };
+  const source = fixture({ getStorageSync });
+  const cached = fixture({ getStorageSync, selection: source.selection });
+  const preview = fixture({ getStorageSync, previewBlur: 4, selection: source.selection });
   source.attach();
   cached.attach();
   cached.hide();
   preview.attach();
-  assert.equal(source.bar.data.dockGlassStyle, dockTransparency.glassStyle(20));
-  assert.equal(preview.bar.data.dockGlassStyle, dockTransparency.glassStyle(60));
+  assert.equal(source.bar.data.dockGlassStyle, dockTransparency.glassStyle(70) + ' --dock-material-blur:3px;');
+  assert.equal(preview.bar.data.dockGlassStyle, dockTransparency.glassStyle(66) + ' --dock-material-blur:4px;');
+  preview.bar.updatePreviewBlur(7.125);
+  assert.equal(preview.bar.data.dockGlassStyle, dockTransparency.glassStyle(53.5) + ' --dock-material-blur:7.125px;');
   const previewState = { ...preview.bar.data };
   preview.bar.switchTab({ currentTarget: { dataset: { index: 3 } } });
   preview.bar.openComposer();
   assert.deepEqual(preview.routes, []);
-  dockTransparency.saveTransparency(api, 100);
-  assert.equal(stored, 80);
-  assert.equal(source.bar.data.dockGlassStyle, dockTransparency.glassStyle(80));
+  dockBlur.saveBlur(api, 20);
+  assert.equal(storage.get('dockBlur'), 13);
+  assert.equal(storage.get('dockTransparency'), 22);
+  assert.equal(source.bar.data.dockGlassStyle, dockTransparency.glassStyle(30) + ' --dock-material-blur:13px;');
   assert.equal(cached.bar.data.dockGlassStyle, source.bar.data.dockGlassStyle);
   assert.deepEqual(preview.bar.data, previewState);
-  const fresh = fixture({ getStorageSync: () => stored });
+  const fresh = fixture({ getStorageSync });
   fresh.attach();
   assert.equal(fresh.bar.data.dockGlassStyle, source.bar.data.dockGlassStyle);
   source.detach();
@@ -68,13 +75,15 @@ test('底栏材质设置在首次挂载及缓存页面同步，预览不参与�
   preview.detach();
 });
 
-test('透明度升高时底栏模糊逐步减弱，最高档停用两层背景采样', () => {
+test('滑块与选中胶囊继续使用原有透明度计算', () => {
   const initial = dockTransparency.glassStyle(dockTransparency.DEFAULT_TRANSPARENCY);
-  assert.equal(dockTransparency.readTransparency({ getStorageSync: () => '' }), 50);
+  assert.equal(dockBlur.readBlur({ getStorageSync: () => '' }), 8);
   assert.match(initial, /--dock-glass-fill:0\.500/);
+  assert.match(initial, /--dock-material-opacity:0\.600; --dock-material-fallback-opacity:0\.950;/);
   assert.match(initial, /--dock-surface-filter:blur\(1\.596px\) saturate\(140\.00%\) contrast\(1\.0200\)/);
   assert.match(initial, /--dock-lens-filter:blur\(1\.596px\) saturate\(145\.00%\)/);
   const clearer = dockTransparency.glassStyle(80);
+  assert.match(clearer, /--dock-material-opacity:0\.300; --dock-material-fallback-opacity:0\.650;/);
   assert.match(clearer, /--dock-surface-filter:blur\(0\.638px\)/);
   assert.match(clearer, /--dock-lens-filter:blur\(0\.638px\)/);
   assert.match(clearer, /--dock-optics-display:block/);
@@ -84,6 +93,58 @@ test('透明度升高时底栏模糊逐步减弱，最高档停用两层背景�
   assert.match(clear, /--dock-optics-display:none/);
   const styles = fs.readFileSync(path.join(__dirname, '../miniprogram/custom-tab-bar/nav-glass.wxss'), 'utf8');
   assert.match(styles, /\.nav-glass-effect,\s*\.tab-indicator-refraction\s*\{ display: var\(--dock-optics-display, block\)/);
+});
+
+test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且只保存已确认的值', () => {
+  let definition;
+  const storage = new Map([['dockBlur', 12], ['dockTransparency', 32]]);
+  const vibrations = [];
+  const wx = {
+    getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value),
+    vibrateShort: options => vibrations.push(options.type),
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/settings/index.js'), 'utf8'), {
+    Page: value => { definition = value; }, wx, getCurrentPages: () => [],
+    require: name => require(name.replace('../../utils/', '../miniprogram/utils/')),
+  });
+  const settings = { ...definition, data: structuredClone(definition.data), setData(values) { Object.assign(this.data, values); } };
+  settings.onLoad();
+  settings._track = { left: 0, width: 200 };
+  const touch = clientX => ({ identifier: 1, clientX });
+  const move = clientX => settings.moveSliderDrag({ touches: [touch(clientX)] });
+  assert.equal(settings.data.blur, 12);
+  for (const [index, percentage] of [70, 66, 62, 58, 54, 50, 46, 42, 38, 34, 30].entries()) {
+    assert.equal(dockBlur.transparencyForBlur(3 + index), percentage);
+  }
+  settings.startSliderDrag({ touches: [touch(12)] });
+  assert.equal(settings.data.blur, 3);
+  move(188);
+  assert.equal(settings.data.blur, 13);
+  assert.deepEqual(vibrations, []);
+  move(107);
+  assert.equal(settings.data.blur, 8);
+  assert.equal(settings.data.snapped, true);
+  assert.deepEqual(vibrations, ['light']);
+  move(109);
+  assert.ok(settings.data.blur > 8 && settings.data.blur < 8.03);
+  move(104);
+  assert.deepEqual(vibrations, ['light']);
+  move(124);
+  move(93);
+  assert.equal(settings.data.blur, 8);
+  assert.deepEqual(vibrations, ['light', 'light']);
+  move(124);
+  const before = settings.data.blur;
+  move(125);
+  assert.ok(settings.data.blur > before && settings.data.blur - before < 0.1);
+  assert.equal(storage.get('dockBlur'), 12);
+  settings.onHide();
+  assert.equal(settings.data.blur, 12);
+  settings.startSliderDrag({ touches: [touch(125)] });
+  settings.endSliderDrag({ changedTouches: [touch(125)] });
+  assert.equal(storage.get('dockBlur'), settings.data.blur);
+  assert.ok(settings.data.blur > 9 && settings.data.blur < 10);
+  assert.equal(storage.get('dockTransparency'), 32);
 });
 
 test('玻璃按压只改变材质，移出、取消、遮挡和切页隐藏都清除按压', () => {
@@ -264,7 +325,7 @@ test('私信、消息、搜索页面在进入和就绪时恢复正确选中索�
   }
 });
 
-test('右侧发布按钮复用首页面板，登录、评论、发布及菜单遮挡时不误触', () => {
+test('中央发布按钮复用首页面板，登录、评论、发布及菜单遮挡时不误触', () => {
   const f = fixture(); let opened = 0, closed = 0;
   const home = { route: 'pages/home/index', data: {}, openComposer() { opened++; }, closeMenu() { closed++; } };
   f.pages.push(home); f.bar.openComposer();
@@ -279,7 +340,11 @@ test('右侧发布按钮复用首页面板，登录、评论、发布及菜单�
 test('其他底部页点击发布只切回首页一次，页面已覆盖后才打开原有发布面板', () => {
   const ticks = [], f = fixture({ switchTab() {}, nextTick: callback => ticks.push(callback) });
   f.pages.push({ route: 'pages/messages/index', data: {} });
+  f.attach();
   f.bar.openComposer(); f.bar.openComposer();
+  assert.equal(f.bar.data.selected, 2);
+  assert.equal(f.bar.data.indicatorPosition, 300);
+  assert.equal(f.selection.pendingIndex(), null);
   assert.deepEqual(f.routes, ['/pages/home/index']);
   let opened = 0;
   const home = { route: 'pages/home/index', data: {}, openComposer() { opened++; } };
@@ -314,10 +379,10 @@ test('首次打开标签同时提交底栏反馈和原生切页，目标页接�
   target.ready(); target.show(); assert.equal(targetTicks.length, 0);
   assert.equal(target.bar.data.indicatorDelay, -48);
   assert.equal(target.bar.data.indicatorMotionStyle, source.bar.data.indicatorMotionStyle);
-  assert.equal(target.bar.data.indicatorTo, 300); assert.equal(target.timers.size, 1);
+  assert.equal(target.bar.data.indicatorTo, 400); assert.equal(target.timers.size, 1);
   assert.equal([...target.timers.values()][0].delay, 612);
   now = 1368; [...target.timers.values()][0].callback();
-  assert.equal(target.bar.data.indicatorAnimating, false); assert.equal(target.bar.data.indicatorPosition, 300);
+  assert.equal(target.bar.data.indicatorAnimating, false); assert.equal(target.bar.data.indicatorPosition, 400);
 });
 
 test('已缓存底栏在原生切换前预填同一帧，目标页绘制前不消耗滑动时间', () => {
@@ -434,15 +499,15 @@ test('胶囊双向经过原图标和目标图标的边缘时分别切换颜色�
     assert.deepEqual(selection.read(to).litIcons, [from]);
     selection.start(to, id);
     const { iconContact, iconLeaves } = selection.read(to);
-    const edgeContact = frame => 50 * frame.scaleX + 22 / 132.5 * 100;
+    const edgeContact = frame => 50 * frame.scaleX + 22 / 130 * 100;
     now = 1000 + iconLeaves[from] - 1;
     const stillOverlapping = selection.read(to);
     assert.ok(stillOverlapping.litIcons.includes(from));
-    assert.ok(Math.abs(stillOverlapping.position - from * 100) < edgeContact(stillOverlapping));
+    assert.ok(Math.abs(stillOverlapping.position - tabPosition(from)) < edgeContact(stillOverlapping));
     now++;
     const left = selection.read(to);
     assert.ok(!left.litIcons.includes(from));
-    assert.ok(Math.abs(left.position - from * 100) >= edgeContact(left));
+    assert.ok(Math.abs(left.position - tabPosition(from)) >= edgeContact(left));
     now = 1000 + iconContact - 1;
     const before = selection.read(to);
     assert.ok(!before.litIcons.includes(to));
@@ -486,8 +551,8 @@ test('胶囊碰边后挤压140ms，再用320ms回弹到原形', () => {
     const arrival = frames[10], squeezed = frames[17], settled = frames.at(-1);
     const direction = Math.sign(to - from);
     const leadingEdge = frame => frame.position + direction * 50 * frame.scaleX;
-    const padding = to === 0 || to === 3 ? 10 / 132.5 * 100 : 0;
-    const boundary = to * 100 + direction * (50 + padding);
+    const padding = to === 0 || to === 3 ? 10 / 130 * 100 : 0;
+    const boundary = tabPosition(to) + direction * (50 + padding);
     assert.ok(frames.slice(1, 11).every(frame => frame.scaleX > 1 && frame.scaleY < 1));
     assert.ok(Math.abs(leadingEdge(arrival) - boundary) < 1e-8);
     for (const frame of frames) {
@@ -499,19 +564,19 @@ test('胶囊碰边后挤压140ms，再用320ms回弹到原形', () => {
     assert.equal(duration - 340, 320);
     assert.ok(frames[12].scaleX > squeezed.scaleX && frames[12].velocity !== 0);
     for (const frame of frames) assert.ok(Math.abs(frame.scaleX * frame.scaleY - 1) < 1e-8);
-    assert.ok(direction * (squeezed.position - to * 100) <= 10.5 + padding + 1e-8);
+    assert.ok(direction * (squeezed.position - tabPosition(to)) <= 10.5 + padding + 1e-8);
     for (const frame of frames.slice(10, 18)) {
       assert.ok(Math.abs(leadingEdge(frame) - leadingEdge(arrival)) < 1e-8);
     }
-    assert.ok(direction * (frames[20].position - to * 100) > 0);
-    assert.ok(direction * (frames[26].position - to * 100) > 0);
-    assert.equal(frames[27].position, to * 100);
+    assert.ok(direction * (frames[20].position - tabPosition(to)) > 0);
+    assert.ok(direction * (frames[26].position - tabPosition(to)) > 0);
+    assert.equal(frames[27].position, tabPosition(to));
     assert.ok(frames[26].scaleY > 1 && frames[27].scaleX < 1);
     for (let step = 18; step < frames.length; step++) {
       assert.ok(frames[step].scaleY < frames[step - 1].scaleY);
       assert.ok(frames[step].scaleX > frames[step - 1].scaleX);
     }
-    assert.equal(settled.position, to * 100);
+    assert.equal(settled.position, tabPosition(to));
     assert.equal(settled.scaleX, 1);
     assert.equal(settled.scaleY, 1);
   }
@@ -526,7 +591,7 @@ test('胶囊反向和失败回退保留惯性', () => {
   assert.equal(initial.velocity, 0);
   assert.equal(initial.scaleX, 1);
   assert.equal(initial.scaleY, 1);
-  assert.equal(initial.frames.at(-1).position, 300);
+  assert.equal(initial.frames.at(-1).position, 400);
   assert.equal(initial.frames.at(-1).scaleX, 1);
 
   now += 45;
@@ -536,7 +601,7 @@ test('胶囊反向和失败回退保留惯性', () => {
   assert.ok(fast.scaleY < .89);
   now += 115;
   const slow = selection.read(3);
-  assert.ok(slow.position > fast.position && slow.position < 300);
+  assert.ok(slow.position > fast.position && slow.position < 400);
   assert.ok(slow.scaleX > 1 && slow.scaleY < 1);
   assert.ok(slow.velocity > 0 && slow.velocity < fast.velocity);
   assert.equal(initial.frames.at(-1).scaleY, 1);
@@ -565,11 +630,11 @@ test('直接进入标签页不从首页虚假滑动，过期动画也只呈现�
   let now = 1000;
   const selection = createTabSelection(() => now), f = fixture({ selection });
   f.pages.push({ route: 'pages/messages/index', data: {} }); f.attach(); f.ready(); f.show();
-  assert.equal(f.bar.data.selected, 2); assert.equal(f.bar.data.indicatorPosition, 200);
+  assert.equal(f.bar.data.selected, 2); assert.equal(f.bar.data.indicatorPosition, 300);
   assert.equal(f.bar.data.indicatorAnimating, false); assert.equal(f.timers.size, 0);
   const id = selection.begin(0, 2); selection.start(2, id); now += 700;
   const late = fixture({ selection }); late.pages.push({ route: 'pages/messages/index', data: {} }); late.attach();
-  assert.equal(late.bar.data.indicatorPosition, 200); assert.equal(late.bar.data.indicatorAnimating, false);
+  assert.equal(late.bar.data.indicatorPosition, 300); assert.equal(late.bar.data.indicatorAnimating, false);
 });
 
 test('隐藏、遮挡和销毁取消本地动画，返回时只接续尚未结束的共享进度', () => {
@@ -581,7 +646,7 @@ test('隐藏、遮挡和销毁取消本地动画，返回时只接续尚未结�
   f.pages[0].data.commentPostId = 'post'; f.bar.syncPageState();
   assert.equal(f.timers.size, 0); assert.equal(f.bar.data.indicatorAnimating, false);
   delete f.pages[0].data.commentPostId; now += 620; f.bar.syncPageState();
-  assert.equal(f.bar.data.indicatorPosition, 300); assert.equal(f.bar.data.indicatorAnimating, false);
+  assert.equal(f.bar.data.indicatorPosition, 400); assert.equal(f.bar.data.indicatorAnimating, false);
   selection.begin(2, 3); f.bar.syncFromPage(3, {});
   const staleFinish = [...f.timers.values()][0].callback;
   f.detach(); assert.equal(f.timers.size, 0); const state = JSON.stringify(f.bar.data);
@@ -633,7 +698,7 @@ test('新底栏首帧不默认点亮首页，页面栈滞后时以本次导航�
   target.attach(); assert.equal(target.bar.data.selected, -1);
   target.bar.syncFromPage(3, {});
   target.ready(); target.show(); assert.equal(target.bar.data.selected, 3);
-  assert.match(target.bar.data.indicatorMotionStyle, /--tab-flight-0:translate3d\(0%,/); assert.equal(target.bar.data.indicatorTo, 300);
+  assert.match(target.bar.data.indicatorMotionStyle, /--tab-flight-0:translate3d\(0%,/); assert.equal(target.bar.data.indicatorTo, 400);
   target.pages[0].route = 'pages/search/index'; target.show();
   assert.equal(target.bar.data.selected, 3);
 });

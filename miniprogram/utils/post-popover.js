@@ -1,4 +1,4 @@
-const { glassStyle, readTransparency } = require('./dock-transparency');
+const { readGlassMaterial } = require('./dock-transparency');
 
 const CLOSE_DURATION = 200;
 
@@ -33,7 +33,7 @@ function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alig
   const startScaleY = diameter * .44 / height;
   const startShiftX = (originX - width / 2) * startScaleX;
   const startShiftY = (originY - height / 2) * startScaleY;
-  return { width, height, left, top, originX, originY, startScaleX, startScaleY, startShiftX, startShiftY, glassStyle: glassStyle(readTransparency(api)) };
+  return { width, height, left, top, originX, originY, startScaleX, startScaleY, startShiftX, startShiftY, glassStyle: readGlassMaterial(api) };
 }
 
 module.exports = { CLOSE_DURATION, popoverLayout };

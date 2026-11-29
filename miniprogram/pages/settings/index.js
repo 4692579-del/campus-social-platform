@@ -1,20 +1,14 @@
 const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../utils/tab-page-layout');
-const {
-  DEFAULT_TRANSPARENCY, MIN_TRANSPARENCY, MAX_TRANSPARENCY,
-  clampTransparency, glassStyle, readTransparency, saveTransparency,
-} = require('../../utils/dock-transparency');
+const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../utils/dock-transparency');
+const { MIN_BLUR, MAX_BLUR, DEFAULT_BLUR, clampBlur, readBlur, saveBlur } = require('../../utils/dock-blur');
 
-const MARKS = [
-  { position: 6, value: MAX_TRANSPARENCY },
-  { position: 50, value: DEFAULT_TRANSPARENCY },
-  { position: 94, value: MIN_TRANSPARENCY },
-];
-const TRACK_START = MARKS[0].position;
-const TRACK_END = MARKS[2].position;
+const TRACK_START = 6;
+const TRACK_END = 94;
+const TRACK_MID = (TRACK_START + TRACK_END) / 2;
 const TRACK_SPAN = TRACK_END - TRACK_START;
-const TRANSPARENCY_SPAN = MAX_TRANSPARENCY - MIN_TRANSPARENCY;
-const SNAP_ENTER_PX = 5;
-const SNAP_EXIT_PX = 9;
+const SNAP_RADIUS_PX = 8;
+const SNAP_BLEND_PX = 12;
+const SNAP_HAPTIC_REARM_PX = 12;
 const THUMB_TRANSPARENCY = DEFAULT_TRANSPARENCY * 0.7;
 
 const PREVIEW_CITIES = [
@@ -24,38 +18,35 @@ const PREVIEW_CITIES = [
   { id: 'new-york', name: '纽约', description: '从自由女神像到曼哈顿天际线，纽约的故事沿着港湾展开。' },
 ];
 
-function sliderPosition(value) {
-  return TRACK_START + TRACK_SPAN * (MAX_TRANSPARENCY - value) / TRANSPARENCY_SPAN;
+function sliderPosition(blur) {
+  return TRACK_START + TRACK_SPAN * (blur - MIN_BLUR) / (MAX_BLUR - MIN_BLUR);
 }
 
 Page({
   data: {
     ...DEFAULT_LAYOUT,
     previewCities: PREVIEW_CITIES,
-    defaultTransparency: DEFAULT_TRANSPARENCY,
+    minBlur: MIN_BLUR,
+    maxBlur: MAX_BLUR,
     thumbGlassStyle: glassStyle(THUMB_TRANSPARENCY),
-    minTransparency: MIN_TRANSPARENCY,
-    maxTransparency: MAX_TRANSPARENCY,
-    transparency: DEFAULT_TRANSPARENCY,
-    sliderPosition: sliderPosition(DEFAULT_TRANSPARENCY),
-    sliderMarks: MARKS,
-    snappedMark: -1,
-    draggingTransparency: false,
+    blur: DEFAULT_BLUR,
+    sliderPosition: sliderPosition(DEFAULT_BLUR),
+    snapped: false,
+    draggingSlider: false,
   },
   onLoad() {
     const pages = getCurrentPages();
     this._returnPage = pages[pages.length - 2];
-    this._savedTransparency = readTransparency(wx);
+    this._savedBlur = readBlur(wx);
     this.updateLayout();
-    this.paintTransparency(this._savedTransparency);
+    this.paintSlider(this._savedBlur);
   },
-  onReady() { this.measureTrack(); },
-  onHide() { this.cancelTransparencyDrag(); },
+  onHide() { this.cancelSliderDrag(); },
   onResize() {
-    this.cancelTransparencyDrag();
+    this.cancelSliderDrag();
     this._track = null;
+    this._trackQuery = null;
     this.updateLayout();
-    this.measureTrack();
   },
   onUnload() {
     this._drag = null;
@@ -67,37 +58,43 @@ Page({
     const { navTop, navButtonHeight, navHeight } = readTabLayout(wx);
     patchState(this, { navTop, navButtonHeight, navHeight });
   },
-  paintTransparency(transparency, state = {}) {
-    patchState(this, { transparency, sliderPosition: sliderPosition(transparency), ...state });
+  paintSlider(blur, state = {}) {
+    patchState(this, { blur, sliderPosition: sliderPosition(blur), ...state });
   },
   measureTrack(onMeasured) {
     const query = wx.createSelectorQuery();
     this._trackQuery = query;
-    query.select('.dock-slider-track').boundingClientRect(rect => {
+    query.select('#dock-slider-track').boundingClientRect(rect => {
       if (this._trackQuery !== query) return;
       if (rect?.width > 0) this._track = rect;
-      if (onMeasured) onMeasured(this._track);
+      onMeasured(this._track);
     }).exec();
   },
-  startTransparencyDrag(event) {
+  startSliderDrag(event) {
     if (this._drag || event.touches.length !== 1) return;
     const { identifier, clientX } = event.touches[0];
     if (!Number.isFinite(clientX)) return;
-    const drag = this._drag = { identifier, startX: clientX, x: clientX, grabbedThumb: event.target?.dataset?.thumb };
-    patchState(this, { draggingTransparency: true });
+    const grabbedThumb = event.target?.dataset?.thumb;
+    const drag = this._drag = {
+      identifier, startX: clientX, x: clientX, grabbedThumb,
+      snapPulsePlayed: grabbedThumb && this.data.blur === DEFAULT_BLUR,
+    };
+    patchState(this, { draggingSlider: true });
     const begin = track => {
       if (this._drag !== drag) return;
-      if (!track) { this.cancelTransparencyDrag(); return; }
+      if (!track) { this.cancelSliderDrag(); return; }
       const { left, width } = track;
       const center = left + width * this.data.sliderPosition / 100;
       drag.offset = drag.grabbedThumb ? drag.startX - center : 0;
-      if (!drag.grabbedThumb || drag.x !== drag.startX) this.moveSliderTo(drag.x);
-      if (drag.ended) this.finishTransparencyDrag();
+      const latestX = drag.x;
+      drag.x = drag.startX;
+      if (!drag.grabbedThumb || latestX !== drag.startX) this.moveSliderTo(latestX);
+      if (drag.ended) this.finishSliderDrag();
     };
     if (this._track) begin(this._track);
     else this.measureTrack(begin);
   },
-  moveTransparencyDrag(event) {
+  moveSliderDrag(event) {
     const drag = this._drag;
     const touch = drag && event.touches.find(item => item.identifier === drag.identifier);
     if (touch) this.moveSliderTo(touch.clientX);
@@ -110,46 +107,49 @@ Page({
     if (drag.offset === undefined) return;
     const { left, width } = this._track;
     const distance = x - drag.offset - left;
-    const position = Math.min(TRACK_END, Math.max(TRACK_START, 100 * distance / width));
-    // A slightly wider release radius keeps small finger movements from breaking the snap.
-    const snappedMark = MARKS.findIndex((mark, index) =>
-      Math.abs(position - mark.position) * width / 100 <= (index === this.data.snappedMark ? SNAP_EXIT_PX : SNAP_ENTER_PX));
-    const value = snappedMark >= 0 ? MARKS[snappedMark].value
-      : MAX_TRANSPARENCY - TRANSPARENCY_SPAN * (position - TRACK_START) / TRACK_SPAN;
-    this.paintTransparency(clampTransparency(value), { snappedMark });
+    const raw = Math.min(TRACK_END, Math.max(TRACK_START, 100 * distance / width));
+    const centerDistance = Math.abs(distance - width * TRACK_MID / 100);
+    // Ease into and out of the center so the thumb never jumps when the snap releases.
+    const blend = Math.max(0, Math.min(1, (centerDistance - SNAP_RADIUS_PX) / SNAP_BLEND_PX));
+    const position = TRACK_MID + (raw - TRACK_MID) * blend * blend * (3 - 2 * blend);
+    const snapped = blend === 0;
+    this.paintSlider(MIN_BLUR + (MAX_BLUR - MIN_BLUR) * (position - TRACK_START) / TRACK_SPAN,
+      { snapped });
+    if (centerDistance >= SNAP_HAPTIC_REARM_PX) drag.snapPulsePlayed = false;
+    if (snapped && !drag.snapPulsePlayed) {
+      drag.snapPulsePlayed = true;
+      if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light', fail() {} });
+    }
   },
-  endTransparencyDrag(event) {
+  endSliderDrag(event) {
     const drag = this._drag;
     const touch = drag && event.changedTouches.find(item => item.identifier === drag.identifier);
     if (!touch) return;
     this.moveSliderTo(touch.clientX);
     if (drag.offset === undefined) drag.ended = true;
-    else this.finishTransparencyDrag();
+    else this.finishSliderDrag();
   },
-  finishTransparencyDrag() {
+  finishSliderDrag() {
     this._drag = null;
-    this.commitTransparency(this.data.transparency);
+    this.commitSlider(this.data.blur);
   },
-  cancelTransparencyDrag() {
+  cancelSliderDrag() {
     if (!this._drag) return;
     this._drag = null;
-    this.paintTransparency(this._savedTransparency, { draggingTransparency: false, snappedMark: -1 });
+    this.paintSlider(this._savedBlur, { draggingSlider: false, snapped: false });
   },
-  selectTransparency(event) {
-    if (!this._drag) this.commitTransparency(event.currentTarget.dataset.value);
+  selectSlider(event) {
+    if (!this._drag) this.commitSlider(event.currentTarget.dataset.value);
   },
-  resetTransparency() {
-    this.commitTransparency(DEFAULT_TRANSPARENCY);
-  },
-  commitTransparency(value) {
-    const transparency = clampTransparency(value);
+  commitSlider(value) {
+    const blur = clampBlur(value);
     try {
-      if (transparency !== this._savedTransparency) saveTransparency(wx, transparency);
-      this._savedTransparency = transparency;
-      this.paintTransparency(transparency, { draggingTransparency: false, snappedMark: -1 });
+      if (blur !== this._savedBlur) saveBlur(wx, blur);
+      this._savedBlur = blur;
+      this.paintSlider(blur, { draggingSlider: false, snapped: false });
     } catch (error) {
-      this.paintTransparency(this._savedTransparency, { draggingTransparency: false, snappedMark: -1 });
-      wx.showToast({ title: '透明度保存失败，请重试', icon: 'none' });
+      this.paintSlider(this._savedBlur, { draggingSlider: false, snapped: false });
+      wx.showToast({ title: '玻璃效果保存失败，请重试', icon: 'none' });
     }
   },
   prepareReturn() {

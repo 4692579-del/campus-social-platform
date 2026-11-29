@@ -15,7 +15,7 @@
   pointer-events: none;
   transition: transform 0.26s ease;
 }
-.tab-dock-scale { display: flex; align-items: center; gap: 16rpx; width: 100%; height: 100%; transform: scale(1); transform-origin: center bottom; pointer-events: none; }
+.tab-dock-scale { display: flex; align-items: center; width: 100%; height: 100%; transform: scale(1); transform-origin: center bottom; pointer-events: none; }
 .tab-dock-scale.dock-scroll-motion { transition: transform 280ms cubic-bezier(.22,.75,.3,1); }
 .tab-dock-scale.is-compact { transform: scale(.8); }
 .tab-dock-scale.dock-handoff, .tab-dock-scale.dock-grow-a, .tab-dock-scale.dock-grow-b {
@@ -37,10 +37,9 @@
   .tab-dock-scale.dock-handoff, .tab-dock-scale.dock-grow-a, .tab-dock-scale.dock-grow-b { animation: none; transform: scale(1); }
 }
 .tab-bar { --tab-inset: 10rpx; position: relative; flex: 1; min-width: 0; height: 100%; padding: var(--tab-inset); }
-.tab-compose-glass { flex: 0 0 104rpx; width: 104rpx; height: 104rpx; border-radius: 50%; }
-.tab-compose-glass .tab-compose-button { position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0; box-sizing: border-box; border: 0; border-radius: 50%; background: transparent; box-shadow: none; line-height: 1; }
-.tab-compose-button::before, .tab-compose-button::after { content: none; display: none; border: 0; }
-.compose-icon { position: relative; z-index: 1; display: block; width: 44rpx; height: 44rpx; }
+.compose-icon { transition: transform 250ms cubic-bezier(.34, 1.4, .4, 1); }
+.is-compose-pressed .compose-icon { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .compose-icon { transition: none; } .is-compose-pressed .compose-icon { transform: none; } }
 .menu-open .tab-dock { transform: translateX(66.666667vw); }
 .menu-instant .tab-dock, .menu-instant .tab-menu-shade { transition: none; }
 .tab-menu-shade { position: absolute; z-index: 2; inset: 0; background: transparent; opacity: 0; pointer-events: none; transition: opacity 0.26s ease; }

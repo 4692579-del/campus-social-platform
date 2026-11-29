@@ -5,3 +5,11 @@
     <view class="nav-glass-shine"></view>
   </view>
 </template>
+<template name="dock-glass-surface">
+  <block wx:if="{{popover}}">
+    <view class="nav-glass-surface dock-glass-backdrop" aria-hidden="true"></view>
+    <view class="nav-glass-surface dock-glass-fill" aria-hidden="true"></view>
+    <view class="nav-glass-surface dock-glass-outline" aria-hidden="true"></view>
+  </block>
+  <view wx:else class="nav-glass-surface dock-glass-surface dock-glass-outline" aria-hidden="true"></view>
+</template>
