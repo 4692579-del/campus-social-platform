@@ -1,15 +1,21 @@
+@import "../../custom-tab-bar/nav-glass.wxss";
 @import "../../styles/glass-button-press.wxss";
 
 :host { display: block; width: 70rpx; }
-button.navigation-back {
-  display: flex; align-items: center; justify-content: center; width: 70rpx; height: 70rpx;
-  min-width: 0; margin: 0; padding: 0; box-sizing: border-box; border: 1rpx solid rgba(35, 39, 48, .23);
-  border-radius: 50%; background: rgba(240, 243, 248, .55); line-height: 1;
-  box-shadow: 0 6rpx 18rpx rgba(30, 33, 48, .035);
+button.navigation-back, button.navigation-back[disabled] {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 70rpx; height: 70rpx;
+  min-width: 0; margin: 0; padding: 0; box-sizing: border-box; overflow: visible;
+  border: 0; border-radius: 50%; background: transparent; line-height: 1;
 }
-.navigation-back::after { border: 0; }
-.navigation-back image { width: 39rpx; height: 39rpx; }
+button.navigation-back::after { border: 0; }
 button.navigation-back[disabled] { opacity: .4; }
-button.navigation-back.is-glass-pressed:not([disabled]) {
-  background-color: rgba(255, 255, 255, .9);
+.navigation-back-icon { position: relative; z-index: 2; display: block; width: 39rpx; height: 39rpx; }
+button.navigation-back::before {
+  content: ''; position: absolute; z-index: 1; inset: 1px; border-radius: inherit;
+  background: rgba(255, 255, 255, .48); opacity: 0; pointer-events: none;
+  transition: opacity 160ms cubic-bezier(.22, .68, .24, 1);
+}
+button.navigation-back.is-glass-pressed:not([disabled])::before { opacity: 1; transition-duration: 170ms; }
+@media (prefers-reduced-motion: reduce) {
+  button.navigation-back::before { transition: none; }
 }

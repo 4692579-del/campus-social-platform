@@ -1,4 +1,5 @@
 const users = require('../../services/user');
+const browsingHistory = require('../../services/browsing-history');
 const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
 const postActions = require('../../utils/post-actions');
@@ -118,7 +119,11 @@ Page({
     const current = () => !this._unloaded && this._visible !== false && sequence === this._loadSequence && version === users.getSessionVersion();
     this.setData({ loading: !this.data.posts.length, error: '' });
     const request = Promise.resolve().then(() => current() ? square.detail(this.data.postId, force) : null).then(post => {
-      if (current()) this.showPost(post);
+      if (!current()) return;
+      this.showPost(post);
+      const ownerId = users.getCachedUser()?._id;
+      if (post?._id === this.data.postId && ownerId && this._browsingSession !== version &&
+          browsingHistory.record(ownerId, 'visited', post._id, wx)) this._browsingSession = version;
     }).catch(error => {
       if (!current()) {
         if (!this._unloaded && this._visible !== false && version !== users.getSessionVersion() && this.syncViewer()) this.loadPost();

@@ -2,13 +2,14 @@
 <view class="settings-page">
   <view class="settings-header" style="height: {{navHeight}}px;">
     <view class="settings-nav" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
-      <navigation-back class="navigation-back-anchor" bind:back="back" />
+      <navigation-back class="navigation-back-anchor" preview-blur="{{blur}}" bind:back="back" />
       <text class="settings-title">液态玻璃</text>
     </view>
   </view>
   <view class="dock-preview-stage" aria-label="底部导航栏预览">
-    <scroll-view class="dock-preview-scroll" scroll-y enhanced show-scrollbar="{{false}}" aria-label="城市图文">
-      <view class="dock-preview-cities">
+    <scroll-view class="dock-preview-scroll" scroll-y enhanced show-scrollbar="{{false}}" aria-label="城市图文"
+      scroll-top="{{previewScrollTop}}" scroll-into-view="{{previewScrollTarget}}" bindtouchstart="cancelPreviewHint">
+      <view id="dock-preview-start" class="dock-preview-cities">
         <view wx:for="{{previewCities}}" wx:key="id" class="dock-preview-city">
           <image class="dock-preview-photo" src="/images/dock-preview/{{item.id}}.jpg" mode="aspectFit"
             lazy-load="{{index > 0}}" aria-label="{{item.name}}风景" />

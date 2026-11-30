@@ -3,15 +3,22 @@ const square = require('../../services/square');
 const postActions = require('../../utils/post-actions');
 const gate = require('../../utils/login-gate');
 const { nav, postPreview } = require('../../utils/post-view');
+const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const queryTools = require('../../utils/search-query');
-const kinds = ['square', 'campus', 'users'];
+const tabs = [
+  { key: 'square', label: '动态广场', icon: '/images/home-tabs/square.svg' },
+  { key: 'campus', label: '校园圈', icon: '/images/home-tabs/campus.svg' },
+  { key: 'users', label: '用户', icon: '/images/history-tabs/people.svg' },
+];
+const tabIconSpace = 32 + 10;
+const tabIndicator = (page, index, previous) => labelIndicator(page, index, previous, tabs.length, tabs[index].label.length * 32, 0, tabIconSpace);
 
 Page({
   ...gate, ...postActions,
   data: {
     keyword: '', accountId: '', user: null, tabIndex: 0,
-    tabs: [{ key: 'square', label: '动态广场' }, { key: 'campus', label: '校园圈' }, { key: 'users', label: '用户' }],
-    navTop: 28, navButtonHeight: 32, navHeight: 72, indicatorStyle: 'left:calc(16.6667% - 67rpx);width:134rpx;',
+    tabs, ...tabIndicator({}, 0, 0), labelIndicatorDirection: '',
+    navTop: 28, navButtonHeight: 32, navHeight: 72,
     posts: [], userRows: [], squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false,
     squareError: '', usersError: '', squareCursor: '', usersCursor: '', squareHasMore: false, usersHasMore: false,
     queryReady: false, queryError: '', needsLogin: false, loginSheetOpen: false, loginLoading: false, loginError: '',
@@ -24,7 +31,7 @@ Page({
   },
   onShow() {
     this._visible = true; this._openingAuthor = false; this._openingPost = false; this._returning = false;
-    this.syncViewer(); this.startPostUpdates(); this.loadActive();
+    this.syncViewer(); this.startPostUpdates(); this.measureTabs(); this.loadActive();
   },
   onHide() {
     this._visible = false; this._requests = {}; this._viewVersion = (this._viewVersion || 0) + 1;
@@ -33,7 +40,12 @@ Page({
     this.setData({ squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false, loginSheetOpen: false, loginLoading: false });
   },
   onUnload() { this._unloaded = true; this._visible = false; this._requests = {}; this.stopPostUpdates(); },
-  onResize() { this.closePostPopover(true); nav(this); },
+  onResize() {
+    this.closePostPopover(true);
+    nav(this);
+    this._indicatorLabels = [];
+    this.measureTabs();
+  },
   sessionKey() { return `${users.getCachedUser()?._id || 'guest'}:${users.getSessionVersion()}`; },
   syncViewer() {
     const key = this.sessionKey();
@@ -67,19 +79,24 @@ Page({
   },
   applyQuery(value, preferredTab) {
     this._query = value; this._queryVersion = (this._queryVersion || 0) + 1; this._requests = {};
-    this.setData({ ...value, queryReady: true, queryError: '', tabIndex: !value.keyword && value.accountId ? 2 : Number.isInteger(preferredTab) ? preferredTab : 0,
+    const tabIndex = !value.keyword && value.accountId ? 2 : Number.isInteger(preferredTab) ? preferredTab : 0;
+    this.setData({ ...value, queryReady: true, queryError: '', tabIndex, ...tabIndicator(this, tabIndex, this._visible ? this.data.tabIndex : tabIndex),
       posts: [], userRows: [], squareError: '', usersError: '', squareCursor: '', usersCursor: '', squareHasMore: false, usersHasMore: false,
       squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false, needsLogin: false });
-    this.updateIndicator(); this.prefillResults();
+    if (this._visible) this.measureTabs();
+    this.prefillResults();
   },
-  updateIndicator() {
-    const width = this.data.tabIndex === 2 ? 70 : 134;
-    this.setData({ indicatorStyle: `left:calc(${(this.data.tabIndex + .5) * 100 / 3}% - ${width / 2}rpx);width:${width}rpx;` });
+  measureTabs() {
+    const index = this.data.tabIndex;
+    measureIndicator(this, wx, '.results-tabs', ['#results-tab-text-' + index], () => this.data.tabIndex,
+      () => tabIndicator(this, index, index));
   },
   selectTab(event) {
     const index = Number(event.currentTarget.dataset.index);
-    if (!Number.isInteger(index) || !kinds[index] || this.interactionBlocked() || this.data.commentPostId || index === this.data.tabIndex) return;
-    this.setData({ tabIndex: index }); this.updateIndicator(); this.loadActive();
+    if (!tabs[index] || this.interactionBlocked() || this.data.commentPostId || index === this.data.tabIndex) return;
+    this.setData({ tabIndex: index, ...tabIndicator(this, index, this.data.tabIndex) });
+    this.measureTabs();
+    this.loadActive();
   },
   prefillResults() {
     if (!this._query) return;
@@ -95,7 +112,7 @@ Page({
     if (this.data[kind + 'Cursor'] !== result.nextCursor) patch[kind + 'Cursor'] = result.nextCursor;
     if (Object.keys(patch).length) this.setData(patch);
   },
-  loadActive(force = false) { const kind = kinds[this.data.tabIndex]; if (kind !== 'campus') return this.loadResults(kind, false, force); },
+  loadActive(force = false) { const kind = tabs[this.data.tabIndex].key; if (kind !== 'campus') return this.loadResults(kind, false, force); },
   loadResults(kind, append = false, force = false) {
     if (!this._query || this._unloaded || this._visible === false || !['square', 'users'].includes(kind)) return Promise.resolve();
     if ((kind === 'users' || this._query.accountId) && !users.getCachedUser()) {

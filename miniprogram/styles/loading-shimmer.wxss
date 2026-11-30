@@ -1,0 +1,13 @@
+.loading-shimmer { position: relative; overflow: hidden; }
+.loading-shimmer::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 55%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,.12) 25%, rgba(255,255,255,.42) 50%, rgba(255,255,255,.12) 75%, transparent 100%);
+  transform: translate3d(-160%,0,0);
+  animation: media-sweep 1050ms linear 120ms infinite;
+}
+.is-paused .loading-shimmer::after { animation-play-state: paused; }
+@keyframes media-sweep {
+  from { transform: translate3d(-160%,0,0); }
+  to { transform: translate3d(310%,0,0); }
+}
+@media (prefers-reduced-motion: reduce) { .loading-shimmer::after { animation: none; } }

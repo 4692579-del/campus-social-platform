@@ -121,16 +121,19 @@ test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且�
   move(188);
   assert.equal(settings.data.blur, 13);
   assert.deepEqual(vibrations, []);
-  move(107);
+  move(103);
   assert.equal(settings.data.blur, 8);
   assert.equal(settings.data.snapped, true);
   assert.deepEqual(vibrations, ['light']);
-  move(109);
+  move(105);
   assert.ok(settings.data.blur > 8 && settings.data.blur < 8.03);
+  move(107);
+  assert.equal(settings.data.snapped, false);
+  assert.ok(settings.data.blur > 8.03);
   move(104);
   assert.deepEqual(vibrations, ['light']);
   move(124);
-  move(93);
+  move(97);
   assert.equal(settings.data.blur, 8);
   assert.deepEqual(vibrations, ['light', 'light']);
   move(124);
@@ -145,6 +148,56 @@ test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且�
   assert.equal(storage.get('dockBlur'), settings.data.blur);
   assert.ok(settings.data.blur > 9 && settings.data.blur < 10);
   assert.equal(storage.get('dockTransparency'), 32);
+});
+
+test('设置页预览滑到目标后回到顶部，触碰可以取消回位', () => {
+  let definition, now = 0;
+  const timers = new Map();
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/settings/index.js'), 'utf8'), {
+    Page: value => { definition = value; },
+    require: name => require(name.replace('../../utils/', '../miniprogram/utils/')),
+    Date: { now: () => now },
+    setTimeout(callback, delay) { timers.set(callback, now + delay); return callback; },
+    clearTimeout(callback) { timers.delete(callback); },
+  });
+  const advance = milliseconds => {
+    const end = now + milliseconds;
+    while (timers.size) {
+      const [callback, due] = timers.entries().next().value;
+      if (due > end) break;
+      timers.delete(callback);
+      now = due;
+      callback();
+    }
+    now = end;
+  };
+  const open = () => {
+    const page = { ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); } };
+    page.onReady();
+    advance(400);
+    return page;
+  };
+
+  const page = open();
+  advance(480);
+  assert.equal(page.data.previewScrollTop, 75);
+  advance(480);
+  assert.equal(page.data.previewScrollTop, 150);
+  advance(140);
+  assert.equal(page.data.previewScrollTop, 150);
+  advance(480);
+  assert.equal(page.data.previewScrollTop, 75);
+  advance(480);
+  assert.equal(page.data.previewScrollTop, 0);
+  assert.equal(page.data.previewScrollTarget, 'dock-preview-start');
+
+  const interrupted = open();
+  advance(480);
+  interrupted.cancelPreviewHint();
+  advance(2060);
+  assert.equal(timers.size, 0);
+  assert.equal(interrupted.data.previewScrollTop, 75);
+  assert.equal(interrupted.data.previewScrollTarget, '');
 });
 
 test('玻璃按压只改变材质，移出、取消、遮挡和切页隐藏都清除按压', () => {
@@ -543,7 +596,7 @@ test('快速反向切换从当前滑动坐标继续，旧帧与旧结束回调�
   assert.deepEqual(interrupted.bar.data, interruptedState); assert.equal(interrupted.timers.size, 0);
 });
 
-test('胶囊碰边后挤压140ms，再用320ms回弹到原形', () => {
+test('胶囊在最外侧越过大胶囊边界，再挤压并回弹到原形', () => {
   for (const [from, to] of [[0, 3], [3, 0], [1, 0], [2, 3], [1, 2], [2, 1]]) {
     const selection = createTabSelection(() => 1000);
     selection.start(to, selection.begin(from, to));
@@ -551,10 +604,12 @@ test('胶囊碰边后挤压140ms，再用320ms回弹到原形', () => {
     const arrival = frames[10], squeezed = frames[17], settled = frames.at(-1);
     const direction = Math.sign(to - from);
     const leadingEdge = frame => frame.position + direction * 50 * frame.scaleX;
-    const padding = to === 0 || to === 3 ? 10 / 130 * 100 : 0;
-    const boundary = tabPosition(to) + direction * (50 + padding);
+    const outer = to === 0 || to === 3;
+    const edgeReach = outer ? 16 / 130 * 100 : 0;
+    const boundary = tabPosition(to) + direction * (50 + edgeReach);
     assert.ok(frames.slice(1, 11).every(frame => frame.scaleX > 1 && frame.scaleY < 1));
     assert.ok(Math.abs(leadingEdge(arrival) - boundary) < 1e-8);
+    if (outer) assert.ok(Math.abs(leadingEdge(arrival) - tabPosition(to)) > 50 + 10 / 130 * 100);
     for (const frame of frames) {
       assert.ok(direction * (leadingEdge(frame) - boundary) < 1e-8);
     }
@@ -564,7 +619,7 @@ test('胶囊碰边后挤压140ms，再用320ms回弹到原形', () => {
     assert.equal(duration - 340, 320);
     assert.ok(frames[12].scaleX > squeezed.scaleX && frames[12].velocity !== 0);
     for (const frame of frames) assert.ok(Math.abs(frame.scaleX * frame.scaleY - 1) < 1e-8);
-    assert.ok(direction * (squeezed.position - tabPosition(to)) <= 10.5 + padding + 1e-8);
+    assert.ok(direction * (squeezed.position - tabPosition(to)) <= 10.5 + edgeReach + 1e-8);
     for (const frame of frames.slice(10, 18)) {
       assert.ok(Math.abs(leadingEdge(frame) - leadingEdge(arrival)) < 1e-8);
     }

@@ -63,7 +63,20 @@ function editFixture(options = {}) {
   let definition;
   const user = { _id: 'alice', nickname: '旧昵称', avatarFileID: '', coverFileID: '', bio: '旧简介', birthDate: '2000-01-01' };
   const uploads = [], saves = [], navigation = [], toasts = [];
+  const selections = [], crops = [], pictures = [], draws = [], exports = [];
+  let session = 0;
+  const canvas = {
+    createImage() {
+      return { set src(filePath) {
+        const info = options.avatarInfo?.(filePath) || { width: 1100, height: 1100 };
+        Object.assign(this, info);
+        this.onload();
+      } };
+    },
+    getContext: () => ({ drawImage: (image, ...geometry) => draws.push(geometry), imageSmoothingQuality: '' }),
+  };
   const service = {
+    getSessionVersion: () => session,
     getCachedUser: () => options.cachedUser || null,
     restore: async () => options.restore ? options.restore() : ({ ...user }),
     updateProfile: async profile => {
@@ -77,17 +90,76 @@ function editFixture(options = {}) {
     console: { error() {} },
     wx: {
       getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
-      chooseMedia: args => options.cancel ? args.fail({ errMsg: 'chooseMedia:fail cancel' }) : args.success({ tempFiles: [{ tempFilePath: '/temp/cover.png' }] }),
-      getImageInfo: args => args.success({ type: 'png', width: 1000 }),
+      chooseMedia: args => {
+        selections.push(Array.from(args.sizeType));
+        if (options.choose) return options.choose(args);
+        if (options.cancel) return args.fail({ errMsg: 'chooseMedia:fail cancel' });
+        args.success({ tempFiles: [{ tempFilePath: args.sizeType[0] === 'original' ? '/temp/photo.jpg' : '/temp/cover.png' }] });
+      },
+      getImageInfo: args => {
+        pictures.push(args.src);
+        args.success(options.avatarInfo?.(args.src) || { type: 'png', width: 1000, height: 1000 });
+      },
+      cropImage: args => {
+        crops.push({ src: args.src, scale: args.cropScale });
+        args.success({ tempFilePath: '/temp/crop.jpg' });
+      },
+      canvasToTempFilePath: args => {
+        exports.push({ width: args.destWidth, height: args.destHeight, type: args.fileType });
+        args.success({ tempFilePath: '/temp/avatar-export' });
+      },
       compressImage: args => args.success({ tempFilePath: '/temp/cover-small.png' }),
       getFileSystemManager: () => ({ getFileInfo: args => args.success({ size: 1024 }) }),
       cloud: { uploadFile: async args => { uploads.push(args); return { fileID: 'cloud://test.bucket/' + args.cloudPath }; } },
       showToast: args => toasts.push(args.title), navigateBack: () => navigation.push('back'), switchTab: () => navigation.push('profile'),
     },
   });
-  const page = { ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); } };
-  return { page, user, uploads, saves, navigation, toasts };
+  const page = {
+    ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); },
+    createSelectorQuery() {
+      const query = { select: () => query, fields: () => query, exec: callback => callback([{ node: canvas }]) };
+      return query;
+    },
+  };
+  return { page, user, uploads, saves, navigation, toasts, selections, crops, pictures, draws, exports, switchSession: () => { session++; } };
 }
+
+test('相册头像从原图裁剪，无损导出高清方图，确认保存后才上传', async () => {
+  const f = editFixture({ avatarInfo: path => path.endsWith('photo.jpg') ? { width: 1800, height: 1200 } : { width: 1100, height: 1100 } });
+  await f.page.onLoad();
+  await f.page.chooseAvatarPhoto();
+  assert.deepEqual(f.selections, [['original']]);
+  assert.deepEqual(f.crops, [{ src: '/temp/photo.jpg', scale: '1:1' }]);
+  assert.deepEqual(f.draws, [[0, 0, 1100, 1100, 0, 0, 768, 768]]);
+  assert.deepEqual(f.exports, [{ width: 768, height: 768, type: 'png' }]);
+  assert.equal(f.page.data.avatar, '/temp/avatar-export');
+  assert.equal(f.page.data.dirty, true);
+  assert.equal(f.uploads.length, 0);
+  await f.page.save({ detail: { value: { nickname: '旧昵称' } } });
+  assert.equal(f.uploads[0].filePath, '/temp/avatar-export');
+  assert.match(f.uploads[0].cloudPath, /^avatars\/alice\/.+\.png$/);
+  assert.equal(f.saves[0].avatarFileID, 'cloud://test.bucket/' + f.uploads[0].cloudPath);
+});
+
+test('高清照片裁得过小会保留当前头像；换账号后的相册结果不会进入旧草稿', async () => {
+  const small = editFixture({ avatarInfo: path => path.endsWith('photo.jpg') ? { width: 1600, height: 1200 } : { width: 132, height: 132 } });
+  await small.page.onLoad();
+  await small.page.chooseAvatarPhoto();
+  assert.match(small.page.data.error, /裁剪后图片太小/);
+  assert.equal(small.exports.length, 0);
+  assert.equal(small.page.data.dirty, false);
+
+  let open;
+  const stale = editFixture({ choose: options => { open = options; } });
+  await stale.page.onLoad();
+  const pending = stale.page.chooseAvatarPhoto();
+  stale.switchSession();
+  open.success({ tempFiles: [{ tempFilePath: '/temp/photo.jpg' }] });
+  await pending;
+  assert.equal(stale.page.data.avatar, '');
+  assert.equal(stale.page.data.choosingAvatar, false);
+  assert.equal(stale.pictures.length, 0);
+});
 
 test('编辑页直接使用会话资料，不等待网络且不覆盖正在输入的草稿', async () => {
   const f = editFixture({ cachedUser: { _id: 'alice', nickname: '内存昵称', avatarFileID: '', bio: '内存简介' },

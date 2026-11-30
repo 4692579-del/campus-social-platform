@@ -45,7 +45,7 @@
 .tab-menu-shade { position: absolute; z-index: 2; inset: 0; background: transparent; opacity: 0; pointer-events: none; transition: opacity 0.26s ease; }
 .menu-open .tab-menu-shade { opacity: 1; pointer-events: auto; }
 .tab-items { position: relative; z-index: 1; display: flex; align-items: center; height: 100%; }
-.tab-indicator-clip { position: absolute; z-index: 1; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.tab-indicator-layer { position: absolute; z-index: 1; inset: 0; overflow: visible; pointer-events: none; }
 .tab-indicator-track { position: absolute; inset: var(--tab-inset); }
 .tab-indicator { position: absolute; top: 0; left: 0; height: 100%; pointer-events: none; transform: translate3d(var(--tab-slide-position, 0%), 0, 0) var(--tab-slide-scale, scale(1)); }
 .tab-indicator.slide-a, .tab-indicator.slide-b {

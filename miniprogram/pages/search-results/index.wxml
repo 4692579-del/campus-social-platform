@@ -6,7 +6,17 @@
       <navigation-back class="results-back" bind:back="back" label="返回搜索" />
       <view class="search-toolbar-field"><search-box value="{{keyword}}" account-id="{{accountId}}" bind:input="onInput" bind:submit="search" bind:removeauthor="removeAuthor" /></view>
     </view>
-    <view class="results-tabs" role="tablist"><view wx:for="{{tabs}}" wx:key="key" class="results-tab {{tabIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="selectTab" aria-role="tab" aria-selected="{{tabIndex === index}}"><text class="results-tab-label">{{item.label}}</text></view><view class="results-indicator" style="{{indicatorStyle}}"></view></view>
+    <view class="results-tabs icon-tabs" role="tablist" aria-label="搜索结果分类">
+      <view wx:for="{{tabs}}" wx:key="key" class="icon-tab-group">
+        <button size="mini" class="results-tab icon-tab {{tabIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="selectTab" aria-role="tab" aria-selected="{{tabIndex === index}}" hover-class="none">
+          <view class="icon-tab-label">
+            <view class="icon-tab-slot tab-reveal" aria-hidden="true"><image class="icon-tab-image tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
+            <text id="results-tab-text-{{index}}">{{item.label}}</text>
+          </view>
+        </button>
+      </view>
+      <view class="results-indicator label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
+    </view>
   </view>
   <view class="results-viewport"><view class="results-panels" style="left:{{-tabIndex * 100}}%;">
     <scroll-view class="results-panel" scroll-y="{{tabIndex === 0 && !postPopover && !commentPostId && !composerOpen && !loginSheetOpen}}" data-kind="square" bindscrolltolower="loadMore" lower-threshold="160" enhanced show-scrollbar="{{false}}">

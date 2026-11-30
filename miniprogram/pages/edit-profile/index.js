@@ -1,4 +1,6 @@
 const userService = require('../../services/user');
+const AVATAR_MIN_CROP_EDGE = 256;
+const AVATAR_MAX_EDGE = 768;
 
 function wxCall(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
@@ -10,7 +12,7 @@ function todayText() {
 
 Page({
   data: {
-    user: null, nickname: '', avatar: '', bio: '', bioLength: 0, birthDate: '',
+    user: null, nickname: '', avatar: '', avatarType: '', choosingAvatar: false, bio: '', bioLength: 0, birthDate: '',
     cover: '', coverType: 'jpg', coverFailed: false, choosingCover: false,
     loading: true, saving: false, dirty: false, error: '', navTop: 28, navButtonHeight: 32, navHeight: 72, today: '',
   },
@@ -28,22 +30,93 @@ Page({
   },
   onUnload() { this._unloaded = true; },
   async loadProfile(force = false) {
-    if (this.data.saving || this.data.choosingCover) return;
+    if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
     const cached = userService.getCachedUser();
     this.setData({ loading: !cached, error: '' });
     try {
       // 编辑表单使用会话内最新资料，避免后台响应覆盖用户正在输入的草稿。
       const user = cached && force === false ? cached : await userService.restore({ force: force !== false });
       if (this._unloaded) return;
-      this.setData({ user, nickname: user ? user.nickname : '', avatar: user ? user.avatarFileID : '',
+      this.setData({ user, nickname: user ? user.nickname : '', avatar: user ? user.avatarFileID : '', avatarType: '',
         bio: user ? user.bio || '' : '', bioLength: user ? Array.from(user.bio || '').length : 0,
         birthDate: user ? user.birthDate || '' : '', cover: user ? user.coverFileID || '' : '', coverFailed: false, dirty: false });
       if (!user) this.setData({ error: '请先到“我的”页面登录' });
     } catch (error) { if (!this._unloaded) this.setData({ user: null, error: error.message }); }
     finally { if (!this._unloaded) this.setData({ loading: false }); }
   },
+  canChooseAvatar() {
+    const { user, loading, saving, choosingAvatar, choosingCover } = this.data;
+    return !this._unloaded && user && !user.xiaocuiProfile && !loading && !saving && !choosingAvatar && !choosingCover;
+  },
+  async chooseAvatarPhoto() {
+    if (!this.canChooseAvatar()) return;
+    const owner = this.data.user._id;
+    const session = userService.getSessionVersion?.();
+    const current = () => !this._unloaded && this.data.user?._id === owner && userService.getSessionVersion?.() === session;
+    this.setData({ choosingAvatar: true, error: '' });
+    try {
+      const selected = await wxCall('chooseMedia', { count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['original'] });
+      if (!current()) return;
+      let filePath = selected.tempFiles?.[0]?.tempFilePath;
+      if (!filePath) return;
+      let info = await wxCall('getImageInfo', { src: filePath });
+      if (!current()) return;
+      const originalEdge = Math.min(info.width, info.height);
+      const canCrop = typeof wx.cropImage === 'function' && (typeof wx.canIUse !== 'function' || wx.canIUse('cropImage'));
+      if (canCrop && info.width !== info.height) {
+        let crop;
+        try { crop = await wxCall('cropImage', { src: filePath, cropScale: '1:1' }); }
+        catch (error) { if (!/not support|不支持/i.test(error?.errMsg || error?.message || '')) throw error; }
+        if (!current()) return;
+        if (crop?.tempFilePath) {
+          filePath = crop.tempFilePath;
+          info = await wxCall('getImageInfo', { src: filePath });
+          if (!current()) return;
+          if (originalEdge >= AVATAR_MIN_CROP_EDGE && Math.min(info.width, info.height) < AVATAR_MIN_CROP_EDGE) {
+            throw new Error('裁剪后图片太小，请选取更大的范围');
+          }
+        }
+      }
+      const avatar = await this.exportAvatar(filePath);
+      if (!current()) return;
+      this.setData({ avatar, avatarType: 'png' });
+      this.updateDirty();
+    } catch (error) {
+      if (current() && !/cancel/i.test(error?.errMsg || error?.message || '')) {
+        this.setData({ error: error?.message || '头像选择失败，请重试' });
+      }
+    } finally { if (!this._unloaded) this.setData({ choosingAvatar: false }); }
+  },
+  async exportAvatar(filePath) {
+    const canvas = await new Promise(resolve => this.createSelectorQuery().select('#avatar-export-canvas')
+      .fields({ node: true }).exec(result => resolve(result?.[0]?.node)));
+    if (!canvas || this._unloaded) throw new Error('头像处理失败，请重试');
+    const image = await new Promise((resolve, reject) => {
+      const bitmap = canvas.createImage();
+      bitmap.onload = () => resolve(bitmap);
+      bitmap.onerror = () => reject(new Error('图片无法读取，请重新选择'));
+      bitmap.src = filePath;
+    });
+    if (this._unloaded) throw new Error('头像处理已取消');
+    const cropEdge = Math.min(image.width, image.height);
+    if (!(cropEdge > 0)) throw new Error('图片无法读取，请重新选择');
+    const size = Math.min(cropEdge, AVATAR_MAX_EDGE);
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d');
+    context.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in context) context.imageSmoothingQuality = 'high';
+    // Export the square pixels without uploading the source photo or its metadata.
+    context.drawImage(image, (image.width - cropEdge) / 2, (image.height - cropEdge) / 2, cropEdge, cropEdge, 0, 0, size, size);
+    const result = await wxCall('canvasToTempFilePath', { canvas, width: size, height: size, destWidth: size, destHeight: size, fileType: 'png' });
+    if (!result.tempFilePath) throw new Error('头像处理失败，请重试');
+    return result.tempFilePath;
+  },
   onChooseAvatar(event) {
-    if (!this.data.saving && !this.data.choosingCover) { this.setData({ avatar: event.detail.avatarUrl }); this.updateDirty(); }
+    const avatar = event.detail?.avatarUrl;
+    if (!this.canChooseAvatar() || !avatar) return;
+    this.setData({ avatar, avatarType: '', error: '' });
+    this.updateDirty();
   },
   onNicknameChange(event) { if (!this.data.saving) { this.setData({ nickname: event.detail.value }); this.updateDirty(); } },
   onBioChange(event) {
@@ -62,7 +135,7 @@ Page({
   showLocationNotice() { wx.showToast({ title: '位置功能暂未开放', icon: 'none' }); },
   onCoverError() { this.setData({ coverFailed: true }); },
   async chooseCover() {
-    if (this.data.loading || this.data.saving || this.data.choosingCover || !this.data.user) return;
+    if (this.data.loading || this.data.saving || this.data.choosingCover || this.data.choosingAvatar || !this.data.user) return;
     this.setData({ choosingCover: true, error: '' });
     try {
       const chosen = await wxCall('chooseMedia', { count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['compressed'] });
@@ -84,7 +157,7 @@ Page({
   },
   // 使用 form 的最终字段值，兼容微信昵称填写时 input/blur 的触发时机。
   async save(event) {
-    if (this.data.loading || this.data.saving || this.data.choosingCover || !this.data.user) return;
+    if (this.data.loading || this.data.saving || this.data.choosingCover || this.data.choosingAvatar || !this.data.user) return;
     const nickname = this.data.user.xiaocuiProfile ? this.data.user.nickname : (event.detail.value.nickname || '').trim();
     const bio = (event.detail.value.bio === undefined ? this.data.bio : event.detail.value.bio).replace(/\r\n?/g, '\n').trim();
     const birthDate = this.data.birthDate;
@@ -106,7 +179,7 @@ Page({
     try {
       let avatarFileID = this.data.avatar;
       if (avatarFileID && !this.data.user.xiaocuiProfile && !avatarFileID.startsWith('cloud://')) {
-        const extension = (avatarFileID.match(/\.(png|jpe?g|webp)(?:\?.*)?$/i) || [])[1] || 'jpg';
+        const extension = this.data.avatarType || (avatarFileID.match(/\.(png|jpe?g|webp)(?:\?.*)?$/i) || [])[1] || 'jpg';
         const filename = Date.now() + '-' + Math.random().toString(36).slice(2, 10);
         const uploaded = await wx.cloud.uploadFile({
           cloudPath: `avatars/${this.data.user._id}/${filename}.${extension.toLowerCase()}`,
@@ -142,7 +215,7 @@ Page({
     } finally { if (!this._unloaded) this.setData({ saving: false }); }
   },
   cancel() {
-    if (this.data.saving || this.data.choosingCover) return;
+    if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
     wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) });
   },
   backToProfile() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },

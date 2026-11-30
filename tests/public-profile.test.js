@@ -128,7 +128,8 @@ function pageFixture(options = {}) {
   if (options.content) contents.set(target.accountId + ':posts', options.content);
   const wx = { getWindowInfo: () => ({ windowWidth: 375, windowHeight: 800, statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
     navigateTo: args => routes.push(args.url), navigateBack: args => routes.push({ back: args.delta }), switchTab: args => routes.push(args.url), showToast() {}, ...options.wx };
-  const context = { module: { exports: {} }, require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : require('../miniprogram/utils/user-role'), wx };
+  const context = { module: { exports: {} }, require: name => name.includes('services/user') ? users : name.includes('services/square') ? square :
+    name.includes('browsing-history') ? require('../miniprogram/services/browsing-history') : require('../miniprogram/utils/user-role'), wx };
   vm.runInNewContext(fs.readFileSync('miniprogram/utils/public-profile.js', 'utf8'), context);
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/profile/index.js', 'utf8'), { wx, Page: value => { definition = value; },
     require: name => name.includes('utils/public-profile') ? context.module.exports : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('post-actions') ? loadPostActions(users, square, wx) :

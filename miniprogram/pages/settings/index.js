@@ -6,10 +6,15 @@ const TRACK_START = 6;
 const TRACK_END = 94;
 const TRACK_MID = (TRACK_START + TRACK_END) / 2;
 const TRACK_SPAN = TRACK_END - TRACK_START;
-const SNAP_RADIUS_PX = 8;
-const SNAP_BLEND_PX = 12;
+const SNAP_RADIUS_PX = 4;
+const SNAP_BLEND_PX = 10;
 const SNAP_HAPTIC_REARM_PX = 12;
 const THUMB_TRANSPARENCY = DEFAULT_TRANSPARENCY * 0.7;
+const PREVIEW_HINT_OFFSET = 150;
+const PREVIEW_HINT_DELAY = 400;
+const PREVIEW_HINT_SLIDE = 960;
+const PREVIEW_HINT_PAUSE = 140;
+const PREVIEW_HINT_FRAME = 16;
 
 const PREVIEW_CITIES = [
   { id: 'hong-kong', name: '香港', description: '维多利亚港两岸，高楼灯火与山海相映。' },
@@ -26,6 +31,8 @@ Page({
   data: {
     ...DEFAULT_LAYOUT,
     previewCities: PREVIEW_CITIES,
+    previewScrollTop: 0,
+    previewScrollTarget: '',
     minBlur: MIN_BLUR,
     maxBlur: MAX_BLUR,
     thumbGlassStyle: glassStyle(THUMB_TRANSPARENCY),
@@ -41,7 +48,14 @@ Page({
     this.updateLayout();
     this.paintSlider(this._savedBlur);
   },
-  onHide() { this.cancelSliderDrag(); },
+  onReady() {
+    if (this._previewHintCancelled) return;
+    this._previewHintTimer = setTimeout(() => this.playPreviewHint(), PREVIEW_HINT_DELAY);
+  },
+  onHide() {
+    this.cancelPreviewHint();
+    this.cancelSliderDrag();
+  },
   onResize() {
     this.cancelSliderDrag();
     this._track = null;
@@ -49,10 +63,36 @@ Page({
     this.updateLayout();
   },
   onUnload() {
+    this.cancelPreviewHint();
     this._drag = null;
     this._trackQuery = null;
     this.prepareReturn();
     this._returnPage = null;
+  },
+  cancelPreviewHint() {
+    this._previewHintCancelled = true;
+    if (this._previewHintTimer != null) clearTimeout(this._previewHintTimer);
+    this._previewHintTimer = null;
+  },
+  playPreviewHint() {
+    const startedAt = Date.now();
+    const returnAt = PREVIEW_HINT_SLIDE + PREVIEW_HINT_PAUSE;
+    const endAt = returnAt + PREVIEW_HINT_SLIDE;
+    const frame = () => {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed >= endAt) {
+        this._previewHintTimer = null;
+        this.setData({ previewScrollTop: 0, previewScrollTarget: 'dock-preview-start' });
+        return;
+      }
+      const legTime = Math.min(elapsed, PREVIEW_HINT_SLIDE, endAt - elapsed);
+      const progress = legTime / PREVIEW_HINT_SLIDE;
+      const eased = progress * progress * (3 - 2 * progress);
+      patchState(this, { previewScrollTop: Math.round(PREVIEW_HINT_OFFSET * eased) });
+      const delay = elapsed >= PREVIEW_HINT_SLIDE && elapsed < returnAt ? returnAt - elapsed : PREVIEW_HINT_FRAME;
+      this._previewHintTimer = setTimeout(frame, delay);
+    };
+    frame();
   },
   updateLayout() {
     const { navTop, navButtonHeight, navHeight } = readTabLayout(wx);

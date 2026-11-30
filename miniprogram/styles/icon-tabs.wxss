@@ -1,0 +1,23 @@
+@import "./tab-reveal.wxss";
+
+.icon-tabs {
+  position: relative; display: flex; align-items: stretch; flex-shrink: 0;
+  margin: 4rpx 24rpx 0; border-bottom: 1rpx solid #e9ebf0; background: #fff;
+}
+.icon-tab-group { position: relative; flex: 1 1 0; min-width: 0; }
+.icon-tabs .icon-tab {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; min-width: 0; height: 84rpx; margin: 0; padding: 0 8rpx;
+  box-sizing: border-box; border: 0; border-radius: 0; background: #fff;
+  color: #777c88; font-size: 32rpx; font-weight: 600; line-height: 1.4; white-space: nowrap;
+}
+.icon-tab::after { border: 0; }
+.icon-tabs .icon-tab.selected { color: #15191d; font-weight: 700; }
+.icon-tab-label { position: relative; display: inline-flex; align-items: center; height: 100%; padding-bottom: 8rpx; box-sizing: border-box; }
+.icon-tab-slot {
+  --tab-reveal-width: var(--icon-tab-width, 32rpx);
+  --tab-reveal-margin-right: var(--icon-tab-gap, 10rpx);
+  --tab-reveal-offset: 6rpx;
+  display: flex; align-items: center; justify-content: flex-end; height: var(--icon-tab-width, 32rpx);
+}
+.icon-tab-image { display: block; width: var(--icon-tab-width, 32rpx); height: var(--icon-tab-width, 32rpx); flex-shrink: 0; }

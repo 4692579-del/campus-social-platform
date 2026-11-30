@@ -53,7 +53,8 @@ function fixture(options = {}) {
     Page: value => { definition = value; }, wx,
     getCurrentPages: () => options.returnPage ? [options.returnPage, page] : [page],
     require: name => name.includes('services/user') ? users : name.includes('services/square') ? square :
-      name.includes('login-gate') ? gateContext.module.exports : name.includes('post-actions') ? loadPostActions(users, square, wx) : require('../miniprogram/utils/post-view'),
+      name.includes('login-gate') ? gateContext.module.exports : name.includes('post-actions') ? loadPostActions(users, square, wx) :
+        name.includes('browsing-history') ? require('../miniprogram/services/browsing-history') : require('../miniprogram/utils/post-view'),
   });
   const page = { ...definition, data: structuredClone(definition.data),
     setData(values, callback) { updates.push(values); applyPageData(this.data, values); callback?.(); },

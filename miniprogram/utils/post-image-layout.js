@@ -51,4 +51,5 @@ function patchImageLayout(patch, current, next, prefix = '') {
 
 // 仅作已解码提示；新节点仍须收到自身load事件才能显示图片。
 function hasDecodedSize(file) { return sizes.has(file); }
-module.exports = { rememberSize, imageLayout, hasDecodedSize, patchImageLayout };
+function cachedSize(file) { return sizes.get(file); }
+module.exports = { rememberSize, imageLayout, hasDecodedSize, patchImageLayout, cachedSize };

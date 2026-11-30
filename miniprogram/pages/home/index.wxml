@@ -6,7 +6,10 @@
 <wxs module="headerMotion" src="./header-motion.wxs" />
 <template name="home-post-feed">
   <view wx:if="{{error}}" class="feed-error"><text>{{error}}</text><button size="mini" bindtap="retryFeed">重试</button></view>
-  <view wx:for="{{loading && !items.length ? skeletons : []}}" wx:key="*this" class="feed-skeleton"><view class="skeleton-avatar"></view><view class="skeleton-body"><view></view><view></view><view></view></view></view>
+  <view wx:for="{{loading && !items.length ? skeletons : []}}" wx:key="*this" class="feed-skeleton {{shimmerActive ? '' : 'is-paused'}}" aria-hidden="true">
+    <view class="skeleton-avatar loading-shimmer"></view>
+    <view class="skeleton-body"><view class="loading-shimmer"></view><view class="loading-shimmer"></view><view class="loading-shimmer"></view></view>
+  </view>
   <view wx:for="{{items}}" wx:key="_id" id="{{(following ? 'home-following-row-' : 'home-row-') + item._id}}"
     class="post-removal-row {{removal.id === item._id ? 'is-removing is-' + removal.phase : ''}}"
     style="{{removal.id === item._id ? '--remove-height: ' + removal.height + 'px; --reflow-duration: ' + removal.reflowDuration + 'ms;' : ''}}"
@@ -35,11 +38,11 @@
     <view class="home-header" style="padding-top: {{navHeight}}px;">
       <template is="account-avatar" data="{{navTop: navTop, navButtonHeight: navButtonHeight, menuOpen: menuOpen, avatarSource: homeAvatarSource, avatarReady: homeAvatarReady}}" />
       <button size="mini" class="home-brand-button" style="top: {{navTop}}px; height: {{navButtonHeight}}px;" bindtap="backToFeedTop" disabled="{{menuOpen || commentPostId || composerOpen || loginSheetOpen || authChecking || brandRefreshPhase !== 'idle'}}" aria-hidden="{{menuOpen}}" aria-label="Cui，返回列表顶部" hover-class="none"><view class="home-brand-art {{brandBouncing ? 'is-bouncing' : ''}}" bindanimationend="finishBrandBounce"><cui-refresh id="home-cui" class="home-brand-icon" bind:ready="onHomeBrandReady" /></view></button>
-      <view class="home-tabs" style="--home-tab-icon-width: {{tabIconWidth}}rpx; --home-tab-icon-gap: {{tabIconGap}}rpx;" role="tablist" aria-label="首页板块">
-        <view wx:for="{{tabs}}" wx:key="key" class="home-tab-group">
-          <button size="mini" class="home-tab {{activeTab === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="selectTab" aria-role="tab" aria-selected="{{activeTab === item.key}}" hover-class="none">
-            <view class="home-tab-label">
-              <view class="home-tab-icon-slot tab-reveal" aria-hidden="true"><image class="home-tab-icon tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
+      <view class="home-tabs icon-tabs" style="--icon-tab-width: {{tabIconWidth}}rpx; --icon-tab-gap: {{tabIconGap}}rpx;" role="tablist" aria-label="首页板块">
+        <view wx:for="{{tabs}}" wx:key="key" class="home-tab-group icon-tab-group">
+          <button size="mini" class="home-tab icon-tab {{activeTab === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="selectTab" aria-role="tab" aria-selected="{{activeTab === item.key}}" hover-class="none">
+            <view class="icon-tab-label">
+              <view class="home-tab-icon-slot tab-reveal icon-tab-slot" aria-hidden="true"><image class="icon-tab-image tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
               <text class="home-tab-text">{{item.label}}</text>
             </view>
           </button>
@@ -69,6 +72,7 @@
           <template wx:else is="home-post-feed" data="{{
             following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts,
             loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError,
+            shimmerActive: activeTab === tab.key,
             hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading,
             defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId,
             removal: tab.key === 'square' ? postRemoval : null,

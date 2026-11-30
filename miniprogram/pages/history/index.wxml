@@ -1,0 +1,114 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+<import src="../../templates/post-popover.wxml" />
+<import src="../../templates/login-sheet.wxml" />
+<wxs module="actionCount" src="../../components/square-post/action-count.wxs" />
+
+<template name="history-status">
+  <view wx:if="{{status.error}}" class="history-state">
+    <text>{{status.error}}</text>
+    <button class="history-button" bindtap="retry">重试</button>
+  </view>
+  <view wx:elif="{{(status.loading || searching) && empty}}" class="history-state">{{query ? '正在搜索…' : '正在加载…'}}</view>
+  <view wx:elif="{{status.ready && empty && !status.more}}" class="history-state">{{query ? '没有匹配的记录' : message}}</view>
+  <button wx:elif="{{status.more}}" class="history-button history-more" data-kind="{{kind}}" bindtap="loadMore" disabled="{{status.loading || searching}}">{{status.loading || searching ? '正在加载…' : '加载更多'}}</button>
+</template>
+
+<view class="history-page">
+  <navigation-header title="历史" title-hidden="{{searchOpen}}" has-accessory bind:back="back">
+    <view slot="accessory" class="history-search nav-glass {{searchOpen ? 'is-open' : ''}}" style="{{searchGlassStyle}}">
+      <template is="dock-glass-surface" />
+      <view class="history-search-content">
+        <image class="history-search-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true" />
+        <button wx:if="{{!searchOpen}}" class="history-search-trigger" hover-class="none" bindtap="openHistorySearch" aria-label="搜索历史记录"></button>
+        <input wx:if="{{searchOpen}}" class="history-search-input" focus="{{searchFocus}}"
+          placeholder="搜索{{tabs[tabIndex].label}}" placeholder-class="history-search-placeholder" maxlength="100"
+          confirm-type="search" adjust-position="{{false}}" hold-keyboard="{{true}}"
+          bindinput="inputHistorySearch" bindconfirm="confirmHistorySearch" bindblur="blurHistorySearch" />
+        <button class="history-search-close" hover-class="none" disabled="{{!searchOpen}}" bindtap="closeHistorySearch" aria-label="关闭搜索">
+          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+        </button>
+      </view>
+    </view>
+  </navigation-header>
+  <view class="history-tabs icon-tabs" role="tablist" aria-label="历史记录">
+    <view wx:for="{{tabs}}" wx:key="key" class="icon-tab-group">
+      <button size="mini" class="history-tab icon-tab {{tabIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="selectTab" aria-role="tab" aria-selected="{{tabIndex === index}}" hover-class="none">
+        <view class="icon-tab-label">
+          <view class="icon-tab-slot tab-reveal" aria-hidden="true"><image class="icon-tab-image tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
+          <text id="history-tab-text-{{index}}">{{item.label}}</text>
+        </view>
+      </button>
+    </view>
+    <view class="label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
+  </view>
+  <view wx:if="{{!user}}" class="history-state">
+    <text>登录后可查看历史记录</text>
+    <button class="history-button" bindtap="requestLogin">登录</button>
+  </view>
+  <view wx:else class="history-viewport">
+    <view class="history-panels" style="left:{{-tabIndex * 100}}%;">
+      <view class="history-panel history-feed {{managingVisits ? 'is-managing' : ''}}" style="{{visitMotionStyle}}" aria-hidden="{{tabIndex !== 0}}">
+        <view class="history-selection-bar" aria-hidden="{{!managingVisits}}">
+          <view class="history-selection-actions">
+            <button size="mini" class="history-selection-action" hover-class="none" disabled="{{!managingVisits}}" bindtap="selectAllVisits">{{allVisitsSelected ? '取消全选' : '全选'}}</button>
+            <button size="mini" class="history-selection-action history-selection-delete" hover-class="none" disabled="{{!managingVisits || !selectedVisitCount}}" bindtap="deleteSelectedVisits">删除</button>
+          </view>
+        </view>
+        <scroll-view class="history-visit-scroll" scroll-y="{{tabIndex === 0 && !loginSheetOpen}}" data-kind="visited" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+          <view class="history-columns">
+            <view wx:for="{{visitedColumns}}" wx:for-item="column" wx:key="key" class="history-column history-column-{{column.key}}">
+              <view wx:for="{{column.cards}}" wx:for-item="card" wx:key="_id"
+                class="history-card-slot {{visitRemovalHeights[card._id] ? 'is-removing' : ''}}"
+                style="{{visitRemovalHeights[card._id] ? '--visit-slot-height:' + visitRemovalHeights[card._id] + 'px;' : ''}}"
+                data-slot="{{card._id}}" bindanimationend="visitRemovalEnded">
+                <view class="history-card {{visitPressId === card._id ? 'is-press-held' : ''}} {{visitMenuId === card._id ? 'is-releasing' : ''}} {{selectedVisits[card._id] ? 'is-visit-selected' : ''}}"
+                  data-id="{{card._id}}" bindtap="openVisited" bindlongpress="openVisitMenu"
+                  bindtouchstart="startVisitPress" bindtouchcancel="cancelVisitTouch"
+                  hover-class="{{managingVisits || visitMenuId || visitPressId ? 'none' : 'history-card-pressed'}}" hover-start-time="0" hover-stay-time="55"
+                  aria-role="{{managingVisits ? 'checkbox' : 'button'}}" aria-checked="{{managingVisits && !!selectedVisits[card._id]}}" aria-label="{{card.title || '动态'}}">
+                  <view class="history-cover {{card.cover || card.video ? 'has-media' : 'is-text'}}" style="height:{{card.height}}rpx;">
+                    <image wx:if="{{card.cover}}" src="{{card.cover}}" lazy-load mode="aspectFill" data-src="{{card.cover}}" data-id="{{card._id}}" bindload="sizeCover" />
+                    <view wx:elif="{{!card.video}}" class="history-text-cover"><text>{{card.title || '引用动态'}}</text></view>
+                    <view wx:if="{{card.video}}" class="history-video-badge" aria-label="视频"><view class="history-video-icon"></view></view>
+                  </view>
+                  <view class="history-card-body">
+                    <text wx:if="{{card.title && (card.cover || card.video)}}" class="history-card-title">{{card.title}}</text>
+                    <view class="history-card-meta">
+                      <image class="history-card-avatar avatar-outline" src="{{card.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+                      <text class="history-card-author">{{card.author.nickname}}</text>
+                      <image class="history-card-heart" src="/images/interface/heart-{{card.liked ? 'active' : 'muted'}}.svg" mode="aspectFit" />
+                      <text>{{actionCount.format(card.likeCount)}}</text>
+                    </view>
+                  </view>
+                  <view class="history-selection-circle" aria-hidden="true"></view>
+                </view>
+              </view>
+            </view>
+          </view>
+          <template is="history-status" data="{{status:state.visited, empty:!visitedColumns[0].cards.length && !visitedColumns[1].cards.length, kind:'visited', message:'还没有浏览过动态', query:searchKeyword, searching:searchingKind === 'visited'}}" />
+        </scroll-view>
+      </view>
+      <scroll-view class="history-panel history-people" scroll-y="{{tabIndex === 1 && !loginSheetOpen}}" data-kind="people" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 1}}">
+        <view wx:for="{{people}}" wx:key="accountId" class="history-person" data-id="{{item.accountId}}" bindtap="openPerson" aria-role="button" aria-label="查看{{item.nickname}}的个人主页">
+          <image class="history-person-avatar avatar-outline" src="{{item.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+          <view class="history-person-info">
+            <view class="history-person-heading"><text>{{item.nickname}}</text><image wx:if="{{item.isVerified || item.officialVerified}}" class="history-person-badge" src="/images/verification/{{item.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{item.officialVerified ? 'Cui官方' : '学生已认证'}}" /></view>
+            <text class="history-person-id">@{{item.accountId}}</text>
+          </view>
+          <image class="history-person-arrow" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" />
+        </view>
+        <template is="history-status" data="{{status:state.people, empty:!people.length, kind:'people', message:'还没有访问过其他用户的主页', query:searchKeyword, searching:searchingKind === 'people'}}" />
+      </scroll-view>
+      <scroll-view class="history-panel" scroll-y="{{tabIndex === 2 && !postPopover && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 2}}">
+        <square-post wx:for="{{posts}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion compact-actions seven-line-preview
+          bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+        <template is="history-status" data="{{status:state.likes, empty:!posts.length, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
+      </scroll-view>
+    </view>
+  </view>
+</view>
+<template is="login-sheet" data="{{loginSheetOpen, loading:loginLoading, error:loginError, cancelText:'暂不登录'}}" />
+<comments-sheet wx:if="{{commentPostId}}" id="active-comments" post-id="{{commentPostId}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
+<square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" bind:close="closeComposer" />
+<unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />
+<template is="post-popover" data="{{menu:postPopover, closing:postPopover.closing, label:postPopover.label, options:postPopover.options, kind:'post'}}" />

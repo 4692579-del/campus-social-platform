@@ -23,6 +23,7 @@ const tableFor = (id, table) => isNewsId(id) ? table.replace(/^square_/, 'news_'
 const SQUARE_ACTIONS = ['getSquareOwnStats', 'listSquarePosts', 'listSquareAlbum', 'getSquarePost', 'publishSquarePost', 'setSquareReaction', 'listSquareReplies', 'listSquareReplyChildren', 'setSquareCommentState', 'publishSquareReply', 'processSquareAIReply', 'deleteSquarePost', 'reportSquarePost', 'deleteSquareReply', 'reportSquareReply', 'optimizeSquareContent'];
 const REPORT_REASONS = ['spam', 'illegal', 'sexual', 'abuse', 'other'];
 SQUARE_ACTIONS.push('listSquareOwnReplies', 'getSquareReplyContext', 'getSquarePublication');
+SQUARE_ACTIONS.push('listSquareLikedPosts');
 const DECLARATIONS = ['none', 'ai', 'opinion', 'repost', 'fiction', 'marketing'];
 const SQUARE_CODES = ['INVALID_POST', 'POST_NOT_FOUND', 'CONTENT_REJECTED', 'CONTENT_CHECK_UNAVAILABLE', 'REQUEST_CONFLICT', 'INVALID_IMAGES', 'IMAGE_UPLOAD_UNAVAILABLE', ...POLISH_CODES];
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -377,6 +378,23 @@ function createSquareService(db, options = {}) {
         ...(newsTarget || authors?.get(post.authorId)?.commentsDisabled ? { commentsDisabled: true } : {}) };
     }
     active(user);
+    if (action === 'listSquareLikedPosts') {
+      const cursor = event.cursor === undefined ? '' : event.cursor;
+      if (typeof cursor !== 'string' || (cursor && !/^p_[a-f0-9]{40}$/.test(cursor))) fail('INVALID_POST', '分页参数不正确');
+      const pageSize = 20;
+      const { data: states } = await reactions.where({ userId: user._id, active: true,
+        ...(cursor ? { postId: db.command.gt(cursor) } : {}) }).orderBy('postId', 'asc').limit(pageSize + 1).get();
+      const hasMore = states.length > pageSize;
+      // 游标按已读的点赞记录推进，即使本页动态已被删除或不可见。
+      const nextCursor = hasMore ? states[pageSize - 1].postId : '';
+      const ids = states.slice(0, pageSize).filter(row => row.kind === 'like').map(row => row.postId);
+      if (!ids.length) return { items: [], hasMore, nextCursor };
+      const { data: rows } = await posts.where({ _id: db.command.in(ids), scope: 'square', status: 'published' }).limit(pageSize).get();
+      const visibleRows = await excludeBlockedPosts(rows, user);
+      const byId = new Map(visibleRows.map(row => [row._id, row]));
+      const items = (await present(ids.map(id => byId.get(id)).filter(Boolean), user, true)).filter(row => row.liked);
+      return { items, hasMore, nextCursor };
+    }
     if (action === 'getSquarePublication') {
       const id = squarePostId(user._id, requestId(event.requestId));
       const row = (await posts.doc(id).get()).data;

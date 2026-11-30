@@ -1,0 +1,307 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const history = require('../miniprogram/services/browsing-history');
+const { accountMenuRoutes } = require('../miniprogram/utils/account-menu');
+const { fixture } = require('./helpers/certification-fixture');
+const { applyPageData } = require('./helpers/post-actions-fixture');
+
+const postId = value => 'p_' + value.toString(16).padStart(40, '0');
+
+function deviceStorage() {
+  const values = new Map();
+  return { getStorageSync: key => values.get(key), setStorageSync: (key, value) => values.set(key, value) };
+}
+
+test('浏览记录只保存当前账号的有效ID，重新访问后移动到最前', () => {
+  const storage = deviceStorage();
+  history.record('alice', 'visited', postId(1), storage);
+  history.record('alice', 'visited', postId(2), storage);
+  history.record('alice', 'visited', postId(1), storage);
+  history.record('alice', 'people', '12345678', storage);
+  history.record('bob', 'visited', postId(3), storage);
+  assert.equal(history.record('', 'visited', postId(4), storage), false);
+  assert.equal(history.record('alice', 'people', 'invalid', storage), false);
+  assert.deepEqual(history.read('alice', 'visited', storage), [postId(1), postId(2)]);
+  assert.deepEqual(history.read('alice', 'people', storage), ['12345678']);
+  assert.deepEqual(history.read('bob', 'visited', storage), [postId(3)]);
+  assert.deepEqual(history.read('bob', 'people', storage), []);
+});
+
+test('侧栏打开历史时保留该账号原有展开状态', () => {
+  let route;
+  const api = { navigateTo: ({ url }) => { route = url; } }, user = { _id: 'alice' };
+  const page = { ...accountMenuRoutes(api, { getSessionVersion: () => 1 }), data: { user, menuOpen: true },
+    interactionBlocked: () => false };
+  page.selectMenuItem({ currentTarget: { dataset: { key: 'history' } } });
+  assert.equal(route, '/pages/history/index');
+  assert.equal(page.data.menuOpen, true);
+  assert.equal(page.canRestoreMenu(user), true);
+  assert.equal(page.canRestoreMenu({ _id: 'bob' }), false);
+});
+
+test('喜欢列表绑定真实会话，跳过失效和拉黑动态仍可继续分页', async () => {
+  const f = fixture();
+  const alice = await f.login(), bob = await f.login(f.bob), blocked = await f.login(f.admin);
+  const add = (number, authorId, status = 'published') => {
+    const _id = postId(number);
+    f.squarePosts.set(_id, { _id, authorId, scope: 'square', status, content: '一条动态' });
+    return _id;
+  };
+  const interact = (post, user, active = true, kind = 'like') => {
+    f.squareInteractions.set(post + user._id + kind, { userId: user._id, postId: post, kind, active });
+  };
+  interact(add(1, bob._id, 'deleted'), alice);
+  interact(add(2, blocked._id), alice);
+  for (let index = 3; index <= 22; index++) interact(add(index, bob._id), alice);
+  interact(add(23, bob._id), alice, false);
+  interact(add(24, bob._id), alice, true, 'bookmark');
+  interact(add(25, alice._id), bob);
+  assert.equal((await f.handle({ action: 'setSquareBlock', accountId: blocked.accountId, blocked: true }, f.alice)).success, true);
+  const first = await f.handle({ action: 'listSquareLikedPosts', userId: bob._id }, f.alice);
+  assert.equal(first.success, true, first.message);
+  assert.deepEqual(first.square.items.map(row => row._id), Array.from({ length: 18 }, (_, index) => postId(index + 3)));
+  assert.equal(first.square.hasMore, true);
+  assert.equal(first.square.nextCursor, postId(20));
+  const second = await f.handle({ action: 'listSquareLikedPosts', cursor: first.square.nextCursor }, f.alice);
+  assert.deepEqual(second.square.items.map(row => row._id), [postId(21), postId(22)]);
+  assert.equal(second.square.hasMore, false);
+  const bobsLikes = await f.handle({ action: 'listSquareLikedPosts' }, f.bob);
+  assert.deepEqual(bobsLikes.square.items.map(row => row._id), [postId(25)]);
+  const guest = await f.handle({ action: 'listSquareLikedPosts' }, { openid: 'unregistered', env: 'test' });
+  assert.equal(guest.code, 'NOT_REGISTERED');
+  const invalid = await f.handle({ action: 'listSquareLikedPosts', cursor: { postId: postId(20) } }, f.alice);
+  assert.equal(invalid.code, 'INVALID_POST');
+});
+
+function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: id, content: '一条动态' }),
+  profile = async id => ({ accountId: id, nickname: '同学' }), listLikedPosts = async () => ({ items: [], hasMore: false }) } = {}) {
+  let definition, account = { _id: 'alice' }, now = 0;
+  const calls = [], menus = [], timers = new Map();
+  const source = { prepareMenuReturn: () => calls.push('prepare') };
+  const users = { getCachedUser: () => account, searchSessionKey: () => account?._id || 'guest', getCachedPublicProfile: () => null,
+    getPublicProfile: profile };
+  const square = { detail, listLikedPosts, cachedPost: () => null, visiblePosts: rows => rows, isBlocked: () => false };
+  const actions = Object.fromEntries(['closeComments', 'closePostPopover', 'closeUnfollowPrompt', 'startPostUpdates', 'stopPostUpdates', 'commentsUsingNativeMedia'].map(key => [key, () => {}]));
+  actions.openPost = event => calls.push(event.detail.id);
+  const mods = { user: users, square, 'browsing-history': history,
+    'post-actions': actions, 'login-gate': {}, 'post-view': require('../miniprogram/utils/post-view'),
+    'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'label-indicator': require('../miniprogram/utils/label-indicator'),
+    'dock-transparency': require('../miniprogram/utils/dock-transparency') };
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/history/index.js', 'utf8'), {
+    Page(value) { definition = value; },
+    require(name) { return mods[name.split('/').pop()]; },
+    getCurrentPages: () => [source, page],
+    wx: { ...storage, nextTick: fn => fn(), navigateBack: () => calls.push('back'), showActionSheet: menu => menus.push(menu),
+      hideKeyboard: () => calls.push('hide-keyboard') },
+    Date: { now: () => now },
+    setTimeout(fn, delay) { timers.set(fn, now + delay); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
+  const page = { ...definition, data: structuredClone(definition.data), setData(values, done) { applyPageData(this.data, values); done?.(); } };
+  page.onLoad();
+  return { page, menus, calls, storage, switchAccount(id) { account = { _id: id }; },
+    advance(ms) {
+      now += ms;
+      for (const [fn, due] of timers) if (due <= now) { timers.delete(fn); fn(); }
+    } };
+}
+
+test('历史页拒绝换账号后的迟到结果，返回前准备显示侧栏', async () => {
+  let resolve;
+  const { page, calls, storage, switchAccount } = historyPage({ detail: () => new Promise(settle => { resolve = settle; }) });
+  history.record('alice', 'visited', postId(1), storage);
+  const first = page.onShow();
+  await Promise.resolve();
+  switchAccount('bob');
+  await page.onShow();
+  resolve({ _id: postId(1), content: 'Alice已浏览' });
+  await first;
+  assert.equal(page.data.user._id, 'bob');
+  assert.equal(page.data.visitedColumns.flatMap(column => column.cards).length, 0);
+  page.back();
+  assert.deepEqual(calls, ['prepare', 'back']);
+});
+
+const cardEvent = id => ({ currentTarget: { dataset: { id } } });
+const visibleIds = page => Array.from(page.data.visitedColumns.flatMap(column => column.cards.map(card => card._id)));
+
+test('长按原生菜单可移除单条，批量模式支持全选、反选单张并只删除本机动态历史', async () => {
+  const { page, calls, menus, storage, advance } = historyPage();
+  const first = postId(3), second = postId(2), third = postId(1);
+  for (const id of [third, second, first]) history.record('alice', 'visited', id, storage);
+  history.record('alice', 'people', '12345678', storage);
+  history.record('bob', 'visited', first, storage);
+  await page.onShow();
+  page.openVisited(cardEvent(first));
+  assert.deepEqual(calls, []);
+  advance(254);
+  assert.deepEqual(calls, [first]);
+  page.openVisitMenu(cardEvent(first));
+  assert.equal(page.data.visitMenuId, first);
+  assert.deepEqual(Array.from(menus[0].itemList), ['删除', '批量管理']);
+  page.openVisited(cardEvent(first));
+  assert.deepEqual(calls, [first]);
+  menus[0].success({ tapIndex: 0 });
+  menus[0].complete();
+  assert.equal(page.data.visitMenuId, '');
+  assert.deepEqual(history.read('alice', 'visited', storage), [second, third]);
+  assert.equal(visibleIds(page).includes(first), false);
+
+  page.openVisitMenu(cardEvent(second));
+  menus[1].success({ tapIndex: 1 });
+  menus[1].complete();
+  page.selectAllVisits();
+  assert.equal(page.data.allVisitsSelected, true);
+  page.openVisited(cardEvent(third));
+  assert.equal(page.data.allVisitsSelected, false);
+  assert.equal(page.data.selectedVisitCount, 1);
+  page.deleteSelectedVisits();
+  assert.equal(page.data.managingVisits, false);
+  assert.deepEqual(visibleIds(page), [third]);
+  assert.deepEqual(history.read('alice', 'visited', storage), [third]);
+  assert.deepEqual(history.read('alice', 'people', storage), ['12345678']);
+  assert.deepEqual(history.read('bob', 'visited', storage), [first]);
+});
+
+test('全选覆盖尚未加载的记录，迟到的分页不会恢复已移除的卡片', async () => {
+  const pending = [];
+  let defer = false;
+  const { page, menus, storage } = historyPage({ detail: id => {
+    const row = { _id: id, content: '一条动态' };
+    return defer ? new Promise(resolve => pending.push(() => resolve(row))) : Promise.resolve(row);
+  } });
+  const ids = Array.from({ length: 14 }, (_, index) => postId(index + 1));
+  for (const id of ids) history.record('alice', 'visited', id, storage);
+  await page.onShow();
+  assert.equal(visibleIds(page).length, 12);
+  defer = true;
+  const append = page.loadMore({ currentTarget: { dataset: { kind: 'visited' } } });
+  await Promise.resolve();
+  assert.equal(pending.length, 2);
+  page.openVisitMenu(cardEvent(ids.at(-1)));
+  menus[0].success({ tapIndex: 1 });
+  menus[0].complete();
+  page.selectAllVisits();
+  assert.equal(page.data.selectedVisitCount, 14);
+  page.deleteSelectedVisits();
+  pending.forEach(resolve => resolve());
+  await append;
+  assert.deepEqual(visibleIds(page), []);
+  assert.deepEqual(history.read('alice', 'visited', storage), []);
+  assert.equal(page.data.state.visited.more, false);
+});
+
+test('快速轻点会等卡片压到底才导航，页面隐藏取消等待中的导航', async () => {
+  const { page, calls, storage, advance } = historyPage();
+  const id = postId(1);
+  history.record('alice', 'visited', id, storage);
+  await page.onShow();
+  const event = cardEvent(id);
+  page.startVisitPress({ ...event, touches: [{}] });
+  advance(30);
+  page.openVisited(event);
+  page.openVisited(event);
+  advance(223);
+  assert.equal(page.data.visitPressId, id);
+  assert.deepEqual(calls, []);
+  advance(1);
+  assert.deepEqual(calls, [id]);
+  page.openVisited(event);
+  page.onHide();
+  advance(300);
+  assert.deepEqual(calls, [id]);
+});
+
+test('浏览记录存储成功后保留离场卡片，补位动画结束才卸载节点', async () => {
+  const { page, storage } = historyPage();
+  const departing = postId(2), staying = postId(1);
+  for (const id of [staying, departing]) history.record('alice', 'visited', id, storage);
+  await page.onShow();
+  page.createSelectorQuery = () => ({
+    selectAll() { return this; }, fields() { return this; },
+    exec(done) { done([[{ dataset: { slot: departing }, height: 140 }, { dataset: { slot: staying }, height: 160 }]]); },
+  });
+  page.removeVisits([departing]);
+  assert.deepEqual(history.read('alice', 'visited', storage), [staying]);
+  assert.equal(page.data.visitRemovalHeights[departing], 140);
+  assert.deepEqual(visibleIds(page), [departing, staying]);
+  page.visitRemovalEnded({ target: { dataset: {} }, currentTarget: { dataset: { slot: departing } } });
+  assert.deepEqual(visibleIds(page), [departing, staying]);
+  page.visitRemovalEnded({ target: { dataset: { slot: departing } }, currentTarget: { dataset: { slot: departing } } });
+  assert.deepEqual(visibleIds(page), [staying]);
+});
+
+test('搜索随标签切换并继续分页，收起后恢复完整记录', async () => {
+  const first = postId(1), liked = postId(31), unrelated = postId(30);
+  const { page, storage, calls, advance } = historyPage({
+    detail: async id => ({ _id: id, content: id === first ? '松树' : '其他动态' }),
+    profile: async accountId => ({ accountId, nickname: '小松树' }),
+    listLikedPosts: async ({ cursor }) => cursor ? { items: [{ _id: liked, content: '松树', liked: true }], hasMore: false } :
+      { items: [{ _id: unrelated, content: '其他动态', liked: true }], hasMore: true, nextCursor: 'next' },
+  });
+  for (let i = 1; i <= 14; i++) history.record('alice', 'visited', postId(i), storage);
+  history.record('alice', 'people', '12345678', storage);
+  await page.onShow();
+  assert.equal(visibleIds(page).includes(first), false);
+  page.openHistorySearch();
+  assert.equal(page.data.searchFocus, true);
+  page.inputHistorySearch({ detail: { value: ' 松树 ' } });
+  advance(220);
+  await page._searchRun?.promise;
+  assert.deepEqual(visibleIds(page), [first]);
+  await page.selectTab({ currentTarget: { dataset: { index: 1 } } });
+  assert.equal(page.data.people[0].accountId, '12345678');
+  await page.selectTab({ currentTarget: { dataset: { index: 2 } } });
+  assert.equal(page.data.searchOpen, true);
+  assert.equal(page.data.searchFocus, true);
+  assert.equal(page.data.searchKeyword, '松树');
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [liked]);
+  page.closeHistorySearch();
+  assert.equal(page.data.searchOpen, false);
+  assert.deepEqual(calls, ['hide-keyboard']);
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [unrelated, liked]);
+});
+
+test('搜索结果从左列重新排布，清空搜索恢复完整列表的顺序', async () => {
+  const newest = postId(4), right = postId(3), older = postId(1);
+  const { page, storage } = historyPage({
+    detail: async id => ({ _id: id, content: id === right ? '单条 多条' : id === older ? '多条' : '其他' }),
+  });
+  for (let i = 1; i <= 4; i++) history.record('alice', 'visited', postId(i), storage);
+  await page.onShow();
+  assert.equal(page.data.visitedColumns[1].cards[0]._id, right);
+  page.openHistorySearch();
+  await page.confirmHistorySearch({ detail: { value: '单条' } });
+  assert.equal(page.data.visitedColumns[0].cards[0]._id, right);
+  assert.equal(page.data.visitedColumns[1].cards.length, 0);
+  await page.confirmHistorySearch({ detail: { value: '多条' } });
+  assert.equal(page.data.visitedColumns[0].cards[0]._id, right);
+  assert.equal(page.data.visitedColumns[1].cards[0]._id, older);
+  page.closeHistorySearch();
+  assert.equal(page.data.visitedColumns[0].cards[0]._id, newest);
+  assert.equal(page.data.visitedColumns[1].cards[0]._id, right);
+});
+
+test('旧关键词的分页迟到只更新底层记录，当前结果保留新关键词', async () => {
+  let complete;
+  const first = postId(1), recent = postId(13);
+  const { page, storage, advance } = historyPage({
+    detail: id => id === first ? new Promise(resolve => { complete = resolve; }) :
+      Promise.resolve({ _id: id, content: id === recent ? '乙' : '其他' }),
+  });
+  for (let i = 1; i <= 13; i++) history.record('alice', 'visited', postId(i), storage);
+  await page.onShow();
+  page.openHistorySearch();
+  page.inputHistorySearch({ detail: { value: '甲' } });
+  advance(220);
+  await Promise.resolve();
+  page.inputHistorySearch({ detail: { value: '乙' } });
+  advance(220);
+  const latest = page._searchRun.promise;
+  complete({ _id: first, content: '甲' });
+  await latest;
+  assert.equal(page.data.searchKeyword, '乙');
+  assert.deepEqual(visibleIds(page), [recent]);
+});

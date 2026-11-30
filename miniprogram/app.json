@@ -9,6 +9,7 @@
     "pages/global-news/index",
     "pages/square-compose/index",
     "pages/square-detail/index",
+    "pages/history/index",
     "pages/profile/index",
     "pages/account-about/index",
     "pages/xiaocui-about/index",

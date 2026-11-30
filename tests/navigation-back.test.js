@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { saveBlur } = require('../miniprogram/utils/dock-blur');
+const { glassMaterialStyle } = require('../miniprogram/utils/dock-transparency');
 
 function fixture(deferRender = false, component = 'navigation-back') {
   let definition, now = 0;
@@ -14,13 +16,18 @@ function fixture(deferRender = false, component = 'navigation-back') {
   };
   const press = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/utils/glass-button-press'), 'utf8'), { ...timersContext, module: press });
+  const storage = new Map();
+  const api = { getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value) };
   vm.runInNewContext(fs.readFileSync(require.resolve(`../miniprogram/components/${component}/index`), 'utf8'), {
-    Component: value => { definition = value; }, require: () => press.exports,
+    Component: value => { definition = value; }, wx: api,
+    require: name => name.endsWith('/glass-button-press') ? press.exports : require(`../miniprogram/${name.replace('../../', '')}`),
   });
-  const button = { ...definition.methods, data: { disabled: false, glassPressed: false },
+  const button = { ...definition.methods, data: { ...definition.data, disabled: false, previewBlur: -1 },
     setData(patch, done) { Object.assign(this.data, patch); if (done) { if (deferRender) renders.push(done); else done(); } },
     triggerEvent: name => events.push(name) };
-  return { button, timers, events, renders,
+  return { button, timers, events, renders, api,
+    attach() { definition.lifetimes.attached.call(button); },
+    previewBlur(value) { button.data.previewBlur = value; button.updatePreviewBlur(value); },
     press() { button.onPressStart({ touches: [{}] }); },
     lift() { button.onPressEnd({ touches: [] }); },
     disable() { button.data.disabled = true; definition.observers.disabled.call(button, true); },
@@ -36,6 +43,23 @@ function fixture(deferRender = false, component = 'navigation-back') {
     },
   };
 }
+
+test('共用返回键读取玻璃设置、跟随预览并在卸载时取消订阅', () => {
+  const f = fixture();
+  saveBlur(f.api, 3);
+  f.attach();
+  assert.equal(f.button.data.glassStyle, glassMaterialStyle(3));
+  saveBlur(f.api, 13);
+  assert.equal(f.button.data.glassStyle, glassMaterialStyle(13));
+  f.previewBlur(7.25);
+  saveBlur(f.api, 9);
+  assert.equal(f.button.data.glassStyle, glassMaterialStyle(7.25));
+  f.previewBlur(-1);
+  assert.equal(f.button.data.glassStyle, glassMaterialStyle(9));
+  f.detach();
+  saveBlur(f.api, 3);
+  assert.equal(f.button.data.glassStyle, glassMaterialStyle(9));
+});
 
 test('轻点共用返回键达到最大放大和高亮时即开始返回', () => {
   const f = fixture();

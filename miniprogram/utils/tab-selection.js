@@ -23,7 +23,8 @@ const DOCK_SLOT_COUNT = 5;
 const tabPosition = index => (index < PUBLISH_SLOT ? index : index + 1) * 100;
 // 与 index.wxss 的 40rpx 外边距、10rpx 内边距和 44rpx 图标对应。
 const CELL_WIDTH = (750 - 2 * (40 + 10)) / DOCK_SLOT_COUNT;
-const OUTER_EDGE_PADDING = 10 / CELL_WIDTH * 100;
+// 两端的滑块前缘穿过 10rpx 内边距，再越过大胶囊外缘 6rpx。
+const OUTER_EDGE_REACH = (10 + 6) / CELL_WIDTH * 100;
 const ICON_HALF_WIDTH = 22 / CELL_WIDTH * 100;
 const LAST_TAB_CENTER = (DOCK_SLOT_COUNT - 1) * 100;
 
@@ -77,8 +78,8 @@ function makeFrames(from, to, current) {
   const contactOffset = Math.min(HALF_CELL * stretch(impactVelocity), Math.abs(to - from) * .25);
   const contactStretch = contactOffset / HALF_CELL;
   const hitsOuterEdge = (to === 0 && direction < 0) || (to === LAST_TAB_CENTER && direction > 0);
-  const boundaryPadding = hitsOuterEdge ? OUTER_EDGE_PADDING : 0;
-  const contactShift = direction * (boundaryPadding - contactOffset);
+  const edgeReach = hitsOuterEdge ? OUTER_EDGE_REACH : 0;
+  const contactShift = direction * (edgeReach - contactOffset);
   const contactCenter = to + contactShift;
   const contactSpeed = Math.max(0, direction * (impact.velocity + contactShift * impact.progressRate));
   const impactStrength = Math.tanh(contactSpeed / .15);
@@ -116,7 +117,7 @@ function makeFrames(from, to, current) {
     const progress = (impactElapsed - COMPRESSION_TIME) / RECOVERY_TIME;
     const remaining = 1 - smoothStep(progress);
     const recenter = Math.min(1, (impactElapsed - COMPRESSION_TIME) / RECENTER_TIME);
-    const returnDistance = boundaryPadding + overshoot;
+    const returnDistance = edgeReach + overshoot;
     const speed = -direction * returnDistance * 6 * recenter * (1 - recenter) / RECENTER_TIME;
     return shape(to + direction * returnDistance * (1 - smoothStep(recenter)), speed,
       1 - compression * remaining);

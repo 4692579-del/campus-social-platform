@@ -6,6 +6,7 @@
 .login-sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 44rpx 32rpx calc(24rpx + env(safe-area-inset-bottom)); border-radius: 32rpx 32rpx 0 0; box-sizing: border-box; background: #fff; box-shadow: 0 -10rpx 40rpx rgba(15, 23, 37, 0.08); transform: translateY(100%); transition: transform 0.26s ease; }
 .has-sheet .login-sheet { transform: translateY(0); animation: login-sheet-rise 0.26s ease; }
 @keyframes login-sheet-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.login-sheet-title, .login-sheet-description { text-align: center; }
 .login-sheet-title { font-size: 38rpx; font-weight: 700; color: #171b20; line-height: 1.4; }
 .login-sheet-description { margin: 16rpx 0 32rpx; font-size: 27rpx; color: #687580; line-height: 1.7; }
 .login-sheet-error { margin-bottom: 24rpx; padding: 20rpx; border-radius: 16rpx; background: #fff2ed; color: #a44127; font-size: 26rpx; line-height: 1.6; }

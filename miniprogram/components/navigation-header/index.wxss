@@ -4,5 +4,11 @@
 .navigation-header-back { position: absolute; left: 34rpx; }
 .navigation-header-title {
   max-width: calc(100% - 288rpx); overflow: hidden; color: #171b20;
-  font-size: 32rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 32rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; transition: opacity 200ms ease;
 }
+.navigation-header-title.is-hidden { opacity: 0; }
+.navigation-header-accessory {
+  position: absolute; left: 134rpx; right: 186rpx; top: 50%; height: 70rpx;
+  transform: translateY(-50%); pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .navigation-header-title { transition: none; } }

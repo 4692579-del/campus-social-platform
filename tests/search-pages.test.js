@@ -176,7 +176,7 @@ function resultsFixture(options={}) {
   const actions=loadPostActions(users,square,wx);
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/search-results/index.js','utf8'),{
     Page:value=>{definition=value;},wx,
-    require:name=>name.includes('services/user')?users:name.includes('services/square')?square:name.includes('post-actions')?actions:name.includes('login-gate')?{requestLogin(){this.setData({loginSheetOpen:true});}}:name.includes('search-query')?queryTools:{postPreview:require('../miniprogram/utils/post-view').postPreview,nav(){}},
+    require:name=>name.includes('services/user')?users:name.includes('services/square')?square:name.includes('post-actions')?actions:name.includes('login-gate')?{requestLogin(){this.setData({loginSheetOpen:true});}}:name.includes('search-query')?queryTools:name.includes('label-indicator')?require('../miniprogram/utils/label-indicator'):{postPreview:require('../miniprogram/utils/post-view').postPreview,nav(){}},
   });
   const page={...definition,route:'pages/search-results/index',data:structuredClone(definition.data),setData(patch){applyPageData(this.data,patch);},selectComponent:()=>options.nativeMedia?{isNativeMediaActive:()=>true}:null};
   const query=options.query||{keyword:'校园',accountId:''};page.onLoad({query:encodeURIComponent(JSON.stringify(query))});
@@ -186,9 +186,13 @@ function resultsFixture(options={}) {
 test('只带账号默认用户栏，有关键词默认动态栏，三个标签切换保留卡片和图片节点数据',async()=>{
   const only=resultsFixture({query:{keyword:'',accountId:target}});only.page.onShow();await new Promise(resolve=>setImmediate(resolve));assert.equal(only.page.data.tabIndex,2);assert.equal(only.calls[0].kind,'users');assert.equal(only.page.data.userRows[0].accountId,target);
   const f=resultsFixture();f.page.onShow();await new Promise(resolve=>setImmediate(resolve));assert.equal(f.calls[0].kind,'square');const posts=f.page.data.posts,images=posts[0].images;
+  assert.match(f.page.data.labelIndicatorStyle, /93rpx/);
   f.page.selectTab({currentTarget:{dataset:{index:1}}});assert.equal(f.calls.length,1);assert.equal(f.page.data.posts,posts);
+  assert.equal(f.page.data.labelIndicatorDirection,'right');assert.match(f.page.data.labelIndicatorStyle, /77rpx/);
   f.page.selectTab({currentTarget:{dataset:{index:2}}});await new Promise(resolve=>setImmediate(resolve));assert.equal(f.page.data.userRows.length,1);assert.equal(f.page.data.posts,posts);
+  assert.match(f.page.data.labelIndicatorStyle, /61rpx/);
   f.page.selectTab({currentTarget:{dataset:{index:0}}});await new Promise(resolve=>setImmediate(resolve));assert.equal(f.page.data.posts,posts);assert.equal(f.page.data.posts[0].images,images);
+  assert.equal(f.page.data.labelIndicatorDirection,'left');
 });
 
 test('新关键词与移除作者条件替换查询，旧查询迟到不能覆盖；清空条件不继续分页',async()=>{

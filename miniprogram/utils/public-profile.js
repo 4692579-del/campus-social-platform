@@ -1,4 +1,5 @@
 const users = require('../services/user');
+const browsingHistory = require('../services/browsing-history');
 const square = require('../services/square');
 const { describeUser } = require('./user-role');
 
@@ -107,6 +108,8 @@ module.exports = { methods: {
         if (!current()) return;
         this.applyPublicProfile(profile);
         if (this.data.profileBlocked) return;
+        if (this._browsingSession !== request.session &&
+            browsingHistory.record(viewer._id, 'people', request.accountId, wx)) this._browsingSession = request.session;
         const tab = this.data.selectedContent;
         if (tab === 'album' && this.data.mediaTab === 'videos') { await this.loadProfileVideos(force); return; }
         const kind = tab === 'reposts' ? 'quotes' : tab === 'replies' ? null : tab;

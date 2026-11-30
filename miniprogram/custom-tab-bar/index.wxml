@@ -5,7 +5,7 @@
       style="--tab-dock-from: {{dockScaleFrom}}; --tab-dock-delay: {{indicatorDelay}}ms; {{dockGlassStyle}}">
       <view class="tab-bar nav-glass {{glassPress === 'tabs' ? 'is-glass-pressed' : ''}}">
         <template is="dock-glass-surface" />
-        <view class="tab-indicator-clip" aria-hidden="true">
+        <view class="tab-indicator-layer" aria-hidden="true">
           <view class="tab-indicator-track">
             <view class="tab-indicator {{indicatorAnimating ? (indicatorVariant ? 'slide-a' : 'slide-b') : ''}}" style="opacity: {{selected >= 0 ? 1 : 0}}; width: {{100 / dockSlotCount}}%; --tab-slide-position: {{indicatorPosition}}%; --tab-slide-scale: {{indicatorScale}}; --tab-slide-to: {{indicatorTo}}%; --tab-slide-duration: {{indicatorDuration}}ms; --tab-slide-delay: {{indicatorDelay}}ms; {{indicatorMotionStyle}}">
               <view class="tab-indicator-glass {{glassPress === 'tabs' && glassPressedIndex === selected ? 'is-lens-pressed' : ''}}">
