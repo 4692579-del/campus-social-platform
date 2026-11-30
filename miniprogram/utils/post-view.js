@@ -4,13 +4,17 @@ function dateOf(raw) {
   return value ? new Date(value) : null;
 }
 function postView(post) {
-  const date = dateOf(post.createdAt), valid = date && !Number.isNaN(date.getTime());
+  const edited = Boolean(post.editedAt);
+  const date = dateOf(edited ? post.editedAt : post.createdAt), valid = date && !Number.isNaN(date.getTime());
   const elapsed = valid ? Math.max(0, Date.now() - date.getTime()) : 0;
   const local = valid ? new Date(date.getTime() + 8 * 3600000) : null;
   const pad = n => String(n).padStart(2, '0');
-  return { ...post, declarationText: declarationText(post.declaration), timeText: !valid ? '' : elapsed < 60000 ? '刚刚' : elapsed < 3600000 ? `${Math.floor(elapsed / 60000)}分钟` :
-    elapsed < 86400000 ? `${Math.floor(elapsed / 3600000)}小时` : `${local.getUTCMonth() + 1}月${local.getUTCDate()}日`,
-    exactTime: valid ? `${local.getUTCFullYear()}年${local.getUTCMonth() + 1}月${local.getUTCDate()}日 ${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}` : '' };
+  const relative = !valid ? '' : elapsed < 60000 ? '刚刚' : elapsed < 3600000 ? `${Math.floor(elapsed / 60000)}分钟` :
+    elapsed < 86400000 ? `${Math.floor(elapsed / 3600000)}小时` : `${local.getUTCMonth() + 1}月${local.getUTCDate()}日`;
+  const exact = valid ? `${local.getUTCFullYear()}年${local.getUTCMonth() + 1}月${local.getUTCDate()}日 ${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}` : '';
+  return { ...post, declarationText: declarationText(post.declaration),
+    timeText: !valid ? '' : edited ? `编辑于${relative}` : relative,
+    exactTime: !valid ? '' : edited ? `编辑于${exact}` : exact };
 }
 function token() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`; }
 function postPreview(post) {

@@ -648,11 +648,12 @@ test('认证入口连接原有认证页，未登录头像先弹登录，其他�
   await guest.page.onShow();
   guest.page.openMenu();
   assert.equal(guest.page.data.menuOpen, false);
-  assert.equal(guest.page.data.loginSheetOpen, true);
+  assert.equal(guest.page.data.loginSheetOpen, false);
+  assert.deepEqual(guest.routes, ['/pages/login/index']);
   guest.page.logout();
   assert.equal(guest.modals.length, 0);
   guest.page.selectMenuItem({ currentTarget: { dataset: { key: 'certification' } } });
-  assert.deepEqual(guest.routes, []);
+  assert.deepEqual(guest.routes, ['/pages/login/index', '/pages/login/index']);
   assert.deepEqual(guest.requests, ['restore']);
 });
 
@@ -737,54 +738,36 @@ test('菜单跳转期间阻止重复跳转和收起；跳转失败保留菜单�
   assert.equal(f.page.data.menuOpen, false);
 });
 
-test('未登录点击首页头像弹登录，失败可重试，成功后留在首页且再次点击才展开菜单', async () => {
-  let attempts = 0;
-  const f = fixture({ restore: () => null, login: () => {
-    if (++attempts === 1) throw new Error('连接失败');
-    return user;
-  } });
+test('未登录点击首页头像直接进入独立登录页，登录成功后留在首页且再次点击才展开菜单', async () => {
+  const f = fixture({ restore: () => null });
   await f.page.onShow();
   assert.equal(f.page.data.loginSheetOpen, false);
   f.page.openMenu();
-  assert.equal(f.page.data.loginSheetOpen, true);
+  assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(f.page.data.menuOpen, false);
-  assert.equal(f.bar.authBlocked, true);
-  f.page.selectTab({ currentTarget: { dataset: { key: 'campus' } } });
-  assert.equal(f.page.data.activeTab, 'square');
-  await f.page.login();
-  assert.equal(f.page.data.error, '连接失败');
-  assert.equal(f.page.data.loginSheetOpen, true);
-  await f.page.login();
+  assert.deepEqual(f.routes, ['/pages/login/index']);
+  f.page.onLoginPageSuccess(user);
   assert.equal(f.page.data.user._id, user._id);
   assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(f.page.data.menuOpen, false);
-  assert.deepEqual(f.routes, []);
   assert.equal(f.bar.authBlocked, false);
   f.page.openMenu();
   assert.equal(f.page.data.menuOpen, true);
 });
 
-test('首页取消登录不跳转，保持首页可浏览；迟到的登录响应不会重新显示账号或菜单', async () => {
-  let resolve;
-  const f = fixture({ restore: () => null, login: () => new Promise(done => { resolve = done; }) });
+test('登录页取消返回后保持首页可浏览，不会误开菜单', async () => {
+  const f = fixture({ restore: () => null });
   await f.page.onShow();
   f.page.openMenu();
-  const pending = f.page.login();
-  await f.page.login();
-  assert.equal(f.requests.filter(value => value === 'login').length, 1);
-  f.page.cancelLogin();
+  assert.deepEqual(f.routes, ['/pages/login/index']);
+  f.page.onLoginPageCancel();
   assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(f.bar.authBlocked, false);
-  resolve(user);
-  await pending;
   assert.equal(f.page.data.user, null);
   assert.equal(f.page.data.menuOpen, false);
-  assert.deepEqual(f.routes, []);
-  assert.deepEqual(f.requests, ['restore', 'login', 'logout']);
-  assert.equal(f.toasts.length, 0);
 });
 
-test('头像点击等待会话恢复后再决定弹登录；离开首页后不弹迟到面板', async () => {
+test('头像点击等待会话恢复后再决定进入登录页；离开首页后不触发迟到跳转', async () => {
   let resolve;
   const f = fixture({ restore: () => new Promise(done => { resolve = done; }) });
   const pending = f.page.onShow();
@@ -793,12 +776,12 @@ test('头像点击等待会话恢复后再决定弹登录；离开首页后不�
   assert.equal(f.bar.authBlocked, true);
   resolve(null);
   await pending;
-  assert.equal(f.page.data.loginSheetOpen, true);
+  assert.deepEqual(f.routes, ['/pages/login/index']);
   const g = fixture({ restore: () => new Promise(done => { resolve = done; }) });
   const waiting = g.page.onShow();
   g.page.openMenu(); g.page.onHide(); resolve(null);
   await waiting;
-  assert.equal(g.page.data.loginSheetOpen, false);
+  assert.deepEqual(g.routes, []);
   assert.equal(g.bar.authBlocked, false);
 });
 
@@ -839,7 +822,8 @@ test('首页菜单退出登录需确认，重复点击只确认一次，取消�
   assert.ok(frames.every(frame => frame.menuOpen || frame.user === null), '收起菜单展示首页时不能仍携带旧账号头像');
   f.page.openMenu();
   assert.equal(f.page.data.menuOpen, false);
-  assert.equal(f.page.data.loginSheetOpen, true);
+  assert.equal(f.page.data.loginSheetOpen, false);
+  assert.deepEqual(f.routes, ['/pages/login/index']);
 });
 
 test('离开页面或切换账号后，迟到的退出确认不会影响账号', async () => {

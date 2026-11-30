@@ -62,6 +62,22 @@ function sync(page, id, removed = false) {
   if (removed) syncCommentsTabBar(page);
   if (removed && typeof page.updatePostCount === 'function') page.updatePostCount();
 }
+function postEditedOnPage(page, post) {
+  if (!post || post.contentType === 'news') return false;
+  const nextContent = post.fullContent || post.content || '';
+  const nextDecl = post.declaration || 'none';
+  const nextEdited = post.editedAt ? JSON.stringify(post.editedAt) : '';
+  const nextImages = JSON.stringify(post.images || []);
+  const nextMedia = JSON.stringify(post.media || []);
+  for (const key of postLists) if (Array.isArray(page.data[key])) {
+    const row = page.data[key].find(item => item._id === post._id);
+    if (!row) continue;
+    if ((row.fullContent || row.content || '') !== nextContent || (row.declaration || 'none') !== nextDecl ||
+        (row.editedAt ? JSON.stringify(row.editedAt) : '') !== nextEdited ||
+        JSON.stringify(row.images || []) !== nextImages || JSON.stringify(row.media || []) !== nextMedia) return true;
+  }
+  return false;
+}
 function paintLike(page, id, post) {
   if (!post) return;
   const values = {}, liked = Boolean(post.liked), count = Math.max(0, Number(post.likeCount) || 0);
@@ -257,7 +273,9 @@ module.exports = {
     this.refreshFollowPresentation();
     if (typeof square.subscribePost !== 'function') return;
     this._stopPostUpdates = square.subscribePost(post => {
-      if (current(this, snapshot()) && this.data.user && this.data.user._id === users.getCachedUser()._id) paintLike(this, post._id, post);
+      if (!current(this, snapshot()) || !this.data.user || this.data.user._id !== users.getCachedUser()._id) return;
+      if (postEditedOnPage(this, post)) sync(this, post._id);
+      else paintLike(this, post._id, post);
     });
     if (typeof square.subscribeAI === 'function') this._stopAIUpdates = square.subscribeAI(result => {
       if (!current(this, snapshot()) || !this.data.user || this.data.user._id !== users.getCachedUser()._id || !result.post || !Number.isSafeInteger(result.post.replyCount)) return;
@@ -364,6 +382,7 @@ module.exports = {
       const pinnedId = square.cachedProfilePin?.()?.pinnedPostId ?? this.data.pinnedPostId ?? '';
       const canManagePin = pinContext() && (!pinnedId || pinnedId === id);
       const choices = own ? [
+        { key: 'edit', label: '编辑动态', icon: 'pen-square' },
         { key: 'analytics', label: '查看数据分析', icon: 'post-analytics' },
         { key: 'delete', label: '删除动态', icon: 'trash-red', danger: true },
       ] : [
@@ -373,6 +392,13 @@ module.exports = {
       if (canManagePin) choices.push({ key: 'pin', label: pinnedId === id ? '取消置顶' : '置顶', icon: 'pin' });
       const choice = await this.openPostPopover(anchor, choices, '动态操作');
       if (!current(this, account)) return;
+      if (choice === 'edit' && own) {
+        if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+        if (typeof this.openComposer === 'function') this.openComposer({ editPost: post });
+        else if (typeof this.publishPost === 'function') this.publishPost({ editPost: post });
+        else this.setData({ composerOpen: true, composerEdit: post, composerEditOwnerId: user._id });
+        return;
+      }
       if (choice === 'pin' && canManagePin) {
         if (!pinContext()) return;
         await square.setProfilePin(id, pinnedId !== id);

@@ -1,7 +1,30 @@
 const users = require('../services/user');
+
+let openingLoginPage = false;
+
+function openLoginPage(options = {}) {
+  if (typeof wx === 'undefined' || typeof wx.navigateTo !== 'function') return false;
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+  const top = pages[pages.length - 1];
+  if (top && top.route === 'pages/login/index') return true;
+  if (openingLoginPage) return true;
+  openingLoginPage = true;
+  const url = options.from ? `/pages/login/index?from=${encodeURIComponent(options.from)}` : '/pages/login/index';
+  wx.navigateTo({
+    url,
+    complete: () => { openingLoginPage = false; },
+  });
+  return true;
+}
+
 module.exports = {
-  requestLogin() {
+  openLoginPage,
+  requestLogin(options = {}) {
     if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+    if (openLoginPage(options)) {
+      this.setData({ user: users.getCachedUser(), loginSheetOpen: false, loginError: '', replyFocus: false, keyboardHeight: 0 });
+      return;
+    }
     this.setData({ user: users.getCachedUser(), loginSheetOpen: true, loginError: '', replyFocus: false, keyboardHeight: 0 });
   },
   async login() {

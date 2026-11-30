@@ -57,7 +57,7 @@ Page({
       this.closePostPopover(true);
       this._translationRequest = null;
       this.closeUnfollowPrompt(true);
-      this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '' });
+      this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
       this._sessionVersion = version;
       this._request = null;
       this._loadSequence = (this._loadSequence || 0) + 1;
@@ -144,7 +144,7 @@ Page({
   retry() { return this.loadPost(true); },
   followDetailAuthor() { return this.followPostAuthor({ detail: { id: this.data.postId } }); },
   interactionBlocked() { return this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || Boolean(this.data.unfollowTarget); },
-  closeComposer() { this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '' }); square.consumePublication(); },
+  closeComposer() { this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' }); square.consumePublication(); },
   requestLogin() { this.syncViewer(); gate.requestLogin.call(this); },
   onLoggedIn() { this.syncViewer(); return this.loadPost(); },
   cancelLogin() { gate.cancelLogin.call(this); this.syncViewer(); return this.loadPost(); },

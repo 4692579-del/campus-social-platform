@@ -41,6 +41,7 @@ Page({
       { key:'baidu', label:'百度', icon:'platform-baidu' },
     ],
     hotType:'weibo', hotRows:[], hotHasMore:false, hotLoading:false, hotError:'', hotWarning:'', hotRevealFrom:-1,
+    hotSkeletons:[78, 64, 86, 58, 74, 82, 62, 76],
     cuiHotRows:[], cuiHotHasMore:false, cuiHotLoading:false, cuiHotError:'', cuiHotWarning:'', cuiHotRevealFrom:-1,
     boardMinHeight:300, boardsMounted:false,
     cuiPromoSrc:'', cuiPromoError:false, cuiPromoLoading:false, cuiPromoMuted:true,
@@ -201,8 +202,28 @@ Page({
       if (user) { this.showAccountMenu(user); return; }
     } catch (error) { accountError = error.message || '账号信息暂不可用'; }
     if (this._menuAuthRequest !== request) return;
+    if (typeof wx.navigateTo === 'function') {
+      patchState(this, { authChecking:false, loginSheetOpen:false, accountError });
+      this.syncNavigation();
+      wx.navigateTo({ url: '/pages/login/index' });
+      return;
+    }
     patchState(this, { authChecking:false, loginSheetOpen:true, accountError });
     this.syncNavigation();
+  },
+  onLoginPageSuccess(user) {
+    if (this._unloaded) return;
+    this._searchSession = users.searchSessionKey();
+    this.applyMenuUser(user);
+    patchState(this, { loading:false, loginSheetOpen:false, authChecking:false, accountError:'' });
+    this.syncNavigation();
+  },
+  onLoginPageCancel() {
+    if (this._unloaded) return;
+    this._menuAuthRequest = null;
+    patchState(this, { loading:false, loginSheetOpen:false, authChecking:false, accountError:'' });
+    this.syncNavigation();
+    this.playCuiPromo();
   },
   async login() {
     if (!this.data.loginSheetOpen || this.data.loading) return;

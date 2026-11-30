@@ -298,6 +298,11 @@ Page({
     }
     this.setData({ authChecking: false });
     if (!this.data.user) {
+      if (typeof wx.navigateTo === 'function') {
+        this.setAuthBlocked(false);
+        wx.navigateTo({ url: '/pages/login/index' });
+        return;
+      }
       this.setData({ loginSheetOpen: true });
       this.setAuthBlocked(true);
       return;
@@ -341,6 +346,18 @@ Page({
     } finally {
       if (this.currentView(version)) this.setData({ loading: false });
     }
+  },
+  onLoginPageSuccess(user) {
+    if (this._unloaded) return;
+    this.applyUser(user);
+    this.setData({ loading: false, loginSheetOpen: false, authChecking: false, error: '' });
+    this.setAuthBlocked(false);
+  },
+  onLoginPageCancel() {
+    if (this._unloaded) return;
+    this._openAfterRestore = false;
+    this.setData({ loading: false, loginSheetOpen: false, authChecking: false, error: '' });
+    this.setAuthBlocked(false);
   },
   cancelLogin() {
     if (!this.data.loginSheetOpen) return;
@@ -634,14 +651,15 @@ Page({
     if (!this.data.user) { this.openMenu(); return; }
     this.closeAuthorMenu();
     this.stopHomeRefresh();
-    this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id });
+    this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
+      composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '' });
     this.syncNavigation();
   },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
     const user = userService.getCachedUser();
     if ((user && user._id) !== (this.data.user && this.data.user._id)) this.applyUser(user);
-    if (event.detail.published) {
+    if (event.detail.published && !event.detail.edited) {
       square.consumePublication();
       this.setHomeTab('square');
       const cached = square.cachedFeed();

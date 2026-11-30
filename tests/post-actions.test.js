@@ -96,7 +96,7 @@ test('可见页面订阅共享点赞结果，离开解除订阅，不覆盖其�
 test('自己的动态有删除和数据分析入口；确认删除后调用云端，成功后静默同步列表', async () => {
   const f = fixture();
   let pending = f.page.managePost(event);
-  assert.deepEqual(Array.from(f.page.data.postPopover.options, item => item.label), ['查看数据分析', '删除动态']);
+  assert.deepEqual(Array.from(f.page.data.postPopover.options, item => item.label), ['编辑动态', '查看数据分析', '删除动态']);
   const choosing = choosePostMenu(f.page, 'delete');
   assert.equal(f.page.data.postPopover.closing, true); assert.equal(f.modals.length, 0);
   await choosing;
@@ -116,6 +116,66 @@ test('自己的动态有删除和数据分析入口；确认删除后调用云�
   await choosePostMenu(placeholder.page, 'analytics');
   await analytics;
   assert.deepEqual([placeholder.deleted, placeholder.modals, placeholder.toasts, placeholder.routes], [[], [], [], []]);
+});
+
+test('自己的动态菜单支持编辑，原位更新内容并显示编辑于时间', async () => {
+  const { postView } = require('../miniprogram/utils/post-view');
+  const { fixture: cloudFixture } = require('./helpers/certification-fixture');
+  const f = fixture();
+  let openedEdit = null;
+  f.page.openComposer = payload => { openedEdit = payload; };
+  const pending = f.page.managePost(event);
+  await choosePostMenu(f.page, 'edit');
+  await pending;
+  assert.equal(openedEdit?.editPost?._id, post._id);
+
+  // 订阅收到编辑后的动态时原位更新正文与“编辑于”时间，不移动位置。
+  f.page.startPostUpdates();
+  const editedAt = new Date(Date.now() - 120000);
+  f.emitPost({ ...post, content: '已修改正文', fullContent: '已修改正文', editedAt });
+  assert.equal(f.page.data.posts[0]._id, post._id);
+  assert.equal(f.page.data.posts[0].content, '已修改正文');
+  assert.equal(f.page.data.posts[0].timeText, '编辑于2分钟');
+  assert.match(f.page.data.posts[0].exactTime, /^编辑于\d{4}年/);
+  assert.equal(postView({ createdAt: new Date(Date.now() - 120000) }).timeText, '2分钟');
+  f.page.stopPostUpdates();
+
+  // 云端 editSquarePost 校验作者、保留 createdAt 与 sortKey、写入 editedAt，且支持复用原图。
+  const cf = cloudFixture({
+    checkText: async text => !text.includes('违禁'),
+    processSquareImages: async files => files.map((_, i) => `cloud://test.bucket/square-media/new_${i}.jpg`),
+  });
+  const alice = await cf.login();
+  await cf.login(cf.bob);
+  const first = await cf.handle({ action: 'publishSquarePost', post: { content: '第一条动态', requestId: 'test-edit-req-000001', scope: 'square' } }, cf.alice);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const second = await cf.handle({ action: 'publishSquarePost', post: { content: '第二条动态', requestId: 'test-edit-req-000002', scope: 'square' } }, cf.alice);
+  assert.equal(first.success, true);
+  assert.equal(second.success, true);
+  const originalDoc = cf.squarePosts.get(first.square.post._id);
+  const originalSortKey = originalDoc.sortKey;
+  const originalCreatedAt = originalDoc.createdAt;
+
+  const forbidden = await cf.handle({ action: 'editSquarePost', post: { postId: first.square.post._id, content: '别人想改' } }, cf.bob);
+  assert.equal(forbidden.code, 'FORBIDDEN');
+  const rejected = await cf.handle({ action: 'editSquarePost', post: { postId: first.square.post._id, content: '含违禁词' } }, cf.alice);
+  assert.equal(rejected.code, 'CONTENT_REJECTED');
+  const tooLong = await cf.handle({ action: 'editSquarePost', post: { postId: first.square.post._id, content: '字'.repeat(151) } }, cf.alice);
+  assert.equal(tooLong.code, 'INVALID_POST');
+
+  const edited = await cf.handle({ action: 'editSquarePost', post: { postId: first.square.post._id, content: '第一条已修改', declaration: 'opinion' } }, cf.alice);
+  assert.equal(edited.success, true, edited.message);
+  assert.equal(edited.square.post.content, '第一条已修改');
+  assert.equal(edited.square.post.declaration, 'opinion');
+  assert.ok(edited.square.post.editedAt);
+  const updatedDoc = cf.squarePosts.get(first.square.post._id);
+  assert.equal(updatedDoc.sortKey, originalSortKey);
+  assert.equal(updatedDoc.createdAt, originalCreatedAt);
+
+  // 列表顺序保持不变：第二条仍在第一条前面。
+  const list = await cf.handle({ action: 'listSquarePosts' }, cf.alice);
+  assert.deepEqual(list.square.items.map(item => item._id), [second.square.post._id, first.square.post._id]);
+  assert.ok(list.square.items[1].editedAt);
 });
 
 test('删除当前评论面板所属动态会关闭面板；云端失败不清理内容或提示成功', async () => {

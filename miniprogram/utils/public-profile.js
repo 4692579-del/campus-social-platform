@@ -30,9 +30,14 @@ module.exports = { methods: {
         likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album' },
       () => this.syncContentIndicator?.());
     }
+    const useLoginPage = !viewer && !checking && this._visible !== false && typeof wx.navigateTo === 'function';
     this._publicViewerVersion = users.getSessionVersion();
-    this.setData({ user: viewer, identity: describeUser(viewer), authChecking: Boolean(checking && !viewer), loginSheetOpen: Boolean(!viewer && !checking) });
-    this.setAuthBlocked(!viewer);
+    this.setData({ user: viewer, identity: describeUser(viewer), authChecking: Boolean(checking && !viewer), loginSheetOpen: Boolean(!viewer && !checking && !useLoginPage) });
+    this.setAuthBlocked(!viewer && !useLoginPage);
+    if (useLoginPage) {
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+      if (pages[pages.length - 1]?.route !== 'pages/login/index') wx.navigateTo({ url: '/pages/login/index?from=profile' });
+    }
     if (viewer) {
       if (square.isBlocked?.(this.data.profileAccountId)) this.applyProfileBlock(true);
       const cached = users.getCachedPublicProfile(this.data.profileAccountId);

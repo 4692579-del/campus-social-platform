@@ -502,15 +502,20 @@ Page({
     const joinedText = user?.joinedMonth ? `${user.joinedMonth} 加入` :
       date && !Number.isNaN(date.getTime()) ? `${date.getFullYear()}年${date.getMonth() + 1}月 加入` : '';
     const likeCount = user && userService.getCachedUser()?._id === user._id ? square.cachedOwnStats?.()?.receivedLikes ?? '—' : '—';
+    const useLoginPage = !user && this._visible !== false && typeof wx.navigateTo === 'function';
     this.setData({
-      user, profileUser: user, identity: describeUser(user), isVerified, joinedText, authChecking: false, loginSheetOpen: !user,
+      user, profileUser: user, identity: describeUser(user), isVerified, joinedText, authChecking: false, loginSheetOpen: !user && !useLoginPage,
       coverFileID: user ? user.coverFileID || '' : '', coverFailed: false, coverRetry: Boolean(this._pendingCover),
       ...(this.data.likeCount !== likeCount ? { likeCount } : {}),
       followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—',
       certificationAction: user && user.certificationStatus === 'pending' ? '查看审核' :
         user && user.certificationStatus === 'rejected' ? '重新认证' : '去认证',
     });
-    this.setAuthBlocked(!user);
+    this.setAuthBlocked(!user && !useLoginPage);
+    if (useLoginPage) {
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+      if (pages[pages.length - 1]?.route !== 'pages/login/index') wx.navigateTo({ url: '/pages/login/index?from=profile' });
+    }
     this.measureProfileNavigation();
     this.refreshFollowPresentation();
     if (user) {
@@ -1046,11 +1051,12 @@ Page({
     this.stopProfileVideo();
     this._profileTabMenuMeasure = null;
     this.closePostPopover(true);
-    this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id });
+    this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
+      composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '' });
     this.syncNavigation();
   },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
     const user = userService.getCachedUser();
     if ((user && user._id) !== (this.data.user && this.data.user._id)) this.applyUser(user);
     if (event.detail.published) {

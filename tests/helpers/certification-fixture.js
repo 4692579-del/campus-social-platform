@@ -7,7 +7,7 @@ const application = (extra = {}) => ({ schoolName: '清华大学', realName: '�
   proofBase64, requestId: 'test-request-00000001', ...extra });
 
 function fixture(options = {}) {
-  const tables = new Map(['user_follows', 'users', 'account_ids', 'certification_applications', 'certification_reviews', 'square_posts', 'square_replies', 'square_interactions', 'square_reports', 'square_reply_children', 'square_comment_states', 'square_ai_jobs', ...(options.tables || [])].map(name => [name, new Map()]));
+  const tables = new Map(['user_follows', 'users', 'account_ids', 'certification_applications', 'certification_reviews', 'browsing_history', 'square_posts', 'square_replies', 'square_interactions', 'square_reports', 'square_reply_children', 'square_comment_states', 'square_ai_jobs', ...(options.tables || [])].map(name => [name, new Map()]));
   const uploads = [], proofRequests = [], queries = [], docReads = [];
   const hooks = { beforeTransaction: options.beforeTransaction };
   let tail = Promise.resolve(), transactionReads = 0;
@@ -68,7 +68,8 @@ function fixture(options = {}) {
             const rows = [...records.values()].filter(row => matches(row, condition));
             rows.sort((a, b) => {
               for (const [field, direction] of ordering) {
-                const difference = a[field] === b[field] ? 0 : a[field] < b[field] ? -1 : 1;
+                const aVal = a[field], bVal = b[field];
+                const difference = aVal === bVal ? 0 : aVal == null ? -1 : bVal == null ? 1 : aVal < bVal ? -1 : 1;
                 if (difference) return direction === 'desc' ? -difference : difference;
               }
               return 0;

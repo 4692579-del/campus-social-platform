@@ -144,8 +144,8 @@ Page({
   onLoggedIn() { this.syncViewer(); return this.loadActive(true); },
   applyUser() { this.syncViewer(); },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '' });
-    if (event.detail.published) { square.consumePublication(); this.loadActive(true); }
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    if (event.detail.published && !event.detail.edited) { square.consumePublication(); this.loadActive(true); }
   },
   back() {
     if (this._returning) return; this._returning = true;

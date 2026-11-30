@@ -1,0 +1,53 @@
+<view class="login-page">
+  <view class="login-header" style="height: {{navHeight}}px;">
+    <view class="login-nav" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <navigation-back class="login-back-anchor" disabled="{{loading}}" bind:back="goBack" />
+    </view>
+  </view>
+
+  <view class="login-brand">
+    <view class="login-logo-stage">
+      <view class="login-logo" aria-label="Cui">
+        <image class="login-logo-body" src="/images/login/cui-logo-body.svg" mode="scaleToFill" aria-hidden="true" />
+        <image class="login-logo-head" src="/images/login/cui-logo-head.svg" mode="scaleToFill" aria-hidden="true" />
+      </view>
+      <text class="login-tagline">荟萃于此 · 不止于此</text>
+    </view>
+  </view>
+
+  <view class="login-footer">
+    <view class="login-error-slot">
+      <text wx:if="{{error}}" class="login-error">{{error}}</text>
+    </view>
+    <view class="login-action-wrap">
+      <button
+        class="login-wechat-button"
+        hover-class="is-pressed"
+        hover-stay-time="100"
+        bindtap="login"
+        disabled="{{loading}}"
+        aria-label="微信登录"
+      >
+        <image class="login-wechat-icon" src="/images/login/wechat-icon.png" mode="aspectFit" aria-hidden="true" />
+        <text class="login-wechat-label">{{loading ? '正在登录…' : '微信登录'}}</text>
+      </button>
+    </view>
+    <view class="login-agreement {{agreementShaking ? 'is-shaking' : ''}}" bindanimationend="finishAgreementShake">
+      <view
+        class="login-agreement-check {{agreed ? 'is-checked' : ''}}"
+        bindtap="toggleAgreement"
+        aria-role="checkbox"
+        aria-checked="{{agreed}}"
+        aria-label="同意服务协议和隐私保护指引"
+      >
+        <view wx:if="{{agreed}}" class="login-agreement-tick"></view>
+      </view>
+      <view class="login-agreement-text">
+        <text bindtap="toggleAgreement">已阅读并同意</text>
+        <text class="login-agreement-link" data-doc="terms" catchtap="openAgreementDoc">《服务协议》</text>
+        <text bindtap="toggleAgreement">和</text>
+        <text class="login-agreement-link" data-doc="privacy" catchtap="openAgreementDoc">《隐私保护指引》</text>
+      </view>
+    </view>
+  </view>
+</view>

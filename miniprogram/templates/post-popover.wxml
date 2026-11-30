@@ -8,7 +8,7 @@
       <view class="post-popover-surface">
         <template is="dock-glass-surface" data="{{popover: true}}" />
         <view class="post-popover-items">
-          <button wx:for="{{options}}" wx:key="key" class="post-popover-option {{kind === 'platform' ? 'is-platform-option' : ''}} {{item.danger ? 'is-danger' : ''}} {{item.key === selectedKey ? 'is-selected' : ''}}" data-kind="{{kind}}" data-action="{{item.key}}" bindtap="onPostPopoverSelect" hover-class="post-popover-pressed" aria-role="menuitem" aria-current="{{item.key === selectedKey ? 'true' : 'false'}}">
+          <button wx:for="{{options}}" wx:key="key" class="post-popover-option {{kind === 'platform' ? 'is-platform-option' : ''}} {{item.danger ? 'is-danger' : ''}} {{item.key === selectedKey ? 'is-selected' : ''}}" data-kind="{{kind}}" data-action="{{item.key}}" bindtap="onPostPopoverSelect" hover-class="none" aria-role="menuitem" aria-current="{{item.key === selectedKey ? 'true' : 'false'}}">
             <image wx:if="{{item.icon}}" src="/images/interface/{{item.icon}}{{kind === 'platform' && item.key === selectedKey ? '-active' : ''}}.svg" mode="aspectFit" aria-hidden="true" />
             <text>{{item.label}}</text>
           </button>

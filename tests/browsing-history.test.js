@@ -41,31 +41,32 @@ test('侧栏打开历史时保留该账号原有展开状态', () => {
   assert.equal(page.canRestoreMenu({ _id: 'bob' }), false);
 });
 
-test('喜欢列表绑定真实会话，跳过失效和拉黑动态仍可继续分页', async () => {
+test('喜欢列表绑定真实会话，按点赞时间倒序排列并跳过失效和拉黑动态继续分页', async () => {
   const f = fixture();
   const alice = await f.login(), bob = await f.login(f.bob), blocked = await f.login(f.admin);
   const add = (number, authorId, status = 'published') => {
     const _id = postId(number);
-    f.squarePosts.set(_id, { _id, authorId, scope: 'square', status, content: '一条动态' });
+    f.squarePosts.set(_id, { _id, authorId, scope: 'square', status, content: '一条动态', createdAt: new Date(number * 1000) });
     return _id;
   };
-  const interact = (post, user, active = true, kind = 'like') => {
-    f.squareInteractions.set(post + user._id + kind, { userId: user._id, postId: post, kind, active });
+  const interact = (post, user, active = true, kind = 'like', likedAt = 0) => {
+    f.squareInteractions.set(post + user._id + kind, { userId: user._id, postId: post, kind, active, ...(likedAt ? { likedAt } : {}) });
   };
-  interact(add(1, bob._id, 'deleted'), alice);
-  interact(add(2, blocked._id), alice);
-  for (let index = 3; index <= 22; index++) interact(add(index, bob._id), alice);
-  interact(add(23, bob._id), alice, false);
-  interact(add(24, bob._id), alice, true, 'bookmark');
-  interact(add(25, alice._id), bob);
+  interact(add(1, bob._id, 'deleted'), alice, true, 'like', 30000);
+  interact(add(2, blocked._id), alice, true, 'like', 29000);
+  // 故意让发布更早的动态有更晚的点赞时间，验证按点赞时间而非发布时间排序。
+  for (let index = 3; index <= 22; index++) interact(add(index, bob._id), alice, true, 'like', (25 - index) * 1000);
+  interact(add(23, bob._id), alice, false, 'like', 40000);
+  interact(add(24, bob._id), alice, true, 'bookmark', 50000);
+  interact(add(25, alice._id), bob, true, 'like', 10000);
   assert.equal((await f.handle({ action: 'setSquareBlock', accountId: blocked.accountId, blocked: true }, f.alice)).success, true);
   const first = await f.handle({ action: 'listSquareLikedPosts', userId: bob._id }, f.alice);
   assert.equal(first.success, true, first.message);
-  assert.deepEqual(first.square.items.map(row => row._id), Array.from({ length: 18 }, (_, index) => postId(index + 3)));
+  assert.deepEqual(first.square.items.map(row => row._id), Array.from({ length: 17 }, (_, index) => postId(index + 3)));
   assert.equal(first.square.hasMore, true);
-  assert.equal(first.square.nextCursor, postId(20));
+  assert.equal(first.square.nextCursor, '20');
   const second = await f.handle({ action: 'listSquareLikedPosts', cursor: first.square.nextCursor }, f.alice);
-  assert.deepEqual(second.square.items.map(row => row._id), [postId(21), postId(22)]);
+  assert.deepEqual(second.square.items.map(row => row._id), [postId(20), postId(21), postId(22)]);
   assert.equal(second.square.hasMore, false);
   const bobsLikes = await f.handle({ action: 'listSquareLikedPosts' }, f.bob);
   assert.deepEqual(bobsLikes.square.items.map(row => row._id), [postId(25)]);
@@ -304,4 +305,138 @@ test('旧关键词的分页迟到只更新底层记录，当前结果保留新�
   await latest;
   assert.equal(page.data.searchKeyword, '乙');
   assert.deepEqual(visibleIds(page), [recent]);
+});
+
+test('云端浏览记录按真实账号严格隔离动态与用户历史，支持置顶、删除与清空防倒灌', async () => {
+  const f = fixture();
+  const alice = await f.login(), bob = await f.login(f.bob);
+  const p1 = postId(101), p2 = postId(102), p3 = postId(103);
+
+  const empty = await f.handle({ action: 'listBrowsingHistory', kind: 'visited', userId: bob._id }, f.alice);
+  assert.equal(empty.success, true);
+  assert.equal(empty.browsingHistory.exists, false);
+  assert.deepEqual(empty.browsingHistory.items, []);
+
+  assert.equal((await f.handle({ action: 'recordBrowsingHistory', kind: 'visited', targetId: p1 }, f.alice)).success, true);
+  assert.equal((await f.handle({ action: 'recordBrowsingHistory', kind: 'visited', targetId: p2 }, f.alice)).success, true);
+  assert.equal((await f.handle({ action: 'recordBrowsingHistory', kind: 'visited', targetId: p1 }, f.alice)).success, true);
+  assert.equal((await f.handle({ action: 'recordBrowsingHistory', kind: 'people', targetId: bob.accountId }, f.alice)).success, true);
+  assert.equal((await f.handle({ action: 'recordBrowsingHistory', kind: 'visited', targetId: p3 }, f.bob)).success, true);
+
+  const aliceVisited = await f.handle({ action: 'listBrowsingHistory', kind: 'visited' }, f.alice);
+  assert.deepEqual(aliceVisited.browsingHistory.items, [p1, p2]);
+  const alicePeople = await f.handle({ action: 'listBrowsingHistory', kind: 'people' }, f.alice);
+  assert.deepEqual(alicePeople.browsingHistory.items, [bob.accountId]);
+  const bobVisited = await f.handle({ action: 'listBrowsingHistory', kind: 'visited' }, f.bob);
+  assert.deepEqual(bobVisited.browsingHistory.items, [p3]);
+  const bobPeople = await f.handle({ action: 'listBrowsingHistory', kind: 'people' }, f.bob);
+  assert.deepEqual(bobPeople.browsingHistory.items, []);
+
+  const removed = await f.handle({ action: 'removeBrowsingHistory', kind: 'visited', targetIds: [p1, p2] }, f.alice);
+  assert.equal(removed.success, true);
+  assert.deepEqual(removed.browsingHistory.items, []);
+  // 清空后云端文档依然存在，首次批量迁移不会把旧本机记录倒灌回来。
+  const afterClear = await f.handle({ action: 'recordBrowsingHistory', kind: 'visited', targetIds: [p1] }, f.alice);
+  assert.equal(afterClear.success, true);
+  assert.deepEqual(afterClear.browsingHistory.items, []);
+
+  assert.equal((await f.handle({ action: 'listBrowsingHistory', kind: 'invalid' }, f.alice)).code, 'INVALID_HISTORY_KIND');
+  assert.equal((await f.handle({ action: 'recordBrowsingHistory', kind: 'people', targetId: 'bad' }, f.alice)).code, 'INVALID_HISTORY_TARGET');
+  assert.equal((await f.handle({ action: 'listBrowsingHistory', kind: 'visited' }, { openid: 'guest', env: 'test' })).code, 'NOT_REGISTERED');
+  assert.ok(alice._id && bob._id);
+});
+
+test('前端浏览记录支持云端同步、首次迁移本机历史与换设备恢复', async () => {
+  const f = fixture();
+  const alice = await f.login(), bob = await f.login(f.bob);
+  const p1 = postId(201), p2 = postId(202);
+  const makeApi = identity => ({
+    ...deviceStorage(),
+    cloud: { callFunction: async ({ name, data }) => ({ result: await f.handle(data, identity) }) },
+  });
+
+  // 设备 A 本机已有旧动态与用户记录，首次同步自动平滑迁移到云端。
+  const deviceA = makeApi(f.alice);
+  deviceA.setStorageSync(`cui:browsing-history:v1:${alice._id}:visited`, [p1, p2]);
+  deviceA.setStorageSync(`cui:browsing-history:v1:${alice._id}:people`, [bob.accountId]);
+  assert.deepEqual(await history.sync(alice._id, 'visited', deviceA), [p1, p2]);
+  assert.deepEqual(await history.sync(alice._id, 'people', deviceA), [bob.accountId]);
+
+  // 设备 B（全新空本机存储）登录同一账号，直接从云端恢复完整动态与用户浏览记录。
+  const deviceB = makeApi(f.alice);
+  assert.deepEqual(history.read(alice._id, 'visited', deviceB), []);
+  assert.deepEqual(await history.sync(alice._id, 'visited', deviceB), [p1, p2]);
+  assert.deepEqual(await history.sync(alice._id, 'people', deviceB), [bob.accountId]);
+  assert.deepEqual(history.read(alice._id, 'visited', deviceB), [p1, p2]);
+
+  // 设备 B 删除一条记录后，设备 A 再次同步立即同步删除。
+  assert.deepEqual(await history.removeCloud(alice._id, 'visited', [p1], deviceB), [p2]);
+  assert.deepEqual(await history.sync(alice._id, 'visited', deviceA), [p2]);
+
+  // 其他账号（Bob）完全看不到 Alice 的云端记录。
+  const bobDevice = makeApi(f.bob);
+  assert.deepEqual(await history.sync(bob._id, 'visited', bobDevice), []);
+  assert.deepEqual(await history.sync(bob._id, 'people', bobDevice), []);
+});
+
+test('喜欢页按点赞时间排序，取消点赞后留在当前页直到离开历史页才消失', async () => {
+  const olderPostLikedLater = postId(10), newerPostLikedEarlier = postId(20);
+  const state = new Map([
+    [olderPostLikedLater, { _id: olderPostLikedLater, content: '旧帖晚赞', liked: true, likeCount: 3, likedAt: 2000 }],
+    [newerPostLikedEarlier, { _id: newerPostLikedEarlier, content: '新帖早赞', liked: true, likeCount: 5, likedAt: 1000 }],
+  ]);
+  let definition, account = { _id: 'alice' };
+  const users = { getCachedUser: () => account, searchSessionKey: () => account?._id || 'guest', getCachedPublicProfile: () => null, getPublicProfile: async () => null };
+  const square = {
+    detail: async id => state.get(id) || null,
+    listLikedPosts: async () => ({
+      items: [...state.values()].filter(row => row.liked).sort((a, b) => b.likedAt - a.likedAt),
+      hasMore: false, nextCursor: '',
+    }),
+    cachedPost: id => state.get(id) || null,
+    visiblePosts: rows => rows,
+    isBlocked: () => false,
+  };
+  const actions = Object.fromEntries(['closeComments', 'closePostPopover', 'closeUnfollowPrompt', 'startPostUpdates', 'stopPostUpdates', 'commentsUsingNativeMedia'].map(key => [key, () => {}]));
+  actions.reactPost = async function (event) {
+    const id = event.detail.id, row = state.get(id);
+    const updated = { ...row, liked: !row.liked, likeCount: row.likeCount + (row.liked ? -1 : 1) };
+    state.set(id, updated);
+    const index = this.data.posts.findIndex(item => item._id === id);
+    if (index >= 0) this.setData({ [`posts[${index}].liked`]: updated.liked, [`posts[${index}].likeCount`]: updated.likeCount });
+  };
+  const mods = { user: users, square, 'browsing-history': history, 'post-actions': actions, 'login-gate': {},
+    'post-view': require('../miniprogram/utils/post-view'), 'post-image-layout': require('../miniprogram/utils/post-image-layout'),
+    'label-indicator': require('../miniprogram/utils/label-indicator'), 'dock-transparency': require('../miniprogram/utils/dock-transparency') };
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/history/index.js', 'utf8'), {
+    Page(value) { definition = value; },
+    require(name) { return mods[name.split('/').pop()]; },
+    getCurrentPages: () => [page],
+    wx: { ...deviceStorage(), nextTick: fn => fn(), navigateBack() {}, hideKeyboard() {} },
+    Date, setTimeout, clearTimeout,
+  });
+  const page = { ...definition, data: structuredClone(definition.data), setData(values, done) { applyPageData(this.data, values); done?.(); } };
+  page.onLoad();
+  await page.onShow();
+  await page.selectTab({ currentTarget: { dataset: { index: 2 } } });
+  // 按点赞时间倒序排列，而不是按 _id 或发布时间。
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [olderPostLikedLater, newerPostLikedEarlier]);
+
+  // 取消点赞后不立即消失，保持原位并更新点赞态。
+  await page.reactPost({ detail: { id: olderPostLikedLater, kind: 'like' } });
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [olderPostLikedLater, newerPostLikedEarlier]);
+  assert.equal(page.data.posts[0].liked, false);
+  assert.equal(page.data.posts[0].likeCount, 2);
+
+  // 在历史页内切到其他标签再切回喜欢，仍保留刚才取消点赞的动态。
+  await page.selectTab({ currentTarget: { dataset: { index: 0 } } });
+  await page.selectTab({ currentTarget: { dataset: { index: 2 } } });
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [olderPostLikedLater, newerPostLikedEarlier]);
+  assert.equal(page.data.posts[0].liked, false);
+
+  // 离开历史页（跳转其他页返回或退出重进）后才消失。
+  page._openingPost = true;
+  page.onHide();
+  await page.onShow();
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [newerPostLikedEarlier]);
 });

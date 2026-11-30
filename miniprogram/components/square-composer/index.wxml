@@ -7,8 +7,9 @@
   <view class="compose-sheet" style="top: {{sheetTop}}px; height: {{viewportHeight - sheetTop - keyboardHeight}}px; --keyboard-motion-duration: {{keyboardMotionMs}}ms;" aria-role="dialog" aria-modal="true" aria-label="发布动态">
     <view class="compose-header" catchtouchmove="stopMenuEvent">
       <button class="compose-cancel" bindtap="cancel" disabled="{{publishing || savingDraft || choosingImages}}">取消</button>
-      <text class="compose-title">发布动态</text>
-      <button class="compose-save-draft" bindtap="saveAndClose" disabled="{{publishing || savingDraft || choosingImages || (!count && !images.length && !quotePostId)}}" aria-label="保存草稿并收起"><image src="/images/interface/file-lines.svg" mode="aspectFit" /></button>
+      <text class="compose-title">{{editingPostId ? '编辑动态' : '发布动态'}}</text>
+      <button wx:if="{{!editingPostId}}" class="compose-save-draft" bindtap="saveAndClose" disabled="{{publishing || savingDraft || choosingImages || (!count && !images.length && !quotePostId)}}" aria-label="保存草稿并收起"><image src="/images/interface/file-lines.svg" mode="aspectFit" /></button>
+      <view wx:else class="compose-save-draft" aria-hidden="true"></view>
     </view>
     <view class="compose-body {{quotePostId ? 'is-quoted' : ''}} {{panel === 'destination' ? 'has-destination-menu' : ''}}"><view class="compose-body-inner {{quotePostId ? 'has-quote' : ''}}">
       <view class="compose-author">
@@ -22,7 +23,7 @@
                 <template is="dock-glass-surface" data="{{popover: true}}" />
                 <view class="post-popover-items">
                   <view class="compose-destination-heading">发布到...</view>
-                  <button class="post-popover-option is-selected" bindtap="closePanel" disabled="{{settingsMenuClosing}}" hover-class="post-popover-pressed" aria-role="menuitem" aria-current="true">动态广场</button>
+                  <button class="post-popover-option is-selected" bindtap="closePanel" disabled="{{settingsMenuClosing}}" hover-class="none" aria-role="menuitem" aria-current="true">动态广场</button>
                   <button class="post-popover-option is-unavailable" disabled="{{true}}" hover-class="none" aria-role="menuitem" aria-disabled="true">校园圈</button>
                 </view>
               </view>
@@ -34,7 +35,7 @@
         <textarea class="compose-textarea" wx:if="{{editorReady}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{!!quotePostId}}" bindtouchstart="editorTouchStart" disable-default-padding="{{!!quotePostId}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || loginSheetOpen || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
       </view>
       <scroll-view class="compose-attachments {{quotePostId ? 'has-quote' : ''}}" scroll-y="{{!!quotePostId}}" enhanced show-scrollbar="{{false}}">
-      <view wx:if="{{quotePostId}}" class="compose-inline-quote"><quote-card quote="{{quote}}" removable disabled="{{publishing || savingDraft || choosingImages}}" bind:remove="removeQuote" /><view wx:if="{{quoteError}}" class="compose-quote-error">{{quoteError}}<button bindtap="retryQuote">重试</button></view></view>
+      <view wx:if="{{quotePostId}}" class="compose-inline-quote"><quote-card quote="{{quote}}" removable="{{!editingPostId}}" disabled="{{publishing || savingDraft || choosingImages}}" bind:remove="removeQuote" /><view wx:if="{{quoteError}}" class="compose-quote-error">{{quoteError}}<button bindtap="retryQuote">重试</button></view></view>
       <scroll-view wx:if="{{images.length}}" class="compose-selected-images" scroll-x enhanced show-scrollbar="{{false}}">
         <view class="selected-image-strip">
           <view wx:for="{{images}}" wx:key="key" class="selected-image">
@@ -84,15 +85,15 @@
             <view class="post-popover-surface">
               <template is="dock-glass-surface" data="{{popover: true}}" />
               <view class="post-popover-items">
-                <button class="post-popover-option" data-panel="options" bindtap="openPanel" disabled="{{settingsMenuClosing}}" hover-class="post-popover-pressed" aria-role="menuitem"><image src="/images/interface/shield-check.svg" mode="aspectFit" aria-hidden="true" /><text>权限设置</text></button>
-                <button class="post-popover-option" data-panel="declaration" bindtap="openPanel" disabled="{{settingsMenuClosing}}" hover-class="post-popover-pressed" aria-role="menuitem"><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /><text>添加内容声明</text></button>
+                <button class="post-popover-option" data-panel="options" bindtap="openPanel" disabled="{{settingsMenuClosing}}" hover-class="none" aria-role="menuitem"><image src="/images/interface/shield-check.svg" mode="aspectFit" aria-hidden="true" /><text>权限设置</text></button>
+                <button class="post-popover-option" data-panel="declaration" bindtap="openPanel" disabled="{{settingsMenuClosing}}" hover-class="none" aria-role="menuitem"><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /><text>添加内容声明</text></button>
               </view>
             </view>
           </view>
         </view>
         <view class="compose-tools-divider" aria-hidden="true"></view>
         <view class="compose-media"><button class="choose-image-button" bindtap="choosePostImages" disabled="{{publishing || savingDraft || choosingImages}}" aria-label="从相册选择图片或视频，也可拍照"><image src="/images/interface/comment-image.svg" mode="aspectFit" /></button><button class="choose-image-button emoji-trigger {{emojiOpen ? 'is-active' : ''}}" catchtap="toggleEmoji" disabled="{{publishing || savingDraft || choosingImages || !editorReady || !user}}" aria-label="表情" aria-expanded="{{emojiOpen}}"><image src="/images/interface/comment-sticker.svg" mode="aspectFit" /></button><view><image src="/images/interface/comment-gif.svg" mode="aspectFit" /></view></view>
-        <view class="compose-submit"><view class="compose-progress-anchor"><view wx:if="{{limitHintVisible}}" class="compose-limit-hint" aria-role="alert">已达到输入上限</view><view class="compose-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#4775fa'}} 0deg, {{countWarning ? '#e44646' : '#4775fa'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，含空格和标点，上限150字'}}"><view><text class="compose-remaining">{{countWarning ? remainingCount : ''}}</text></view></view></view><button class="publish-button" bindtap="publish" loading="{{publishing}}" disabled="{{!canPublish || publishing || savingDraft || choosingImages || !user || loginSheetOpen}}">{{publishing ? (uploadDone < uploadTotal ? '上传中' : publishingVideo ? '处理中' : '发布中') : '发布'}}</button></view>
+        <view class="compose-submit"><view class="compose-progress-anchor"><view wx:if="{{limitHintVisible}}" class="compose-limit-hint" aria-role="alert">已达到输入上限</view><view class="compose-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#4775fa'}} 0deg, {{countWarning ? '#e44646' : '#4775fa'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，含空格和标点，上限150字'}}"><view><text class="compose-remaining">{{countWarning ? remainingCount : ''}}</text></view></view></view><button class="publish-button {{editingPostId ? 'is-edit' : ''}}" bindtap="publish" loading="{{publishing}}" disabled="{{!canPublish || publishing || savingDraft || choosingImages || !user || loginSheetOpen}}">{{publishing ? (uploadDone < uploadTotal ? '上传中' : publishingVideo ? '处理中' : '发布中') : (editingPostId ? '重新发布' : '发布')}}</button></view>
       </view>
       <template wx:if="{{emojiOpen}}" is="emoji-picker" data="{{choices: emojiChoices}}" />
     </view>
@@ -118,10 +119,10 @@
   </view>
   <view wx:if="{{exitConfirmVisible}}" class="compose-exit-layer" catchtouchmove="stopMenuEvent">
     <view class="compose-exit-backdrop" catchtap="stopMenuEvent"></view>
-    <view class="compose-exit-dialog" aria-role="dialog" aria-modal="true" aria-label="是否保存当前动态为草稿" catchtap="stopMenuEvent">
+    <view class="compose-exit-dialog" aria-role="dialog" aria-modal="true" aria-label="{{editingPostId ? '是否放弃当前修改' : '是否保存当前动态为草稿'}}" catchtap="stopMenuEvent">
       <view wx:if="{{error}}" class="compose-exit-error" aria-role="alert">{{error}}</view>
-      <button class="exit-save" bindtap="saveAndClose" loading="{{savingDraft}}" disabled="{{savingDraft}}">{{savingDraft ? '正在保存…' : '保存为草稿'}}</button>
-      <button class="exit-discard" bindtap="discardAndClose" disabled="{{savingDraft}}">不保存</button>
+      <button wx:if="{{!editingPostId}}" class="exit-save" bindtap="saveAndClose" loading="{{savingDraft}}" disabled="{{savingDraft}}">{{savingDraft ? '正在保存…' : '保存为草稿'}}</button>
+      <button class="exit-discard" bindtap="discardAndClose" disabled="{{savingDraft}}">{{editingPostId ? '放弃修改' : '不保存'}}</button>
       <button class="exit-continue" bindtap="continueEditing" disabled="{{savingDraft}}">继续编辑</button>
     </view>
   </view>

@@ -535,6 +535,7 @@ async function call(action, data = {}, authenticated = false) {
         ['processSquareAIReply', 'optimizeSquareContent', 'translateNews'].includes(action) ? 'AI 服务需要更新，请重新部署整个 userService' : action === 'listSquareAlbum' ? '相册服务需要更新，请重新部署 userService 云函数' :
         action === 'listSquareVideos' ? '视频服务需要更新，请重新部署 userService 云函数' :
         action === 'listSquareLikedPosts' ? '喜欢列表服务尚未更新' :
+        action === 'editSquarePost' ? '编辑动态服务尚未更新' :
         action === 'reportSquareUser' ? '用户举报服务需要更新，请重新部署 userService 云函数' :
         action === 'setSquareBlock' ? '拉黑服务需要更新，请重新部署 userService 云函数' :
         ['listSquareReplyChildren', 'setSquareCommentState', 'listSquareOwnReplies', 'getSquareReplyContext'].includes(action) ? '评论服务需要更新，请重新部署 userService 云函数' : '动态广场暂时无法连接，请稍后重试'), { code: result && result.code });
@@ -656,7 +657,7 @@ function listLikedPosts({ cursor = '' } = {}) {
     if (blockVersion !== blockRevision) throw Object.assign(new Error('拉黑关系已更新，请刷新'), { code: 'BLOCK_CHANGED' });
     const items = visiblePosts(result.items.filter(post => !deleted.has(post._id)).map(post => {
       const local = posts.get(post._id);
-      const current = pendingLike(local && before.get(post._id) !== revisions.get(post._id) ? previewPost(local) : post);
+      const current = pendingLike(local && before.get(post._id) !== revisions.get(post._id) ? { ...previewPost(local), likedAt: post.likedAt } : post);
       if (before.get(post._id) === revisions.get(post._id) && !likeWrites.has(post._id)) {
         posts.set(post._id, { ...current, content: current.fullContent || current.content, truncated: false });
         postTimes.set(post._id, Date.now());
@@ -826,6 +827,25 @@ async function publish(content, requestId, images = [], declaration = 'none', qu
     if (cached) cached.time = 0;
   }
   published = true;
+  return result.post;
+}
+async function editPost(id, content, images = [], declaration = 'none', media) {
+  session();
+  if (!/^p_[a-f0-9]{40}$/.test(id || '')) throw new Error('动态参数无效');
+  const result = await call('editSquarePost', {
+    post: {
+      postId: id,
+      content,
+      ...(media ? { media } : { images }),
+      declaration,
+    },
+  }, true);
+  revisions.set(result.post._id, ++mutation);
+  // 原位更新所有已缓存列表与详情，不改变动态排序位置。
+  updatePost(result.post, false);
+  if (albumFeed) albumFeed.time = 0;
+  const cachedVideos = profileVideos.get('');
+  if (cachedVideos) { videosRevision++; cachedVideos.time = 0; }
   return result.post;
 }
 function album({ force = false, offset = 0 } = {}) {
@@ -1143,4 +1163,4 @@ async function reportPost(id, reason) {
   return call('reportSquarePost', { postId: id, reason }, true);
 }
 function consumePublication() { session(); const value = published; published = false; return value; }
-module.exports = { cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, detail, listReplies, listChildren, commentState, publish, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+module.exports = { cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

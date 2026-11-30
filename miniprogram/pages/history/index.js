@@ -102,6 +102,7 @@ Page({
     this.clearVisitPress();
     this.finishVisitRemoval(this._visitRemoval);
     this.closeVisitManagement();
+    if (this._openingPost || this._openingAuthor) this._retainedUnlikedIds?.clear();
     this.stopPostUpdates();
     if (!this.commentsUsingNativeMedia()) this.closeComments();
     const changes = {};
@@ -114,6 +115,7 @@ Page({
     this.prepareReturn();
     this._unloaded = true;
     this._authVersion = (this._authVersion || 0) + 1;
+    this._retainedUnlikedIds?.clear();
     this.onHide();
   },
   applyUser() {
@@ -128,6 +130,7 @@ Page({
       this._visitedRows = [];
       this._peopleRows = [];
       this._likedRows = [];
+      this._retainedUnlikedIds = new Set();
       this._searchDraft = '';
       this.cancelHistorySearch();
       this._visitMenu = null;
@@ -286,14 +289,31 @@ Page({
     }
   },
   async visitPage(kind, ownerId, previous, append, current) {
-    const ids = append ? previous.ids : history.read(ownerId, kind, wx);
-    const offset = append ? previous.offset : 0;
-    const end = Math.min(ids.length, append ? offset + pageSize : Math.max(pageSize, previous.offset || 0));
     const rowId = kind === 'visited' ? '_id' : 'accountId';
     if (!append && !this.data.state[kind].ready) {
-      const cached = ids.slice(0, end).map(id => kind === 'visited' ? square.cachedPost(id) : users.getCachedPublicProfile(id));
+      const localIds = history.read(ownerId, kind, wx);
+      const previewEnd = Math.min(localIds.length, Math.max(pageSize, previous.offset || 0));
+      const cached = localIds.slice(0, previewEnd).map(id => kind === 'visited' ? square.cachedPost(id) : users.getCachedPublicProfile(id));
       this.showRows(kind, cached.filter(kind === 'visited' ? Boolean : profileVisible));
     }
+    let ids;
+    const hasCloud = Boolean(wx && wx.cloud && typeof wx.cloud.callFunction === 'function');
+    if (append) {
+      ids = previous.ids;
+    } else if (hasCloud && typeof history.sync === 'function') {
+      try {
+        ids = await history.sync(ownerId, kind, wx);
+      } catch (error) {
+        const localIds = history.read(ownerId, kind, wx);
+        if (!localIds.length && !this.rowsFor(kind).length) throw error;
+        ids = localIds;
+      }
+      if (!current()) return { rows: [], ids: [], offset: 0, more: false };
+    } else {
+      ids = history.read(ownerId, kind, wx);
+    }
+    const offset = append ? previous.offset : 0;
+    const end = Math.min(ids.length, append ? offset + pageSize : Math.max(pageSize, previous.offset || 0));
     const rows = append ? [...this.rowsFor(kind)] : [];
     for (let start = offset; start < end && current(); start += 6) {
       const found = await Promise.all(ids.slice(start, Math.min(start + 6, end)).map(id => this.lookup(kind, id)));
@@ -314,11 +334,20 @@ Page({
       more = result.hasMore;
       pageCount++;
     } while (current() && more && pageCount < limit);
-    const byId = new Map(rows.map(row => [row._id, row]));
-    // 保留本页正在保存的点赞操作，失败时共用动作能够恢复原来的卡片和爱心。
-    for (const row of this.data.posts) if (this._likeClicks?.has(row._id)) byId.set(row._id, row);
-    const visible = square.visiblePosts([...byId.values()].sort((a, b) => a._id.localeCompare(b._id)));
-    return { rows: visible.filter(row => this._likeClicks?.has(row._id) || (square.cachedPost(row._id)?.liked ?? row.liked)),
+    const byId = new Map();
+    for (const row of rows) if (!byId.has(row._id)) byId.set(row._id, row);
+    // 保留本页正在保存的点赞操作，以及本页取消点赞后暂留的卡片（离开历史页后再移除）。
+    const retained = this._retainedUnlikedIds;
+    for (const row of this._likedRows) {
+      if ((this._likeClicks?.has(row._id) || retained?.has(row._id)) && !byId.has(row._id)) {
+        const latest = square.cachedPost(row._id);
+        byId.set(row._id, latest ? { ...row, ...latest, likedAt: row.likedAt } : row);
+      }
+    }
+    for (const row of this.data.posts) if (this._likeClicks?.has(row._id) && !byId.has(row._id)) byId.set(row._id, row);
+    const ordered = [...byId.values()].sort((a, b) => (Number(b.likedAt) || 0) - (Number(a.likedAt) || 0));
+    const visible = square.visiblePosts(ordered);
+    return { rows: visible.filter(row => this._likeClicks?.has(row._id) || retained?.has(row._id) || (square.cachedPost(row._id)?.liked ?? row.liked)),
       cursor, pageCount, more };
   },
   load(kind, append = false) {
@@ -414,8 +443,11 @@ Page({
   },
   startVisitManagement() {
     let ids;
-    try { ids = this.data.searchKeyword ? this.matchingRows('visited').map(row => row._id) : history.read(this.data.user._id, 'visited', wx); }
-    catch (_) { wx.showToast({ title: '浏览记录读取失败', icon: 'none' }); return; }
+    try {
+      ids = this.data.searchKeyword
+        ? this.matchingRows('visited').map(row => row._id)
+        : (this._pages?.visited?.ids || history.read(this.data.user._id, 'visited', wx));
+    } catch (_) { wx.showToast({ title: '浏览记录读取失败', icon: 'none' }); return; }
     if (!ids.length) return;
     this._managedVisitIds = ids;
     this.setData({ ...clearVisitSelection(), managingVisits: true });
@@ -437,21 +469,33 @@ Page({
     if (this.data.managingVisits && this.data.selectedVisitCount) this.removeVisits(Object.keys(this.data.selectedVisits));
   },
   removeVisits(ids) {
-    if (!this.canManageVisits() || this._visitRemoval) return;
-    const remaining = history.remove(this.data.user._id, 'visited', ids, wx);
-    if (!remaining) { wx.showToast({ title: '删除失败，请重试', icon: 'none' }); return; }
+    if (!this.canManageVisits() || this._visitRemoval || this._visitDeleting) return;
+    const ownerId = this.data.user._id, session = this._session;
+    const applyRemoved = remaining => {
+      if (this._unloaded || !this._visible || session !== users.searchSessionKey()) return;
+      if (!remaining) { wx.showToast({ title: '删除失败，请重试', icon: 'none' }); return; }
 
-    // 失效未完成的分页，按删除后的记录重新对齐已读取的前缀。
-    delete this._requests.visited;
-    const previous = this._pages.visited;
-    const consumed = new Set(previous?.ids?.slice(0, previous.offset));
-    let offset = 0;
-    while (offset < remaining.length && consumed.has(remaining[offset])) offset++;
-    const more = offset < remaining.length;
-    this._pages.visited = { ids: remaining, offset, more };
-    this.setStatus('visited', { ready: true, loading: false, more, error: '' });
-    const motion = this._visitRemoval = { remaining: new Set(remaining), session: this._session, more };
-    this.animateVisitRemoval(motion);
+      // 失效未完成的分页，按删除后的记录重新对齐已读取的前缀。
+      delete this._requests.visited;
+      const previous = this._pages.visited;
+      const consumed = new Set(previous?.ids?.slice(0, previous.offset));
+      let offset = 0;
+      while (offset < remaining.length && consumed.has(remaining[offset])) offset++;
+      const more = offset < remaining.length;
+      this._pages.visited = { ids: remaining, offset, more };
+      this.setStatus('visited', { ready: true, loading: false, more, error: '' });
+      const motion = this._visitRemoval = { remaining: new Set(remaining), session: this._session, more };
+      this.animateVisitRemoval(motion);
+    };
+    const hasCloud = Boolean(wx && wx.cloud && typeof wx.cloud.callFunction === 'function');
+    if (!hasCloud || typeof history.removeCloud !== 'function') {
+      applyRemoved(history.remove(ownerId, 'visited', ids, wx));
+      return;
+    }
+    this._visitDeleting = true;
+    return history.removeCloud(ownerId, 'visited', ids, wx)
+      .finally(() => { this._visitDeleting = false; })
+      .then(applyRemoved);
   },
   animateVisitRemoval(motion) {
     const finish = () => this.finishVisitRemoval(motion);
@@ -511,11 +555,20 @@ Page({
     await postActions.reactPost.call(this, event);
     if (this._unloaded || !this._visible || session !== users.searchSessionKey() || this._likeClicks?.has(id)) return;
     const post = square.cachedPost(id);
-    if (post && !post.liked) this.showRows('likes', this._likedRows.filter(row => row._id !== id));
+    if (post && this._likedRows.some(row => row._id === id)) {
+      if (post.liked) this._retainedUnlikedIds.delete(id);
+      else this._retainedUnlikedIds.add(id);
+      this._likedRows = this._likedRows.map(row => row._id === id ? { ...row, ...post, likedAt: row.likedAt } : row);
+    }
     if (post && this._visitedRows.some(row => row._id === id)) this.showRows('visited', this._visitedRows.map(row => row._id === id ? post : row));
   },
-  closeComposer() {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '' });
+  closeComposer(event) {
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    if (event?.detail?.edited) {
+      this._likedRows = this._likedRows.map(row => { const latest = square.cachedPost(row._id); return latest ? { ...latest, likedAt: row.likedAt } : row; });
+      this._visitedRows = this._visitedRows.map(row => square.cachedPost(row._id) || row);
+      this.renderHistoryRows('visited');
+    }
   },
   prepareReturn() {
     if (this._returnPrepared) return true;

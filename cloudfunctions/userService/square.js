@@ -23,7 +23,7 @@ const tableFor = (id, table) => isNewsId(id) ? table.replace(/^square_/, 'news_'
 const SQUARE_ACTIONS = ['getSquareOwnStats', 'listSquarePosts', 'listSquareAlbum', 'getSquarePost', 'publishSquarePost', 'setSquareReaction', 'listSquareReplies', 'listSquareReplyChildren', 'setSquareCommentState', 'publishSquareReply', 'processSquareAIReply', 'deleteSquarePost', 'reportSquarePost', 'deleteSquareReply', 'reportSquareReply', 'optimizeSquareContent'];
 const REPORT_REASONS = ['spam', 'illegal', 'sexual', 'abuse', 'other'];
 SQUARE_ACTIONS.push('listSquareOwnReplies', 'getSquareReplyContext', 'getSquarePublication');
-SQUARE_ACTIONS.push('listSquareLikedPosts');
+SQUARE_ACTIONS.push('listSquareLikedPosts', 'editSquarePost');
 const DECLARATIONS = ['none', 'ai', 'opinion', 'repost', 'fiction', 'marketing'];
 const SQUARE_CODES = ['INVALID_POST', 'POST_NOT_FOUND', 'CONTENT_REJECTED', 'CONTENT_CHECK_UNAVAILABLE', 'REQUEST_CONFLICT', 'INVALID_IMAGES', 'IMAGE_UPLOAD_UNAVAILABLE', ...POLISH_CODES];
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -213,8 +213,9 @@ function createSquareService(db, options = {}) {
       viewer ? posts.aggregate().match({ scope: 'square', status: 'published', authorId: viewer._id,
         quotePostId: db.command.in(rows.map(row => row._id)) }).group({ _id: '$quotePostId' }).end().then(result => new Set(result.list.map(row => row._id))) : Promise.resolve(new Set())]);
     return rows.map(row => ({ _id: row._id, content: preview ? Array.from(row.content).slice(0, 280).join('') : row.content,
-      ...(preview ? { fullContent: row.content } : {}), images: row.images || [], ...(row.media ? { media: row.media } : {}), declaration: DECLARATIONS.includes(row.declaration) ? row.declaration : 'none',
+      ...(preview ? { fullContent: row.content } : {}), images: row.images || [], ...(row.media && row.media.length ? { media: row.media } : {}), declaration: DECLARATIONS.includes(row.declaration) ? row.declaration : 'none',
       truncated: preview && Array.from(row.content).length > 280, author: authors.get(row.authorId), createdAt: row.createdAt,
+      ...(row.editedAt ? { editedAt: row.editedAt } : {}),
       ...(row.quotePostId ? { quotePostId: row.quotePostId, quote: quotes.get(row._id) } : {}), quoteCount: Math.max(0, row.quoteCount || 0), quoteVersion: row.quoteVersion || 0,
       likeCount: row.likeCount || 0, replyCount: row.replyCount || 0, repostCount: 0,
       isOwn: Boolean(viewer && viewer._id === row.authorId),
@@ -380,19 +381,24 @@ function createSquareService(db, options = {}) {
     active(user);
     if (action === 'listSquareLikedPosts') {
       const cursor = event.cursor === undefined ? '' : event.cursor;
-      if (typeof cursor !== 'string' || (cursor && !/^p_[a-f0-9]{40}$/.test(cursor))) fail('INVALID_POST', '分页参数不正确');
+      if (typeof cursor !== 'string' || (cursor && !/^[1-9][0-9]{0,5}$/.test(cursor))) fail('INVALID_POST', '分页参数不正确');
+      const offset = cursor ? Number(cursor) : 0;
       const pageSize = 20;
-      const { data: states } = await reactions.where({ userId: user._id, active: true,
-        ...(cursor ? { postId: db.command.gt(cursor) } : {}) }).orderBy('postId', 'asc').limit(pageSize + 1).get();
+      const { data: states } = await reactions.where({ userId: user._id, active: true })
+        .orderBy('likedAt', 'desc').orderBy('postId', 'desc').skip(offset).limit(pageSize + 1).get();
       const hasMore = states.length > pageSize;
       // 游标按已读的点赞记录推进，即使本页动态已被删除或不可见。
-      const nextCursor = hasMore ? states[pageSize - 1].postId : '';
-      const ids = states.slice(0, pageSize).filter(row => row.kind === 'like').map(row => row.postId);
+      const nextCursor = hasMore ? String(offset + pageSize) : '';
+      const likedStates = states.slice(0, pageSize).filter(row => row.kind === 'like');
+      const likedAtById = new Map(likedStates.map(row => [row.postId, Number(row.likedAt) || 0]));
+      const ids = likedStates.map(row => row.postId);
       if (!ids.length) return { items: [], hasMore, nextCursor };
       const { data: rows } = await posts.where({ _id: db.command.in(ids), scope: 'square', status: 'published' }).limit(pageSize).get();
       const visibleRows = await excludeBlockedPosts(rows, user);
       const byId = new Map(visibleRows.map(row => [row._id, row]));
-      const items = (await present(ids.map(id => byId.get(id)).filter(Boolean), user, true)).filter(row => row.liked);
+      const items = (await present(ids.map(id => byId.get(id)).filter(Boolean), user, true))
+        .filter(row => row.liked)
+        .map(row => ({ ...row, likedAt: likedAtById.get(row._id) || 0 }));
       return { items, hasMore, nextCursor };
     }
     if (action === 'getSquarePublication') {
@@ -570,6 +576,106 @@ function createSquareService(db, options = {}) {
       });
       return { reportId, alreadyReported };
     }
+    if (action === 'editSquarePost') {
+      const input = event.post;
+      if (!input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_POST', '编辑页面需要更新，请重新编译后重试');
+      if (Object.keys(input).some(key => !['postId', 'content', 'images', 'media', 'declaration'].includes(key))) fail('INVALID_POST', '编辑参数不正确，请重新打开编辑页');
+      const id = postId(input.postId);
+      if (isNewsId(id)) fail('INVALID_POST', '该动态不支持编辑');
+      const existing = visible((await posts.doc(id).get()).data, id);
+      if (existing.authorId !== user._id) fail('FORBIDDEN', '只能编辑自己发布的动态');
+      const declaration = input.declaration !== undefined ? input.declaration : (DECLARATIONS.includes(existing.declaration) ? existing.declaration : 'none');
+      if (!DECLARATIONS.includes(declaration)) fail('INVALID_POST', '请选择有效的内容声明');
+      if (input.media !== undefined && input.images !== undefined) fail('INVALID_MEDIA', '请使用同一组媒体文件发布');
+      const existingImages = new Set([
+        ...(existing.images || []),
+        ...((existing.media || []).filter(item => item && item.type === 'image').map(item => item.fileID)),
+      ]);
+      const existingVideos = new Map((existing.media || []).filter(item => item && item.type === 'video').map(item => [item.fileID, item]));
+      const rawItems = input.media !== undefined
+        ? (Array.isArray(input.media) ? input.media : fail('INVALID_MEDIA', '动态媒体参数不正确'))
+        : input.images !== undefined
+          ? (Array.isArray(input.images) ? input.images.map(fileID => ({ type: 'image', fileID })) : fail('INVALID_IMAGES', '图片参数不正确'))
+          : (existing.media && existing.media.length ? existing.media : (existing.images || []).map(fileID => ({ type: 'image', fileID })));
+      if (rawItems.length > 3) fail('INVALID_MEDIA', '图片和视频合计最多 3 个');
+      const seenFiles = new Set(), plan = [], newImageUploads = [], newMediaUploads = [];
+      for (const item of rawItems) {
+        if (!item || typeof item !== 'object' || !['image', 'video'].includes(item.type) || typeof item.fileID !== 'string' || !item.fileID) {
+          fail('INVALID_MEDIA', '动态媒体参数不正确');
+        }
+        if (seenFiles.has(item.fileID)) fail('INVALID_MEDIA', '请勿重复提交相同的媒体文件');
+        seenFiles.add(item.fileID);
+        if (item.type === 'image' && existingImages.has(item.fileID)) {
+          plan.push({ kind: 'existing-image', fileID: item.fileID });
+        } else if (item.type === 'video' && existingVideos.has(item.fileID)) {
+          plan.push({ kind: 'existing-video', item: existingVideos.get(item.fileID) });
+        } else if (item.type === 'image') {
+          imageFiles([item.fileID], user, identity, 3);
+          newImageUploads.push(item.fileID);
+          plan.push({ kind: 'new-image', fileID: item.fileID });
+        } else {
+          const [validated] = postMedia([item], user, identity);
+          newMediaUploads.push(validated);
+          plan.push({ kind: 'new-video', item: validated });
+        }
+      }
+      if (typeof input.content === 'string' && Array.from(input.content).length > 150) fail('INVALID_POST', '最多输入150字（含空格和标点）');
+      const hasMedia = plan.length > 0;
+      const content = (hasMedia || existing.quotePostId) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, 150);
+      if (content) await checked(content, identity);
+      let processedImages = [];
+      if (newImageUploads.length) {
+        if (!options.processSquareImages) fail('IMAGE_UPLOAD_UNAVAILABLE', '图片发布服务尚未更新，请重新部署 userService');
+        try { processedImages = await options.processSquareImages(newImageUploads, { userId: user._id, postId: id, identity }); }
+        catch (error) {
+          if (error.code === 'INVALID_IMAGES') throw error;
+          fail('IMAGE_UPLOAD_UNAVAILABLE', '图片保存失败，请稍后重试');
+        }
+        if (!Array.isArray(processedImages) || processedImages.length !== newImageUploads.length ||
+            processedImages.some(file => typeof file !== 'string' || !file.startsWith(`cloud://${identity.env}.`))) {
+          fail('IMAGE_UPLOAD_UNAVAILABLE', '图片保存未确认，请重试');
+        }
+      }
+      const images = [], media = [];
+      let newImageIndex = 0;
+      const context = { userId: user._id, postId: id, identity };
+      const deadline = Date.now() + 45000;
+      for (const [index, entry] of plan.entries()) {
+        if (entry.kind === 'existing-image') {
+          images.push(entry.fileID);
+          media.push({ type: 'image', fileID: entry.fileID });
+        } else if (entry.kind === 'new-image') {
+          const fileID = processedImages[newImageIndex++];
+          images.push(fileID);
+          media.push({ type: 'image', fileID });
+        } else if (entry.kind === 'existing-video') {
+          media.push(entry.item);
+        } else {
+          if (!options.processSquareVideo) fail('VIDEO_UPLOAD_UNAVAILABLE', '视频发布服务尚未更新，请重新部署 userService');
+          try {
+            const video = await options.processSquareVideo(entry.item.fileID, { ...context, index, deadline });
+            const [poster] = entry.item.poster ? await options.processSquareImages([entry.item.poster], context) : [];
+            const prefix = `cloud://${identity.env}.`;
+            if (!video || !video.fileID?.startsWith(prefix) || (entry.item.poster && !poster?.startsWith(prefix))) fail('VIDEO_UPLOAD_UNAVAILABLE', '视频保存未确认，请重试');
+            media.push({ type: 'video', fileID: video.fileID, width: video.width, height: video.height, ...(poster ? { poster } : {}) });
+          } catch (error) {
+            if (SQUARE_CODES.includes(error.code)) throw error;
+            fail('VIDEO_UPLOAD_UNAVAILABLE', '视频保存失败，请稍后重试');
+          }
+        }
+      }
+      const hasVideo = media.some(item => item.type === 'video');
+      await db.runTransaction(async transaction => {
+        active((await transaction.collection('users').doc(user._id).get()).data);
+        const ref = transaction.collection('square_posts').doc(id);
+        const saved = visible((await ref.get()).data, id);
+        if (saved.authorId !== user._id) fail('FORBIDDEN', '只能编辑自己发布的动态');
+        // 只更新内容、媒体、声明和编辑时间，保留原始 createdAt 与 sortKey，不改变动态位置。
+        await ref.update({ data: { content, images, hasImages: images.length > 0, declaration,
+          media: hasVideo ? media : [], editedAt: db.serverDate() } });
+      });
+      return { post: (await present([await getPost(id)], user))[0] };
+    }
     if (action === 'publishSquarePost' || action === 'publishSquareReply') {
       const isReply = action === 'publishSquareReply';
       // 顶层 event 还会带有云平台的调用元数据，只校验独立的业务对象。
@@ -698,7 +804,8 @@ function createSquareService(db, options = {}) {
         if (await postAuthorBlocked(post, user, transaction)) fail('USER_BLOCKED', '对方已被你拉黑');
         const stateRef = transaction.collection(tableFor(id, 'square_interactions')).doc(key), state = (await stateRef.get()).data;
         if (Boolean(state && state.active) === event.active) return;
-        await stateRef.set({ data: { userId: user._id, postId: id, kind, active: event.active } });
+        await stateRef.set({ data: { userId: user._id, postId: id, kind, active: event.active,
+          updatedAt: db.serverDate(), ...(event.active && kind === 'like' ? { likedAt: Date.now() } : {}) } });
         if (kind === 'like') await parentRef.update({ data: { likeCount: Math.max(0, (post.likeCount || 0) + (event.active ? 1 : -1)) } });
       });
       return { post: (await present([await getPost(id)], user))[0] };

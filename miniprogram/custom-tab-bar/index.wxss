@@ -37,6 +37,58 @@
   .tab-dock-scale.dock-handoff, .tab-dock-scale.dock-grow-a, .tab-dock-scale.dock-grow-b { animation: none; transform: scale(1); }
 }
 .tab-bar { --tab-inset: 10rpx; position: relative; flex: 1; min-width: 0; height: 100%; padding: var(--tab-inset); }
+/* Edge optics matched to the iOS Liquid Glass reference screenshot:
+   crisp hairline side arcs fading into whisper-light top/bottom edges,
+   a clean white inner rim highlight backed by a subtle ~2.7% top refraction band,
+   and an airy low-opacity elevation shadow. Preserves existing blur and opacity. */
+.tab-bar > .dock-glass-surface {
+  border: 0.5px solid rgba(0, 0, 0, .08);
+  box-shadow:
+    inset 0 1.4px 1.4px rgba(255, 255, 255, .94),
+    inset 0 -1.4px 1.4px rgba(255, 255, 255, .88),
+    inset 0 8px 12px -4px rgba(18, 28, 48, .034),
+    inset 0 -3px 6px -2px rgba(18, 28, 48, .016),
+    inset 6px 0 10px -4px rgba(18, 28, 48, .024),
+    inset -6px 0 10px -4px rgba(18, 28, 48, .024),
+    0 2px 8px rgba(0, 0, 0, .026),
+    0 8px 24px rgba(0, 0, 0, .038);
+}
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .tab-bar > .dock-glass-surface { border: 0; }
+  .tab-bar > .dock-glass-surface::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 0.65px;
+    border-radius: inherit;
+    box-sizing: border-box;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        90deg,
+        rgba(0, 0, 0, .155) 0rpx,
+        rgba(0, 0, 0, .125) 8rpx,
+        rgba(0, 0, 0, .078) 20rpx,
+        rgba(0, 0, 0, .028) 36rpx,
+        rgba(0, 0, 0, 0) 52rpx,
+        rgba(0, 0, 0, 0) calc(100% - 52rpx),
+        rgba(0, 0, 0, .028) calc(100% - 36rpx),
+        rgba(0, 0, 0, .078) calc(100% - 20rpx),
+        rgba(0, 0, 0, .125) calc(100% - 8rpx),
+        rgba(0, 0, 0, .155) 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(0, 0, 0, .042) 0%,
+        rgba(0, 0, 0, .050) 50%,
+        rgba(0, 0, 0, .068) 100%
+      );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+}
 .compose-icon { transition: transform 250ms cubic-bezier(.34, 1.4, .4, 1); }
 .is-compose-pressed .compose-icon { transform: scale(1.06); }
 @media (prefers-reduced-motion: reduce) { .compose-icon { transition: none; } .is-compose-pressed .compose-icon { transform: none; } }

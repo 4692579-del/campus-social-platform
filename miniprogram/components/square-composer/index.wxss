@@ -100,7 +100,8 @@ button::after { border: 0; }
 .compose-progress.is-warning { width: 51rpx; height: 51rpx; }
 .compose-remaining { color: #e44646; font-size: 21rpx; font-weight: 600; line-height: 1; opacity: 0; transition: opacity .18s ease; }
 .is-warning .compose-remaining { opacity: 1; }
-.compose-tools .publish-button { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 116rpx; min-width: 0; height: 72rpx; margin: 0; padding: 0; background: #4775fa; color: #fff; font-size: 28rpx; font-weight: 600; border-radius: 40rpx; line-height: 1; }
+.compose-tools .publish-button { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 116rpx; min-width: 0; height: 72rpx; margin: 0; padding: 0; background: #4775fa; color: #fff; font-size: 28rpx; font-weight: 600; border-radius: 40rpx; line-height: 1; white-space: nowrap; }
+.compose-tools .publish-button.is-edit { width: auto; min-width: 156rpx; padding: 0 24rpx; }
 .publish-button[disabled] { background: #edf0f5; color: #a3abb6; }
 .compose-error { margin: 12rpx 28rpx; padding: 14rpx 20rpx; border-radius: 14rpx; background: #fff4f1; color: #a44130; font-size: 24rpx; line-height: 1.5; }
 .compose-settings-layer { position: absolute; z-index: 10; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
