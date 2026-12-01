@@ -1,6 +1,5 @@
 <import src="../../templates/account-menu.wxml" />
 <import src="../../templates/account-avatar.wxml" />
-<import src="../../templates/login-sheet.wxml" />
 <import src="../../templates/post-popover.wxml" />
 <import src="../../templates/post-removal.wxml" />
 <wxs module="headerMotion" src="./header-motion.wxs" />
@@ -11,7 +10,7 @@
     <view class="skeleton-body"><view class="loading-shimmer"></view><view class="loading-shimmer"></view><view class="loading-shimmer"></view></view>
   </view>
   <view wx:for="{{items}}" wx:key="_id" id="{{(following ? 'home-following-row-' : 'home-row-') + item._id}}"
-    class="post-removal-row {{removal.id === item._id ? 'is-removing is-' + removal.phase : ''}}"
+    class="post-removal-row {{enteringPostId === item._id ? 'is-entering' : ''}} {{removal.id === item._id ? 'is-removing is-' + removal.phase : ''}}"
     style="{{removal.id === item._id ? '--remove-height: ' + removal.height + 'px; --reflow-duration: ' + removal.reflowDuration + 'ms;' : ''}}"
     aria-hidden="{{removal.id === item._id}}">
     <view class="post-removal-card">
@@ -76,6 +75,7 @@
             hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading,
             defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId,
             removal: tab.key === 'square' ? postRemoval : null,
+            enteringPostId: tab.key === 'square' ? enteringPostId : '',
             videoEnabled: activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !unfollowTarget && !commentPostId && !composerOpen && !loginSheetOpen && !authChecking
           }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
@@ -83,9 +83,11 @@
         </scroll-view>
       </view>
     </view>
+    <publish-progress-bar top="{{navHeight + 48}}" anchored="{{true}}" suspended="{{menuOpen}}" />
   </view>
   <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems, loading: loading, coverBusy: false, confirmingLogout: confirmingLogout}}" />
-  <template is="login-sheet" data="{{authChecking: authChecking, loginSheetOpen: loginSheetOpen, error: error, loading: loading}}" />
+  <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
+  <glass-dialog id="glass-dialog" />
   <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" swipe-dismiss bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
 </view>
 

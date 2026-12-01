@@ -1,5 +1,6 @@
 const userService = require('../../services/user');
 const schools = require('./schools');
+const { showGlassModal } = require('../../utils/glass-dialog');
 
 const SCHOOL_PAGE_SIZE = 40;
 const schoolNames = new Set(schools.map(([name]) => name));
@@ -301,11 +302,12 @@ Page({
     let requested = false;
     this.setData({ confirmingWithdrawal: true, error: '' });
     try {
-      const confirmation = await wxCall('showModal', {
+      const confirmation = await showGlassModal(this, {
         title: pending ? '取消认证申请' : '撤回学校认证',
         content: pending ? '取消后管理员将无法继续审核这条申请，你可以重新提交认证申请。确定取消吗？' :
           '撤回后将恢复为未认证的普通用户，并清空当前认证学校。之后可以重新申请认证。确定撤回吗？',
         confirmText: title,
+        confirmTone: 'danger',
       });
       if (this._unloaded || !confirmation.confirm) return;
       this.setData({ withdrawing: true });

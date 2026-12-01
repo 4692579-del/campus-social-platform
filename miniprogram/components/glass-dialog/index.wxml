@@ -1,0 +1,23 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+
+<view wx:if="{{visible}}" class="glass-dialog-layer {{closing ? 'is-closing' : ''}}" catchtouchmove="stopEvent">
+  <view class="glass-dialog-backdrop" bindtap="onBackdropTap"></view>
+  <view class="glass-dialog-card" style="{{glassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{title || '提示'}}" catchtap="stopEvent">
+    <template is="dock-glass-surface" />
+    <view class="glass-dialog-body">
+      <view wx:if="{{title}}" class="glass-dialog-title">{{title}}</view>
+      <view wx:if="{{content}}" class="glass-dialog-desc">{{content}}</view>
+      <button
+        class="glass-dialog-btn is-{{confirmTone}}"
+        bindtap="onConfirm"
+        hover-class="glass-dialog-btn-pressed"
+      >{{confirmText}}</button>
+      <button
+        wx:if="{{showCancel}}"
+        class="glass-dialog-btn is-cancel"
+        bindtap="onCancel"
+        hover-class="glass-dialog-btn-pressed"
+      >{{cancelText}}</button>
+    </view>
+  </view>
+</view>

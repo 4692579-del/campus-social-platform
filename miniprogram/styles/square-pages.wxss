@@ -1,4 +1,3 @@
-@import "./login-sheet.wxss";
 page { background: #fff; }
 .square-page { min-height: 100vh; box-sizing: border-box; background: #fff; color: #171b20; }
 .square-nav { position: fixed; z-index: 100; top: 0; left: 0; right: 0; background: rgba(255, 255, 255, 0.96); border-bottom: 1rpx solid #edf0f3; box-sizing: border-box; }

@@ -1,5 +1,4 @@
 <import src="../../templates/post-popover.wxml" />
-<import src="../../templates/login-sheet.wxml" />
 <view class="results-page">
   <view class="results-header" style="padding-top:{{navHeight}}px;">
     <view class="results-search-row search-toolbar">
@@ -37,7 +36,7 @@
     </scroll-view>
   </view></view>
 </view>
-<template is="login-sheet" data="{{loginSheetOpen, loading:loginLoading, error:loginError, cancelText:'暂不登录'}}" />
+<glass-dialog id="glass-dialog" />
 <comments-sheet wx:if="{{commentPostId}}" id="active-comments" post-id="{{commentPostId}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" bind:close="closeComposer" />
 <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />

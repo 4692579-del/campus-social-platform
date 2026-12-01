@@ -1,4 +1,4 @@
-const { loadPostActions, applyPageData, postMenuAnchor, choosePostMenu, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
+const { loadPostActions, applyPageData, choosePostMenu, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -55,66 +55,62 @@ function fixture(options = {}) {
   return { page, calls, routes, statsListeners, setUser: value => { if ((current && current._id) !== (value && value._id)) { session++; cached = null; albumCache = null; quoteCache = null; options.cachedStats = null; } current = value; page.applyUser(value); } };
 }
 
-test('访客主页菜单在确认后才提交用户举报，取消和过期确认不写数据', async () => {
-  const reports = [], toasts = [];
+test('访客主页原生菜单在确认后才提交用户举报，取消和过期确认不写数据', async () => {
+  const reports = [], toasts = [], sheets = [];
   let confirm;
   const f = fixture({
-    showActionSheet() { assert.fail('访客操作应使用玻璃菜单'); },
+    showActionSheet(args) { sheets.push(args); },
     showModal(args) { confirm = args.success; },
     reportUser: async (...args) => { reports.push(args); return { alreadyReported: false }; },
     showToast: args => toasts.push(args.title),
   });
   f.page.onLoad();
   await f.page.openProfileUserMenu();
-  assert.equal(f.page.data.postPopover, null);
+  assert.equal(sheets.length, 0);
   Object.assign(f.page.data, { isVisitor: true, profileUser: { accountId: '10000002' } });
-  f.page.createSelectorQuery = () => ({
-    select(selector) { assert.equal(selector, '.profile-user-menu'); return this; },
-    boundingClientRect(callback) { return { exec() { callback(postMenuAnchor); } }; },
-  });
+  f.page.data.navActionsOpacity = 0;
+  await f.page.openProfileUserMenu();
+  assert.equal(sheets.length, 0);
+  f.page.data.navActionsOpacity = 1;
   const canceled = f.page.openProfileUserMenu();
+  await f.page.openProfileUserMenu();
+  assert.equal(sheets.length, 1);
+  assert.deepEqual(Array.from(sheets[0].itemList), ['举报用户', '拉黑用户']);
+  sheets.shift().success({ tapIndex: 1 });
   await Promise.resolve();
-  assert.equal(f.page.data.profileUserMenuPulsing, true);
-  assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.label), ['举报用户', '拉黑用户']);
-  await choosePostMenu(f.page, 'block');
   confirm({ confirm: false }); await canceled;
   assert.deepEqual(toasts, []);
   assert.equal(reports.length, 0);
   const dismissed = f.page.openProfileUserMenu();
-  await Promise.resolve();
-  f.page.onPostPopoverDismiss({ currentTarget: { dataset: { kind: 'post' } } });
-  assert.equal(f.page.data.postPopover.closing, true);
+  sheets.shift().fail({ errMsg: 'showActionSheet:fail cancel' });
   await dismissed;
   assert.equal(f.page.data.postPopover, null);
+  assert.deepEqual(toasts, []);
+  const pickReport = async () => {
+    sheets.shift().success({ tapIndex: 0 });
+    await Promise.resolve();
+    assert.deepEqual(Array.from(sheets[0].itemList), ['垃圾广告', '违法违规', '色情低俗', '辱骂骚扰', '其他问题']);
+    sheets.shift().success({ tapIndex: 0 });
+  };
   const first = f.page.openProfileUserMenu();
-  await Promise.resolve();
-  await choosePostMenu(f.page, 'report');
-  assert.equal(f.page.data.postPopover.label, '举报原因');
-  await choosePostMenu(f.page, 'spam');
+  await pickReport();
   assert.equal(reports.length, 0);
   confirm({ confirm: true }); await first;
   assert.deepEqual(reports, [['10000002', 'spam']]);
   assert.equal(toasts.at(-1), '举报已提交');
   const stale = f.page.openProfileUserMenu();
-  await Promise.resolve();
-  await choosePostMenu(f.page, 'report');
-  await choosePostMenu(f.page, 'spam');
+  await pickReport();
   f.page._visible = false;
   confirm({ confirm: true }); await stale;
   assert.equal(reports.length, 1);
   f.page._visible = true;
-  let measured;
-  f.page.createSelectorQuery = () => ({
-    select() { return this; },
-    boundingClientRect(callback) { return { exec() { measured = callback; } }; },
-  });
   const late = f.page.openProfileUserMenu();
   f.page.cancelPublicReads = () => {};
   f.page.onHide();
-  measured(postMenuAnchor);
+  sheets.shift().success({ tapIndex: 0 });
   await late;
-  assert.equal(f.page.data.postPopover, null);
-  assert.equal(f.page.data.profileUserMenuPulsing, false);
+  assert.equal(sheets.length, 0);
+  assert.equal(reports.length, 1);
 });
 
 test('本人主页首帧复用侧栏获赞缓存，统计失效后只更新数字，失败保留已有值', async () => {

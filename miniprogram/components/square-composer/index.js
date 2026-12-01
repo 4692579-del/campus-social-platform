@@ -6,6 +6,7 @@ const media = require('../../services/post-images');
 const { declarations, declarationKey } = require('../../utils/content-declaration');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
+const publishQueue = require('../../services/publish-queue');
 const SETTINGS_MENU_CLOSE_MS = 200;
 const SETTINGS_SHEET_CLOSE_MS = 260;
 const KEYBOARD_MOTION_MS = 250;
@@ -600,7 +601,7 @@ Component({
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       this._closeTimer = setTimeout(() => { if (!this._unloaded) this.triggerEvent('close', { published, edited }); }, 260);
     },
-    async publish() {
+    publish() {
       if (this.busy() || !this.data.canPublish || this.data.loginSheetOpen || this.data.panel || this.data.exitConfirmVisible) return;
       const user = users.getCachedUser(), version = users.getSessionVersion();
       if (!user || !this.data.user || user._id !== this.data.user._id) { this.requestLogin(); return; }
@@ -608,32 +609,19 @@ Component({
       this.cancelOptimization();
       this.closeEmoji();
       const editingId = this.data.editingPostId;
-      const mixed = this.data.images.some(image => image.type === 'mp4');
-      this.setData({ publishing: true, publishingVideo: mixed, error: '' });
-      try {
-        const images = this.data.images.length ? await this.uploadSelectedImages() : [];
-        if (this._unloaded || version !== users.getSessionVersion()) return;
-        const attachments = mixed ? this.data.images.map((image, index) => ({ fileID: images[index], type: image.type === 'mp4' ? 'video' : 'image',
-          ...(image.poster?.fileID ? { poster: image.poster.fileID } : {}) })) : undefined;
-        if (editingId) {
-          await square.editPost(editingId, this.data.content, mixed ? [] : images, this.data.declaration, attachments);
-        } else {
-          await square.publish(this.data.content, this._requestId, mixed ? [] : images, this.data.declaration, this.data.quotePostId, attachments);
-        }
-        if (this._unloaded || users.getSessionVersion() !== version) return;
-        this._published = true;
-        if (!editingId) {
-          try { wx.removeStorageSync(`square.draft.${user._id}`); } catch (error) { /* 已发布的内容不会重复提交。 */ }
-        }
-        Promise.resolve().then(() => media.discardUploads([...(this._knownUploads || [])])).catch(() => {});
-        wx.showToast({ title: editingId ? '修改已发布' : '发布成功' });
-        this.finishClose(true, Boolean(editingId));
-      } catch (error) {
-        if (!this._unloaded) {
-          if (version === users.getSessionVersion()) this.setData({ error: error.message || (editingId ? '修改未确认，请重试' : '发布未确认，请重试') });
-          if (!users.getCachedUser()) this.requestLogin();
-        }
-      } finally { if (!this._unloaded) this.setData({ publishing: false, publishingVideo: false }); }
+      this._published = true;
+      publishQueue.enqueuePostPublish({
+        userId: user._id,
+        sessionVersion: version,
+        editingId,
+        requestId: this._requestId,
+        content: this.data.content,
+        images: this.data.images,
+        declaration: this.data.declaration,
+        quotePostId: this.data.quotePostId,
+        knownUploads: this._knownUploads || [],
+      });
+      this.finishClose(false, false);
     },
     continueEditing() {
       if (this.busy() || !this.data.exitConfirmVisible) return;

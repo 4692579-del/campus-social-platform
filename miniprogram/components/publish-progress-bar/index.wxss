@@ -1,0 +1,166 @@
+@import "../../custom-tab-bar/nav-glass.wxss";
+
+.pub-bar-wrap {
+  position: fixed;
+  left: 28rpx;
+  right: 28rpx;
+  z-index: 960;
+  pointer-events: none;
+  animation: pub-bar-in 260ms cubic-bezier(.22, 1.08, .36, 1) backwards;
+}
+.pub-bar-wrap.is-anchored {
+  position: absolute;
+  z-index: 220;
+}
+.pub-bar-wrap.is-closing {
+  animation: pub-bar-out 210ms cubic-bezier(.4, 0, 1, 1) both;
+}
+.pub-bar-wrap.is-closing .pub-bar-cui {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.pub-bar-card {
+  position: relative;
+  border-radius: 999rpx;
+  pointer-events: auto;
+  background-color: rgba(255, 255, 255, var(--dock-material-fallback-opacity, .95));
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .pub-bar-card {
+    background-color: rgba(255, 255, 255, var(--dock-material-opacity, .72));
+    -webkit-backdrop-filter: blur(var(--dock-material-blur, 10px)) saturate(110%);
+    backdrop-filter: blur(var(--dock-material-blur, 10px)) saturate(110%);
+  }
+}
+.pub-bar-card > .dock-glass-surface {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 0.5px solid rgba(0, 0, 0, .08);
+  box-shadow:
+    inset 0 1.2px 1.2px rgba(255, 255, 255, .94),
+    inset 0 -1.2px 1.2px rgba(255, 255, 255, .86),
+    0 2px 8px rgba(0, 0, 0, .026),
+    0 8px 24px rgba(0, 0, 0, .038);
+}
+.pub-bar-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  min-height: 84rpx;
+  padding: 14rpx 28rpx;
+  box-sizing: border-box;
+}
+.pub-bar-cui {
+  width: 86rpx;
+  height: 40rpx;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.pub-bar-cui-static {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pub-bar-cui-static.is-muted {
+  filter: grayscale(1);
+  opacity: .55;
+}
+.pub-bar-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.pub-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.pub-bar-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #171b20;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pub-bar-card.is-error .pub-bar-label {
+  color: #c93232;
+}
+.pub-bar-percent {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #4775fa;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.pub-bar-track {
+  width: 100%;
+  height: 7rpx;
+  border-radius: 999rpx;
+  background: rgba(23, 27, 32, .08);
+  overflow: hidden;
+}
+.pub-bar-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #4775fa 0%, #6f96ff 100%);
+  transition: width 240ms ease;
+}
+.pub-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.pub-bar-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52rpx;
+  min-width: 0;
+  margin: 0;
+  padding: 0 22rpx;
+  border: 0;
+  border-radius: 999rpx;
+  background: #4775fa;
+  color: #fff;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+.pub-bar-retry::after { border: 0; }
+.pub-bar-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background: rgba(23, 27, 32, .08);
+}
+.pub-bar-close image {
+  width: 22rpx;
+  height: 22rpx;
+}
+.pub-bar-btn-pressed {
+  opacity: .72;
+  transform: scale(.95);
+}
+@keyframes pub-bar-in {
+  from { transform: translateY(-28rpx) scale(.96); }
+  to { transform: translateY(0) scale(1); }
+}
+@keyframes pub-bar-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-22rpx) scale(.96); }
+}

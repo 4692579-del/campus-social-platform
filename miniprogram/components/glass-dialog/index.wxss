@@ -1,0 +1,2 @@
+@import "../../custom-tab-bar/nav-glass.wxss";
+@import "../../styles/glass-dialog.wxss";

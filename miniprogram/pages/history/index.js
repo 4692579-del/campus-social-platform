@@ -11,11 +11,12 @@ const { readGlassMaterial } = require('../../utils/dock-transparency');
 const tabs = [
   { key: 'visited', label: '动态', icon: '/images/history-tabs/posts.svg' },
   { key: 'people', label: '用户', icon: '/images/history-tabs/people.svg' },
+  { key: 'bookmarks', label: '书签', icon: '/images/history-tabs/bookmark.svg' },
   { key: 'likes', label: '喜欢', icon: '/images/history-tabs/likes.svg' },
 ];
 const tabIconSpace = 32 + 10;
 const tabIndicator = (page, index, previous) => labelIndicator(page, index, previous, tabs.length, tabs[index].label.length * 32, 0, tabIconSpace);
-const listKeys = { visited: 'visitedColumns', people: 'people', likes: 'posts' };
+const listKeys = { visited: 'visitedColumns', people: 'people', bookmarks: 'bookmarks', likes: 'posts' };
 const pageSize = 12;
 const PRESS_MS = 230;
 const EXIT_MS = 260;
@@ -27,6 +28,7 @@ const emptyColumns = () => [{ key: 'left', cards: [] }, { key: 'right', cards: [
 const emptyState = () => Object.fromEntries(tabs.map(({ key }) => [key, { ready: false, loading: false, more: false, error: '' }]));
 const profileVisible = row => row && !row.blocked && !square.isBlocked(row.accountId);
 const clearVisitSelection = () => ({ managingVisits: false, selectedVisits: {}, selectedVisitCount: 0, allVisitsSelected: false });
+const clearPeopleSelection = () => ({ managingPeople: false, selectedPeople: {}, selectedPeopleCount: 0, allPeopleSelected: false });
 const historyKeyword = value => typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '';
 
 function matchesHistory(kind, row, keyword) {
@@ -63,9 +65,12 @@ function columnsFor(posts, existing) {
 
 Page({
   ...gate, ...postActions,
-  data: { tabs, tabIndex: 0, ...tabIndicator({}, 0, 0), labelIndicatorDirection: '', user: null, state: emptyState(), visitedColumns: emptyColumns(), people: [], posts: [],
+  data: { tabs, tabIndex: 0, ...tabIndicator({}, 0, 0), labelIndicatorDirection: '', user: null, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [],
+    bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
+    folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
     searchOpen: false, searchFocus: false, searchKeyword: '', searchingKind: '',
-    ...clearVisitSelection(), visitMenuId: '', visitPressId: '', visitRemovalHeights: {},
+    ...clearVisitSelection(), ...clearPeopleSelection(), personSwipeCloseSeq: 0, personRemovalHeights: {},
+    visitMenuId: '', visitActionDialog: null, visitPressId: '', visitRemovalHeights: {},
     visitMotionStyle: `--visit-press-ms:${PRESS_MS}ms;--visit-exit-ms:${EXIT_MS}ms;--visit-reflow-ms:${REFLOW_MS}ms;`,
     commentPostId: '', composerOpen: false, postPopover: null, loginSheetOpen: false, loginLoading: false, loginError: '' },
   onLoad() {
@@ -78,6 +83,7 @@ Page({
     this._visible = true;
     this._openingPost = false;
     this._openingAuthor = false;
+    this._openingFolder = false;
     this.syncSearchGlass();
     this.applyUser();
     this.startPostUpdates();
@@ -99,15 +105,22 @@ Page({
     this._requests = {};
     this.cancelHistorySearch();
     this._visitMenu = null;
+    clearTimeout(this._visitDialogTimer);
+    this._visitDialogTimer = null;
     this.clearVisitPress();
     this.finishVisitRemoval(this._visitRemoval);
     this.closeVisitManagement();
+    this.closePeopleManagement();
+    this.closePersonSwipe();
+    this.clearFolderAnimations();
     if (this._openingPost || this._openingAuthor) this._retainedUnlikedIds?.clear();
     this.stopPostUpdates();
     if (!this.commentsUsingNativeMedia()) this.closeComments();
     const changes = {};
     if (this.data.searchFocus) changes.searchFocus = false;
     if (this.data.visitMenuId) changes.visitMenuId = '';
+    if (this.data.visitActionDialog) changes.visitActionDialog = null;
+    if (this.data.folderDialog) changes.folderDialog = null;
     for (const { key } of tabs) if (this.data.state[key].loading) changes[`state.${key}.loading`] = false;
     if (Object.keys(changes).length) this.setData(changes);
   },
@@ -129,18 +142,25 @@ Page({
       this._pages = {};
       this._visitedRows = [];
       this._peopleRows = [];
+      this._bookmarkedRows = [];
       this._likedRows = [];
       this._retainedUnlikedIds = new Set();
       this._searchDraft = '';
       this.cancelHistorySearch();
       this._visitMenu = null;
       this._managedVisitIds = null;
+      this._managedPeopleIds = null;
+      this._swipedPersonId = '';
+      clearTimeout(this._personManageTimer);
+      clearTimeout(this._personRemoveTimer);
       this.closeComments();
       this.closePostPopover(true);
       this.closeUnfollowPrompt(true);
-      this.setData({ user, state: emptyState(), visitedColumns: emptyColumns(), people: [], posts: [], composerOpen: false,
+      this.setData({ user, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [], composerOpen: false,
+        bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
+    folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
         searchOpen: false, searchFocus: false, searchKeyword: '',
-        ...clearVisitSelection(), visitMenuId: '', visitPressId: '', visitRemovalHeights: {} });
+        ...clearVisitSelection(), ...clearPeopleSelection(), personRemovalHeights: {}, visitMenuId: '', visitPressId: '', visitRemovalHeights: {} });
     } else if (this.data.user !== user) this.setData({ user });
     return user;
   },
@@ -148,7 +168,7 @@ Page({
   cancelLogin() { gate.cancelLogin.call(this); this.applyUser(); },
   refreshFollowPresentation() {},
   interactionBlocked() {
-    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget);
+    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.folderDialog || this.data.visitActionDialog);
   },
   selectTab(event) {
     const tabIndex = Number(event.currentTarget.dataset.index);
@@ -157,6 +177,8 @@ Page({
     this.cancelHistorySearch();
     this.finishVisitRemoval(this._visitRemoval, false);
     this.closeVisitManagement();
+    this.closePeopleManagement();
+    this.closePersonSwipe();
     this.setData({ tabIndex, ...tabIndicator(this, tabIndex, this.data.tabIndex) });
     this.measureTabs();
     const keyword = historyKeyword(this._searchDraft);
@@ -170,6 +192,9 @@ Page({
   },
   loadActive() {
     const kind = tabs[this.data.tabIndex].key;
+    if (kind === 'bookmarks' && !this.data.searchKeyword) {
+      return this.loadBookmarkFolders(false);
+    }
     return this.data.searchKeyword ? this.searchLoadedHistory(kind) : this.load(kind);
   },
   async retry() {
@@ -180,6 +205,7 @@ Page({
   loadMore(event) {
     const tab = event.currentTarget.dataset.kind;
     if (tabs[this.data.tabIndex].key !== tab || !this.data.state[tab].more || this.data.state[tab].error) return;
+    if (tab === 'bookmarks' && !this.data.searchKeyword) return;
     return this.data.searchKeyword ? this.searchLoadedHistory(tab, true) : this.load(tab, true);
   },
   setStatus(kind, changes) {
@@ -189,11 +215,13 @@ Page({
   },
   rowsFor(kind) {
     if (kind === 'visited') return this._visitedRows;
+    if (kind === 'bookmarks') return this._bookmarkedRows;
     return kind === 'people' ? this._peopleRows : this._likedRows;
   },
   showRows(kind, rows) {
     if (kind === 'visited') this._visitedRows = square.visiblePosts(rows);
     else if (kind === 'people') this._peopleRows = rows;
+    else if (kind === 'bookmarks') this._bookmarkedRows = square.visiblePosts(rows);
     else this._likedRows = square.visiblePosts(rows);
     this.renderHistoryRows(kind);
   },
@@ -206,7 +234,7 @@ Page({
     const key = listKeys[kind];
     // 搜索结果由匹配列表重新排布，清空关键词时也按完整列表重新起列。
     const items = kind === 'visited' ? columnsFor(rows, resetColumns || this.data.searchKeyword ? [] : this.data.visitedColumns) :
-      kind === 'likes' ? rows.map(row => postPreview(square.cachedPost(row._id) || row)) : rows;
+      kind === 'likes' || kind === 'bookmarks' ? rows.map(row => postPreview(square.cachedPost(row._id) || row)) : rows;
     if (JSON.stringify(this.data[key]) !== JSON.stringify(items)) this.setData({ [key]: items });
     if (kind === 'visited' && this.data.searchKeyword && this.data.managingVisits) {
       this._managedVisitIds = rows.map(row => row._id);
@@ -350,17 +378,40 @@ Page({
     return { rows: visible.filter(row => this._likeClicks?.has(row._id) || retained?.has(row._id) || (square.cachedPost(row._id)?.liked ?? row.liked)),
       cursor, pageCount, more };
   },
+  async bookmarkedPage(previous, append, current) {
+    const rows = new Map(append ? this._bookmarkedRows.map(row => [row._id, row]) : []);
+    let cursor = append ? previous.cursor : '';
+    let pageCount = append ? previous.pageCount : 0;
+    const limit = append ? pageCount + 1 : Math.max(1, previous.pageCount || 0);
+    let more;
+    do {
+      const result = await square.listBookmarkedPosts({ cursor });
+      for (const row of result.items) if (!rows.has(row._id)) rows.set(row._id, row);
+      cursor = result.nextCursor;
+      more = result.hasMore;
+      pageCount++;
+    } while (current() && more && pageCount < limit);
+    for (const row of this._bookmarkedRows) if (this._bookmarkClicks?.has(row._id) && !rows.has(row._id)) rows.set(row._id, row);
+    const visible = square.visiblePosts([...rows.values()]).filter(row =>
+      this._bookmarkClicks?.has(row._id) || (square.cachedPost(row._id)?.bookmarked ?? row.bookmarked));
+    return { rows: visible, cursor, pageCount, more };
+  },
   load(kind, append = false) {
     const user = this.applyUser();
     if (!user || this._unloaded || this._visible === false || (kind === 'visited' && this._visitRemoval)) return;
     const requests = this._requests;
     if (requests[kind]) return requests[kind];
     const session = this._session, previous = this._pages[kind] || {};
+    if (kind === 'bookmarks' && !this.data.state.bookmarks.ready && !this._bookmarkedRows.length) {
+      const cached = square.cachedBookmarkedPosts?.();
+      if (cached?.length) this.showRows(kind, cached);
+    }
     const current = () => !this._unloaded && this._visible && this._requests === requests && requests[kind] === task && users.searchSessionKey() === session;
     this.setStatus(kind, { loading: true, error: '' });
     const task = Promise.resolve().then(async () => {
       if (!current()) return;
-      const result = await (kind === 'likes' ? this.likedPage(previous, append, current) : this.visitPage(kind, user._id, previous, append, current));
+      const result = await (kind === 'bookmarks' ? this.bookmarkedPage(previous, append, current) :
+        kind === 'likes' ? this.likedPage(previous, append, current) : this.visitPage(kind, user._id, previous, append, current));
       if (!current()) return;
       const { rows, ...page } = result;
       this._pages[kind] = page;
@@ -422,24 +473,32 @@ Page({
     const { id } = event.currentTarget.dataset;
     if (!this.canManageVisits() || this.data.managingVisits || this._visitMenu || this._visitRemoval || this._visitOpen || !this._visitedRows.some(row => row._id === id)) return;
     this.cancelVisitTouch();
-    const menu = this._visitMenu = { id };
-    const current = () => this._visitMenu === menu && this.canManageVisits();
-    this.setData({ visitMenuId: id }, () => {
-      if (!current()) return;
-      wx.showActionSheet({
-        itemList: ['删除', '批量管理'],
-        success: ({ tapIndex }) => {
-          if (!current()) return;
-          if (tapIndex === 0) this.removeVisits([menu.id]);
-          if (tapIndex === 1) this.startVisitManagement();
-        },
-        complete: () => {
-          if (this._visitMenu !== menu) return;
-          this._visitMenu = null;
-          if (!this._unloaded) this.setData({ visitMenuId: '' });
-        },
-      });
-    });
+    clearTimeout(this._visitDialogTimer);
+    this._visitMenu = { id };
+    this.setData({ visitMenuId: id, visitActionDialog: { id, closing: false } });
+  },
+  closeVisitActionDialog(action = '') {
+    const dialog = this.data.visitActionDialog;
+    const menu = this._visitMenu;
+    if (!dialog || dialog.closing) return;
+    const chosen = typeof action === 'string' ? action : '';
+    clearTimeout(this._visitDialogTimer);
+    this.setData({ 'visitActionDialog.closing': true });
+    this._visitDialogTimer = setTimeout(() => {
+      this._visitDialogTimer = null;
+      const active = this._visitMenu === menu && !this._unloaded;
+      if (this._visitMenu === menu) this._visitMenu = null;
+      if (!this._unloaded) this.setData({ visitActionDialog: null, visitMenuId: '' });
+      if (!active || !chosen || !this.canManageVisits()) return;
+      if (chosen === 'delete') this.removeVisits([menu.id]);
+      else if (chosen === 'manage') this.startVisitManagement();
+    }, 210);
+  },
+  chooseVisitManage() {
+    this.closeVisitActionDialog('manage');
+  },
+  chooseVisitDelete() {
+    this.closeVisitActionDialog('delete');
   },
   startVisitManagement() {
     let ids;
@@ -546,15 +605,166 @@ Page({
     const next = cardFor(row).height;
     if (next !== this.data.visitedColumns[column].cards[index].height) this.setData({ [`visitedColumns[${column}].cards[${index}].height`]: next });
   },
+  canManagePeople() {
+    return !this._unloaded && this._visible && this.data.tabIndex === 1 && this.data.user &&
+      this._session === users.searchSessionKey() && !this.interactionBlocked();
+  },
+  onPersonSwipeState(detail) {
+    this._swipedPersonId = detail && detail.id ? detail.id : '';
+  },
+  closePersonSwipe() {
+    if (!this._swipedPersonId) return;
+    this._swipedPersonId = '';
+    if (!this._unloaded) this.setData({ personSwipeCloseSeq: (this.data.personSwipeCloseSeq || 0) + 1 });
+  },
+  tapPersonBatchManage() {
+    if (!this.canManagePeople() || this.data.managingPeople) return;
+    this.closePersonSwipe();
+    clearTimeout(this._personManageTimer);
+    const session = this._session;
+    this._personManageTimer = setTimeout(() => {
+      this._personManageTimer = null;
+      if (this._unloaded || !this._visible || users.searchSessionKey() !== session || !this.canManagePeople()) return;
+      this.startPeopleManagement();
+    }, 240);
+  },
+  tapPersonSwipeDelete(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id || !this.canManagePeople()) return;
+    this.closePersonSwipe();
+    this.removePeople([id]);
+  },
+  startPeopleManagement() {
+    let ids;
+    try {
+      ids = this.data.searchKeyword
+        ? this.matchingRows('people').map(row => row.accountId)
+        : (this._pages?.people?.ids || history.read(this.data.user._id, 'people', wx));
+    } catch (_) { wx.showToast({ title: '访问记录读取失败', icon: 'none' }); return; }
+    if (!ids.length) return;
+    this._managedPeopleIds = ids;
+    this.setData({ ...clearPeopleSelection(), managingPeople: true });
+  },
+  closePeopleManagement() {
+    clearTimeout(this._personManageTimer);
+    this._personManageTimer = null;
+    this._managedPeopleIds = null;
+    if (this.data.managingPeople) this.setData(clearPeopleSelection());
+  },
+  showPeopleSelection(selectedPeople) {
+    const selectedPeopleCount = Object.keys(selectedPeople).length;
+    this.setData({
+      selectedPeople,
+      selectedPeopleCount,
+      allPeopleSelected: selectedPeopleCount > 0 && selectedPeopleCount === (this._managedPeopleIds || []).length,
+    });
+  },
+  selectAllPeople() {
+    if (!this.canManagePeople() || !this.data.managingPeople || this._personRemoving) return;
+    const selected = this.data.allPeopleSelected ? {} : Object.fromEntries((this._managedPeopleIds || []).map(id => [id, true]));
+    this.showPeopleSelection(selected);
+  },
+  deleteSelectedPeople() {
+    if (this.data.managingPeople && this.data.selectedPeopleCount) {
+      this.removePeople(Object.keys(this.data.selectedPeople));
+    }
+  },
+  removePeople(ids) {
+    if (!this.canManagePeople() || this._personRemoving || !Array.isArray(ids) || !ids.length) return;
+    const ownerId = this.data.user._id, session = this._session;
+    const removeSet = new Set(ids);
+    const prevRows = (this._peopleRows || []).slice();
+    const prevPage = this._pages.people ? { ...this._pages.people, ids: (this._pages.people.ids || []).slice() } : null;
+    const prevState = { ...this.data.state.people };
+
+    // 先测高并丝滑折叠移除，同时在后台同步云端，失败时恢复。
+    this._personRemoving = true;
+    delete this._requests.people;
+    const existingIds = prevPage?.ids || history.read(ownerId, 'people', wx);
+    const optimisticIds = existingIds.filter(id => !removeSet.has(id));
+    const consumed = new Set((prevPage?.ids || []).slice(0, prevPage?.offset || 0));
+    let offset = 0;
+    while (offset < optimisticIds.length && consumed.has(optimisticIds[offset])) offset++;
+    const more = offset < optimisticIds.length;
+    this._pages.people = { ids: optimisticIds, offset, more };
+    this.setStatus('people', { ready: true, loading: false, more, error: '' });
+
+    const commitLocal = () => {
+      if (this._unloaded || session !== users.searchSessionKey()) return;
+      this._personRemoving = false;
+      this.showRows('people', (this._peopleRows || []).filter(row => !removeSet.has(row.accountId)));
+      this.setData({ personRemovalHeights: {} });
+      this.closePeopleManagement();
+      if (this.data.searchKeyword && this.data.tabIndex === 1) this.searchLoadedHistory('people');
+      else if (more && !this._peopleRows.length) this.load('people', true);
+    };
+
+    if (typeof this.createSelectorQuery === 'function') {
+      this.createSelectorQuery().selectAll('.history-person-slot').fields({ size: true, dataset: true }).exec(([slots] = []) => {
+        if (this._unloaded || session !== users.searchSessionKey()) { this._personRemoving = false; return; }
+        const heights = Object.fromEntries((slots || []).filter(slot => slot?.dataset?.slot && slot.height > 0 && removeSet.has(slot.dataset.slot))
+          .map(slot => [slot.dataset.slot, Math.round(slot.height)]));
+        if (!Object.keys(heights).length) { commitLocal(); return; }
+        this.setData({ personRemovalHeights: heights });
+        clearTimeout(this._personRemoveTimer);
+        this._personRemoveTimer = setTimeout(() => {
+          this._personRemoveTimer = null;
+          commitLocal();
+        }, 280);
+      });
+    } else {
+      commitLocal();
+    }
+
+    const hasCloud = Boolean(wx && wx.cloud && typeof wx.cloud.callFunction === 'function');
+    const persist = (!hasCloud || typeof history.removeCloud !== 'function')
+      ? Promise.resolve(history.remove(ownerId, 'people', ids, wx))
+      : history.removeCloud(ownerId, 'people', ids, wx);
+
+    persist.then(remaining => {
+      if (this._unloaded || session !== users.searchSessionKey()) return;
+      if (!remaining) throw new Error('删除失败，已恢复');
+    }).catch(error => {
+      if (this._unloaded || session !== users.searchSessionKey()) return;
+      clearTimeout(this._personRemoveTimer);
+      this._personRemoving = false;
+      if (prevPage) this._pages.people = prevPage;
+      this.setStatus('people', prevState);
+      this.setData({ personRemovalHeights: {} });
+      this.showRows('people', prevRows);
+      wx.showToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
+    });
+  },
   openPerson(event) {
-    const author = this.data.people.find(row => row.accountId === event.currentTarget.dataset.id);
+    const id = event.currentTarget.dataset.id;
+    if (this._swipedPersonId) {
+      this.closePersonSwipe();
+      return;
+    }
+    if (this.data.managingPeople) {
+      if (!this.canManagePeople() || this._personRemoving || !(this._managedPeopleIds || []).includes(id)) return;
+      const selected = { ...this.data.selectedPeople };
+      if (selected[id]) delete selected[id]; else selected[id] = true;
+      this.showPeopleSelection(selected);
+      return;
+    }
+    const author = this.data.people.find(row => row.accountId === id);
     if (profileVisible(author)) this.viewAuthorProfile({ detail: { author: { ...author, verified: author.isVerified } } });
   },
   async reactPost(event) {
-    const session = this._session, { id } = event.detail;
+    const session = this._session, { id, kind } = event.detail;
     await postActions.reactPost.call(this, event);
-    if (this._unloaded || !this._visible || session !== users.searchSessionKey() || this._likeClicks?.has(id)) return;
+    if (this._unloaded || !this._visible || session !== users.searchSessionKey()) return;
     const post = square.cachedPost(id);
+    if (kind === 'bookmark') {
+      if (!post || this._bookmarkClicks?.has(id)) return;
+      const rows = this._bookmarkedRows.filter(row => row._id !== id);
+      if (post.bookmarked) rows.unshift(post);
+      this.showRows('bookmarks', rows);
+      this.loadBookmarkFolders(true);
+      return;
+    }
+    if (this._likeClicks?.has(id)) return;
     if (post && this._likedRows.some(row => row._id === id)) {
       if (post.liked) this._retainedUnlikedIds.delete(id);
       else this._retainedUnlikedIds.add(id);
@@ -568,6 +778,7 @@ Page({
       this._likedRows = this._likedRows.map(row => { const latest = square.cachedPost(row._id); return latest ? { ...latest, likedAt: row.likedAt } : row; });
       this._visitedRows = this._visitedRows.map(row => square.cachedPost(row._id) || row);
       this.renderHistoryRows('visited');
+      this.renderHistoryRows('bookmarks');
     }
   },
   prepareReturn() {
@@ -577,11 +788,383 @@ Page({
     this._returnPrepared = true;
     return true;
   },
+  applyFolderList(result) {
+    const folders = Array.isArray(result?.folders) ? result.folders : [];
+    this.setData({ bookmarkFolders: folders, folderLoading: false, folderError: '' });
+  },
+  async loadBookmarkFolders(force = false) {
+    const user = this.applyUser();
+    if (!user || this._unloaded || this._visible === false) return;
+    if (!this.data.bookmarkFolders.length) {
+      const cached = square.cachedBookmarkFolders?.();
+      if (cached?.folders?.length) this.applyFolderList(cached);
+    }
+    const version = (this._folderLoadVersion = (this._folderLoadVersion || 0) + 1);
+    const session = this._session;
+    if (!this.data.bookmarkFolders.length) this.setData({ folderLoading: true, folderError: '' });
+    try {
+      const result = await square.listBookmarkFolders({ force });
+      if (this._unloaded || !this._visible || this._folderLoadVersion !== version || users.searchSessionKey() !== session) return;
+      this.applyFolderList(result);
+    } catch (error) {
+      if (this._unloaded || !this._visible || this._folderLoadVersion !== version || users.searchSessionKey() !== session) return;
+      this.setData({
+        folderLoading: false,
+        folderError: this.data.bookmarkFolders.length ? '' : (error.message || '收藏夹加载失败'),
+      });
+    }
+  },
+  retryFolders() {
+    this.loadBookmarkFolders(true);
+  },
+  openBookmarkFolder(event) {
+    if (this._unloaded || !this._visible || this.interactionBlocked() || this.data.postPopover || this._openingFolder) return;
+    const id = event.currentTarget.dataset.id;
+    const folder = this.data.bookmarkFolders.find(item => item.id === id);
+    if (!folder) return;
+    this._openingFolder = true;
+    const query = `id=${encodeURIComponent(folder.id)}&name=${encodeURIComponent(folder.name || '')}`;
+    wx.navigateTo({
+      url: `/pages/bookmark-folder/index?${query}`,
+      fail: () => { this._openingFolder = false; },
+    });
+  },
+  clearFolderAnimations() {
+    clearTimeout(this._folderDialogTimer);
+    clearTimeout(this._folderEnterTimer);
+    clearTimeout(this._folderRemoveTimer);
+    clearTimeout(this._folderReorderStartTimer);
+    clearTimeout(this._folderReorderTimer);
+    this._folderDialogTimer = null;
+    this._folderEnterTimer = null;
+    this._folderRemoveTimer = null;
+    this._folderReorderStartTimer = null;
+    this._folderReorderTimer = null;
+    if (!this._unloaded && (this.data.folderEnterId || this.data.folderRemovingId || this.data.folderPromotingId || Object.keys(this.data.folderMotionStyles || {}).length)) {
+      this.setData({ folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {} });
+    }
+  },
+  openCreateFolder() {
+    if (this._unloaded || !this._visible || this.interactionBlocked() || this.data.postPopover) return;
+    if (this.data.bookmarkFolders.length >= 5) {
+      wx.showToast({ title: '最多只能创建 5 个收藏夹', icon: 'none' });
+      return;
+    }
+    clearTimeout(this._folderDialogTimer);
+    this.setData({
+      folderDialog: { mode: 'create', folderId: '', name: '', count: 0, canSubmit: false, focus: true, busy: false, closing: false },
+    });
+  },
+  openRenameFolder(folder) {
+    if (!folder || this._unloaded || !this._visible) return;
+    clearTimeout(this._folderDialogTimer);
+    const name = folder.name || '';
+    const count = Array.from(name.trim()).length;
+    this.setData({
+      folderDialog: { mode: 'rename', folderId: folder.id, name, count, canSubmit: count > 0, focus: true, busy: false, closing: false },
+    });
+  },
+  openDeleteFolder(folder) {
+    if (!folder || this._unloaded || !this._visible) return;
+    clearTimeout(this._folderDialogTimer);
+    this.setData({
+      folderDialog: { mode: 'delete', folderId: folder.id, name: folder.name || '', count: 0, canSubmit: true, focus: false, busy: false, closing: false },
+    });
+  },
+  inputFolderDialog(event) {
+    const dialog = this.data.folderDialog;
+    if (!dialog || dialog.busy || dialog.closing) return;
+    const raw = event.detail.value || '';
+    const chars = Array.from(raw);
+    const name = chars.length > 16 ? chars.slice(0, 16).join('') : raw;
+    const trimmedLen = Array.from(name.trim()).length;
+    this.setData({
+      'folderDialog.name': name,
+      'folderDialog.count': Array.from(name).length,
+      'folderDialog.canSubmit': trimmedLen > 0,
+    });
+  },
+  closeFolderDialog(immediate = false) {
+    const skipMotion = immediate === true;
+    const dialog = this.data.folderDialog;
+    if (!dialog) return Promise.resolve();
+    if (!skipMotion && (dialog.busy || dialog.closing)) return Promise.resolve();
+    if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+    clearTimeout(this._folderDialogTimer);
+    if (skipMotion) {
+      this.setData({ folderDialog: null });
+      return Promise.resolve();
+    }
+    this.setData({ 'folderDialog.closing': true, 'folderDialog.focus': false });
+    return new Promise(resolve => {
+      this._folderDialogTimer = setTimeout(() => {
+        this._folderDialogTimer = null;
+        if (!this._unloaded && this.data.folderDialog?.closing) this.setData({ folderDialog: null });
+        resolve();
+      }, 210);
+    });
+  },
+  playFolderEnter(folderId, result) {
+    const folders = Array.isArray(result?.folders) ? result.folders : [];
+    clearTimeout(this._folderEnterTimer);
+    this.setData({
+      bookmarkFolders: folders,
+      folderLoading: false,
+      folderError: '',
+      folderEnterId: folderId || '',
+    });
+    if (!folderId) return;
+    this._folderEnterTimer = setTimeout(() => {
+      this._folderEnterTimer = null;
+      if (!this._unloaded && this.data.folderEnterId === folderId) {
+        this.setData({ folderEnterId: '' });
+      }
+    }, 390);
+  },
+  playFolderRemove(folderId, result) {
+    const folders = Array.isArray(result?.folders) ? result.folders : [];
+    const session = this._session;
+    wx.createSelectorQuery().in(this).select(`#folder-slot-${folderId}`).boundingClientRect(rect => {
+      if (this._unloaded || users.searchSessionKey() !== session) return;
+      if (!rect || !rect.height) {
+        this.applyFolderList(result);
+        return;
+      }
+      clearTimeout(this._folderRemoveTimer);
+      this.setData({
+        folderRemovingId: folderId,
+        folderRemovingHeight: Math.round(rect.height),
+      });
+      this._folderRemoveTimer = setTimeout(() => {
+        this._folderRemoveTimer = null;
+        if (this._unloaded || users.searchSessionKey() !== session) return;
+        this.setData({
+          bookmarkFolders: folders,
+          folderLoading: false,
+          folderError: '',
+          folderRemovingId: '',
+          folderRemovingHeight: 0,
+        });
+      }, 310);
+    }).exec();
+  },
+  animateFolderReorder(promotedId, result) {
+    const nextFolders = Array.isArray(result?.folders) ? result.folders : [];
+    const prevFolders = this.data.bookmarkFolders || [];
+    if (nextFolders.length <= 1 || prevFolders.length !== nextFolders.length) {
+      this.applyFolderList(result);
+      return;
+    }
+    const session = this._session;
+    wx.createSelectorQuery().in(this).selectAll('.bookmark-folder-slot').fields({ dataset: true, rect: true }, rects => {
+      if (this._unloaded || users.searchSessionKey() !== session) return;
+      if (!Array.isArray(rects) || rects.length !== nextFolders.length) {
+        this.applyFolderList(result);
+        return;
+      }
+      const beforeTopById = {};
+      const slotTops = rects.map(r => r.top).sort((a, b) => a - b);
+      for (const r of rects) {
+        const id = r.dataset && r.dataset.id;
+        if (id) beforeTopById[id] = r.top;
+      }
+      const initialStyles = {};
+      const targetStyles = {};
+      let hasMovement = false;
+      nextFolders.forEach((item, newIndex) => {
+        const prevTop = beforeTopById[item.id];
+        const nextTop = slotTops[newIndex];
+        if (typeof prevTop === 'number' && typeof nextTop === 'number') {
+          const deltaY = Math.round(prevTop - nextTop);
+          if (deltaY !== 0) {
+            hasMovement = true;
+            initialStyles[item.id] = `transform:translateY(${deltaY}px);transition:none;`;
+            targetStyles[item.id] = 'transform:translateY(0px);transition:transform 680ms cubic-bezier(.32, .08, .24, 1);';
+          }
+        }
+      });
+      if (!hasMovement) {
+        this.applyFolderList(result);
+        return;
+      }
+      clearTimeout(this._folderReorderStartTimer);
+      clearTimeout(this._folderReorderTimer);
+      this.setData({
+        bookmarkFolders: nextFolders,
+        folderLoading: false,
+        folderError: '',
+        folderPromotingId: promotedId,
+        folderMotionStyles: initialStyles,
+      }, () => {
+        const triggerPlay = () => {
+          this._folderReorderStartTimer = setTimeout(() => {
+            this._folderReorderStartTimer = null;
+            if (this._unloaded || users.searchSessionKey() !== session) return;
+            this.setData({ folderMotionStyles: targetStyles });
+            this._folderReorderTimer = setTimeout(() => {
+              this._folderReorderTimer = null;
+              if (this._unloaded || users.searchSessionKey() !== session) return;
+              this.setData({ folderMotionStyles: {}, folderPromotingId: '' });
+            }, 720);
+          }, 26);
+        };
+        if (typeof wx.nextTick === 'function') wx.nextTick(triggerPlay);
+        else triggerPlay();
+      });
+    }).exec();
+  },
+  async submitFolderDialog() {
+    const dialog = this.data.folderDialog;
+    if (!dialog || dialog.closing) return;
+    const session = this._session;
+    const prevFolders = (this.data.bookmarkFolders || []).map(item => ({ ...item }));
+    const mutationVersion = (this._folderMutationVersion = (this._folderMutationVersion || 0) + 1);
+    const sameOp = () => !this._unloaded && users.searchSessionKey() === session && this._folderMutationVersion === mutationVersion;
+
+    if (dialog.mode === 'delete') {
+      const targetId = dialog.folderId;
+      const target = prevFolders.find(item => item.id === targetId);
+      const remaining = prevFolders.filter(item => item.id !== targetId);
+      if (!target || !remaining.length) {
+        this.closeFolderDialog();
+        return;
+      }
+      const nextDefaultId = target.isDefault ? remaining[0].id : (remaining.find(item => item.isDefault)?.id || remaining[0].id);
+      const optimistic = remaining.map(item => ({
+        ...item,
+        isDefault: item.id === nextDefaultId,
+        count: item.id === nextDefaultId ? (item.count || 0) + (target.count || 0) : item.count,
+      }));
+      await this.closeFolderDialog();
+      if (!sameOp()) return;
+      this.playFolderRemove(targetId, { folders: optimistic });
+      square.deleteBookmarkFolder(targetId).then(result => {
+        if (!sameOp()) return;
+        const apply = () => { if (sameOp()) this.applyFolderList(result); };
+        if (this.data.folderRemovingId) setTimeout(apply, 330);
+        else apply();
+      }).catch(error => {
+        if (!sameOp()) return;
+        this.clearFolderAnimations();
+        this.setData({ bookmarkFolders: prevFolders });
+        wx.showToast({ title: error.message || '删除失败，已恢复', icon: 'none' });
+      });
+      return;
+    }
+
+    const name = (dialog.name || '').trim();
+    if (!name || Array.from(name).length > 16) {
+      wx.showToast({ title: '请输入 1—16 个字的收藏夹名称', icon: 'none' });
+      return;
+    }
+
+    if (dialog.mode === 'rename') {
+      const targetId = dialog.folderId;
+      const optimistic = prevFolders.map(item => item.id === targetId ? { ...item, name } : item);
+      await this.closeFolderDialog();
+      if (!sameOp()) return;
+      this.applyFolderList({ folders: optimistic });
+      square.renameBookmarkFolder(targetId, name).then(result => {
+        if (sameOp()) this.applyFolderList(result);
+      }).catch(error => {
+        if (!sameOp()) return;
+        this.setData({ bookmarkFolders: prevFolders });
+        wx.showToast({ title: error.message || '重命名失败，已恢复', icon: 'none' });
+      });
+      return;
+    }
+
+    const tempId = `temp-${Date.now()}`;
+    const optimistic = [...prevFolders, { id: tempId, name, isDefault: false, count: 0, covers: [], previewText: '', _optimistic: true }];
+    await this.closeFolderDialog();
+    if (!sameOp()) return;
+    this.playFolderEnter(tempId, { folders: optimistic });
+    square.createBookmarkFolder(name).then(result => {
+      if (!sameOp()) return;
+      const apply = () => { if (sameOp()) this.applyFolderList(result); };
+      if (this.data.folderEnterId) setTimeout(apply, 400);
+      else apply();
+    }).catch(error => {
+      if (!sameOp()) return;
+      this.clearFolderAnimations();
+      this.setData({ bookmarkFolders: prevFolders });
+      wx.showToast({ title: error.message || '创建失败，已恢复', icon: 'none' });
+    });
+  },
+  openFolderMenu(event) {
+    if (this._unloaded || !this._visible || this.interactionBlocked() || this._folderMenuBusy || this._postPopover || this.data.folderRemovingId || this.data.folderPromotingId) return;
+    const id = event.currentTarget.dataset.id;
+    const folder = this.data.bookmarkFolders.find(item => item.id === id);
+    if (!folder || folder._optimistic) return;
+    const selector = `#folder-more-${folder.id}`;
+    this._folderMenuBusy = true;
+    const session = this._session;
+    wx.createSelectorQuery().in(this).select(selector).boundingClientRect(async anchor => {
+      if (this._unloaded || !this._visible || users.searchSessionKey() !== session || !anchor) {
+        this._folderMenuBusy = false;
+        return;
+      }
+      const options = [
+        { key: 'default', label: folder.isDefault ? '当前默认收藏夹' : '设为默认收藏夹', icon: 'pin' },
+        { key: 'rename', label: '重命名收藏夹', icon: 'pen-square' },
+        { key: 'delete', label: '删除收藏夹', icon: 'trash-red', danger: true },
+      ];
+      try {
+        const choice = await this.openPostPopover(anchor, options, '收藏夹操作', {
+          kind: 'folder',
+          selectedKey: folder.isDefault ? 'default' : '',
+        });
+        if (this._unloaded || !this._visible || users.searchSessionKey() !== session || !choice) return;
+        if (choice === 'default') {
+          if (folder.isDefault) {
+            wx.showToast({ title: '该收藏夹已是默认收藏夹', icon: 'none' });
+            return;
+          }
+          const prevFolders = (this.data.bookmarkFolders || []).map(item => ({ ...item }));
+          const mutationVersion = (this._folderMutationVersion = (this._folderMutationVersion || 0) + 1);
+          const sameOp = () => !this._unloaded && users.searchSessionKey() === session && this._folderMutationVersion === mutationVersion;
+          const promoted = { ...folder, isDefault: true };
+          const optimistic = [promoted, ...prevFolders.filter(item => item.id !== folder.id).map(item => ({ ...item, isDefault: false }))];
+          this.animateFolderReorder(folder.id, { folders: optimistic });
+          square.setDefaultBookmarkFolder(folder.id).then(result => {
+            if (!sameOp()) return;
+            const apply = () => { if (sameOp()) this.applyFolderList(result); };
+            if (this.data.folderPromotingId) setTimeout(apply, 740);
+            else apply();
+          }).catch(error => {
+            if (!sameOp()) return;
+            this.clearFolderAnimations();
+            this.setData({ bookmarkFolders: prevFolders });
+            wx.showToast({ title: error.message || '设置默认失败，已恢复', icon: 'none' });
+          });
+        } else if (choice === 'rename') {
+          this.openRenameFolder(folder);
+        } else if (choice === 'delete') {
+          if (this.data.bookmarkFolders.length <= 1) {
+            wx.showToast({ title: '至少保留一个收藏夹', icon: 'none' });
+            return;
+          }
+          this.openDeleteFolder(folder);
+        }
+      } catch (error) {
+        if (!this._unloaded && users.searchSessionKey() === session) {
+          wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+        }
+      } finally {
+        this._folderMenuBusy = false;
+      }
+    }).exec();
+  },
   back() {
-    if (this._returning || this._visitMenu) return;
+    if (this._returning) return;
+    if (this.data.visitActionDialog) { this.closeVisitActionDialog(); return; }
+    if (this._visitMenu) return;
+    if (this.data.folderDialog) { this.closeFolderDialog(); return; }
     this.clearVisitPress();
     if (this._visitRemoval) { this.finishVisitRemoval(this._visitRemoval); return; }
     if (this.data.managingVisits) { this.closeVisitManagement(); return; }
+    if (this.data.managingPeople) { this.closePeopleManagement(); return; }
+    if (this._swipedPersonId) { this.closePersonSwipe(); return; }
     this._returning = true;
     const fallback = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
     const navigate = () => wx.navigateBack({ fail: () => wx.switchTab({ url: fallback, fail: () => { this._returning = false; } }) });

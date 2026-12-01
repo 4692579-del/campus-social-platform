@@ -2,12 +2,13 @@ const users = require('../services/user');
 const square = require('../services/square');
 const { postPreview } = require('./post-view');
 const { CLOSE_DURATION, popoverLayout } = require('./post-popover');
+const { showGlassModal } = require('./glass-dialog');
 
 const reasons = [
   { key: 'spam', label: '垃圾广告' }, { key: 'illegal', label: '违法违规' },
   { key: 'sexual', label: '色情低俗' }, { key: 'abuse', label: '辱骂骚扰' }, { key: 'other', label: '其他问题' },
 ];
-const postLists = ['posts', 'followingPosts', 'ownPosts', 'quotePosts'];
+const postLists = ['posts', 'followingPosts', 'ownPosts', 'quotePosts', 'bookmarks'];
 const postListOffsets = { posts: 'feedOffset', ownPosts: 'postsOffset', quotePosts: 'quotesOffset' };
 const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
 function snapshot() { const user = users.getCachedUser(); return { id: user && user._id, version: users.getSessionVersion() }; }
@@ -46,7 +47,7 @@ function syncCommentsTabBar(page) {
 }
 function sync(page, id, removed = false) {
   const latest = removed ? null : square.cachedPost(id), values = {};
-  if (latest?.contentType === 'news') { paintLike(page, id, latest); return; }
+  if (latest?.contentType === 'news') { paintReactions(page, id, latest); return; }
   for (const key of postLists) if (Array.isArray(page.data[key])) {
     const found = page.data[key].some(post => post._id === id);
     if (!found) continue;
@@ -78,15 +79,18 @@ function postEditedOnPage(page, post) {
   }
   return false;
 }
-function paintLike(page, id, post) {
+function paintReactions(page, id, post) {
   if (!post) return;
   const values = {}, liked = Boolean(post.liked), count = Math.max(0, Number(post.likeCount) || 0);
+  const bookmarkCount = Math.max(0, Number(post.bookmarkCount) || 0);
   for (const key of postLists) if (Array.isArray(page.data[key])) {
     const index = page.data[key].findIndex(row => row._id === id);
     if (index < 0) continue;
     const row = page.data[key][index];
-    if (Boolean(row.liked) !== liked) values[`${key}[${index}].liked`] = liked;
-    if ((Number(row.likeCount) || 0) !== count) values[`${key}[${index}].likeCount`] = count;
+    if (typeof post.liked === 'boolean' && Boolean(row.liked) !== liked) values[`${key}[${index}].liked`] = liked;
+    if (Number.isSafeInteger(post.likeCount) && (Number(row.likeCount) || 0) !== count) values[`${key}[${index}].likeCount`] = count;
+    if (typeof post.bookmarked === 'boolean' && Boolean(row.bookmarked) !== post.bookmarked) values[`${key}[${index}].bookmarked`] = post.bookmarked;
+    if (Number.isSafeInteger(post.bookmarkCount) && (Number(row.bookmarkCount) || 0) !== bookmarkCount) values[`${key}[${index}].bookmarkCount`] = bookmarkCount;
     if (post.contentType === 'news') {
       if (Number.isSafeInteger(post.replyCount) && row.replyCount !== post.replyCount) values[`${key}[${index}].replyCount`] = post.replyCount;
     }
@@ -275,7 +279,7 @@ module.exports = {
     this._stopPostUpdates = square.subscribePost(post => {
       if (!current(this, snapshot()) || !this.data.user || this.data.user._id !== users.getCachedUser()._id) return;
       if (postEditedOnPage(this, post)) sync(this, post._id);
-      else paintLike(this, post._id, post);
+      else paintReactions(this, post._id, post);
     });
     if (typeof square.subscribeAI === 'function') this._stopAIUpdates = square.subscribeAI(result => {
       if (!current(this, snapshot()) || !this.data.user || this.data.user._id !== users.getCachedUser()._id || !result.post || !Number.isSafeInteger(result.post.replyCount)) return;
@@ -291,34 +295,38 @@ module.exports = {
   async reactPost(event) {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.postsMenuOpen || this.interactionBlocked && this.interactionBlocked()) return;
     const { id, kind } = event.detail;
-    if (kind !== 'like' || !login(this)) return;
+    if (!['like', 'bookmark'].includes(kind) || !login(this)) return;
     const account = snapshot();
     if (!this.data.user || this.data.user._id !== account.id) return;
     const post = findListed(this, id);
     if (!post) return;
-    this._likeClicks = this._likeClicks || new Map();
-    let operation = this._likeClicks.get(id);
+    const isLike = kind === 'like', field = isLike ? 'liked' : 'bookmarked';
+    const clickKey = isLike ? '_likeClicks' : '_bookmarkClicks';
+    const clicks = this[clickKey] = this[clickKey] || new Map();
+    let operation = clicks.get(id);
     if (!operation || operation.account.id !== account.id || operation.account.version !== account.version) {
-      operation = { account, original: { ...post }, sequence: 0 };
-      this._likeClicks.set(id, operation);
+      operation = { account, original: { ...post, bookmarkCount: Math.max(0, Number(post.bookmarkCount) || 0) }, sequence: 0 };
+      clicks.set(id, operation);
     }
-    const sequence = ++operation.sequence, active = !Boolean(post.liked), sourcePost = { ...post };
-    paintLike(this, id, { liked: active, likeCount: Math.max(0, (Number(post.likeCount) || 0) + (active ? 1 : -1)) });
-    const latest = () => this._likeClicks.get(id) === operation && operation.sequence === sequence;
+    const sequence = ++operation.sequence, active = !Boolean(post[field]), sourcePost = { ...post };
+    paintReactions(this, id, isLike
+      ? { liked: active, likeCount: Math.max(0, (Number(post.likeCount) || 0) + (active ? 1 : -1)) }
+      : { bookmarked: active, bookmarkCount: Math.max(0, (Number(post.bookmarkCount) || 0) + (active ? 1 : -1)) });
+    const latest = () => clicks.get(id) === operation && operation.sequence === sequence;
     try {
-      const confirmed = await square.react(id, 'like', active, sourcePost);
-      if (latest() && current(this, account)) paintLike(this, id, square.cachedPost(id) || confirmed);
+      const confirmed = await square.react(id, kind, active, sourcePost);
+      if (latest() && current(this, account)) paintReactions(this, id, square.cachedPost(id) || confirmed);
     } catch (error) {
       if (!latest() || error.code === 'SESSION_CHANGED') return;
       if (current(this, account)) {
-        paintLike(this, id, square.cachedPost(id) || operation.original);
-        wx.showToast({ title: error.message || '点赞保存失败，请重试', icon: 'none' });
+        paintReactions(this, id, square.cachedPost(id) || operation.original);
+        wx.showToast({ title: error.message || (isLike ? '点赞保存失败，请重试' : '书签保存失败，请重试'), icon: 'none' });
       } else if (!this._unloaded && this._visible !== false && !users.getCachedUser() && this.data.user && this.data.user._id === account.id) {
-        paintLike(this, id, operation.original);
+        paintReactions(this, id, operation.original);
         this.applyUser(null);
         wx.showToast({ title: error.message || '请重新登录', icon: 'none' });
       }
-    } finally { if (latest()) this._likeClicks.delete(id); }
+    } finally { if (latest()) clicks.delete(id); }
   },
   openComments(event) {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.postsMenuOpen || this.interactionBlocked && this.interactionBlocked()) return;
@@ -409,6 +417,8 @@ module.exports = {
         return;
       }
       if (choice === 'delete' && own) {
+        const confirm = await showGlassModal(this, { title: '删除动态', content: '确定删除这条动态吗？删除后将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
+        if (!confirm.confirm || !current(this, account)) return;
         const needsMotion = Boolean(this.postRemovalTarget?.(id));
         const motion = needsMotion ? this.prepareDeletedPost(id) : null;
         const remove = () => {
@@ -417,11 +427,11 @@ module.exports = {
           sync(this, id, true);
         };
         try {
-          const confirm = await popup('showModal', { title: '删除动态', content: '确定删除这条动态吗？删除后将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
-          if (!confirm.confirm || !current(this, account)) return;
           if (needsMotion) {
-            if (!motion) throw new Error('删除动效未准备好，请重试');
-            if (!await this.animateDeletedPost(motion, remove) || !current(this, account)) return;
+            if (motion && !await this.animateDeletedPost(motion, remove)) {
+              if (!current(this, account)) return;
+            }
+            if (!current(this, account)) return;
           }
           await square.deletePost(id);
           if (!motion || !this.confirmPostRemoval(motion)) remove();
@@ -432,10 +442,14 @@ module.exports = {
         const selection = await this.openPostPopover(anchor, reasons, '举报原因');
         const reason = reasons.find(option => option.key === selection);
         if (!current(this, account) || !reason) return;
-        const confirm = await popup('showModal', { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
+        const confirm = await showGlassModal(this, { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
         if (!confirm.confirm || !current(this, account)) return;
-        const result = await square.reportPost(id, reason.key);
-        if (current(this, account)) wx.showToast({ title: result.alreadyReported ? '你已举报过这条动态' : '举报已提交', icon: 'none' });
+        wx.showToast({ title: '举报已提交', icon: 'none' });
+        square.reportPost(id, reason.key).then(result => {
+          if (current(this, account) && result?.alreadyReported) wx.showToast({ title: '你已举报过这条动态', icon: 'none' });
+        }).catch(error => {
+          if (current(this, account)) wx.showToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
+        });
       }
     } catch (error) {
       if (current(this, account) && !/cancel/.test(error.errMsg || '')) wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });

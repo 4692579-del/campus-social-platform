@@ -1,4 +1,3 @@
-@import "../../styles/login-sheet.wxss";
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/tab-reveal.wxss";
 page { height: 100%; overflow: hidden; background: #fff; }
@@ -29,18 +28,22 @@ page .post-popover-layer { z-index: 310; }
 .blurred-cover { -webkit-filter: blur(16px) saturate(115%); filter: blur(16px) saturate(115%); }
 .blurred-cover .cover-image { left: -6%; top: -16px; width: 112%; height: calc(100% + 32px); }
 .profile-nav-tint { background: #0d121c; }
-.profile-nav-title { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; text-align: center; color: #fff; transition: opacity .06s linear; }
+.profile-nav-title { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; text-align: center; color: #fff; }
 .profile-nav-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 29rpx; font-weight: 650; line-height: 1.3; }
 .profile-nav-count { max-width: 100%; margin-top: 2rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, .75); font-size: 21rpx; line-height: 1.3; }
 .profile-page .cover-change { position: absolute; right: 28rpx; bottom: 56rpx; display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 0; height: 56rpx; padding: 0 22rpx; margin: 0; border-radius: 30rpx; box-sizing: border-box; background: rgba(20, 29, 40, 0.56); color: #fff; font-size: 22rpx; line-height: 1; white-space: nowrap; }
 .cover-change[disabled] { color: #fff; background: rgba(20, 29, 40, 0.56); opacity: 0.7; }
 .profile-body { position: relative; padding: 1rpx 28rpx 12rpx; background: #fff; border-radius: 32rpx 32rpx 0 0; }
 .profile-avatar-row { display: flex; align-items: center; justify-content: space-between; margin-top: -22rpx; }
-.profile-avatar { position: relative; display: block; width: 148rpx; height: 148rpx; border: 8rpx solid #fff; border-radius: 50%; background: #f0f2f4; margin-left: -4rpx; box-sizing: content-box; }
+.profile-avatar { position: relative; display: block; width: 148rpx; height: 148rpx; border: 8rpx solid #fff; border-radius: 50%; background: #f0f2f4; margin-left: -4rpx; box-sizing: content-box; flex-shrink: 0; }
 .profile-avatar-photo { display: block; width: 100%; height: 100%; }
-.profile-page .profile-user-menu { display: flex; align-items: center; justify-content: center; flex: 0 0 56rpx; width: 56rpx; height: 56rpx; min-width: 0; margin: 0 -8rpx 0 0; padding: 0; border: 0; background: transparent; }
-.profile-user-menu::after { border: 0; }
-.profile-user-menu image { width: 38rpx; height: 38rpx; }
+.profile-avatar-right { display: flex; align-items: center; justify-content: flex-end; gap: 14rpx; margin-top: 22rpx; min-width: 0; }
+.profile-medal-wall { display: inline-flex; align-items: center; gap: 14rpx; height: 82rpx; padding: 0 18rpx 0 20rpx; border-radius: 999rpx; background: #f5f6f8; border: 2rpx solid #e7ebf0; box-sizing: border-box; flex-shrink: 0; }
+.profile-medal-wall-pressed { opacity: 0.72; }
+.profile-medal-icons { display: flex; align-items: center; gap: 7rpx; }
+.profile-medal-icon { display: block; width: 48rpx; height: 48rpx; flex-shrink: 0; }
+.profile-medal-label { font-size: 29rpx; font-weight: 600; color: #5b6672; line-height: 1; white-space: nowrap; }
+.profile-medal-chevron { display: block; width: 26rpx; height: 26rpx; margin-left: -8rpx; flex-shrink: 0; }
 .profile-blocked { display: flex; flex-direction: column; align-items: center; gap: 24rpx; padding: 100rpx 28rpx 60rpx; color: #687580; font-size: 28rpx; }
 .profile-blocked image { display: block; width: 112rpx; height: 112rpx; }
 .profile-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 16rpx; margin-top: 20rpx; }
@@ -94,7 +97,7 @@ page .post-popover-layer { z-index: 310; }
 .empty-title { font-size: 26rpx; color: #9aa2ab; }
 .profile-header-controls { position: absolute; left: 0; right: 0; pointer-events: none; }
 .profile-header-controls .profile-menu-toggle { position: absolute; left: 24rpx; top: 0; }
-.profile-header-controls .profile-search-button { position: absolute; top: 0; }
+.profile-header-controls .profile-search-button, .profile-header-controls .profile-more-button { position: absolute; top: 0; }
 .menu-item::after, .menu-logout::after { border: 0; }
 .profile-page { padding-bottom: calc(32rpx + env(safe-area-inset-bottom)); }
 .profile-album { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6rpx; padding: 16rpx; }

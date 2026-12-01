@@ -1,5 +1,6 @@
 const userService = require('../../services/user');
 const { describeApplication } = require('../../utils/certification-view');
+const { showGlassModal } = require('../../utils/glass-dialog');
 
 Page({
   data: { loading: true, detail: null, error: '', notice: '', schoolName: '', rejectionReason: '',
@@ -82,12 +83,12 @@ Page({
     const generation = this._generation;
     this.setData({ confirming: true, error: '', notice: '' });
     try {
-      const confirmation = await new Promise((resolve, reject) => wx.showModal({
+      const confirmation = await showGlassModal(this, {
         title: decision === 'approved' ? '确认通过认证' : '确认驳回申请',
         content: decision === 'approved' ? `确认 ${detail.realName} 为“${value}”在读学生？通过后该账号将获得学生身份。` : `确认驳回 ${detail.realName} 的申请？原因：${value}`,
-        confirmText: decision === 'approved' ? '确认通过' : '确认驳回', success: resolve,
-        fail: () => reject(new Error('确认窗口打开失败，请重试')),
-      }));
+        confirmText: decision === 'approved' ? '确认通过' : '确认驳回',
+        confirmTone: decision === 'approved' ? 'primary' : 'danger',
+      });
       if (generation !== this._generation || !confirmation.confirm) return;
       this.setData({ saving: true });
       const result = await userService.reviewCertification(detail._id, detail.revision,

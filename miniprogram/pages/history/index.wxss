@@ -1,5 +1,4 @@
 @import "../../styles/avatar.wxss";
-@import "../../styles/login-sheet.wxss";
 @import "../../styles/icon-tabs.wxss";
 
 page { height: 100%; background: #fff; color: #171b20; }
@@ -84,9 +83,9 @@ page { height: 100%; background: #fff; color: #171b20; }
 .history-search-close image { width: 28rpx; height: 28rpx; }
 .history-search-trigger::after, .history-search-close::after { border: 0; }
 .history-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.history-panels { position: absolute; top: 0; bottom: 0; display: flex; width: 300%; transition: left .26s ease; }
-.history-panel { box-sizing: border-box; flex: 0 0 33.333333%; width: 33.333333%; height: 100%; min-width: 0; }
-.history-panel:not(.history-feed)::after, .history-visit-scroll::after { display: block; height: max(32rpx, env(safe-area-inset-bottom)); content: ""; }
+.history-panels { position: absolute; top: 0; bottom: 0; display: flex; width: 400%; transition: left .26s ease; }
+.history-panel { box-sizing: border-box; flex: 0 0 25%; width: 25%; height: 100%; min-width: 0; }
+.history-panel:not(.history-feed):not(.history-people)::after, .history-visit-scroll::after, .history-people-scroll::after { display: block; height: max(32rpx, env(safe-area-inset-bottom)); content: ""; }
 .history-feed { display: flex; flex-direction: column; background: #f5f6f9; }
 .history-visit-scroll { flex: 1 1 0; height: 0; min-height: 0; }
 .history-selection-bar { height: 0; flex: none; overflow: hidden; opacity: 0; transition: height 240ms cubic-bezier(.22,.67,.35,1), opacity 180ms ease; }
@@ -156,7 +155,78 @@ page { height: 100%; background: #fff; color: #171b20; }
 .history-card-avatar { width: 32rpx; height: 32rpx; flex: 0 0 auto; border-radius: 50%; }
 .history-card-author { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .history-card-heart { width: 26rpx; height: 26rpx; flex: 0 0 auto; }
-.history-people { background: #fff; }
+.history-people { display: flex; flex-direction: column; background: #fff; }
+.history-people-scroll { flex: 1; min-height: 0; }
+.person-swipe-signal { display: none; }
+.history-person-slot {
+  overflow: hidden;
+}
+.history-person-slot.is-removing {
+  pointer-events: none;
+  animation: person-slot-collapse 270ms cubic-bezier(.4, 0, .2, 1) both;
+}
+.history-person-slot.is-removing .person-swipe-row {
+  animation: person-row-fade 200ms ease both;
+}
+@keyframes person-slot-collapse {
+  from { height: var(--person-slot-height); }
+  to { height: 0; }
+}
+@keyframes person-row-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.person-swipe-row {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+}
+.person-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18rpx;
+  padding-right: 28rpx;
+  box-sizing: border-box;
+}
+.person-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.24);
+  will-change: transform, opacity;
+  flex-shrink: 0;
+}
+.person-action-btn image {
+  display: block;
+  width: 36rpx;
+  height: 36rpx;
+}
+.person-action-manage {
+  background: #4775fa;
+  box-shadow: 0 6rpx 18rpx rgba(71, 117, 250, .26);
+}
+.person-action-delete {
+  background: #ff3b30;
+  box-shadow: 0 6rpx 18rpx rgba(255, 59, 48, .26);
+}
+.person-action-pressed {
+  opacity: .76 !important;
+}
+.person-swipe-content {
+  position: relative;
+  z-index: 2;
+  background: #fff;
+  will-change: transform;
+}
 .history-person { display: flex; min-height: 114rpx; box-sizing: border-box; align-items: center; gap: 18rpx; margin: 0 30rpx; padding: 16rpx 0; border-bottom: 1rpx solid #edf0f4; }
 .history-person-avatar { width: 76rpx; height: 76rpx; flex: 0 0 auto; border-radius: 50%; }
 .history-person-info { flex: 1; min-width: 0; }
@@ -165,14 +235,281 @@ page { height: 100%; background: #fff; color: #171b20; }
 .history-person-badge { width: 25rpx; height: 25rpx; flex: 0 0 auto; }
 .history-person-id { display: block; margin-top: 5rpx; color: #747b86; font-size: 24rpx; }
 .history-person-arrow { width: 26rpx; height: 26rpx; flex: 0 0 auto; }
+.person-selection-circle {
+  position: relative;
+  flex: 0 0 auto;
+  width: 0;
+  height: 38rpx;
+  box-sizing: border-box;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(.65);
+  overflow: hidden;
+  transition: width .2s ease, opacity .18s ease, transform .22s cubic-bezier(.2, .85, .3, 1), background-color .16s ease, border-color .16s ease;
+}
+.history-people.is-managing .person-selection-circle {
+  width: 38rpx;
+  border: 3rpx solid #c4ccd6;
+  background: #fff;
+  opacity: 1;
+  transform: scale(1);
+}
+.person-swipe-content.is-person-selected .person-selection-circle {
+  border-color: #4775fa;
+  background: #4775fa;
+}
+.person-swipe-content.is-person-selected .person-selection-circle::after {
+  position: absolute;
+  top: 7rpx;
+  left: 11rpx;
+  width: 8rpx;
+  height: 13rpx;
+  content: '';
+  border: solid #fff;
+  border-width: 0 3rpx 3rpx 0;
+  transform: rotate(45deg);
+}
 .history-state { padding: 72rpx 28rpx 48rpx; color: #747b86; font-size: 27rpx; text-align: center; }
 .history-button { width: fit-content; padding: 10rpx 22rpx; border: 0; background: transparent; color: #4775fa; font-size: 26rpx; line-height: 1.5; }
 .history-button::after { border: 0; }
 .history-state .history-button { margin-top: 12rpx; }
 .history-more { display: block; margin: 24rpx auto 4rpx; }
+
+/* Bookmark Folders (Horizontal 4-Slot Card Layout) */
+.history-bookmarks-home { background: #fff; }
+.bookmark-folder-list-wrap {
+  padding: 20rpx 24rpx 48rpx;
+  box-sizing: border-box;
+}
+.bookmark-folder-toolbar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 22rpx;
+}
+.bookmark-create-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  height: 62rpx;
+  padding: 0 22rpx;
+  border-radius: 12rpx;
+  background: #f3f4f6;
+  color: #4775fa;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.bookmark-create-btn-pressed {
+  opacity: 0.72;
+  transform: scale(0.97);
+}
+.bookmark-create-btn.is-limit {
+  color: #9aa3af;
+}
+.bookmark-create-plus {
+  position: relative;
+  width: 22rpx;
+  height: 22rpx;
+  flex-shrink: 0;
+}
+.bookmark-create-plus::before,
+.bookmark-create-plus::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 2rpx;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+.bookmark-create-plus::before {
+  width: 20rpx;
+  height: 3rpx;
+}
+.bookmark-create-plus::after {
+  width: 3rpx;
+  height: 20rpx;
+}
+.bookmark-create-label {
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+.bookmark-folder-list {
+  display: flex;
+  flex-direction: column;
+}
+.bookmark-folder-slot {
+  position: relative;
+  margin-bottom: 22rpx;
+  will-change: transform;
+}
+.bookmark-folder-slot:last-child {
+  margin-bottom: 0;
+}
+.bookmark-folder-slot.is-promoting {
+  z-index: 6;
+}
+.bookmark-folder-slot.is-promoting .bookmark-folder-card {
+  box-shadow: 0 18rpx 44rpx rgba(18, 28, 48, 0.12);
+  border-color: rgba(71, 117, 250, 0.24);
+}
+.bookmark-folder-slot.is-entering {
+  overflow: hidden;
+  animation: folder-slot-enter 360ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.bookmark-folder-slot.is-entering .bookmark-folder-card {
+  animation: folder-card-enter 360ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.bookmark-folder-slot.is-removing {
+  overflow: hidden;
+  pointer-events: none;
+  animation: folder-slot-collapse 300ms cubic-bezier(.4, 0, .2, 1) both;
+}
+.bookmark-folder-slot.is-removing .bookmark-folder-card {
+  animation: folder-card-exit 220ms cubic-bezier(.4, 0, 1, 1) both;
+}
+@keyframes folder-slot-enter {
+  from { max-height: 0; margin-bottom: 0; }
+  to { max-height: 360rpx; margin-bottom: 22rpx; }
+}
+@keyframes folder-card-enter {
+  from { opacity: 0; transform: translateY(20rpx) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes folder-slot-collapse {
+  0% { height: var(--folder-slot-height); margin-bottom: 22rpx; }
+  28% { height: var(--folder-slot-height); margin-bottom: 22rpx; }
+  100% { height: 0; margin-bottom: 0; }
+}
+@keyframes folder-card-exit {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.92); }
+}
+.bookmark-folder-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18rpx;
+  background: #fff;
+  border: 1rpx solid #eceef2;
+  overflow: hidden;
+  transition: opacity 150ms ease, transform 150ms ease, box-shadow 420ms ease, border-color 420ms ease;
+  box-sizing: border-box;
+}
+.bookmark-folder-card-pressed {
+  opacity: 0.88;
+  transform: scale(0.992);
+}
+.bookmark-folder-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 24rpx 18rpx 22rpx 26rpx;
+  box-sizing: border-box;
+}
+.bookmark-folder-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.bookmark-folder-name {
+  font-size: 32rpx;
+  font-weight: 650;
+  color: #171b20;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bookmark-folder-sub {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #8c95a3;
+  line-height: 1.35;
+}
+.bookmark-folder-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
+  margin-top: -8rpx;
+  margin-right: -4rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.bookmark-folder-more-pressed {
+  opacity: 0.6;
+}
+.bookmark-folder-more image {
+  display: block;
+  width: 34rpx;
+  height: 34rpx;
+}
+.bookmark-folder-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4rpx;
+  width: 100%;
+  background: #fff;
+}
+.bookmark-strip-cell {
+  position: relative;
+  height: 176rpx;
+  background: #f3f4f6;
+  overflow: hidden;
+}
+.bookmark-strip-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bookmark-folder-footer {
+  padding: 40rpx 0 12rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #8c95a3;
+}
+
+/* Folder Dialog Field (Surface & Buttons Inherited From glass-dialog.wxss) */
+.folder-dialog-layer {
+  z-index: 3200;
+}
+.folder-dialog-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 18rpx;
+  padding: 0 26rpx;
+  height: 84rpx;
+  border-radius: 42rpx;
+  background: rgba(255, 255, 255, .86);
+  box-sizing: border-box;
+}
+.folder-dialog-input {
+  flex: 1;
+  min-width: 0;
+  height: 84rpx;
+  font-size: 29rpx;
+  color: #171b20;
+}
+.folder-dialog-placeholder {
+  color: #9aa2ae;
+}
+.folder-dialog-count {
+  margin-left: 12rpx;
+  font-size: 22rpx;
+  color: #8b949e;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .history-search, .history-search-icon, .history-search-input, .history-search-close { transition: none; }
-  .history-panels, .history-card, .history-card::after, .history-selection-bar, .history-selection-circle { transition: none; }
-  .history-card.history-card-pressed:not(.is-releasing), .history-card.is-press-held { transform: none; }
-  .history-card-slot.is-removing, .history-card-slot.is-removing .history-card { animation-duration: 1ms; animation-delay: 0ms; }
+  .history-panels, .history-card, .history-card::after, .history-selection-bar, .history-selection-circle, .bookmark-folder-card { transition: none; }
+  .history-card.history-card-pressed:not(.is-releasing), .history-card.is-press-held, .bookmark-folder-card-pressed { transform: none; }
+  .history-card-slot.is-removing, .history-card-slot.is-removing .history-card,
+  .bookmark-folder-slot.is-entering, .bookmark-folder-slot.is-entering .bookmark-folder-card,
+  .bookmark-folder-slot.is-removing, .bookmark-folder-slot.is-removing .bookmark-folder-card { animation-duration: 1ms; animation-delay: 0ms; }
 }

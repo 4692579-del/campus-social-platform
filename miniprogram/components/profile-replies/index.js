@@ -4,6 +4,7 @@ const media = require('../../services/post-images');
 const { postView } = require('../../utils/post-view');
 const { rowView } = require('../../utils/comment-threads');
 const commentPress = require('../../utils/comment-press');
+const { showGlassModal } = require('../../utils/glass-dialog');
 const popup = (name, args) => new Promise((resolve, reject) => wx[name]({ ...args, success: resolve, fail: reject }));
 
 Component({
@@ -124,8 +125,16 @@ Component({
       try {
         const choice = await popup('showActionSheet', { itemList: ['删除评论'], itemColor: '#d84a4a' });
         if (!this.current(version) || this._hidden || choice.tapIndex !== 0) return;
-        const result = await popup('showModal', { title: '删除评论', content: item.reply.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
-        if (result.confirm && this.current(version) && !this._hidden) await square.deleteReply(item.postId, item._id);
+        const result = await showGlassModal(this, { title: '删除评论', content: item.reply.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
+        if (result.confirm && this.current(version) && !this._hidden) {
+          const prevItems = this.data.items.slice();
+          this.setData({ items: prevItems.filter(row => row._id !== item._id) });
+          square.deleteReply(item.postId, item._id).catch(error => {
+            if (!this.current(version) || this._hidden) return;
+            this.setData({ items: prevItems });
+            wx.showToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
+          });
+        }
       } catch (error) { if (this.current(version) && !/cancel/.test(error.errMsg || '')) wx.showToast({ title: error.message || '删除失败，请重试', icon: 'none' }); }
       finally { this._menuBusy = false; }
     },

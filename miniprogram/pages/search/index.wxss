@@ -1,7 +1,6 @@
 @import "../../styles/search-toolbar.wxss";
 @import "../../styles/account-avatar.wxss";
 @import "../../styles/account-menu.wxss";
-@import "../../styles/login-sheet.wxss";
 @import "../../styles/tab-reveal.wxss";
 @import "../../styles/loading-shimmer.wxss";
 page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; }

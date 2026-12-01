@@ -1,5 +1,6 @@
 const users = require('../../services/user');
 const { nav } = require('../../utils/post-view');
+const { showGlassModal } = require('../../utils/glass-dialog');
 
 const AGREEMENT_DOCS = {
   terms: {
@@ -45,12 +46,13 @@ Page({
   },
   openAgreementDoc(event) {
     const doc = AGREEMENT_DOCS[event?.currentTarget?.dataset?.doc];
-    if (!doc || typeof wx.showModal !== 'function') return;
-    wx.showModal({
+    if (!doc) return;
+    showGlassModal(this, {
       title: doc.title,
       content: doc.content,
       showCancel: false,
       confirmText: '我知道了',
+      confirmTone: 'primary',
     });
   },
   leave(fallbackToHome = false) {

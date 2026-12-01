@@ -4,15 +4,21 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const { navigationLayout, defaultGeometry, navigationState, pullState } = require('../miniprogram/utils/profile-navigation');
+const { navigationLayout, defaultGeometry, navigationState, navigationOpacity, pullState } = require('../miniprogram/utils/profile-navigation');
 const { describeUser } = require('../miniprogram/utils/user-role');
 const { accountMenuRoutes } = require('../miniprogram/utils/account-menu');
 const info = { windowWidth: 375, windowHeight: 812, statusBarHeight: 44 };
 const capsule = { top: 52, height: 32, left: 278 };
 
+function navigationAt(scrollTop, navHeight, geometry) {
+  const { visibilityTarget, ...state } = navigationState(scrollTop, navHeight, geometry);
+  return { ...state, ...navigationOpacity(visibilityTarget) };
+}
+
 test('导航尺寸适配 iOS、Android 与无胶囊信息的回退，封面保持原有预览比例', () => {
   const ios = navigationLayout(info, capsule);
   assert.equal(ios.navHeight, 92); assert.equal(ios.coverHeight, 222); assert.equal(ios.searchLeft, 68); assert.equal(ios.navTitleInset, 116);
+  assert.equal(ios.moreLeft, 124);
   const android = navigationLayout({ windowWidth: 360, statusBarHeight: 24 }, { top: 28, height: 32, left: 263 });
   assert.equal(android.navHeight, 68); assert.equal(android.coverHeight, 192.8);
   assert.equal(navigationLayout({ windowWidth: 320, statusBarHeight: 24 }, { top: 0, height: 0 }).navTop, 32);
@@ -22,21 +28,37 @@ test('导航尺寸适配 iOS、Android 与无胶囊信息的回退，封面保�
 
 test('清晰封面、模糊深色与紧凑标题随实际位置双向计算，回弹和连续往返没有状态残留', () => {
   const layout = navigationLayout(info, capsule), geometry = defaultGeometry(layout);
-  const initial = navigationState(0, layout.navHeight, geometry);
-  assert.deepEqual(initial, { navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0 });
-  const middle = navigationState(65, layout.navHeight, geometry);
+  const initial = navigationAt(0, layout.navHeight, geometry);
+  assert.deepEqual(initial, { navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0, navActionsOpacity: 1 });
+  const middle = navigationAt(65, layout.navHeight, geometry);
   assert.ok(middle.navBlurOpacity > 0 && middle.navBlurOpacity < 1); assert.equal(middle.navTitleOpacity, 0);
-  const end = navigationState(1000, layout.navHeight, geometry);
+  const end = navigationAt(1000, layout.navHeight, geometry);
   assert.equal(end.navBlurOpacity, 1); assert.equal(end.navShadeOpacity, .68); assert.equal(end.navTitleOpacity, 1);
+  assert.equal(end.navActionsOpacity, 0);
   assert.ok(end.navCoverOffset + layout.navHeight < geometry.coverHeight);
-  assert.deepEqual(navigationState(-40, layout.navHeight, geometry), initial);
+  assert.deepEqual(navigationAt(-40, layout.navHeight, geometry), initial);
   for (let i = 0; i < 100; i++) {
     for (const top of [0, 20, 80, 160, 240, 1000, 240, 160, 80, 20, 0]) {
-      const state = navigationState(top, layout.navHeight, geometry);
+      const state = navigationAt(top, layout.navHeight, geometry);
       assert.ok(state.navBlurOpacity >= 0 && state.navBlurOpacity <= 1);
+      assert.ok(state.navTitleOpacity === 0 || state.navActionsOpacity === 0);
     }
-    assert.deepEqual(navigationState(0, layout.navHeight, geometry), initial);
+    assert.deepEqual(navigationAt(0, layout.navHeight, geometry), initial);
   }
+});
+
+test('搜索和三点先淡出，居中标题再使用相同距离和曲线淡入', () => {
+  const geometry = { coverHeight: 220, headingTop: 300, headingBottom: 340 };
+  const samples = [144, 156.5, 169, 181.5, 194, 198, 210.5, 223, 235.5, 248];
+  const opacities = top => {
+    const state = navigationAt(top, 92, geometry);
+    return [state.navActionsOpacity, state.navTitleOpacity];
+  };
+  const expected = [[1, 0], [.84, 0], [.5, 0], [.16, 0], [0, 0], [0, 0], [0, .16], [0, .5], [0, .84], [0, 1]];
+  assert.deepEqual(samples.map(opacities), expected);
+  assert.deepEqual(samples.reverse().map(opacities), expected.reverse());
+  const markup = fs.readFileSync('miniprogram/pages/profile/index.wxml', 'utf8');
+  assert.match(markup, /class="profile-nav-title" style="left: {{navTitleInset}}px; right: {{navTitleInset}}px;/);
 });
 
 function fixture(options = {}) {
@@ -93,7 +115,10 @@ test('本人主页切去搜索时清除来源侧栏的返回状态，搜索跳�
     }, showToast() {} } });
     home.openProfile();
     page._menuSource = home;
-    page.setData({ user, authChecking: false });
+    page.setData({ user, authChecking: false, navActionsOpacity: 0 });
+    page.openSearch();
+    assert.equal(page._openingSearch, undefined);
+    page.setData({ navActionsOpacity: 1 });
     page.openSearch();
     assert.equal(page._openingSearch, !fails);
     assert.equal(home.data.menuOpen, true);
@@ -104,7 +129,7 @@ test('本人主页切去搜索时清除来源侧栏的返回状态，搜索跳�
   }
 });
 
-test('标题阈值取实际布局坐标与视口偏移，忽略过期测量，已读资料不会被滚动修改', () => {
+test('标题阈值取实际布局坐标与视口偏移，忽略过期测量，已读资料不会被滚动修改', async () => {
   const f = fixture(); f.page.data.user = { nickname: '真实昵称', bio: '真实简介' };
   f.page.measureProfileNavigation(); f.page.measureProfileNavigation();
   f.measures[0]([{ height: 230 }, { top: 1, bottom: 2, height: 1 }, { scrollTop: 0 }]);
@@ -112,20 +137,27 @@ test('标题阈值取实际布局坐标与视口偏移，忽略过期测量，�
   f.measures[1]([{ height: 230 }, { top: 216, bottom: 256, height: 40 }, { scrollTop: 84 }]);
   assert.equal(f.page._navGeometry.headingTop, 300); assert.equal(f.page._navGeometry.headingBottom, 340);
   f.page.onProfileScroll({ detail: { scrollTop: 198 } }); assert.equal(f.page.data.navTitleOpacity, 0);
-  f.tick(1020); f.page.onProfileScroll({ detail: { scrollTop: 223 } }); assert.ok(f.page.data.navTitleOpacity > 0 && f.page.data.navTitleOpacity < 1);
-  f.tick(1040); f.page.onProfileScroll({ detail: { scrollTop: 248 } }); assert.equal(f.page.data.navTitleOpacity, 1);
+  await f.advance(208);
+  f.page.onProfileScroll({ detail: { scrollTop: 223 } });
+  await f.advance(112);
+  assert.equal(f.page.data.navTitleOpacity, .5);
+  f.page.onProfileScroll({ detail: { scrollTop: 248 } });
+  await f.advance(112);
+  assert.equal(f.page.data.navTitleOpacity, 1);
   assert.equal(f.page.data.user.nickname, '真实昵称');
 });
 
-test('每帧合并滚动更新、稳定区不再 setData，离开页面取消待处理帧', () => {
+test('每帧合并滚动更新、稳定区不再 setData，离开页面取消待处理帧', async () => {
   const f = fixture();
   f.page.onProfileScroll({ detail: { scrollTop: 40 } });
   f.tick(1004); f.page.onProfileScroll({ detail: { scrollTop: 80 } });
   f.tick(1008); f.page.onProfileScroll({ detail: { scrollTop: 100 } });
   assert.equal(f.frameCount(), 1);
   f.tick(1016); f.flush(); assert.equal(f.page.data.navCoverOffset, 100);
-  f.tick(1040); f.page.onProfileScroll({ detail: { scrollTop: 1000 } }); const writes = f.updates.length;
-  for (let i = 0; i < 100; i++) { f.tick(1060 + i * 20); f.page.onProfileScroll({ detail: { scrollTop: 1000 + i } }); }
+  f.tick(1040); f.page.onProfileScroll({ detail: { scrollTop: 1000 } });
+  await f.advance(432);
+  const writes = f.updates.length;
+  for (let i = 0; i < 100; i++) { f.tick(1480 + i * 20); f.page.onProfileScroll({ detail: { scrollTop: 1000 + i } }); }
   assert.equal(f.updates.length, writes);
   f.tick(4000); f.page.onProfileScroll({ detail: { scrollTop: 90 } }); f.tick(4004); f.page.onProfileScroll({ detail: { scrollTop: 60 } });
   assert.equal(f.frameCount(), 1); f.page.onHide(); assert.equal(f.timers.size, 0);
@@ -134,23 +166,53 @@ test('每帧合并滚动更新、稳定区不再 setData，离开页面取消待
 
 test('紧凑标题使用真实总数，未获完整列表时不将分页长度冒充总数', () => {
   const f = fixture();
-  f.page.updatePostCount({ items: [{}], hasMore: true, nextOffset: 1 }); assert.equal(f.page.data.postCountText, '帖子');
-  f.page.updatePostCount({ items: [{}], total: 37, hasMore: true, nextOffset: 1 }); assert.equal(f.page.data.postCountText, '37 条帖子');
-  f.page.updatePostCount({ items: [], hasMore: false, nextOffset: 0 }); assert.equal(f.page.data.postCountText, '0 条帖子');
+  f.page.updatePostCount({ items: [{}], hasMore: true, nextOffset: 1 }); assert.equal(f.page.data.postCountText, '动态');
+  f.page.updatePostCount({ items: [{}], total: 37, hasMore: true, nextOffset: 1 }); assert.equal(f.page.data.postCountText, '37 条动态');
+  f.page.updatePostCount({ items: [], hasMore: false, nextOffset: 0 }); assert.equal(f.page.data.postCountText, '0 条动态');
 });
 
-test('快速往返后回到顶点立即清除导航叠加状态，待处理尾帧不能恢复旧位置', () => {
+test('快速往返后回到顶点立即清除封面叠加，待处理尾帧不能恢复旧位置', async () => {
   const f = fixture();
   for (let i = 0; i < 20; i++) {
     f.tick(1000 + i * 40); f.page.onProfileScroll({ detail: { scrollTop: 300 } });
     f.tick(1004 + i * 40); f.page.onProfileScroll({ detail: { scrollTop: 70.4 } });
     assert.equal(f.frameCount(), 1);
     f.tick(1008 + i * 40); f.page.onProfileScroll({ detail: { scrollTop: i % 2 ? 0 : -0.4 } });
-    assert.equal(f.frameCount(), 0);
+    assert.ok(f.frameCount() <= 1);
     assert.equal(f.page.data.navCoverOffset, 0); assert.equal(f.page.data.navBlurOpacity, 0);
     assert.equal(f.page.data.navShadeOpacity, 0); assert.equal(f.page.data.navTitleOpacity, 0);
     f.flush(); assert.equal(f.page.data.navBlurOpacity, 0);
   }
+  await f.advance(400);
+  assert.equal(f.frameCount(), 0);
+  assert.equal(f.page.data.navActionsOpacity, 1);
+});
+
+test('快速滑过切换区间仍分段缓动，往回滑从当前透明度接续', async () => {
+  const f = fixture(), page = f.page;
+  f.tick(1016);
+  page.setProfileScrollPosition(400);
+  assert.ok(page.data.navActionsOpacity > .9);
+  assert.equal(page.data.navTitleOpacity, 0);
+  await f.advance(80);
+  assert.ok(page.data.navActionsOpacity > .4 && page.data.navActionsOpacity < .6);
+  assert.equal(page.data.navTitleOpacity, 0);
+  await f.advance(96);
+  assert.equal(page.data.navActionsOpacity, 0);
+  assert.equal(page.data.navTitleOpacity, 0);
+  await f.advance(96);
+  assert.ok(page.data.navTitleOpacity > .4 && page.data.navTitleOpacity < .6);
+  const beforeReverse = page.data.navTitleOpacity;
+  page.setProfileScrollPosition(0);
+  assert.equal(page.data.navTitleOpacity, beforeReverse);
+  await f.advance(64);
+  assert.ok(page.data.navTitleOpacity > 0 && page.data.navTitleOpacity < beforeReverse);
+  assert.equal(page.data.navActionsOpacity, 0);
+  assert.equal(page.data.navBlurOpacity, 0);
+  await f.advance(256);
+  assert.equal(page.data.navTitleOpacity, 0);
+  assert.equal(page.data.navActionsOpacity, 1);
+  assert.equal(f.frameCount(), 0);
 });
 
 const touch = (x, y) => ({ touches: [{ clientX: x, clientY: y }] });

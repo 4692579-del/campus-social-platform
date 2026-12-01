@@ -13,6 +13,8 @@ let dataVersion = 0;
 let aiUsageCache = null, pendingAIUsage = null, aiUsageRevision = 0;
 const publicProfiles = new Map(), publicProfileReads = new Map();
 const publicAccountInfos = new Map(), publicAccountInfoReads = new Map();
+const medalsCache = new Map(), medalReads = new Map();
+let medalsRevision = 0;
 const unavailablePublicProfiles = new Set();
 let publicProfileRevision = 0;
 let searchEntry = null;
@@ -27,7 +29,7 @@ function consumeSearchEntry() {
   return value && value.session === searchSessionKey() && Date.now() - value.createdAt < 30000 ? value : null;
 }
 
-function clearPublicProfiles() { publicAccountInfos.clear(); publicAccountInfoReads.clear(); publicProfiles.clear(); publicProfileReads.clear(); unavailablePublicProfiles.clear(); publicProfileRevision++; }
+function clearPublicProfiles() { publicAccountInfos.clear(); publicAccountInfoReads.clear(); publicProfiles.clear(); publicProfileReads.clear(); medalsCache.clear(); medalReads.clear(); medalsRevision++; unavailablePublicProfiles.clear(); publicProfileRevision++; }
 function invalidatePublicProfile(accountId, { unavailable = false } = {}) { publicAccountInfos.delete(accountId); publicAccountInfoReads.delete(accountId); publicProfiles.delete(accountId); publicProfileReads.delete(accountId); if (unavailable) unavailablePublicProfiles.add(accountId); publicProfileRevision++; }
 function getCachedPublicProfile(accountId) { return getCachedUser() && !unavailablePublicProfiles.has(accountId) && publicProfiles.get(accountId)?.value || null; }
 function seedPublicProfile(author) {
@@ -319,5 +321,52 @@ function reviewCertification(applicationId, revision, review) {
   return reviewRequest('reviewCertification', { applicationId, revision, review });
 }
 
-module.exports = { stageProfileSearch, cancelSearchEntry, consumeSearchEntry, searchSessionKey, getCachedPublicAccountInfo, getPublicAccountInfo, invalidatePublicProfile, getCachedPublicProfile, seedPublicProfile, getPublicProfile, login, restore, getSessionVersion: () => sessionVersion, getCachedUser, getCachedAIUsage, getAIUsage, invalidateAIUsage, getCachedAccountInfo, getCachedCertification, updateProfile, updateCover, logout, getAccountInfo, findUserByAccountId, getAdminDashboard, getCertification, submitCertification, withdrawCertification,
+function getCachedMedals(accountId = '') {
+  const viewer = getCachedUser();
+  if (!viewer) return null;
+  const key = accountId && accountId !== viewer.accountId ? accountId : 'self';
+  const entry = medalsCache.get(key);
+  return entry && entry.owner === viewer._id ? entry.value : null;
+}
+
+function getMedals(accountId = '', { force = false } = {}) {
+  const viewer = getCachedUser();
+  if (!viewer) return Promise.reject(Object.assign(new Error('请先登录后查看勋章'), { code: 'UNAUTHENTICATED' }));
+  const targetId = accountId && accountId !== viewer.accountId ? accountId : '';
+  const key = targetId || 'self';
+  const entry = medalsCache.get(key);
+  if (!force && entry && entry.owner === viewer._id && fresh(entry.time)) return Promise.resolve(entry.value);
+  if (medalReads.has(key)) return medalReads.get(key);
+  const version = sessionVersion, revision = medalsRevision, owner = viewer._id;
+  const promise = request('getMedals', targetId ? { accountId: targetId } : {}, 'medals').then(result => {
+    if (version !== sessionVersion || !getCachedUser() || getCachedUser()._id !== owner) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
+    if (revision !== medalsRevision) return getMedals(accountId, { force: false });
+    if (!result || !Array.isArray(result.unlockedIds) || !Array.isArray(result.equippedIds)) throw new Error('勋章数据读取失败，请更新 userService 云函数');
+    medalsCache.set(key, { owner, value: result, time: Date.now() });
+    if (!targetId) {
+      const current = getCachedUser();
+      if (current && JSON.stringify(current.equippedMedals || []) !== JSON.stringify(result.equippedIds)) {
+        getApp().globalData.currentUser = { ...current, equippedMedals: result.equippedIds };
+      }
+    }
+    return result;
+  }).finally(() => { if (medalReads.get(key) === promise) medalReads.delete(key); });
+  medalReads.set(key, promise);
+  return promise;
+}
+
+async function setEquippedMedals(medalIds) {
+  const viewer = getCachedUser();
+  if (!viewer) throw Object.assign(new Error('请先登录后佩戴勋章'), { code: 'UNAUTHENTICATED' });
+  const version = sessionVersion, owner = viewer._id;
+  const result = await request('setEquippedMedals', { medalIds }, 'medals');
+  if (version !== sessionVersion || !getCachedUser() || getCachedUser()._id !== owner) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
+  if (!result || !Array.isArray(result.equippedIds)) throw new Error('佩戴状态保存失败，请重试');
+  medalsRevision++;
+  if (result.user) remember(result.user);
+  medalsCache.set('self', { owner, value: { accountId: result.accountId || viewer.accountId || '', unlockedIds: result.unlockedIds || [], equippedIds: result.equippedIds }, time: Date.now() });
+  return result;
+}
+
+module.exports = { stageProfileSearch, cancelSearchEntry, consumeSearchEntry, searchSessionKey, getCachedPublicAccountInfo, getPublicAccountInfo, invalidatePublicProfile, getCachedPublicProfile, seedPublicProfile, getPublicProfile, getCachedMedals, getMedals, setEquippedMedals, login, restore, getSessionVersion: () => sessionVersion, getCachedUser, getCachedAIUsage, getAIUsage, invalidateAIUsage, getCachedAccountInfo, getCachedCertification, updateProfile, updateCover, logout, getAccountInfo, findUserByAccountId, getAdminDashboard, getCertification, submitCertification, withdrawCertification,
   listCertifications, getCertificationDetail, getCertificationProof, reviewCertification };

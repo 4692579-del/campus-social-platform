@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "cui-refresh": "/components/cui-refresh/index"
+  }
+}

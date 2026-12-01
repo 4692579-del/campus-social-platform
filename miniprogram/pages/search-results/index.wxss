@@ -1,4 +1,3 @@
-@import "../../styles/login-sheet.wxss";
 @import "../../styles/search-toolbar.wxss";
 @import "../../styles/icon-tabs.wxss";
 page { height:100%; overflow:hidden; background:#fff; }

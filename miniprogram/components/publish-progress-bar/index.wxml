@@ -1,0 +1,34 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+
+<view
+  wx:if="{{task.visible}}"
+  class="pub-bar-wrap {{anchored ? 'is-anchored' : ''}} {{task.closing ? 'is-closing' : ''}}"
+  style="top: {{top}}px;"
+>
+  <view class="pub-bar-card is-{{task.status}}" style="{{glassStyle}}">
+    <template is="dock-glass-surface" />
+    <view class="pub-bar-body">
+      <view class="pub-bar-cui" aria-hidden="true">
+        <cui-refresh wx:if="{{!task.closing && !suspended}}" id="pub-cui" bind:ready="onCuiReady" />
+        <image wx:else class="pub-bar-cui-static {{task.status === 'running' || task.status === 'error' ? 'is-muted' : ''}}" src="/images/ai/cui-wordmark.svg" mode="aspectFit" />
+      </view>
+
+      <view class="pub-bar-main">
+        <view class="pub-bar-row">
+          <text class="pub-bar-label">{{task.label}}</text>
+          <text wx:if="{{task.status !== 'error'}}" class="pub-bar-percent">{{task.percent}}%</text>
+        </view>
+        <view wx:if="{{task.status !== 'error'}}" class="pub-bar-track">
+          <view class="pub-bar-fill is-{{task.status}}" style="width: {{task.percent}}%;"></view>
+        </view>
+      </view>
+
+      <view wx:if="{{task.status === 'error'}}" class="pub-bar-actions">
+        <button wx:if="{{task.canRetry}}" class="pub-bar-retry" bindtap="onRetry" hover-class="pub-bar-btn-pressed">重试</button>
+        <view class="pub-bar-close" bindtap="onDismiss" hover-class="pub-bar-btn-pressed" aria-role="button" aria-label="关闭">
+          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

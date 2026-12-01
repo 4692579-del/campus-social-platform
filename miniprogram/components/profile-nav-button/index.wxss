@@ -1,7 +1,8 @@
 @import "../../styles/glass-button-press.wxss";
 
 :host { display: block; pointer-events: auto; }
-button.profile-nav-button {
+/* Apply the fade to the backdrop-filter element so its sampling area stays stable. */
+button.profile-nav-button, button.profile-nav-button[disabled] {
   display: flex; align-items: center; justify-content: center; min-width: 0;
   margin: 0; padding: 0; box-sizing: border-box; line-height: 1;
   border: 1rpx solid transparent; border-radius: 50%; background: rgba(35, 38, 43, .65);

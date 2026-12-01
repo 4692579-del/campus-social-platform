@@ -21,11 +21,8 @@ module.exports = {
   openLoginPage,
   requestLogin(options = {}) {
     if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
-    if (openLoginPage(options)) {
-      this.setData({ user: users.getCachedUser(), loginSheetOpen: false, loginError: '', replyFocus: false, keyboardHeight: 0 });
-      return;
-    }
-    this.setData({ user: users.getCachedUser(), loginSheetOpen: true, loginError: '', replyFocus: false, keyboardHeight: 0 });
+    openLoginPage(options);
+    this.setData({ user: users.getCachedUser(), loginSheetOpen: false, loginError: '', replyFocus: false, keyboardHeight: 0 });
   },
   async login() {
     if (this.data.loginLoading) return;

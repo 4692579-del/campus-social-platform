@@ -98,3 +98,43 @@ test('首页显式启用动效，模板传递局部字段；CSS动画不影响�
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(css, /\.post-action text\s*\{[^}]*animation/);
 });
+
+test('评论图标点击播放柔和按压动效，连续点击可重播且受限/生命周期安全清理', () => {
+  const f = fixture();
+  f.c.reply();
+  assert.match(f.c.data.replyMotionClass, /^is-reply-[ab]$/);
+  assert.equal(f.events.at(-1).name, 'reply');
+  const firstClass = f.c.data.replyMotionClass;
+  const stale = [...f.timers.values()][0].callback;
+  f.c.reply();
+  assert.notEqual(f.c.data.replyMotionClass, firstClass);
+  const secondClass = f.c.data.replyMotionClass;
+  stale();
+  assert.equal(f.c.data.replyMotionClass, secondClass);
+  [...f.timers.values()][0].callback();
+  assert.equal(f.c.data.replyMotionClass, '');
+  for (const mode of ['hide', 'detach', 'account', 'post']) {
+    const g = fixture();
+    g.c.reply();
+    const timer = [...g.timers.values()][0].callback;
+    if (mode === 'hide') g.definition.pageLifetimes.hide.call(g.c);
+    if (mode === 'detach') g.definition.lifetimes.detached.call(g.c);
+    if (mode === 'account') g.definition.observers['viewer._id'].call(g.c, 'bob');
+    if (mode === 'post') g.definition.observers['post._id'].call(g.c, 'other');
+    assert.equal(g.timers.size, 0);
+    const writesBefore = g.writes.length;
+    timer();
+    assert.equal(g.writes.length, writesBefore);
+  }
+  const disabled = fixture();
+  disabled.c.data.post = { _id: 'closed', replyCount: 0, author: { commentsDisabled: true } };
+  disabled.c.reply();
+  assert.equal(disabled.c.data.replyMotionClass, '');
+  assert.equal(disabled.timers.size, 0);
+  const template = fs.readFileSync('miniprogram/components/square-post/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/components/square-post/index.wxss', 'utf8');
+  assert.match(template, /comment-glyph \{\{replyMotionClass\}\}/);
+  assert.match(template, /replyMotionClass: replyMotionClass/);
+  assert.match(css, /\.post-action-comment \.comment-glyph\.is-reply-a/);
+  assert.match(css, /post-comment-press-a/);
+});

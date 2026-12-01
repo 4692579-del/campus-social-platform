@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="medal-outer" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d5dbe3"/>
+      <stop offset="55%" stop-color="#bec6d0"/>
+      <stop offset="100%" stop-color="#a8b1bd"/>
+    </linearGradient>
+    <linearGradient id="medal-inner" x1="16" y1="14" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c3cbd5"/>
+      <stop offset="100%" stop-color="#a6b0bc"/>
+    </linearGradient>
+  </defs>
+  <path d="M29.92 4.7 Q32 3.5 34.08 4.7 L52.18 15.15 Q56.68 17.75 56.68 22.95 L56.68 41.05 Q56.68 46.25 52.18 48.85 L34.08 59.3 Q32 60.5 29.92 59.3 L11.82 48.85 Q7.32 46.25 7.32 41.05 L7.32 22.95 Q7.32 17.75 11.82 15.15 Z" fill="url(#medal-outer)" stroke="#9da6b3" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="32,8.8 52.09,20.4 52.09,43.6 32,55.2 11.91,43.6 11.91,20.4" fill="none" stroke="#eef1f5" stroke-width="1.6" stroke-linejoin="round" opacity="0.85"/>
+  <polygon points="32,13.2 48.28,22.6 48.28,41.4 32,50.8 15.72,41.4 15.72,22.6" fill="url(#medal-inner)"/>
+  <path d="M32 18.5 Q34.2 29.8 44.5 32 Q34.2 34.2 32 45.5 Q29.8 34.2 19.5 32 Q29.8 29.8 32 18.5 Z" fill="#ffffff"/>
+</svg>

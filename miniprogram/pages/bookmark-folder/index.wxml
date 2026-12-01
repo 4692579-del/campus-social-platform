@@ -1,0 +1,43 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+<import src="../../templates/post-popover.wxml" />
+
+<view class="folder-page">
+  <navigation-header title="{{folderName}}" title-hidden="{{searchOpen}}" has-accessory bind:back="back">
+    <view slot="accessory" class="history-search nav-glass {{searchOpen ? 'is-open' : ''}}" style="{{searchGlassStyle}}">
+      <template is="dock-glass-surface" />
+      <view class="history-search-content">
+        <image class="history-search-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true" />
+        <button wx:if="{{!searchOpen}}" class="history-search-trigger" hover-class="none" bindtap="openFolderSearch" aria-label="搜索收藏夹内容"></button>
+        <input wx:if="{{searchOpen}}" class="history-search-input" focus="{{searchFocus}}"
+          placeholder="搜索{{folderName}}" placeholder-class="history-search-placeholder" maxlength="100"
+          confirm-type="search" adjust-position="{{false}}" hold-keyboard="{{true}}"
+          bindinput="inputFolderSearch" bindconfirm="confirmFolderSearch" bindblur="blurFolderSearch" />
+        <button class="history-search-close" hover-class="none" disabled="{{!searchOpen}}" bindtap="closeFolderSearch" aria-label="关闭搜索">
+          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+        </button>
+      </view>
+    </view>
+  </navigation-header>
+
+  <view wx:if="{{!user}}" class="folder-state">
+    <text>登录后可查看收藏夹</text>
+    <button class="folder-button" bindtap="requestLogin">登录</button>
+  </view>
+  <scroll-view wx:else class="folder-scroll" scroll-y="{{!postPopover && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+    <square-post wx:for="{{bookmarks}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion compact-actions seven-line-preview
+      bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+    <view wx:if="{{status.error}}" class="folder-state">
+      <text>{{status.error}}</text>
+      <button class="folder-button" bindtap="retry">重试</button>
+    </view>
+    <view wx:elif="{{(status.loading || searching) && !bookmarks.length}}" class="folder-state">{{searchKeyword ? '正在搜索…' : '正在加载…'}}</view>
+    <view wx:elif="{{status.ready && !bookmarks.length && !status.more}}" class="folder-state">{{searchKeyword ? '没有匹配的书签' : '这个收藏夹还没有书签'}}</view>
+    <button wx:elif="{{status.more}}" class="folder-button folder-more" bindtap="loadMore" disabled="{{status.loading || searching}}">{{status.loading || searching ? '正在加载…' : '加载更多'}}</button>
+  </scroll-view>
+</view>
+
+<comments-sheet wx:if="{{commentPostId}}" id="active-comments" post-id="{{commentPostId}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
+<square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" bind:close="closeComposer" />
+<unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />
+<glass-dialog id="glass-dialog" />
+<template is="post-popover" data="{{menu:postPopover, closing:postPopover.closing, label:postPopover.label, options:postPopover.options, kind:postPopover.kind || 'post', selectedKey:postPopover.selectedKey || ''}}" />

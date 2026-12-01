@@ -6,6 +6,7 @@ const { commentGroups } = require('../../utils/comment-threads');
 const { reactComment: optimisticReaction } = require('../../utils/comment-state');
 const commentPress = require('../../utils/comment-press');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
+const { showGlassModal } = require('../../utils/glass-dialog');
 // 原生首行保留98rpx给84rpx胶囊和14rpx间隔，后续行自然回到左边界。
 // 占位仅用于布局和捕获退格，解码后才计数/发送；不能作为真实空格提交。
 const COMMENT_MAX = 300;
@@ -436,22 +437,31 @@ Component({
           return;
         }
         if (action === 'delete' && own) {
-          const confirm = await popup('showModal', { title: '删除评论', content: row.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
+          const confirm = await showGlassModal(this, { title: '删除评论', content: row.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
           if (!confirm.confirm || !valid()) return;
-          const result = await square.deleteReply(this.data.postId, id);
-          // 正常由缓存订阅同步；也兼容仅提供请求接口的宿主。
-          if (this.valid(epoch, version) && !this._removedComments.has(id)) {
-            if (result.root) this.applyCommentRow(result.root);
-            this.removeCommentRow({ _id: id, postId: this.data.postId, rootId: result.rootId || '' });
-          }
+          const postId = this.data.postId;
+          const rootId = row.rootId || '';
+          this.removeCommentRow({ _id: id, postId, rootId });
+          square.deleteReply(postId, id).then(result => {
+            if (this.valid(epoch, version) && result?.root) this.applyCommentRow(result.root);
+          }).catch(error => {
+            if (!this.valid(epoch, version)) return;
+            this._removedComments.delete(id);
+            this.load(false, true);
+            wx.showToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
+          });
         } else if (action === 'report' && !own) {
           const selection = await popup('showActionSheet', { itemList: reportReasons.map(reason => reason.label) });
           const reason = reportReasons[selection.tapIndex];
           if (!reason || !valid()) return;
-          const confirm = await popup('showModal', { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
+          const confirm = await showGlassModal(this, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
           if (!confirm.confirm || !valid()) return;
-          const result = await square.reportReply(this.data.postId, id, reason.key);
-          if (valid()) wx.showToast({ title: result.alreadyReported ? '你已举报过这条评论' : '举报已提交', icon: 'none' });
+          wx.showToast({ title: '举报已提交', icon: 'none' });
+          square.reportReply(this.data.postId, id, reason.key).then(result => {
+            if (valid() && result?.alreadyReported) wx.showToast({ title: '你已举报过这条评论', icon: 'none' });
+          }).catch(error => {
+            if (valid()) wx.showToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
+          });
         }
       } catch (error) {
         if (valid() && !/cancel/.test(error.errMsg || '')) wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });

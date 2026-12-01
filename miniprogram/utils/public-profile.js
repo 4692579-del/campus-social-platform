@@ -26,7 +26,7 @@ module.exports = { methods: {
       if (keepRefresh) this._publicContentRequests = {}; else this.cancelPublicReads();
       this.closeComments();
       this.setData({ profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], albumImages: [], pinnedPostId: '',
-        postsHasMore: false, quotesHasMore: false, albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postCountText: '帖子',
+        postsHasMore: false, quotesHasMore: false, albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postCountText: '动态',
         likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album' },
       () => this.syncContentIndicator?.());
     }
@@ -53,7 +53,7 @@ module.exports = { methods: {
       joinedText: profile.joinedMonth ? `${profile.joinedMonth} 加入` : date && Number.isFinite(date.getTime()) ? `${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月 加入` : '',
       likeCount: Number.isSafeInteger(profile.receivedLikes) ? profile.receivedLikes : '—' };
     if (this.data.coverFileID !== (profile.coverFileID || '')) Object.assign(patch, { coverFileID: profile.coverFileID || '', coverFailed: false });
-    if (Number.isSafeInteger(profile.postCount)) patch.postCountText = `${profile.postCount} 条帖子`;
+    if (Number.isSafeInteger(profile.postCount)) patch.postCountText = `${profile.postCount} 条动态`;
     this.setData(patch);
     if (typeof profile.blocked === 'boolean') square.rememberBlock?.(profile.accountId, profile.blocked);
     this.applyProfileBlock(Boolean(profile.blocked || square.isBlocked?.(profile.accountId)));

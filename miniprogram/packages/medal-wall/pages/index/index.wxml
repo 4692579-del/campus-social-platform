@@ -1,0 +1,118 @@
+<view class="medal-page">
+  <view class="medal-header" style="height: {{navHeight}}px;">
+    <view class="medal-header-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <navigation-back class="medal-back" bind:back="back" label="返回个人主页" />
+      <view class="medal-header-title">{{title}}</view>
+    </view>
+  </view>
+
+  <scroll-view
+    class="medal-scroll"
+    scroll-y="{{!activeMedal}}"
+    enhanced
+    show-scrollbar="{{false}}"
+  >
+    <view class="medal-header-spacer" style="height: {{navHeight}}px;" aria-hidden="true"></view>
+
+    <view wx:if="{{loadError && !hasLoaded}}" class="medal-error">
+      <text>{{loadError}}</text>
+      <button size="mini" class="medal-retry-btn" bindtap="retryLoad">重新加载</button>
+    </view>
+
+    <view class="medal-sections">
+      <view class="medal-section">
+        <view class="medal-section-head">
+          <view class="medal-section-title">
+            <text>已获得</text>
+            <text class="medal-section-count">{{unlockedMedals.length}}</text>
+          </view>
+          <text wx:if="{{!isVisitor}}" class="medal-equipped-summary">已佩戴 {{equippedIds.length}}/3</text>
+        </view>
+        <view wx:if="{{unlockedMedals.length}}" class="medal-grid">
+          <view
+            wx:for="{{unlockedMedals}}"
+            wx:key="id"
+            class="medal-item {{activeMedal && activeMedal.id === item.id && !landingReveal ? 'is-lifted' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="openMedal"
+            aria-role="button"
+            aria-label="{{item.name}}，已获得{{item.equipped ? '，佩戴中' : ''}}，点击查看3D勋章"
+          >
+            <view class="medal-icon-wrap">
+              <image id="medal-icon-{{item.id}}" class="medal-icon" src="{{item.icon}}" mode="aspectFit" />
+              <view wx:if="{{item.equipped}}" class="medal-equipped-tag">佩戴中</view>
+            </view>
+            <text class="medal-name">{{item.name}}</text>
+          </view>
+        </view>
+        <view wx:else class="medal-section-empty">{{loading ? '正在读取勋章…' : '暂未获得勋章'}}</view>
+      </view>
+
+      <view wx:if="{{lockedMedals.length}}" class="medal-section">
+        <view class="medal-section-head">
+          <view class="medal-section-title">
+            <text>未获得</text>
+            <text class="medal-section-count">{{lockedMedals.length}}</text>
+          </view>
+        </view>
+        <view class="medal-grid">
+          <view
+            wx:for="{{lockedMedals}}"
+            wx:key="id"
+            class="medal-item is-locked {{activeMedal && activeMedal.id === item.id && !landingReveal ? 'is-lifted' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="openMedal"
+            aria-role="button"
+            aria-label="{{item.name}}，未获得，{{item.desc}}"
+          >
+            <view class="medal-icon-wrap">
+              <image id="medal-icon-{{item.id}}" class="medal-icon" src="{{item.icon}}" mode="aspectFit" />
+            </view>
+            <text class="medal-name">{{item.name}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view
+    wx:if="{{activeMedal}}"
+    class="medal-showcase is-{{showcasePhase}}"
+    catchtouchmove="noop"
+  >
+    <view class="medal-backdrop"></view>
+
+    <view class="medal-floor-shadow" aria-hidden="true"></view>
+
+    <canvas
+      type="webgl"
+      id="medal-gl-canvas"
+      class="medal-gl-canvas {{landingReveal ? 'is-fading-out' : ''}}"
+      disable-scroll="{{true}}"
+      catchtouchstart="onCanvasTouchStart"
+      catchtouchmove="onCanvasTouchMove"
+      catchtouchend="onCanvasTouchEnd"
+      catchtouchcancel="onCanvasTouchEnd"
+    />
+
+    <view class="medal-showcase-meta">
+      <view class="medal-showcase-name">{{activeMedal.name}}</view>
+      <view class="medal-showcase-desc">{{activeMedal.desc}}</view>
+      <view class="medal-showcase-hint {{hasDragged ? 'is-hidden' : ''}}">左右滑动可360°转动勋章</view>
+    </view>
+
+    <view class="medal-showcase-footer">
+      <button
+        wx:if="{{!isVisitor && activeMedal.unlocked}}"
+        class="medal-equip-btn {{activeMedal.equipped ? 'is-equipped' : ''}}"
+        bindtap="toggleEquipActiveMedal"
+        hover-class="medal-equip-btn-pressed"
+      >{{activeMedal.equipped ? '卸下勋章' : '佩戴勋章'}}</button>
+      <view wx:elif="{{!activeMedal.unlocked}}" class="medal-locked-pill">暂未获得</view>
+
+      <view class="medal-close-btn" bindtap="closeMedal" hover-class="medal-close-btn-pressed" aria-role="button" aria-label="关闭勋章预览">
+        <view class="medal-close-x"></view>
+      </view>
+    </view>
+  </view>
+</view>

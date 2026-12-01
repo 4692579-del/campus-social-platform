@@ -1,7 +1,6 @@
 @import "../../styles/feed-states.wxss";
 @import "../../styles/account-menu.wxss";
 @import "../../styles/account-avatar.wxss";
-@import "../../styles/login-sheet.wxss";
 @import "../../styles/icon-tabs.wxss";
 @import "../../styles/loading-shimmer.wxss";
 page { background: #fff; }

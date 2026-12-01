@@ -1,0 +1,8 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "勋章墙",
+  "navigationBarTextStyle": "white",
+  "backgroundColor": "#232732",
+  "backgroundTextStyle": "light",
+  "usingComponents": {}
+}

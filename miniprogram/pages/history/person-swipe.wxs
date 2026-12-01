@@ -1,0 +1,156 @@
+var MAX_SWIPE = 104;
+var BTN_TRANSITION = 'transform 320ms cubic-bezier(.22, 1.08, .36, 1), opacity 220ms ease';
+var ROW_OPEN_TRANSITION = 'transform 320ms cubic-bezier(.22, 1.08, .36, 1)';
+var ROW_CLOSE_TRANSITION = 'transform 260ms cubic-bezier(.25, 1, .36, 1)';
+var BTN_CLOSE_TRANSITION = 'transform 240ms cubic-bezier(.25, 1, .36, 1), opacity 180ms ease';
+
+var active = {
+  id: '',
+  owner: null,
+  offset: 0
+};
+
+function clamp(v, min, max) {
+  return v < min ? min : (v > max ? max : v);
+}
+
+function easeOut(t) {
+  var inv = 1 - t;
+  return 1 - inv * inv * inv;
+}
+
+function applyById(owner, id, dx, animate, opening) {
+  if (!owner || !id) return;
+  var content = owner.selectComponent('#person-content-' + id);
+  var btnManage = owner.selectComponent('#person-manage-' + id);
+  var btnDelete = owner.selectComponent('#person-delete-' + id);
+  if (!content) return;
+
+  var clamped = dx < 0 ? 0 : dx;
+  var visualDx = clamped <= MAX_SWIPE ? clamped : MAX_SWIPE + (clamped - MAX_SWIPE) * 0.22;
+  var p = clamp(clamped / MAX_SWIPE, 0, 1);
+
+  var pDel = easeOut(clamp((p - 0.05) / 0.62, 0, 1));
+  var pMgr = easeOut(clamp((p - 0.25) / 0.68, 0, 1));
+  var sDel = 0.24 + 0.76 * pDel;
+  var sMgr = 0.24 + 0.76 * pMgr;
+
+  content.setStyle({
+    transform: 'translate3d(' + (-visualDx).toFixed(2) + 'px, 0, 0)',
+    transition: animate ? (opening ? ROW_OPEN_TRANSITION : ROW_CLOSE_TRANSITION) : 'none'
+  });
+
+  if (btnDelete) {
+    btnDelete.setStyle({
+      transform: 'scale(' + sDel.toFixed(3) + ')',
+      opacity: pDel.toFixed(3),
+      transition: animate ? (opening ? BTN_TRANSITION : BTN_CLOSE_TRANSITION) : 'none'
+    });
+  }
+  if (btnManage) {
+    btnManage.setStyle({
+      transform: 'scale(' + sMgr.toFixed(3) + ')',
+      opacity: pMgr.toFixed(3),
+      transition: animate ? (opening ? BTN_TRANSITION : BTN_CLOSE_TRANSITION) : 'none'
+    });
+  }
+}
+
+function closeActive(animate) {
+  if (active.id && active.owner) {
+    applyById(active.owner, active.id, 0, animate !== false, false);
+    active.owner.callMethod('onPersonSwipeState', { id: '' });
+  }
+  active.id = '';
+  active.offset = 0;
+}
+
+function onTouchStart(event, ownerInstance) {
+  var ds = event.currentTarget.dataset;
+  if (ds.disabled === 1 || ds.disabled === '1' || ds.disabled === true) return;
+  var touch = event.touches && event.touches[0];
+  if (!touch) return;
+  var id = ds.id || '';
+  if (!id) return;
+  if (active.id && active.id !== id) {
+    closeActive(true);
+  }
+  var st = event.instance.getState();
+  st.id = id;
+  st.startX = touch.clientX;
+  st.startY = touch.clientY;
+  st.startTime = Date.now();
+  st.startOffset = (active.id === id) ? active.offset : 0;
+  st.locked = 0;
+  st.moved = false;
+  st.currentDx = st.startOffset;
+  st.disabled = false;
+}
+
+function onTouchMove(event, ownerInstance) {
+  var st = event.instance.getState();
+  if (!st || st.disabled || st.locked === -1 || !st.id) return;
+  var touch = event.touches && event.touches[0];
+  if (!touch) return;
+  var deltaX = touch.clientX - st.startX;
+  var deltaY = touch.clientY - st.startY;
+
+  if (st.locked === 0) {
+    if (Math.abs(deltaX) < 6 && Math.abs(deltaY) < 6) return;
+    if (Math.abs(deltaX) > Math.abs(deltaY) * 1.1) {
+      st.locked = 1;
+    } else {
+      st.locked = -1;
+      return;
+    }
+  }
+
+  st.moved = true;
+  var dx = st.startOffset - deltaX;
+  if (dx < 0) dx = 0;
+  st.currentDx = dx;
+  applyById(ownerInstance, st.id, dx, false, false);
+  return false;
+}
+
+function onTouchEnd(event, ownerInstance) {
+  var st = event.instance.getState();
+  if (!st || st.disabled || st.locked !== 1 || !st.moved || !st.id) return;
+  var elapsed = Math.max(1, Date.now() - (st.startTime || 0));
+  var dx = st.currentDx || 0;
+  var deltaFromStart = dx - (st.startOffset || 0);
+  var fastLeft = deltaFromStart > 24 && elapsed < 240;
+  var fastRight = deltaFromStart < -24 && elapsed < 240;
+  var shouldOpen = fastLeft || (!fastRight && dx > MAX_SWIPE * 0.38);
+
+  if (shouldOpen) {
+    applyById(ownerInstance, st.id, MAX_SWIPE, true, true);
+    active.id = st.id;
+    active.owner = ownerInstance;
+    active.offset = MAX_SWIPE;
+    ownerInstance.callMethod('onPersonSwipeState', { id: st.id });
+  } else {
+    applyById(ownerInstance, st.id, 0, true, false);
+    if (active.id === st.id) {
+      active.id = '';
+      active.offset = 0;
+      ownerInstance.callMethod('onPersonSwipeState', { id: '' });
+    }
+  }
+  st.locked = 0;
+  st.moved = false;
+}
+
+function onCloseSignal(newVal, oldVal, ownerInstance) {
+  if (newVal && newVal !== oldVal) {
+    if (ownerInstance && !active.owner) active.owner = ownerInstance;
+    closeActive(true);
+  }
+}
+
+module.exports = {
+  onTouchStart: onTouchStart,
+  onTouchMove: onTouchMove,
+  onTouchEnd: onTouchEnd,
+  onCloseSignal: onCloseSignal
+};

@@ -62,11 +62,11 @@ test('喜欢列表绑定真实会话，按点赞时间倒序排列并跳过失�
   assert.equal((await f.handle({ action: 'setSquareBlock', accountId: blocked.accountId, blocked: true }, f.alice)).success, true);
   const first = await f.handle({ action: 'listSquareLikedPosts', userId: bob._id }, f.alice);
   assert.equal(first.success, true, first.message);
-  assert.deepEqual(first.square.items.map(row => row._id), Array.from({ length: 17 }, (_, index) => postId(index + 3)));
+  assert.deepEqual(first.square.items.map(row => row._id), Array.from({ length: 18 }, (_, index) => postId(index + 3)));
   assert.equal(first.square.hasMore, true);
   assert.equal(first.square.nextCursor, '20');
   const second = await f.handle({ action: 'listSquareLikedPosts', cursor: first.square.nextCursor }, f.alice);
-  assert.deepEqual(second.square.items.map(row => row._id), [postId(20), postId(21), postId(22)]);
+  assert.deepEqual(second.square.items.map(row => row._id), [postId(21), postId(22)]);
   assert.equal(second.square.hasMore, false);
   const bobsLikes = await f.handle({ action: 'listSquareLikedPosts' }, f.bob);
   assert.deepEqual(bobsLikes.square.items.map(row => row._id), [postId(25)]);
@@ -76,14 +76,50 @@ test('喜欢列表绑定真实会话，按点赞时间倒序排列并跳过失�
   assert.equal(invalid.code, 'INVALID_POST');
 });
 
+test('书签独立保存，只返回本人可见动态，游标在移除首条后仍继续分页', async () => {
+  const f = fixture();
+  const alice = await f.login(), bob = await f.login(f.bob);
+  const bookmark = (id, active = true, identity = f.alice) =>
+    f.handle({ action: 'setSquareReaction', postId: id, kind: 'bookmark', active }, identity);
+  for (let i = 1; i <= 22; i++) {
+    const id = postId(i);
+    f.squarePosts.set(id, { _id: id, authorId: bob._id, scope: 'square', status: 'published', content: '动态', likeCount: 7 });
+    const response = await bookmark(id);
+    assert.equal(response.success, true, response.message);
+    assert.equal(response.square.post.bookmarked, true);
+    assert.equal(response.square.post.bookmarkCount, 1);
+    assert.equal(response.square.post.likeCount, 7);
+  }
+  const list = (cursor, identity = f.alice) => f.handle({ action: 'listSquareBookmarkedPosts', cursor, userId: alice._id }, identity);
+  const first = await list('');
+  assert.equal(first.success, true, first.message);
+  assert.equal(first.square.items.length, 20);
+  assert.ok(first.square.hasMore);
+  const id = first.square.items[0]._id;
+  const saved = (await bookmark(id)).square.post;
+  assert.equal(saved.bookmarkSortKey, first.square.items[0].bookmarkSortKey);
+  const bobView = (await f.handle({ action: 'getSquarePost', postId: id, personalize: true }, f.bob)).square.post;
+  assert.equal(bobView.bookmarked, false);
+  assert.equal(bobView.bookmarkCount, 1);
+  assert.equal((await bookmark(id, false)).square.post.bookmarkCount, 0);
+  const second = await list(first.square.nextCursor);
+  assert.equal(second.square.items.length, 2);
+  assert.ok(second.square.items.every(row => !first.square.items.some(firstRow => firstRow._id === row._id)));
+  assert.deepEqual((await list('', f.bob)).square.items, []);
+  assert.equal((await list('bad')).code, 'INVALID_POST');
+  f.squarePosts.get(second.square.items[0]._id).status = 'deleted';
+  assert.equal((await list(first.square.nextCursor)).square.items.length, 1);
+});
+
 function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: id, content: '一条动态' }),
-  profile = async id => ({ accountId: id, nickname: '同学' }), listLikedPosts = async () => ({ items: [], hasMore: false }) } = {}) {
+  profile = async id => ({ accountId: id, nickname: '同学' }), listLikedPosts = async () => ({ items: [], hasMore: false }),
+  listBookmarkedPosts = async () => ({ items: [], hasMore: false }) } = {}) {
   let definition, account = { _id: 'alice' }, now = 0;
   const calls = [], menus = [], timers = new Map();
   const source = { prepareMenuReturn: () => calls.push('prepare') };
   const users = { getCachedUser: () => account, searchSessionKey: () => account?._id || 'guest', getCachedPublicProfile: () => null,
     getPublicProfile: profile };
-  const square = { detail, listLikedPosts, cachedPost: () => null, visiblePosts: rows => rows, isBlocked: () => false };
+  const square = { detail, listLikedPosts, listBookmarkedPosts, cachedPost: () => null, visiblePosts: rows => rows, isBlocked: () => false };
   const actions = Object.fromEntries(['closeComments', 'closePostPopover', 'closeUnfollowPrompt', 'startPostUpdates', 'stopPostUpdates', 'commentsUsingNativeMedia'].map(key => [key, () => {}]));
   actions.openPost = event => calls.push(event.detail.id);
   const mods = { user: users, square, 'browsing-history': history,
@@ -235,12 +271,13 @@ test('浏览记录存储成功后保留离场卡片，补位动画结束才卸�
 });
 
 test('搜索随标签切换并继续分页，收起后恢复完整记录', async () => {
-  const first = postId(1), liked = postId(31), unrelated = postId(30);
+  const first = postId(1), liked = postId(31), unrelated = postId(30), saved = postId(32);
   const { page, storage, calls, advance } = historyPage({
     detail: async id => ({ _id: id, content: id === first ? '松树' : '其他动态' }),
     profile: async accountId => ({ accountId, nickname: '小松树' }),
     listLikedPosts: async ({ cursor }) => cursor ? { items: [{ _id: liked, content: '松树', liked: true }], hasMore: false } :
       { items: [{ _id: unrelated, content: '其他动态', liked: true }], hasMore: true, nextCursor: 'next' },
+    listBookmarkedPosts: async () => ({ items: [{ _id: saved, content: '松树书签', bookmarked: true }], hasMore: false }),
   });
   for (let i = 1; i <= 14; i++) history.record('alice', 'visited', postId(i), storage);
   history.record('alice', 'people', '12345678', storage);
@@ -255,6 +292,9 @@ test('搜索随标签切换并继续分页，收起后恢复完整记录', async
   await page.selectTab({ currentTarget: { dataset: { index: 1 } } });
   assert.equal(page.data.people[0].accountId, '12345678');
   await page.selectTab({ currentTarget: { dataset: { index: 2 } } });
+  assert.deepEqual(Array.from(page.data.tabs, tab => tab.label), ['动态', '用户', '书签', '喜欢']);
+  assert.deepEqual(Array.from(page.data.bookmarks, row => row._id), [saved]);
+  await page.selectTab({ currentTarget: { dataset: { index: 3 } } });
   assert.equal(page.data.searchOpen, true);
   assert.equal(page.data.searchFocus, true);
   assert.equal(page.data.searchKeyword, '松树');
@@ -418,7 +458,7 @@ test('喜欢页按点赞时间排序，取消点赞后留在当前页直到离�
   const page = { ...definition, data: structuredClone(definition.data), setData(values, done) { applyPageData(this.data, values); done?.(); } };
   page.onLoad();
   await page.onShow();
-  await page.selectTab({ currentTarget: { dataset: { index: 2 } } });
+  await page.selectTab({ currentTarget: { dataset: { index: 3 } } });
   // 按点赞时间倒序排列，而不是按 _id 或发布时间。
   assert.deepEqual(Array.from(page.data.posts, row => row._id), [olderPostLikedLater, newerPostLikedEarlier]);
 
@@ -430,7 +470,7 @@ test('喜欢页按点赞时间排序，取消点赞后留在当前页直到离�
 
   // 在历史页内切到其他标签再切回喜欢，仍保留刚才取消点赞的动态。
   await page.selectTab({ currentTarget: { dataset: { index: 0 } } });
-  await page.selectTab({ currentTarget: { dataset: { index: 2 } } });
+  await page.selectTab({ currentTarget: { dataset: { index: 3 } } });
   assert.deepEqual(Array.from(page.data.posts, row => row._id), [olderPostLikedLater, newerPostLikedEarlier]);
   assert.equal(page.data.posts[0].liked, false);
 

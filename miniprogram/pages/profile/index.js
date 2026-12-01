@@ -6,11 +6,15 @@ const { postPreview, postView } = require('../../utils/post-view');
 const postActions = require('../../utils/post-actions');
 const postRemovalMotion = require('../../utils/post-removal-motion');
 const { labelIndicator } = require('../../utils/label-indicator');
+const { showGlassModal } = require('../../utils/glass-dialog');
+const publishQueue = require('../../services/publish-queue');
 const postImages = require('../../services/post-images');
 const publicProfile = require('../../utils/public-profile');
-const { navigationLayout, defaultGeometry, navigationState, pullState } = require('../../utils/profile-navigation');
+const { navigationLayout, defaultGeometry, navigationState, navigationOpacity, pullState } = require('../../utils/profile-navigation');
 const { CYCLE, REFILL, clamp } = require('../../utils/cui-refresh-drawing');
 const PROFILE_PULL_MOTION_MS = 220;
+const PROFILE_NAV_FADE_MS = 192;
+const PROFILE_NAV_FRAME_MS = 16;
 
 const userReportReasons = [
   { key: 'spam', label: '垃圾广告' },
@@ -42,11 +46,11 @@ Page({
     isVisitor: false, profileUser: null, profileAccountId: '', profileUnavailable: false, profileBlocked: false, user: null, loading: false, error: '', identity: describeUser(null),
     coverBusy: false, coverRetry: false, coverFailed: false, coverFileID: '',
     joinedText: '', isVerified: false, certificationAction: '去认证',
-    navTop: 28, navButtonHeight: 32, navHeight: 72, searchLeft: 68, navTitleInset: 116,
-    coverHeight: 202, navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0, postCountText: '帖子',
+    navTop: 28, navButtonHeight: 32, navHeight: 72, searchLeft: 68, moreLeft: 124, navTitleInset: 116,
+    coverHeight: 202, navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0, navActionsOpacity: 1, postCountText: '动态',
     coverArtHeight: 250, pullMax: 48, pullThreshold: 30,
     profilePullOffset: 0, pullDragging: false, profileRefreshing: false, profileRefreshPhase: 'idle',
-    menuOpen: false, confirmingLogout: false, composerOpen: false, profileUserMenuPulsing: false,
+    menuOpen: false, confirmingLogout: false, composerOpen: false,
     authChecking: true, loginSheetOpen: false,
     menuItems, utilityMenuItems,
     likeCount: '—', followingCount: '—', followerCount: '—', selectedContent: 'posts', contentIndex: 0,
@@ -58,7 +62,7 @@ Page({
       { key: 'album', label: '相册', icon: 'album', iconSource: '/images/interface/album', iconExtension: 'svg', empty: '还没有上传照片' },
     ],
     emptyText: '还没有发布动态', commentPostId: '', historyCommentPostId: '', historyReplyId: '', historyReplyInput: false,
-    postPopover: null, mediaTab: 'album', postScope: 'square', postRemoval: null, pinnedPostId: '', ownPosts: [], postsLoading: false, postsMoreLoading: false,
+    postPopover: null, mediaTab: 'album', postScope: 'square', postRemoval: null, enteringPostId: '', pinnedPostId: '', ownPosts: [], postsLoading: false, postsMoreLoading: false,
     postsError: '', postsHasMore: false, postsOffset: 0,
     quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0,
     albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '',
@@ -68,6 +72,32 @@ Page({
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
     this._menuSource = [...pages.slice(0, -1)].reverse().find(page => typeof page.prepareMenuReturn === 'function');
     this.updateNavigationLayout();
+    this._unsubPublishQueue = publishQueue.onPublished(detail => {
+      if (this._unloaded) return;
+      if (detail?.type === 'profile' && detail.user && !this.data.isVisitor) {
+        this.applyUser(detail.user);
+        return;
+      }
+      if (detail?.type === 'post' && !this.data.isVisitor) {
+        if (!detail.edited && detail.postId) {
+          clearTimeout(this._enterPostTimer);
+          this.setData({ enteringPostId: detail.postId });
+          this._enterPostTimer = setTimeout(() => {
+            this._enterPostTimer = null;
+            if (!this._unloaded && this.data.enteringPostId === detail.postId) this.setData({ enteringPostId: '' });
+          }, 640);
+        }
+        const cached = square.cachedOwnFeed('posts');
+        if (cached) this.showOwnPosts(cached);
+        const quotes = square.cachedOwnFeed('quotes');
+        if (quotes) this.showOwnQuotes(quotes);
+        if (this.data.selectedContent === 'reposts') this.loadOwnQuotes(false);
+        else this.loadOwnPosts(false);
+        const album = square.cachedAlbum();
+        if (album) this.showAlbum(album);
+        if (this.data.selectedContent === 'album') this.loadProfileMedia();
+      }
+    });
     const cached = userService.getCachedUser();
     if (options.accountId !== undefined && (!cached || cached.accountId !== options.accountId)) {
       this.initializePublicProfile(options.accountId);
@@ -77,8 +107,9 @@ Page({
     if (cached) this.applyUser(cached);
   },
   onUnload() {
-    this._profileTabMenuMeasure = null;
+    if (this._unsubPublishQueue) { this._unsubPublishQueue(); this._unsubPublishQueue = null; }
     this.finishPostRemoval();
+    this._profileTabMenuMeasure = null;
     this.resetProfileUserMenu();
     this._videoRequest = null;
     this.stopProfileVideo();
@@ -105,8 +136,8 @@ Page({
     this._accountVersion = (this._accountVersion || 0) + 1;
   },
   onHide() {
-    this._profileTabMenuMeasure = null;
     this.finishPostRemoval();
+    this._profileTabMenuMeasure = null;
     this.resetProfileUserMenu();
     this._videoRequest = null;
     this.stopProfileVideo();
@@ -119,6 +150,8 @@ Page({
     this.resetProfilePull();
     this.clearProfileScrollSync();
     this.clearNavigationFrame();
+    this._navVisibility = null;
+    this._navVisibilityAt = null;
     this._navMeasurementVersion = (this._navMeasurementVersion || 0) + 1;
     if (!this.commentsUsingNativeMedia()) this.closeComments();
     this._visible = false;
@@ -134,6 +167,7 @@ Page({
   onShow() {
     this._openingSearch = false;
     this._openingAccountAbout = false;
+    this._openingMedalWall = false;
     this._openingAuthor = false;
     this._openingPost = false;
     this._visible = true;
@@ -149,7 +183,7 @@ Page({
     return this.refresh(false);
   },
   onReady() { this.syncNavigation(); this.measureProfileNavigation(); },
-  onResize() { this.finishPostRemoval(); this._profileUserMenuMeasurement = null; this._profileTabMenuMeasure = null; this.closePostPopover(true); this.updateNavigationLayout(); this.measureProfileNavigation(); },
+  onResize() { this.finishPostRemoval(); this._profileTabMenuMeasure = null; this.closePostPopover(true); this.updateNavigationLayout(); this.measureProfileNavigation(); },
   contentIndicatorState(index = this.data.contentIndex) {
     const tab = this.data.contentTabs[index];
     const hasPostsArrow = tab.key === 'posts' && !this.data.isVisitor;
@@ -216,8 +250,10 @@ Page({
     }
     const elapsed = Date.now() - (this._navFrameAt || 0);
     // 回到顶部立即清掉叠加层，不等尾帧，避免回滚结束后仍留下一帧接缝。
-    if (this._profileScrollTop <= 1 || elapsed >= 16 || typeof setTimeout !== 'function') { this.clearNavigationFrame(); this.updateNavigationScroll(); }
-    else if (!this._navFrame) this._navFrame = setTimeout(() => { this._navFrame = null; this.updateNavigationScroll(); }, 16 - elapsed);
+    if (this._profileScrollTop <= 1 || elapsed >= PROFILE_NAV_FRAME_MS || typeof setTimeout !== 'function') {
+      this.clearNavigationFrame();
+      this.updateNavigationScroll();
+    } else this.queueNavigationFrame(PROFILE_NAV_FRAME_MS - elapsed);
   },
   scheduleProfileScrollSync() {
     if (this._unloaded || this._visible === false || typeof setTimeout !== 'function') return;
@@ -260,16 +296,34 @@ Page({
     if (this._navFrame && typeof clearTimeout === 'function') clearTimeout(this._navFrame);
     this._navFrame = null;
   },
+  queueNavigationFrame(delay = PROFILE_NAV_FRAME_MS) {
+    if (!this._navFrame && typeof setTimeout === 'function') {
+      this._navFrame = setTimeout(() => { this._navFrame = null; this.updateNavigationScroll(); }, delay);
+    }
+  },
   updateNavigationScroll() {
     if (!this._navGeometry || this._unloaded || this._visible === false) return;
-    this._navFrameAt = Date.now();
-    const state = navigationState(this._profileScrollTop, this.data.navHeight, this._navGeometry);
+    const now = this._navFrameAt = Date.now();
+    const { visibilityTarget, ...state } = navigationState(this._profileScrollTop, this.data.navHeight, this._navGeometry);
+    const current = this._navVisibility ?? visibilityTarget;
+    const elapsed = Math.min(PROFILE_NAV_FRAME_MS * 2, Math.max(0, now - (this._navVisibilityAt ?? now - PROFILE_NAV_FRAME_MS)));
+    // 快速跨过两个区间时，先交接到两者都透明的一帧。
+    const limit = current * visibilityTarget < 0 ? 0 : visibilityTarget;
+    const distance = limit - current;
+    const step = elapsed / PROFILE_NAV_FADE_MS;
+    const next = typeof setTimeout !== 'function' ? visibilityTarget :
+      Math.abs(distance) <= step ? limit : current + Math.sign(distance) * step;
+    this._navVisibility = next;
+    const fading = next !== visibilityTarget;
+    this._navVisibilityAt = fading ? now : null;
+    Object.assign(state, navigationOpacity(next));
     const changed = Object.fromEntries(Object.entries(state).filter(([key, value]) => this.data[key] !== value));
     if (Object.keys(changed).length) this.setData(changed);
+    if (fading) this.queueNavigationFrame();
   },
   startProfilePull(event) {
     this._pullGesture = null;
-    if (this._postRemoval || this._unloaded || this._visible === false || this.interactionBlocked() || this.data.commentPostId || this.data.postPopover || this.data.profileRefreshing) return;
+    if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.commentPostId || this.data.postPopover || this.data.profileRefreshing) return;
     const touch = event.touches && event.touches[0];
     if (touch && event.touches.length === 1) {
       this._pullGesture = { x: touch.clientX, y: touch.clientY, lastY: touch.clientY, active: false };
@@ -478,8 +532,7 @@ Page({
   applyUser(user) {
     if (this.data.isVisitor) return this.applyPublicViewer(user);
     if ((this.data.user && this.data.user._id) !== (user && user._id)) {
-      this.finishPostRemoval();
-      this._profileTabMenuMeasure = null;
+        this._profileTabMenuMeasure = null;
       this.closePostPopover(true);
       this.closeUnfollowPrompt(true);
       this.resetProfilePull();
@@ -493,7 +546,7 @@ Page({
       this.resetProfileVideos();
       this.setData({ albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '', mediaTab: 'album' });
       this.setData({ quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0 });
-      this.setData({ pinnedPostId: '', ownPosts: [], postCountText: '帖子', postsError: '', postsHasMore: false, postsOffset: 0, postsLoading: false, postsMoreLoading: false, composerOpen: false });
+      this.setData({ pinnedPostId: '', ownPosts: [], postCountText: '动态', postsError: '', postsHasMore: false, postsOffset: 0, postsLoading: false, postsMoreLoading: false, composerOpen: false });
     }
     if (user && this._pendingCover && user.coverFileID === this._pendingCover.fileID) this._pendingCover = null;
     const isVerified = Boolean(user && user.role === 'student' && user.certificationStatus === 'approved' && user.schoolId);
@@ -560,14 +613,17 @@ Page({
   },
   async chooseCover() {
     if (this.data.isVisitor) return;
-    if (this.interactionBlocked() || this.data.coverBusy || this.data.loading) return;
+    if (this.interactionBlocked() || this.data.loading) return;
     if (!this.data.user) { wx.showToast({ title: '请先登录后设置封面', icon: 'none' }); return; }
     const userId = this.data.user._id;
     const version = this._accountVersion;
-    const current = () => !this._unloaded && this._accountVersion === version && this.data.user && this.data.user._id === userId;
-    this.setData({ coverBusy: true, error: '' });
+    const coverOp = (this._coverOpVersion = (this._coverOpVersion || 0) + 1);
+    const current = () => !this._unloaded && this._accountVersion === version && this._coverOpVersion === coverOp && this.data.user && this.data.user._id === userId;
+    const prevCover = this.data.coverFileID || '';
+    this.setData({ error: '' });
     try {
       let fileID = this._pendingCover && this._pendingCover.fileID;
+      let localPath = '';
       if (!fileID) {
         const chosen = await wxCall('chooseMedia', { count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['compressed'] });
         if (!current()) return;
@@ -582,6 +638,9 @@ Page({
         if (!Number.isFinite(file.size) || file.size <= 0) throw new Error('封面图片读取失败，请重新选择');
         if (file.size > 5 * 1024 * 1024) throw new Error('封面不能超过 5MB，请裁剪或压缩后再试');
         if (!current()) return;
+        localPath = path;
+        // 立刻展示本地新封面，后台上传并保存。
+        this.setData({ coverFileID: localPath, coverFailed: false, coverRetry: false });
         const filename = `cover-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${info.type.toLowerCase()}`;
         fileID = (await wx.cloud.uploadFile({ cloudPath: `avatars/${userId}/${filename}`, filePath: path })).fileID;
         if (!current()) return;
@@ -592,13 +651,17 @@ Page({
       if (!user || user.coverFileID !== fileID) throw new Error('封面保存未确认，请重试');
       this._pendingCover = null;
       this.applyUser(user);
-      wx.showToast({ title: '封面已更新' });
     } catch (error) {
-      if (current() && !/cancel/.test(error.errMsg || '')) this.setData({
-        error: error.code === 'INVALID_ACTION' ? '封面服务尚未更新，请先部署 userService 云函数' : error.message || '封面保存失败，请重试',
-        coverRetry: Boolean(this._pendingCover),
-      });
-    } finally { if (!this._unloaded) this.setData({ coverBusy: false }); }
+      if (current() && !/cancel/.test(error.errMsg || '')) {
+        this.setData({
+          coverFileID: prevCover,
+          coverFailed: false,
+          error: error.code === 'INVALID_ACTION' ? '封面服务尚未更新，请先部署 userService 云函数' : error.message || '封面保存失败，已恢复',
+          coverRetry: Boolean(this._pendingCover),
+        });
+        wx.showToast({ title: error.message || '封面保存失败，已恢复', icon: 'none' });
+      }
+    }
   },
   onCoverError() { this.setData({ coverFailed: true }); },
   openMenu() {
@@ -658,7 +721,7 @@ Page({
     else navigate();
   },
   openSearch() {
-    if (this.interactionBlocked() || this._openingSearch || this._returningHome || this._unloaded || this._visible === false) return;
+    if (!this.data.navActionsOpacity || this.interactionBlocked() || this._openingSearch || this._returningHome || this._unloaded || this._visible === false) return;
     const id = this.data.isVisitor ? this.data.profileAccountId : this.data.user && this.data.user.accountId;
     if (this.data.isVisitor && !/^[1-9][0-9]{7}$/.test(id || '')) return;
     const ticket = typeof userService.stageProfileSearch === 'function' ? userService.stageProfileSearch(id) : null;
@@ -686,7 +749,6 @@ Page({
     if (this.interactionBlocked()) return;
     const tab = this.data.contentTabs.find(item => item.key === event.currentTarget.dataset.key);
     if (!tab) return;
-    if (tab.key !== this.data.selectedContent) this.finishPostRemoval();
     if (tab.key === 'album' && this.data.selectedContent === 'album') return this.toggleMediaMenu();
     this.resetProfilePull();
     this.stopProfileVideo();
@@ -711,7 +773,7 @@ Page({
       this.data.selectedContent === menu.tab && !this.interactionBlocked() && !this.data.menuOpen &&
       !this.data.commentPostId && !this.data.profileBlocked && !this.data.profileUnavailable &&
       (kind !== 'posts' || !this.data.isVisitor);
-    if (!current() || this._postMenuBusy || this._profileUserMenu || this._postRemoval) return;
+    if (!current() || this._postMenuBusy || this._profileUserMenu) return;
     if (this.data.postPopover?.kind === kind) { this.closePostPopover(); return; }
     if (this.data.postPopover || this._profileTabMenuMeasure) return;
     const ticket = this._profileTabMenuMeasure = {};
@@ -740,7 +802,6 @@ Page({
   },
   selectMediaTab(mediaTab) {
     if (this.interactionBlocked() || this._unloaded || this._visible === false || !['album', 'videos'].includes(mediaTab)) return;
-    if (this.data.selectedContent !== 'album') this.finishPostRemoval();
     this.resetProfilePull();
     const contentIndex = this.data.contentTabs.findIndex(tab => tab.key === 'album');
     this.setData({ mediaTab, selectedContent: 'album', contentIndex,
@@ -777,7 +838,6 @@ Page({
   selectPostScope(scope) {
     if (this.interactionBlocked()) return;
     if (!['square', 'campus'].includes(scope)) return;
-    if (scope !== this.data.postScope) this.finishPostRemoval();
     this.resetProfilePull();
     this.setData({ postScope: scope });
     if (scope === 'square') this.loadOwnPosts();
@@ -806,12 +866,12 @@ Page({
     this.updatePostCount(result);
   },
   updatePostCount(result = square.cachedOwnFeed('posts') || square.cachedOwnFeed('quotes') || square.cachedOwnFeed()) {
-    if (this.data.isVisitor) { const total = result && result.allTotal; if (Number.isSafeInteger(total)) this.setData({ postCountText: `${total} 条帖子` }); return; }
+    if (this.data.isVisitor) { const total = result && result.allTotal; if (Number.isSafeInteger(total)) this.setData({ postCountText: `${total} 条动态` }); return; }
     if (!result) return;
     const count = Number.isSafeInteger(result.allTotal) ? result.allTotal : result.postType && result.postType !== 'all' ? null : result.total;
     const total = Number.isSafeInteger(count) && count >= 0 ? count :
       !result.postType && !result.hasMore && result.nextOffset === result.items.length ? result.items.length : null;
-    if (total !== null) this.setData({ postCountText: `${total} 条帖子` });
+    if (total !== null) this.setData({ postCountText: `${total} 条动态` });
   },
   loadOwnPosts(force = false, append = false) { return this.loadProfilePosts('posts', force, append); },
   loadOwnQuotes(force = false, append = false) { return this.loadProfilePosts('quotes', force, append); },
@@ -960,7 +1020,6 @@ Page({
     finally { this._albumPreviewing = false; }
   },
   loadMoreOwnPosts() {
-    if (this._postRemoval) return;
     if (this.data.selectedContent === 'replies') { const history = this.selectComponent('#profile-replies'); if (history && !this.data.commentPostId) return history.loadMore(); return; }
     if (this.data.profileRefreshing || this.data.pullDragging || this.interactionBlocked() || this.data.commentPostId || this.data.postPopover) return;
     if (this.data.selectedContent === 'reposts') { if (this.data.quotesHasMore) return this.loadOwnQuotes(false, true); return; }
@@ -971,14 +1030,7 @@ Page({
     if (this.data.selectedContent === 'posts' && this.data.postScope === 'square' && this.data.postsHasMore) return this.loadOwnPosts(false, true);
   },
   shareProfile() { if (!this.interactionBlocked()) wx.showToast({ title: '个人主页分享将在后续开放', icon: 'none' }); },
-  finishProfileUserMenuPulse() {
-    if (this.data.profileUserMenuPulsing) this.setData({ profileUserMenuPulsing: false });
-  },
-  resetProfileUserMenu() {
-    this._profileUserMenu = null;
-    this._profileUserMenuMeasurement = null;
-    this.finishProfileUserMenuPulse();
-  },
+  resetProfileUserMenu() { this._profileUserMenu = null; },
   async openProfileUserMenu() {
     const { profileUser, user, profileUnavailable } = this.data;
     const accountId = profileUser?.accountId;
@@ -986,62 +1038,62 @@ Page({
     const sessionVersion = userService.getSessionVersion();
     const current = () => !this._unloaded && this._visible !== false && this._viewVersion === viewVersion &&
       this.data.isVisitor && !this.data.profileUnavailable && !this.interactionBlocked() &&
-      !this.data.commentPostId && !this.data.menuOpen &&
+      !this.data.commentPostId && !this.data.menuOpen && !this._openingSearch && !this._returningHome &&
       this.data.profileUser?.accountId === accountId && this.data.user?._id === user?._id &&
       userService.getCachedUser()?._id === user?._id && userService.getSessionVersion() === sessionVersion;
-    if (this._profileUserMenu || this._profileTabMenuMeasure || this._postMenuBusy || this.data.postPopover ||
+    if (!this.data.navActionsOpacity || this._profileUserMenu || this._profileTabMenuMeasure || this._postMenuBusy || this.data.postPopover ||
         !user || !accountId || accountId === user.accountId || profileUnavailable || !current()) return;
-    const query = typeof this.createSelectorQuery === 'function' ? this.createSelectorQuery() :
-      typeof wx.createSelectorQuery === 'function' ? wx.createSelectorQuery().in(this) : null;
-    if (!query) return;
-    const ticket = this._profileUserMenu = this._profileUserMenuMeasurement = {};
+    const ticket = this._profileUserMenu = {};
     const active = () => this._profileUserMenu === ticket && current();
     this.resetProfilePull();
-    if (!this.data.profileUserMenuPulsing) this.setData({ profileUserMenuPulsing: true });
     try {
-      const anchor = await new Promise(resolve => {
-        query.select('.profile-user-menu').boundingClientRect(resolve).exec();
-      });
-      if (this._profileUserMenuMeasurement !== ticket || !active() || this._postMenuBusy ||
-          !anchor || !Number.isFinite(anchor.left) || !Number.isFinite(anchor.bottom) || !(anchor.width > 0)) return;
-      this._profileUserMenuMeasurement = null;
+      const anchor = await new Promise(resolve => wx.createSelectorQuery().in(this).select('#profile-user-more').boundingClientRect(resolve).exec());
+      if (!active() || !anchor) return;
       const blocked = this.data.profileBlocked;
       const label = blocked ? '取消拉黑' : '拉黑用户';
-      const choice = await this.openPostPopover(anchor, [
+      const options = [
         { key: 'report', label: '举报用户', icon: 'alert-circle' },
-        { key: 'block', label, icon: 'user-block' },
-      ], '用户操作');
-      if (!active()) return;
+        { key: 'block', label, icon: 'user-block', danger: !blocked },
+      ];
+      const choice = await this.openPostPopover(anchor, options, '更多用户操作');
+      if (!active() || !choice) return;
       if (choice === 'block') {
-        const confirm = await wxCall('showModal', {
+        const confirm = await showGlassModal(this, {
           title: label,
           content: blocked ? '取消拉黑后可以查看对方内容。' : '拉黑会取消关注，并隐藏对方的主页内容和广场动态。',
           confirmText: blocked ? '取消拉黑' : '拉黑', confirmColor: blocked ? '#4775fa' : '#d84a4a',
         });
         if (!confirm.confirm || !active() || blocked !== this.data.profileBlocked) return;
-        await square.setBlock(accountId, !blocked);
-        if (!active()) return;
         this.cancelPublicReads();
         this.applyProfileBlock(!blocked);
         wx.showToast({ title: blocked ? '已取消拉黑' : '已拉黑', icon: 'none' });
-        if (blocked) await this.refreshPublicProfile(true);
+        square.setBlock(accountId, !blocked).then(() => {
+          if (current() && blocked) this.refreshPublicProfile(true);
+        }).catch(error => {
+          if (!current()) return;
+          this.applyProfileBlock(blocked);
+          wx.showToast({ title: error?.message || '操作失败，已恢复', icon: 'none' });
+        });
         return;
       }
       if (choice !== 'report') return;
-      const selection = await this.openPostPopover(anchor, userReportReasons, '举报原因');
-      const reason = userReportReasons.find(reason => reason.key === selection);
+      const selectedReason = await this.openPostPopover(anchor, userReportReasons, '举报原因');
+      const reason = userReportReasons.find(item => item.key === selectedReason);
       if (!reason || !active()) return;
-      const confirm = await wxCall('showModal', {
+      const confirm = await showGlassModal(this, {
         title: '举报用户', content: `举报原因：${reason.label}。提交后将交由管理员处理。`,
         confirmText: '提交举报', confirmColor: '#4775fa',
       });
       if (!confirm.confirm || !active()) return;
-      const result = await square.reportUser(accountId, reason.key);
-      if (active()) wx.showToast({ title: result.alreadyReported ? '你已举报过该用户' : '举报已提交', icon: 'none' });
+      wx.showToast({ title: '举报已提交', icon: 'none' });
+      square.reportUser(accountId, reason.key).then(result => {
+        if (current() && result?.alreadyReported) wx.showToast({ title: '你已举报过该用户', icon: 'none' });
+      }).catch(error => {
+        if (current()) wx.showToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
+      });
     } catch (error) {
       if (active() && !/cancel/i.test(error?.errMsg || '')) wx.showToast({ title: error?.message || '操作失败，请重试', icon: 'none' });
     } finally {
-      if (this._profileUserMenuMeasurement === ticket) this._profileUserMenuMeasurement = null;
       if (this._profileUserMenu === ticket) this._profileUserMenu = null;
     }
   },
@@ -1073,6 +1125,19 @@ Page({
     this.syncNavigation();
   },
   editProfile() { if (this.data.isVisitor) return; if (!this.interactionBlocked() && this.data.user) wx.navigateTo({ url: '/pages/edit-profile/index' }); },
+  openMedalWall() {
+    if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.profileUnavailable || this._openingMedalWall) return;
+    const accountId = this.data.isVisitor ? this.data.profileAccountId : '';
+    if (this.data.isVisitor && !/^[1-9][0-9]{7}$/.test(accountId || '')) return;
+    this._openingMedalWall = true;
+    wx.navigateTo({
+      url: '/packages/medal-wall/pages/index/index' + (accountId ? '?visitor=1&accountId=' + accountId : ''),
+      fail: () => {
+        this._openingMedalWall = false;
+        if (!this._unloaded && this._visible !== false) wx.showToast({ title: '勋章墙打开失败，请重试', icon: 'none' });
+      },
+    });
+  },
   openAccountAbout() {
     if (this._unloaded || this._visible === false || this.interactionBlocked() || !this.data.user || this.data.profileUnavailable || this._openingAccountAbout) return;
     const accountId = this.data.isVisitor ? this.data.profileAccountId : '';
@@ -1098,22 +1163,20 @@ Page({
     const accountVersion = this._accountVersion;
     const version = this._logoutVersion = (this._logoutVersion || 0) + 1;
     this.setData({ confirmingLogout: true });
-    wx.showModal({
+    showGlassModal(this, {
       title: '退出登录', content: '退出后会保留你的账号和已保存的资料。',
-      success: result => {
-        if (!result.confirm || this._unloaded || version !== this._logoutVersion ||
-            accountVersion !== this._accountVersion || !this.data.user || this.data.user._id !== userId) return;
-        userService.logout();
-        this.closeMenu();
-        this.applyUser(null);
-        this.setData({ error: '', selectedContent: 'posts', contentIndex: 0, ...this.contentIndicatorState(0), emptyText: '还没有发布动态' });
-      },
-      fail: () => {
-        if (!this._unloaded && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });
-      },
-      complete: () => {
-        if (!this._unloaded && version === this._logoutVersion) this.setData({ confirmingLogout: false });
-      },
+      confirmText: '退出登录', confirmTone: 'danger',
+    }).then(result => {
+      if (!result.confirm || this._unloaded || version !== this._logoutVersion ||
+          accountVersion !== this._accountVersion || !this.data.user || this.data.user._id !== userId) return;
+      userService.logout();
+      this.closeMenu();
+      this.applyUser(null);
+      this.setData({ error: '', selectedContent: 'posts', contentIndex: 0, ...this.contentIndicatorState(0), emptyText: '还没有发布动态' });
+    }).catch(() => {
+      if (!this._unloaded && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });
+    }).finally(() => {
+      if (!this._unloaded && version === this._logoutVersion) this.setData({ confirmingLogout: false });
     });
   },
 });

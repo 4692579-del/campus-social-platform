@@ -6,10 +6,30 @@
 .post-removal-row.is-pending { display: none; }
 .post-removal-canvas { position: absolute; z-index: 1; left: 0; width: 100%; pointer-events: none; visibility: hidden; }
 .post-removal-row.is-scatter .post-removal-canvas, .post-removal-row.is-reflow .post-removal-canvas { visibility: visible; }
+.post-removal-row.is-entering {
+  display: grid;
+  grid-template-rows: 1fr;
+  overflow: hidden;
+  animation: post-enter-expand 540ms cubic-bezier(.22, 1, .36, 1) backwards;
+}
+.post-removal-row.is-entering > .post-removal-card {
+  min-height: 0;
+  animation: post-enter-glide 500ms cubic-bezier(.22, 1, .36, 1) 50ms backwards;
+}
+@keyframes post-enter-expand {
+  from { grid-template-rows: 0fr; }
+  to { grid-template-rows: 1fr; }
+}
+@keyframes post-enter-glide {
+  from { opacity: 0; transform: translateY(-20rpx) scale(.984); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 @keyframes post-removal-reflow {
   from { height: var(--remove-height); }
   to { height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .post-removal-row.is-reflow { animation-duration: 1ms; }
+  .post-removal-row.is-reflow,
+  .post-removal-row.is-entering,
+  .post-removal-row.is-entering > .post-removal-card { animation-duration: 1ms; animation-delay: 0ms; }
 }

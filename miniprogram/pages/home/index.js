@@ -6,9 +6,11 @@ const { postPreview } = require('../../utils/post-view');
 const postActions = require('../../utils/post-actions');
 const homeRefresh = require('../../utils/home-refresh');
 const { readTabLayout, patchState } = require('../../utils/tab-page-layout');
+const { showGlassModal } = require('../../utils/glass-dialog');
 const homeScrollChrome = require('../../utils/home-scroll-chrome');
-const postRemovalMotion = require('../../utils/post-removal-motion');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
+const postRemovalMotion = require('../../utils/post-removal-motion');
+const publishQueue = require('../../services/publish-queue');
 const DEFAULT_AVATAR = '/images/avatar.png';
 const CUI_WELCOME_POST_ID = 'p_1efff1a54dbe48e2e8e6ceb309fc2f56bde1a7e6';
 const TAB_INDICATOR_OVERHANG = 8; // 两侧各延伸 8rpx。
@@ -28,9 +30,9 @@ const FEED_FIELDS = {
 Page({
   ...accountMenuRoutes(wx, userService),
   ...postActions,
+  ...postRemovalMotion,
   ...homeRefresh,
   ...homeScrollChrome.methods,
-  ...postRemovalMotion,
   data: {
     followByAccount: {}, followKnown: false, profileFollowing: false, followBusy: false, followError: '',
     ...homeScrollChrome.data,
@@ -43,7 +45,7 @@ Page({
     brandBouncing: false, topTargets: { square: '', campus: '', following: '' },
     menuLikeCount: '—', followerCount: '—', followingCount: '—', menuItems, utilityMenuItems,
     activeTab: 'square', activeTabIndex: 0, authorMenu: null, followPreviews: {}, defaultFollowPreview: { followed: false }, followingPreview: { followed: true, phase: 'followed' }, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false, commentPostId: '',
-    authorMenuExpanded: false, postRemoval: null,
+    authorMenuExpanded: false, postRemoval: null, enteringPostId: '',
     tabIndicatorLeft: 22.5 - TAB_ICON_SPACE / 4, tabIndicatorWidth: 72 + TAB_ICON_SPACE / 2, tabIndicatorDirection: '',
     posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: false, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
     followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false,
@@ -61,6 +63,26 @@ Page({
     if (feed) this.showFeed(feed);
   },
   onShow() {
+    if (!this._unsubPublishQueue) {
+      this._unsubPublishQueue = publishQueue.onPublished(detail => {
+        if (this._unloaded) return;
+        if (detail?.type === 'profile' && detail.user) { this.applyUser(detail.user); return; }
+        if (detail?.type === 'post') {
+          if (square.consumePublication()) this.setHomeTab('square');
+          if (!detail.edited && detail.postId) {
+            clearTimeout(this._enterPostTimer);
+            this.setData({ enteringPostId: detail.postId });
+            const cached = square.cachedFeed();
+            if (cached) this.showFeed(cached, 'square');
+            this._enterPostTimer = setTimeout(() => {
+              this._enterPostTimer = null;
+              if (!this._unloaded && this.data.enteringPostId === detail.postId) this.setData({ enteringPostId: '' });
+            }, 640);
+          }
+          if (this.isPostFeed()) this.loadFeed(false);
+        }
+      });
+    }
     this._openingAuthor = false;
     this.resetHomeChrome(this._visible === false);
     this._openingPost = false;
@@ -80,6 +102,7 @@ Page({
     return account;
   },
   onHide() {
+    this.finishPostRemoval();
     this.closeMembership();
     this.settleFollowAnimations();
     this.closeUnfollow(true);
@@ -92,7 +115,6 @@ Page({
     if (this.data.commentPostId && !this.commentsUsingNativeMedia()) this.closeComments();
     this.stopHomeRefresh();
     this._visible = false;
-    this.finishPostRemoval();
     this._refreshing = false;
     this._feedRequests = {};
     this._viewVersion = (this._viewVersion || 0) + 1;
@@ -104,6 +126,8 @@ Page({
     this.setAuthBlocked(false);
   },
   onUnload() {
+    if (this._unsubPublishQueue) { this._unsubPublishQueue(); this._unsubPublishQueue = null; }
+    this.finishPostRemoval();
     this.closeMembership();
     this.resetFollowAnimations();
     this.stopBrandBounce();
@@ -115,7 +139,6 @@ Page({
     this.closeComments();
     this.stopHomeRefresh();
     this._unloaded = true;
-    this.finishPostRemoval();
     this._visible = false;
     this._viewVersion = (this._viewVersion || 0) + 1;
     this.setMenuTabBarOpen(false);
@@ -151,7 +174,6 @@ Page({
     this.finishBrandBounce();
   },
   onResize(event) {
-    this.finishPostRemoval();
     this.closeAuthorMenu();
     this.closePostPopover(true);
     this._homeWidth = event.size.windowWidth || this._homeWidth || 375;
@@ -172,7 +194,6 @@ Page({
   },
   setHomeTab(key) {
     if (key === this.data.activeTab) return;
-    this.finishPostRemoval();
     const indicator = this.tabIndicatorState(key);
     this.setData({ activeTab: key, ...indicator,
       tabIndicatorDirection: indicator.activeTabIndex > this.data.activeTabIndex ? 'right' : 'left' });
@@ -379,21 +400,19 @@ Page({
     const userId = this.data.user._id;
     const version = this._logoutVersion = (this._logoutVersion || 0) + 1;
     this.setData({ confirmingLogout: true });
-    wx.showModal({
+    showGlassModal(this, {
       title: '退出登录', content: '退出后会保留你的账号和已保存的资料。',
-      success: result => {
-        if (!result.confirm || this._unloaded || this._visible === false || version !== this._logoutVersion ||
-            !this.data.user || this.data.user._id !== userId) return;
-        userService.logout();
-        this.applyUser(null);
-        wx.showToast({ title: '已退出登录' });
-      },
-      fail: () => {
-        if (!this._unloaded && this._visible !== false && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });
-      },
-      complete: () => {
-        if (!this._unloaded && version === this._logoutVersion) this.setData({ confirmingLogout: false });
-      },
+      confirmText: '退出登录', confirmTone: 'danger',
+    }).then(result => {
+      if (!result.confirm || this._unloaded || this._visible === false || version !== this._logoutVersion ||
+          !this.data.user || this.data.user._id !== userId) return;
+      userService.logout();
+      this.applyUser(null);
+      wx.showToast({ title: '已退出登录' });
+    }).catch(() => {
+      if (!this._unloaded && this._visible !== false && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });
+    }).finally(() => {
+      if (!this._unloaded && version === this._logoutVersion) this.setData({ confirmingLogout: false });
     });
   },
   selectTab(event) {

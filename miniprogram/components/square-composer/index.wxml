@@ -1,4 +1,3 @@
-<import src="../../templates/login-sheet.wxml" />
 <import src="../../templates/xiaocui-icon.wxml" />
 <import src="../../templates/emoji-picker.wxml" />
 <import src="../../custom-tab-bar/nav-glass.wxml" />
@@ -101,7 +100,8 @@
   </view>
   <view wx:if="{{panel === 'options' || panel === 'declaration'}}" class="compose-settings-layer {{settingsSheetClosing ? 'is-closing' : ''}}">
     <view class="settings-backdrop" catchtap="closePanel" catchtouchmove="stopMenuEvent"></view>
-    <view class="compose-settings" style="max-height: {{settingsMaxHeight}}px; --settings-row-height: {{settingsRowHeight}}rpx;" aria-role="dialog" aria-modal="true" aria-label="{{panel === 'options' ? '权限设置' : '添加内容声明'}}">
+    <view class="compose-settings" style="max-height: {{settingsMaxHeight}}px; --settings-row-height: {{settingsRowHeight}}rpx; {{menuGlassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{panel === 'options' ? '权限设置' : '添加内容声明'}}">
+      <template is="dock-glass-surface" />
       <view class="settings-heading"><text>{{panel === 'options' ? '权限设置' : '添加内容声明'}}</text><button bindtap="closePanel" aria-label="关闭选项"><image src="/images/interface/x.svg" /></button></view>
       <view class="settings-content">
         <block wx:if="{{panel === 'options'}}">
@@ -114,17 +114,19 @@
           <view class="settings-card" aria-role="radiogroup"><button wx:for="{{declarationOptions}}" wx:key="key" class="settings-row" data-key="{{item.key}}" bindtap="selectDeclaration" aria-role="radio" aria-checked="{{declaration === item.key}}"><text>{{item.label}}</text><view class="settings-radio {{declaration === item.key ? 'is-selected' : ''}}"><view></view></view></button></view>
         </block>
       </view>
-      <view class="settings-actions"><button class="settings-done" bindtap="closePanel">完成</button></view>
+      <view class="settings-actions"><button class="settings-done" bindtap="closePanel" hover-class="glass-dialog-btn-pressed">完成</button></view>
     </view>
   </view>
   <view wx:if="{{exitConfirmVisible}}" class="compose-exit-layer" catchtouchmove="stopMenuEvent">
     <view class="compose-exit-backdrop" catchtap="stopMenuEvent"></view>
-    <view class="compose-exit-dialog" aria-role="dialog" aria-modal="true" aria-label="{{editingPostId ? '是否放弃当前修改' : '是否保存当前动态为草稿'}}" catchtap="stopMenuEvent">
-      <view wx:if="{{error}}" class="compose-exit-error" aria-role="alert">{{error}}</view>
-      <button wx:if="{{!editingPostId}}" class="exit-save" bindtap="saveAndClose" loading="{{savingDraft}}" disabled="{{savingDraft}}">{{savingDraft ? '正在保存…' : '保存为草稿'}}</button>
-      <button class="exit-discard" bindtap="discardAndClose" disabled="{{savingDraft}}">{{editingPostId ? '放弃修改' : '不保存'}}</button>
-      <button class="exit-continue" bindtap="continueEditing" disabled="{{savingDraft}}">继续编辑</button>
+    <view class="compose-exit-dialog glass-dialog-card" style="{{menuGlassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{editingPostId ? '是否放弃当前修改' : '是否保存当前动态为草稿'}}" catchtap="stopMenuEvent">
+      <template is="dock-glass-surface" />
+      <view class="glass-dialog-body">
+        <view wx:if="{{error}}" class="compose-exit-error" aria-role="alert">{{error}}</view>
+        <button wx:if="{{!editingPostId}}" class="glass-dialog-btn is-primary" bindtap="saveAndClose" loading="{{savingDraft}}" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">{{savingDraft ? '正在保存…' : '保存为草稿'}}</button>
+        <button class="glass-dialog-btn is-danger" bindtap="discardAndClose" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">{{editingPostId ? '放弃修改' : '不保存'}}</button>
+        <button class="glass-dialog-btn is-cancel" bindtap="continueEditing" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">继续编辑</button>
+      </view>
     </view>
   </view>
-  <template is="login-sheet" data="{{loginSheetOpen, error: loginError, loading: loginLoading, cancelText: '暂不登录'}}" />
 </view>

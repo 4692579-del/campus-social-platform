@@ -1,6 +1,5 @@
 <import src="../../templates/post-popover.wxml" />
 <import src="../../templates/post-removal.wxml" />
-<import src="../../templates/login-sheet.wxml" />
 <wxs src="../../components/square-post/action-count.wxs" module="profileCount" />
 <view class="profile-shell">
   <view class="profile-navigation {{navBlurOpacity === 0 ? 'is-clear' : ''}}" style="height: {{navHeight}}px;">
@@ -15,7 +14,8 @@
     <view class="profile-header-controls" style="top: {{navTop - 4}}px; height: {{navButtonHeight + 8}}px;">
       <profile-nav-button class="profile-menu-toggle" diameter="{{navButtonHeight + 8}}" icon="/images/interface/chevron-left-white.svg" label="返回" bind:activate="backToHome" />
       <view class="profile-nav-title" style="left: {{navTitleInset}}px; right: {{navTitleInset}}px; opacity: {{navTitleOpacity}};" aria-hidden="{{navTitleOpacity === 0}}"><text class="profile-nav-name">{{profileUser.nickname}}</text><text class="profile-nav-count">{{postCountText}}</text></view>
-      <profile-nav-button class="profile-search-button" style="left: {{searchLeft}}px;" diameter="{{navButtonHeight + 8}}" icon="/images/interface/search-white.svg" label="搜索" bind:activate="openSearch" />
+      <profile-nav-button class="profile-search-button" style="left: {{searchLeft}}px; pointer-events: {{navActionsOpacity === 0 ? 'none' : 'auto'}};" diameter="{{navButtonHeight + 8}}" fade-opacity="{{navActionsOpacity}}" icon="/images/interface/search-white.svg" label="搜索" disabled="{{navActionsOpacity === 0}}" aria-hidden="{{navActionsOpacity === 0}}" bind:activate="openSearch" />
+      <profile-nav-button wx:if="{{isVisitor && user && profileUser.accountId && !profileUnavailable}}" id="profile-user-more" class="profile-more-button" style="left: {{moreLeft}}px; pointer-events: {{navActionsOpacity === 0 ? 'none' : 'auto'}};" diameter="{{navButtonHeight + 8}}" fade-opacity="{{navActionsOpacity}}" icon="/images/interface/ellipsis-white.svg" label="更多用户操作" disabled="{{navActionsOpacity === 0}}" aria-hidden="{{navActionsOpacity === 0}}" bind:activate="openProfileUserMenu" />
     </view>
   </view>
   <scroll-view class="profile-scroll" scroll-y="{{!authChecking && !loginSheetOpen && !commentPostId && !postPopover && (!postRemoval || postRemoval.phase === 'pending') && !composerOpen && !unfollowTarget}}" enhanced bounces="{{false}}" show-scrollbar="{{false}}" enable-back-to-top bindscroll="onProfileScroll" bindscrolltoupper="onProfileScrollUpper" upper-threshold="1" bindscrolltolower="loadMoreOwnPosts" lower-threshold="160" bindtouchstart="startProfilePull" bindtouchmove="moveProfilePull" bindtouchend="finishProfilePull" bindtouchcancel="cancelProfilePull">
@@ -34,7 +34,17 @@
   <view class="profile-body">
     <view class="profile-avatar-row">
       <view class="profile-avatar"><image class="profile-avatar-photo avatar-outline" src="{{profileUser.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" /></view>
-      <button wx:if="{{isVisitor && user && profileUser.accountId && !profileUnavailable}}" class="profile-user-menu" bindtap="openProfileUserMenu" aria-label="更多用户操作" aria-haspopup="menu" hover-class="none"><image class="{{profileUserMenuPulsing ? 'post-popover-trigger-pulse' : ''}}" src="/images/interface/menu-two.svg" mode="aspectFit" aria-hidden="true" bindanimationend="finishProfileUserMenuPulse" /></button>
+      <view class="profile-avatar-right">
+        <view wx:if="{{!profileUnavailable}}" class="profile-medal-wall" hover-class="profile-medal-wall-pressed" bindtap="openMedalWall" aria-role="button" aria-label="查看勋章墙">
+          <view class="profile-medal-icons" aria-hidden="true">
+            <image class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[0] ? '/images/medal-thumbs/' + profileUser.equippedMedals[0] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
+            <image class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[1] ? '/images/medal-thumbs/' + profileUser.equippedMedals[1] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
+            <image class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[2] ? '/images/medal-thumbs/' + profileUser.equippedMedals[2] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
+          </view>
+          <text class="profile-medal-label">勋章墙</text>
+          <image class="profile-medal-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+      </view>
     </view>
     <view wx:if="{{error && !loginSheetOpen}}" class="cs-error profile-error">{{error}}<button class="retry" bindtap="refresh" disabled="{{loading || coverBusy}}">重新读取</button></view>
     <view class="profile-heading">
@@ -93,7 +103,7 @@
     <view wx:if="{{postsLoading && !ownPosts.length}}" class="content-empty"><view class="empty-title">正在读取动态…</view></view>
     <block wx:else>
       <view wx:for="{{ownPosts}}" wx:key="_id" id="{{'profile-posts-row-' + item._id}}"
-        class="post-removal-row {{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? 'is-removing is-' + postRemoval.phase : ''}}"
+        class="post-removal-row {{enteringPostId === item._id ? 'is-entering' : ''}} {{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? 'is-removing is-' + postRemoval.phase : ''}}"
         style="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? '--remove-height: ' + postRemoval.height + 'px; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
         aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts'}}">
         <view class="post-removal-card">
@@ -119,7 +129,7 @@
     <view wx:if="{{quotesLoading && !quotePosts.length}}" class="content-empty"><view class="empty-title">正在读取引用…</view></view>
     <block wx:else>
       <view wx:for="{{quotePosts}}" wx:key="_id" id="{{'profile-quotes-row-' + item._id}}"
-        class="post-removal-row {{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? 'is-removing is-' + postRemoval.phase : ''}}"
+        class="post-removal-row {{enteringPostId === item._id ? 'is-entering' : ''}} {{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? 'is-removing is-' + postRemoval.phase : ''}}"
         style="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes' ? '--remove-height: ' + postRemoval.height + 'px; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
         aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes'}}">
         <view class="post-removal-card">
@@ -171,7 +181,9 @@
   </view>
   </view>
   </scroll-view>
-  <template is="login-sheet" data="{{authChecking: authChecking, loginSheetOpen: loginSheetOpen, error: error, loading: loading}}" />
+  <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
+  <publish-progress-bar top="{{navHeight + 8}}" suspended="{{menuOpen}}" />
+  <glass-dialog id="glass-dialog" />
   <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" swipe-dismiss focus-reply-id="{{historyCommentPostId === commentPostId ? historyReplyId : ''}}" focus-reply-input="{{historyCommentPostId === commentPostId && historyReplyInput}}" bind:close="closeHistoryComments" bind:login="commentLogin" bind:changed="commentChanged" />
 </view>
 

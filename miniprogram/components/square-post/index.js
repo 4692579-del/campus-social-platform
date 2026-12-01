@@ -30,7 +30,17 @@ function selectFeedVideo(card, file) {
 Component({
   options: { multipleSlots: true },
   properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, compactActions: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
-  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 471, photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', feedVideo: null, avatarPulsing: false, morePulsing: false,
+  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 471, photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, avatarPulsing: false, morePulsing: false,
+    bookmarkSparks: [
+      { angle: 0, color: '#4775fa', accent: '#38bdf8' },
+      { angle: 45, color: '#6366f1', accent: '#fbbf24' },
+      { angle: 90, color: '#38bdf8', accent: '#818cf8' },
+      { angle: 135, color: '#4775fa', accent: '#34d399' },
+      { angle: 180, color: '#60a5fa', accent: '#fbbf24' },
+      { angle: 225, color: '#818cf8', accent: '#38bdf8' },
+      { angle: 270, color: '#22d3ee', accent: '#4775fa' },
+      { angle: 315, color: '#6366f1', accent: '#93c5fd' },
+    ],
     likeParticleRays: [
       { angle: 0, color: '#b39ad4', accent: '#94c8d1' }, { angle: 51.4, color: '#ad83b3', accent: '#c1a4bf' },
       { angle: 102.9, color: '#a9d2a2', accent: '#86c6bd' }, { angle: 154.3, color: '#d4b275', accent: '#aec58e' },
@@ -43,12 +53,14 @@ Component({
     detached() {
       this._unloaded = true;
       this.clearLikeMotion();
+      this.clearReplyMotion();
+      this.clearBookmarkMotion();
       this.disconnectFeedVideo();
     },
   },
   pageLifetimes: {
     resize() { this._stripViewportWidth = 0; this.measureSevenLinePreview(); },
-    hide() { this._pageHidden = true; this._moreMeasure = null; this.finishAvatarPulse(); this.finishMorePulse(); this.clearLikeMotion(); this.disconnectFeedVideo(); },
+    hide() { this._pageHidden = true; this._moreMeasure = null; this.finishAvatarPulse(); this.finishMorePulse(); this.clearLikeMotion(); this.clearReplyMotion(); this.clearBookmarkMotion(); this.disconnectFeedVideo(); },
     show() {
       this._pageHidden = false;
       if (this._pendingImageLayout) { this._pendingImageLayout = false; this.updateImageLayout(); }
@@ -62,6 +74,8 @@ Component({
       this._moreMeasure = null;
       this.finishMorePulse();
       this.clearLikeMotion();
+      this.clearReplyMotion();
+      this.clearBookmarkMotion();
       this.resetFeedVideo();
       this._postId = id;
       this.setData({ expanded: false, imageIndex: 0, ...(this.data.sevenLineOverflow !== null ? { sevenLineOverflow: null } : {}) }, () => this.watchFeedVideo());
@@ -76,6 +90,8 @@ Component({
       this.finishMorePulse();
       this._likeViewerId = id;
       this.clearLikeMotion();
+      this.clearReplyMotion();
+      this.clearBookmarkMotion();
       this.resetFeedVideo();
       this.watchFeedVideo();
     },
@@ -92,6 +108,19 @@ Component({
       if (target === intent.from) return;
       this._likeIntent = null;
       this.playLikeMotion(target);
+    },
+    'post.bookmarked': function (bookmarked) {
+      const target = Boolean(bookmarked), intent = this._bookmarkIntent;
+      if (!intent) {
+        if (this.data.bookmarkMotionClass && this._animatedBookmarkTarget !== target) this.clearBookmarkMotion();
+        return;
+      }
+      if (this._unloaded || this._pageHidden || intent.id !== this.data.post._id || Date.now() > intent.expires) {
+        this.clearBookmarkMotion(); return;
+      }
+      if (target === intent.from) return;
+      this._bookmarkIntent = null;
+      this.playBookmarkMotion(target);
     },
     'post.images': function (images) {
       this.syncMedia({ ...this.data.post, images });
@@ -270,6 +299,24 @@ Component({
         if (!this._unloaded && !this._pageHidden && this.data.post._id === id) callback(rect);
       }).exec();
     },
+    clearReplyMotion() {
+      this._replyMotionSequence = (this._replyMotionSequence || 0) + 1;
+      if (this._replyMotionTimer) { clearTimeout(this._replyMotionTimer); this._replyMotionTimer = null; }
+      if (!this._unloaded && this.data.replyMotionClass) this.setData({ replyMotionClass: '' });
+    },
+    playReplyMotion() {
+      if (this._unloaded || this._pageHidden) return;
+      if (this._replyMotionTimer) clearTimeout(this._replyMotionTimer);
+      const sequence = this._replyMotionSequence = (this._replyMotionSequence || 0) + 1;
+      this._replyMotionVariant = !this._replyMotionVariant;
+      // 交替动画名可在一次视图更新中重播，不重建图标或等待一帧清空样式。
+      this.setData({ replyMotionClass: `is-reply-${this._replyMotionVariant ? 'a' : 'b'}` });
+      this._replyMotionTimer = setTimeout(() => {
+        if (this._unloaded || this._pageHidden || sequence !== this._replyMotionSequence) return;
+        this._replyMotionTimer = null;
+        this.setData({ replyMotionClass: '' });
+      }, 540);
+    },
     clearLikeMotion() {
       this._likeIntent = null;
       this._likeMotionSequence = (this._likeMotionSequence || 0) + 1;
@@ -290,6 +337,25 @@ Component({
         this.setData({ likeMotionClass: '' });
       }, liked ? 960 : 440);
     },
+    clearBookmarkMotion() {
+      this._bookmarkIntent = null;
+      this._bookmarkMotionSequence = (this._bookmarkMotionSequence || 0) + 1;
+      if (this._bookmarkMotionTimer) { clearTimeout(this._bookmarkMotionTimer); this._bookmarkMotionTimer = null; }
+      if (!this._unloaded && this.data.bookmarkMotionClass) this.setData({ bookmarkMotionClass: '' });
+    },
+    playBookmarkMotion(bookmarked) {
+      if (this._unloaded || this._pageHidden) return;
+      if (this._bookmarkMotionTimer) clearTimeout(this._bookmarkMotionTimer);
+      const sequence = this._bookmarkMotionSequence = (this._bookmarkMotionSequence || 0) + 1;
+      this._bookmarkMotionVariant = !this._bookmarkMotionVariant;
+      this._animatedBookmarkTarget = bookmarked;
+      this.setData({ bookmarkMotionClass: `is-${bookmarked ? 'bookmark' : 'unbookmark'}-${this._bookmarkMotionVariant ? 'a' : 'b'}` });
+      this._bookmarkMotionTimer = setTimeout(() => {
+        if (this._unloaded || this._pageHidden || sequence !== this._bookmarkMotionSequence) return;
+        this._bookmarkMotionTimer = null;
+        this.setData({ bookmarkMotionClass: '' });
+      }, bookmarked ? 940 : 420);
+    },
     updateImageLayout() {
       if (this._unloaded) return;
       const changed = {};
@@ -309,15 +375,22 @@ Component({
     open() { if (!this.data.detail) this.triggerEvent('open', { id: this.data.post._id }); },
     toggleExpanded() { this.setData({ expanded: !this.data.expanded }); },
     reply() {
+      if (this._unloaded || this._pageHidden) return;
       const post = this.data.post;
       const news = post.contentType === 'news';
       if ((news || post.author?.commentsDisabled) && !post.replyCount) {
         wx.showToast({ title: news ? '全球动态暂不支持评论' : '该账号已关闭评论', icon: 'none' });
         return;
       }
+      this.playReplyMotion();
       this.triggerEvent('reply', { id: post._id });
     },
     quote() { this.triggerEvent('quote', { id: this.data.post._id }); },
+    bookmark() {
+      if (this._unloaded || this._pageHidden) return;
+      this._bookmarkIntent = this.data.viewer ? { id: this.data.post._id, from: Boolean(this.data.post.bookmarked), expires: Date.now() + 750 } : null;
+      this.triggerEvent('react', { id: this.data.post._id, kind: 'bookmark' });
+    },
     copyNewsSource() {
       const post = this.data.post;
       if (post.contentType === 'news' && /^https?:\/\//i.test(post.sourceUrl || '')) wx.setClipboardData({ data: post.sourceUrl });

@@ -5,6 +5,7 @@ const TTL = 60000;
 let ownStats = null, statsRevision = 0;
 const ownStatsListeners = new Set();
 let ownHistory = null, historyRevision = 0;
+let bookmarkFoldersCache = null, bookmarkFoldersRevision = 0;
 const historyListeners = new Set();
 function subscribeHistory(listener) { historyListeners.add(listener); return () => historyListeners.delete(listener); }
 function historyChanged(invalidate = false) {
@@ -98,7 +99,7 @@ function saveProfilePin(value) {
 }
 const posts = new Map(), postTimes = new Map(), replies = new Map(), pending = new Map(), revisions = new Map();
 const deleted = new Set();
-const likeWrites = new Map(), postListeners = new Set();
+const likeWrites = new Map(), bookmarkWrites = new Map(), postListeners = new Set();
 const children = new Map(), comments = new Map(), commentVersions = new Map();
 const commentWrites = new Map(), commentListeners = new Set();
 const aiWrites = new Map(), aiListeners = new Set();
@@ -109,6 +110,7 @@ function subscribeAI(listener) { aiListeners.add(listener); return () => aiListe
 function session() {
   const current = users.getCachedUser();
   const key = `${current ? current._id : 'guest'}:${users.getSessionVersion()}`;
+  if (key !== owner) { bookmarkWrites.clear(); bookmarkFoldersCache = null; bookmarkFoldersRevision++; }
   if (key !== owner) { blockedAccounts.clear(); blockWrites.clear(); blockRevision++; }
   if (key !== owner) { ownHistory = null; historyRevision++; profilePin = null; pinRevision++; pinWrite = null; newsFeeds.clear(); newsTranslations.clear(); profileVideos.clear(); videosRevision++; }
   if (key !== owner) { for (const write of followWrites.values()) write.reject(Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' })); followWorker = null; followStates.clear(); followProfiles.clear(); followWrites.clear(); followRevision++; followingFeed = null; owner = key; generation += 1; searchFeeds.clear(); profileFeeds.clear(); publicContent.clear(); publicHistories.clear(); publicEpoch.clear(); unavailablePublicAccounts.clear(); ownStats = null; statsRevision += 1; feed = null; ownFeed = null; albumFeed = null; published = false; posts.clear(); postTimes.clear(); replies.clear(); children.clear(); comments.clear(); commentVersions.clear(); commentWrites.clear(); aiWrites.clear(); pending.clear(); revisions.clear(); deleted.clear(); deletedComments.clear(); commentRemovals = 0; likeWrites.clear(); }
@@ -244,7 +246,7 @@ function listFollowing({ force = false, cursor = '' } = {}) {
     const result = await call('listSquareFollowing', { cursor }, true);
     if (revision !== followRevision || removed !== removals) throw Object.assign(new Error('关注动态已更新，请刷新'), { code: 'FOLLOW_CHANGED' });
     if (!Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' || result.hasMore && (!result.nextCursor || result.nextCursor === cursor)) throw new Error('关注动态暂不可用');
-    const rows = result.items.filter(post => !deleted.has(post._id)).map(post => pendingLike(before.get(post._id) !== revisions.get(post._id) && posts.has(post._id) ? previewPost(posts.get(post._id)) : post));
+    const rows = result.items.filter(post => !deleted.has(post._id)).map(post => pendingReactions(before.get(post._id) !== revisions.get(post._id) && posts.has(post._id) ? previewPost(posts.get(post._id)) : post));
     const items = [...new Map([...(cursor && followingFeed ? followingFeed.value.items : []), ...rows].map(post => [post._id, post])).values()];
     followingFeed = { time: Date.now(), revision, value: { ...result, items } };
     for (const post of rows) { posts.set(post._id, { ...post, content: post.fullContent || post.content, truncated: false }); postTimes.set(post._id, Date.now()); }
@@ -390,9 +392,16 @@ function likedPost(post, liked) {
   const delta = Boolean(post.liked) === liked ? 0 : liked ? 1 : -1;
   return { ...post, liked, likeCount: Math.max(0, (Number(post.likeCount) || 0) + delta) };
 }
-function pendingLike(post) {
+function bookmarkedPost(post, bookmarked) {
+  if (!post) return null;
+  const delta = Boolean(post.bookmarked) === bookmarked ? 0 : bookmarked ? 1 : -1;
+  return { ...post, bookmarked, bookmarkCount: Math.max(0, (Number(post.bookmarkCount) || 0) + delta) };
+}
+function pendingReactions(post) {
   const write = likeWrites.get(post._id);
   let value = write ? likedPost(post, write.desired) : post;
+  const bookmark = bookmarkWrites.get(post._id);
+  if (bookmark) value = bookmarkedPost(value, bookmark.desired);
   const current = posts.get(post._id);
   if (current && (current.quoteVersion || 0) > (value.quoteVersion || 0)) value = { ...value, quoteCount: current.quoteCount, quoteVersion: current.quoteVersion, quoted: current.quoted };
   const quote = removedQuote(value.quote);
@@ -401,7 +410,7 @@ function pendingLike(post) {
 function subscribePost(listener) { postListeners.add(listener); return () => postListeners.delete(listener); }
 function updatePost(post, prepend = false) {
   if (deleted.has(post._id)) return;
-  post = pendingLike(post);
+  post = pendingReactions(post);
   if (post.contentType === 'news') {
     const previous = posts.get(post._id);
     if (previous) {
@@ -535,6 +544,7 @@ async function call(action, data = {}, authenticated = false) {
         ['processSquareAIReply', 'optimizeSquareContent', 'translateNews'].includes(action) ? 'AI 服务需要更新，请重新部署整个 userService' : action === 'listSquareAlbum' ? '相册服务需要更新，请重新部署 userService 云函数' :
         action === 'listSquareVideos' ? '视频服务需要更新，请重新部署 userService 云函数' :
         action === 'listSquareLikedPosts' ? '喜欢列表服务尚未更新' :
+        action === 'listSquareBookmarkedPosts' ? '书签列表服务尚未更新，请联系管理员' :
         action === 'editSquarePost' ? '编辑动态服务尚未更新' :
         action === 'reportSquareUser' ? '用户举报服务需要更新，请重新部署 userService 云函数' :
         action === 'setSquareBlock' ? '拉黑服务需要更新，请重新部署 userService 云函数' :
@@ -629,7 +639,7 @@ function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}
       if (pinBefore !== pinRevision || profilePin && Number.isSafeInteger(result.pinVersion) && result.pinVersion < profilePin.pinVersion) throw Object.assign(new Error('置顶状态已更新，请重试'), { code: 'PIN_CHANGED' });
       if (typeof result.pinnedPostId === 'string') saveProfilePin(result);
     }
-    const currentItems = visiblePosts(result.items.filter(post => !deleted.has(post._id)).map(post => pendingLike(before.get(post._id) !== revisions.get(post._id) && posts.has(post._id) ? previewPost(posts.get(post._id)) : post)));
+    const currentItems = visiblePosts(result.items.filter(post => !deleted.has(post._id)).map(post => pendingReactions(before.get(post._id) !== revisions.get(post._id) && posts.has(post._id) ? previewPost(posts.get(post._id)) : post)));
     const timestamp = post => new Date(post.createdAt && post.createdAt.$date || post.createdAt).getTime() || 0;
     const latest = mine ? ownCache(postType) : feed;
     const items = (requestOffset || revision !== mutation) && latest ? [...new Map([...latest.value.items, ...currentItems].map(item => [item._id, item])).values()].sort((a, b) => timestamp(b) - timestamp(a)) : currentItems;
@@ -657,8 +667,8 @@ function listLikedPosts({ cursor = '' } = {}) {
     if (blockVersion !== blockRevision) throw Object.assign(new Error('拉黑关系已更新，请刷新'), { code: 'BLOCK_CHANGED' });
     const items = visiblePosts(result.items.filter(post => !deleted.has(post._id)).map(post => {
       const local = posts.get(post._id);
-      const current = pendingLike(local && before.get(post._id) !== revisions.get(post._id) ? { ...previewPost(local), likedAt: post.likedAt } : post);
-      if (before.get(post._id) === revisions.get(post._id) && !likeWrites.has(post._id)) {
+      const current = pendingReactions(local && before.get(post._id) !== revisions.get(post._id) ? { ...previewPost(local), likedAt: post.likedAt } : post);
+      if (before.get(post._id) === revisions.get(post._id) && !likeWrites.has(post._id) && !bookmarkWrites.has(post._id)) {
         posts.set(post._id, { ...current, content: current.fullContent || current.content, truncated: false });
         postTimes.set(post._id, Date.now());
       }
@@ -667,6 +677,75 @@ function listLikedPosts({ cursor = '' } = {}) {
     return { ...result, items };
   });
 }
+function cachedBookmarkedPosts() {
+  session();
+  if (!users.getCachedUser()) return [];
+  return visiblePosts([...posts.values()].filter(post => post.bookmarkSortKey &&
+    (bookmarkWrites.get(post._id)?.confirmed?.bookmarked ?? post.bookmarked)))
+    .sort((a, b) => b.bookmarkSortKey.localeCompare(a.bookmarkSortKey));
+}
+function listBookmarkedPosts({ cursor = '', folderId = '' } = {}) {
+  session();
+  const blockVersion = blockRevision;
+  return merged(`bookmarked:${folderId}:${cursor}:${blockVersion}`, async () => {
+    const before = new Map(revisions);
+    const result = await call('listSquareBookmarkedPosts', { cursor, ...(folderId ? { folderId } : {}) }, true);
+    if (blockVersion !== blockRevision) throw Object.assign(new Error('拉黑关系已更新，请刷新'), { code: 'BLOCK_CHANGED' });
+    const items = visiblePosts(result.items.map(post => {
+      const id = post._id, local = posts.get(id);
+      const changed = before.get(id) !== revisions.get(id);
+      if (changed && local) return pendingReactions(previewPost(local));
+      const current = pendingReactions(post);
+      if (!likeWrites.has(id) && !bookmarkWrites.has(id) && !deleted.has(id)) {
+        posts.set(id, { ...current, content: current.fullContent || current.content, truncated: false });
+        postTimes.set(id, Date.now());
+      }
+      return current;
+    })).filter(post => post.bookmarked);
+    return { ...result, items };
+  });
+}
+function cachedBookmarkFolders() {
+  session();
+  return users.getCachedUser() && bookmarkFoldersCache ? bookmarkFoldersCache.value : null;
+}
+function invalidateBookmarkFolders() {
+  bookmarkFoldersRevision++;
+  if (bookmarkFoldersCache) bookmarkFoldersCache.time = 0;
+}
+function listBookmarkFolders({ force = false } = {}) {
+  session();
+  if (!users.getCachedUser()) return Promise.reject(Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' }));
+  if (!force && bookmarkFoldersCache && Date.now() - bookmarkFoldersCache.time < TTL) {
+    return Promise.resolve(bookmarkFoldersCache.value);
+  }
+  const version = generation, revision = bookmarkFoldersRevision, blockVersion = blockRevision;
+  return merged(`bookmarkFolders:${revision}:${blockVersion}`, async () => {
+    const result = await call('listBookmarkFolders', {}, true);
+    session();
+    if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+    if (revision !== bookmarkFoldersRevision) return listBookmarkFolders({ force: true });
+    if (!result || !Array.isArray(result.folders)) throw new Error('收藏夹加载失败，请更新 userService 云函数');
+    bookmarkFoldersCache = { value: result, time: Date.now() };
+    return result;
+  });
+}
+async function mutateBookmarkFolders(action, payload) {
+  session();
+  if (!users.getCachedUser()) throw Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' });
+  const version = generation;
+  const result = await call(action, payload, true);
+  session();
+  if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+  if (!result || !Array.isArray(result.folders)) throw new Error('收藏夹操作失败，请重试');
+  bookmarkFoldersRevision++;
+  bookmarkFoldersCache = { value: result, time: Date.now() };
+  return result;
+}
+function createBookmarkFolder(name) { return mutateBookmarkFolders('createBookmarkFolder', { name }); }
+function renameBookmarkFolder(folderId, name) { return mutateBookmarkFolders('renameBookmarkFolder', { folderId, name }); }
+function setDefaultBookmarkFolder(folderId) { return mutateBookmarkFolders('setDefaultBookmarkFolder', { folderId }); }
+function deleteBookmarkFolder(folderId) { return mutateBookmarkFolders('deleteBookmarkFolder', { folderId }); }
 function searchKey(keyword, accountId, kind) { return JSON.stringify([String(keyword || '').trim(), accountId || '', kind || 'square']); }
 function cachedSearch({ keyword = '', accountId = '', kind = 'square' } = {}) {
   session(); const cached = searchFeeds.get(searchKey(keyword, accountId, kind));
@@ -684,7 +763,7 @@ function searchContent({ keyword = '', accountId = '', kind = 'square', cursor =
     catch (error) { if (accountId && error.code === 'PROFILE_NOT_FOUND') { clearPublicAccount(accountId); if (typeof users.invalidatePublicProfile === 'function') users.invalidatePublicProfile(accountId, { unavailable: true }); } throw error; }
     if (revision !== removals || epoch !== (publicEpoch.get(accountId) || 0) || kind === 'square' && blockVersion !== blockRevision) throw Object.assign(new Error('搜索内容已更新，请重试'), { code: 'SEARCH_CHANGED' });
     if (result.kind !== kind || result.keyword !== keyword || result.accountId !== accountId || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' || result.hasMore && (!result.nextCursor || result.nextCursor === cursor)) throw new Error('搜索服务需要更新，请部署完整 userService');
-    const rows = kind === 'square' ? visiblePosts(result.items.filter(row => !deleted.has(row._id)).map(row => pendingLike(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row))) : result.items;
+    const rows = kind === 'square' ? visiblePosts(result.items.filter(row => !deleted.has(row._id)).map(row => pendingReactions(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row))) : result.items;
     const previous = searchFeeds.get(key), id = row => kind === 'square' ? row._id : row.accountId;
     const items = [...new Map([...(cursor && previous ? previous.value.items : []), ...rows].map(row => [id(row), row])).values()];
     searchFeeds.set(key, { value: { ...result, items }, time: Date.now() });
@@ -725,7 +804,7 @@ function listPublicContent(accountId, kind, { force = false, offset = 0 } = {}) 
     if (result.profileAccountId !== accountId || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || !Number.isSafeInteger(result.nextOffset)) throw new Error('个人主页服务需要更新，请部署 userService');
     if (removalVersion !== removals) throw new Error('动态已更新，请刷新后重试');
     const incoming = kind === 'album' ? result.items.filter(row => !deleted.has(row.postId)) : result.items.filter(row => !deleted.has(row._id)).map(row =>
-      pendingLike(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row));
+      pendingReactions(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row));
     const previous = publicContent.get(key);
     let items = offset && previous ? [...new Map([...previous.value.items, ...incoming].map(row => [row._id, row])).values()] : incoming;
     if (kind !== 'album') {
@@ -901,39 +980,46 @@ function listProfileVideos(accountId = '', { force = false, cursor = '' } = {}) 
 }
 function react(id, kind, active, sourcePost) {
   session();
-  if (kind !== 'like' || typeof active !== 'boolean') return Promise.reject(Object.assign(new Error('该互动功能暂未开放'), { code: 'INVALID_POST' }));
+  if (!['like', 'bookmark'].includes(kind) || typeof active !== 'boolean') return Promise.reject(Object.assign(new Error('该互动功能暂未开放'), { code: 'INVALID_POST' }));
   if (!users.getCachedUser()) return Promise.reject(Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' }));
   try { unavailable(id); } catch (error) { return Promise.reject(error); }
-  const existing = likeWrites.get(id);
+  const writes = kind === 'like' ? likeWrites : bookmarkWrites;
+  const existing = writes.get(id);
   const write = existing || { confirmed: cachedPost(id) || sourcePost || null, version: generation };
   write.desired = active;
-  likeWrites.set(id, write);
+  writes.set(id, write);
   revisions.set(id, ++mutation);
   const cached = cachedPost(id) || write.confirmed;
-  if (cached) updatePost(likedPost(cached, active));
+  if (cached) updatePost(kind === 'like' ? likedPost(cached, active) : bookmarkedPost(cached, active));
   if (existing) return write.promise;
-  write.promise = saveLike(id, write);
+  write.promise = saveReaction(id, kind, writes, write);
   return write.promise;
 }
-async function saveLike(id, write) {
-  const valid = () => { session(); return generation === write.version && likeWrites.get(id) === write; };
+async function saveReaction(id, kind, writes, write) {
+  const isLike = kind === 'like', field = isLike ? 'liked' : 'bookmarked';
+  const message = isLike ? '点赞状态未确认，请重试' : '书签状态未确认，请重试';
+  const valid = () => { session(); return generation === write.version && writes.get(id) === write; };
   const merge = row => {
     const latest = posts.get(id);
-    return latest ? { ...latest, liked: Boolean(row.liked), likeCount: row.likeCount || 0 } : row;
+    const fallbackCount = Math.max(0, (Number(latest?.bookmarkCount) || 0) + (latest && Boolean(latest.bookmarked) !== Boolean(row.bookmarked) ? (row.bookmarked ? 1 : -1) : 0));
+    const bookmarkCount = Number.isSafeInteger(row.bookmarkCount) ? Math.max(0, row.bookmarkCount) : (latest ? fallbackCount : Math.max(0, Number(row.bookmarkCount) || (row.bookmarked ? 1 : 0)));
+    return latest ? { ...latest, ...(isLike ? { liked: Boolean(row.liked), likeCount: row.likeCount || 0 }
+      : { bookmarked: Boolean(row.bookmarked), bookmarkCount, bookmarkSortKey: row.bookmarkSortKey || '' }) } : row;
   };
   try {
     do {
       const target = write.desired;
-      const result = await call('setSquareReaction', { postId: id, kind: 'like', active: target }, true);
+      const result = await call('setSquareReaction', { postId: id, kind, active: target }, true);
       if (!valid()) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
       unavailable(id);
-      if (!result.post || typeof result.post.liked !== 'boolean') throw new Error('点赞状态未确认，请重试');
-      if (!id.startsWith('n_')) invalidateOwnStats();
+      if (!result.post || typeof result.post[field] !== 'boolean') throw new Error(message);
+      if (isLike && !id.startsWith('n_')) invalidateOwnStats();
+      else if (!isLike && !id.startsWith('n_')) invalidateBookmarkFolders();
       write.confirmed = merge(result.post);
-      if (result.post.liked !== target) throw new Error('点赞状态未确认，请重试');
+      if (result.post[field] !== target) throw new Error(message);
       revisions.set(id, ++mutation);
-      if (write.desired === Boolean(result.post.liked)) {
-        likeWrites.delete(id);
+      if (write.desired === result.post[field]) {
+        writes.delete(id);
         updatePost(write.confirmed);
         return posts.get(id);
       }
@@ -941,7 +1027,7 @@ async function saveLike(id, write) {
     } while (valid());
   } catch (error) {
     if (valid()) {
-      likeWrites.delete(id);
+      writes.delete(id);
       revisions.set(id, ++mutation);
       if (write.confirmed) updatePost(merge(write.confirmed));
       if (feed) feed.time = 0;
@@ -1163,4 +1249,4 @@ async function reportPost(id, reason) {
   return call('reportSquarePost', { postId: id, reason }, true);
 }
 function consumePublication() { session(); const value = published; published = false; return value; }
-module.exports = { cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+module.exports = { cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

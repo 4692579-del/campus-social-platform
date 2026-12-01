@@ -10,6 +10,7 @@
     "pages/square-compose/index",
     "pages/square-detail/index",
     "pages/history/index",
+    "pages/bookmark-folder/index",
     "pages/profile/index",
     "pages/account-about/index",
     "pages/xiaocui-about/index",
@@ -22,6 +23,15 @@
     "pages/admin-certification-detail/index",
     "pages/index/index",
     "pages/example/index"
+  ],
+  "subpackages": [
+    {
+      "root": "packages/medal-wall",
+      "name": "medalWall",
+      "pages": [
+        "pages/index/index"
+      ]
+    }
   ],
   "window": {
     "backgroundColor": "#FFFFFF",
@@ -57,7 +67,9 @@
   },
   "usingComponents": {
     "navigation-back": "/components/navigation-back/index",
-    "navigation-header": "/components/navigation-header/index"
+    "navigation-header": "/components/navigation-header/index",
+    "glass-dialog": "/components/glass-dialog/index",
+    "publish-progress-bar": "/components/publish-progress-bar/index"
   },
   "sitemapLocation": "sitemap.json",
   "style": "v2",

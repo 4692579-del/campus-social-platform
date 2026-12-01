@@ -6,6 +6,7 @@ const square = require('../../services/square');
 const postActions = require('../../utils/post-actions');
 const { accountMenuRoutes, menuItems, utilityMenuItems } = require('../../utils/account-menu');
 const { patchState } = require('../../utils/tab-page-layout');
+const { showGlassModal } = require('../../utils/glass-dialog');
 const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const searchRefresh = require('./refresh');
 const base = secondaryTabPage(3);
@@ -269,18 +270,20 @@ Page({
     if (this._unloaded || this._visible === false || this._menuNavigating || !this.data.user || this.data.loading || this.data.confirmingLogout) return;
     const session = users.searchSessionKey(), request = this._logoutRequest = {};
     patchState(this, { confirmingLogout:true });
-    wx.showModal({
+    showGlassModal(this, {
       title:'退出登录', content:'退出后会保留你的账号和已保存的资料。',
-      success: result => {
-        if (!result.confirm || this._logoutRequest !== request || session !== users.searchSessionKey()) return;
-        users.logout();
-        this.applyMenuUser(null);
-        this._searchSession = users.searchSessionKey();
-        this.closeMenu();
-        wx.showToast({ title:'已退出登录' });
-      },
-      fail: () => { if (this._logoutRequest === request) wx.showToast({ title:'暂时无法确认，请重试', icon:'none' }); },
-      complete: () => { if (this._logoutRequest === request) patchState(this, { confirmingLogout:false }); },
+      confirmText:'退出登录', confirmTone:'danger',
+    }).then(result => {
+      if (!result.confirm || this._logoutRequest !== request || session !== users.searchSessionKey()) return;
+      users.logout();
+      this.applyMenuUser(null);
+      this._searchSession = users.searchSessionKey();
+      this.closeMenu();
+      wx.showToast({ title:'已退出登录' });
+    }).catch(() => {
+      if (this._logoutRequest === request) wx.showToast({ title:'暂时无法确认，请重试', icon:'none' });
+    }).finally(() => {
+      if (this._logoutRequest === request) patchState(this, { confirmingLogout:false });
     });
   },
   playCuiPromo() {

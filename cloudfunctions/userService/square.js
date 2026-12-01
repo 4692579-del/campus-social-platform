@@ -11,6 +11,15 @@ const { createReplyHistory } = require('./square-history');
 const { createQuoteReader } = require('./square-quotes');
 const { createAccountIdService } = require('./account-id');
 const { commentsDisabled, requireOpenComments } = require('./square-comment-policy');
+const { sanitizeEquippedMedals } = require('./medals');
+const {
+  FOLDER_ACTIONS,
+  FOLDER_CODES,
+  normalizeUserFolders,
+  resolveDefaultFolderId,
+  resolveBookmarkFolderId,
+  createBookmarkFolders,
+} = require('./bookmark-folders');
 const { joinDateFields } = require('./profile-join-date');
 const { isNewsId, newsView } = require('./news-adapter');
 const { NEWS_CODES } = require('./world-news');
@@ -23,7 +32,7 @@ const tableFor = (id, table) => isNewsId(id) ? table.replace(/^square_/, 'news_'
 const SQUARE_ACTIONS = ['getSquareOwnStats', 'listSquarePosts', 'listSquareAlbum', 'getSquarePost', 'publishSquarePost', 'setSquareReaction', 'listSquareReplies', 'listSquareReplyChildren', 'setSquareCommentState', 'publishSquareReply', 'processSquareAIReply', 'deleteSquarePost', 'reportSquarePost', 'deleteSquareReply', 'reportSquareReply', 'optimizeSquareContent'];
 const REPORT_REASONS = ['spam', 'illegal', 'sexual', 'abuse', 'other'];
 SQUARE_ACTIONS.push('listSquareOwnReplies', 'getSquareReplyContext', 'getSquarePublication');
-SQUARE_ACTIONS.push('listSquareLikedPosts', 'editSquarePost');
+SQUARE_ACTIONS.push('listSquareLikedPosts', 'listSquareBookmarkedPosts', 'editSquarePost');
 const DECLARATIONS = ['none', 'ai', 'opinion', 'repost', 'fiction', 'marketing'];
 const SQUARE_CODES = ['INVALID_POST', 'POST_NOT_FOUND', 'CONTENT_REJECTED', 'CONTENT_CHECK_UNAVAILABLE', 'REQUEST_CONFLICT', 'INVALID_IMAGES', 'IMAGE_UPLOAD_UNAVAILABLE', ...POLISH_CODES];
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -31,8 +40,8 @@ SQUARE_CODES.push('QUOTE_UNAVAILABLE');
 SQUARE_CODES.push('INVALID_MEDIA', 'VIDEO_UPLOAD_UNAVAILABLE', ...Object.keys(VIDEO_ERRORS));
 SQUARE_ACTIONS.push('setSquareProfilePin');
 SQUARE_ACTIONS.push('getSquarePublicProfile', 'getSquarePublicAccountInfo', 'reportSquareUser');
-SQUARE_ACTIONS.push('listNewsPosts', 'translateNews', 'listSquareVideos');
-SQUARE_CODES.push(...NEWS_CODES, ...TRANSLATION_CODES);
+SQUARE_ACTIONS.push('listNewsPosts', 'translateNews', 'listSquareVideos', ...FOLDER_ACTIONS);
+SQUARE_CODES.push(...NEWS_CODES, ...TRANSLATION_CODES, ...FOLDER_CODES);
 SQUARE_ACTIONS.push(searchModule.ACTION, ...followsModule.ACTIONS);
 SQUARE_CODES.push(...searchModule.CODES);
 SQUARE_CODES.push(...followsModule.CODES);
@@ -212,14 +221,16 @@ function createSquareService(db, options = {}) {
     const [authors, quotes, states, quoted] = await Promise.all([profilesFor(authorIds), quoteViews(rows, visibilityViewer), viewer ? reactions.where({ userId: viewer._id, postId: db.command.in(rows.map(row => row._id)), active: true }).limit(40).get().then(result => result.data) : Promise.resolve([]),
       viewer ? posts.aggregate().match({ scope: 'square', status: 'published', authorId: viewer._id,
         quotePostId: db.command.in(rows.map(row => row._id)) }).group({ _id: '$quotePostId' }).end().then(result => new Set(result.list.map(row => row._id))) : Promise.resolve(new Set())]);
+    const bookmarks = new Map(states.filter(state => state.kind === 'bookmark').map(state => [state.postId, state.bookmarkSortKey || '']));
     return rows.map(row => ({ _id: row._id, content: preview ? Array.from(row.content).slice(0, 280).join('') : row.content,
       ...(preview ? { fullContent: row.content } : {}), images: row.images || [], ...(row.media && row.media.length ? { media: row.media } : {}), declaration: DECLARATIONS.includes(row.declaration) ? row.declaration : 'none',
       truncated: preview && Array.from(row.content).length > 280, author: authors.get(row.authorId), createdAt: row.createdAt,
       ...(row.editedAt ? { editedAt: row.editedAt } : {}),
       ...(row.quotePostId ? { quotePostId: row.quotePostId, quote: quotes.get(row._id) } : {}), quoteCount: Math.max(0, row.quoteCount || 0), quoteVersion: row.quoteVersion || 0,
-      likeCount: row.likeCount || 0, replyCount: row.replyCount || 0, repostCount: 0,
+      likeCount: row.likeCount || 0, bookmarkCount: Math.max(bookmarks.has(row._id) ? 1 : 0, row.bookmarkCount || 0), replyCount: row.replyCount || 0, repostCount: 0,
       isOwn: Boolean(viewer && viewer._id === row.authorId),
       liked: states.some(state => state.postId === row._id && state.kind === 'like'),
+      bookmarked: bookmarks.has(row._id), bookmarkSortKey: bookmarks.get(row._id) || '',
       quoted: quoted.has(row._id), reposted: false }));
   }
   function pagination(event) {
@@ -235,6 +246,7 @@ function createSquareService(db, options = {}) {
   const search = searchModule.createSearch(db, { active, fail, profileOwner, recheckProfile, present, blockedAccounts, excludeBlockedPosts });
   const follows = followsModule.createFollows(db, { active, fail, profileOwner, recheckProfile, present });
   const history = createReplyHistory(db, { active, fail, postId, commentId, getPost, getComment, presentComments, profilesFor, excludeBlockedPosts });
+  const bookmarkFolders = createBookmarkFolders(db, { active, excludeBlockedPosts });
   return async function square(action, event, user, identity) {
     // 仅复用本次可信身份查询的资料，不跨请求缓存认证或账号状态。
     if (user) profileReads.set(user._id, Promise.resolve(author(user)));
@@ -273,6 +285,7 @@ function createSquareService(db, options = {}) {
       return { profile: { accountId: owner.accountId, ...profileAppearance(owner), coverFileID: owner.coverFileID || '',
         bio: owner.bio || '', ...joinDateFields(owner), isVerified: author(owner).verified,
         ...(owner.officialVerified === true ? { officialVerified: true } : {}),
+        equippedMedals: sanitizeEquippedMedals(owner.equippedMedals),
         blocked, postCount: count.total, receivedLikes: Math.max(0, likes.list[0] && likes.list[0].receivedLikes || 0) } };
     }
     if (action === 'listSquareOwnReplies' || action === 'getSquareReplyContext') {
@@ -384,12 +397,12 @@ function createSquareService(db, options = {}) {
       if (typeof cursor !== 'string' || (cursor && !/^[1-9][0-9]{0,5}$/.test(cursor))) fail('INVALID_POST', '分页参数不正确');
       const offset = cursor ? Number(cursor) : 0;
       const pageSize = 20;
-      const { data: states } = await reactions.where({ userId: user._id, active: true })
+      const { data: states } = await reactions.where({ userId: user._id, active: true, kind: 'like' })
         .orderBy('likedAt', 'desc').orderBy('postId', 'desc').skip(offset).limit(pageSize + 1).get();
       const hasMore = states.length > pageSize;
       // 游标按已读的点赞记录推进，即使本页动态已被删除或不可见。
       const nextCursor = hasMore ? String(offset + pageSize) : '';
-      const likedStates = states.slice(0, pageSize).filter(row => row.kind === 'like');
+      const likedStates = states.slice(0, pageSize);
       const likedAtById = new Map(likedStates.map(row => [row.postId, Number(row.likedAt) || 0]));
       const ids = likedStates.map(row => row.postId);
       if (!ids.length) return { items: [], hasMore, nextCursor };
@@ -399,6 +412,63 @@ function createSquareService(db, options = {}) {
       const items = (await present(ids.map(id => byId.get(id)).filter(Boolean), user, true))
         .filter(row => row.liked)
         .map(row => ({ ...row, likedAt: likedAtById.get(row._id) || 0 }));
+      return { items, hasMore, nextCursor };
+    }
+    if (FOLDER_ACTIONS.includes(action)) return bookmarkFolders(action, event, user);
+    if (action === 'listSquareBookmarkedPosts') {
+      const cursor = event.cursor === undefined ? '' : event.cursor;
+      if (typeof cursor !== 'string' || (cursor && !/^\d{16}_p_[a-f0-9]{40}$/.test(cursor))) fail('INVALID_POST', '分页参数不正确');
+      const folderId = event.folderId === undefined ? '' : event.folderId;
+      if (typeof folderId !== 'string' || folderId.length > 64) fail('INVALID_FOLDER', '收藏夹参数不正确');
+      const pageSize = 20;
+      let states = [];
+      let hasMore = false;
+      let nextCursor = '';
+      if (folderId) {
+        const latestUser = (await db.collection('users').doc(user._id).get()).data;
+        active(latestUser);
+        const { folders, defaultFolderId } = normalizeUserFolders(latestUser);
+        const folderIds = new Set(folders.map(f => f.id));
+        if (!folderIds.has(folderId)) fail('FOLDER_NOT_FOUND', '收藏夹不存在');
+        let scanCursor = cursor;
+        for (let round = 0; round < 5 && states.length <= pageSize; round++) {
+          const { data: batch } = await reactions.where({
+            userId: user._id, active: true, kind: 'bookmark',
+            ...(scanCursor ? { bookmarkSortKey: db.command.lt(scanCursor) } : {}),
+          }).orderBy('bookmarkSortKey', 'desc').limit(50).get();
+          if (!batch.length) break;
+          for (const row of batch) {
+            scanCursor = row.bookmarkSortKey;
+            if (resolveBookmarkFolderId(row, folderIds, defaultFolderId) === folderId) {
+              states.push(row);
+              if (states.length > pageSize) break;
+            }
+          }
+          if (batch.length < 50) break;
+        }
+        hasMore = states.length > pageSize;
+        const slice = states.slice(0, pageSize);
+        nextCursor = hasMore ? slice[slice.length - 1].bookmarkSortKey : '';
+        states = slice;
+      } else {
+        const { data: fetched } = await reactions.where({
+          userId: user._id, active: true, kind: 'bookmark',
+          ...(cursor ? { bookmarkSortKey: db.command.lt(cursor) } : {}),
+        }).orderBy('bookmarkSortKey', 'desc').limit(pageSize + 1).get();
+        hasMore = fetched.length > pageSize;
+        states = fetched.slice(0, pageSize);
+        nextCursor = hasMore ? states[states.length - 1].bookmarkSortKey : '';
+      }
+      const slice = states;
+      const ids = slice.map(row => row.postId);
+      if (!ids.length) return { items: [], hasMore, nextCursor };
+      const { data: rows } = await posts.where({ _id: db.command.in(ids), scope: 'square', status: 'published' }).limit(pageSize).get();
+      const visibleRows = await excludeBlockedPosts(rows, user);
+      const byId = new Map(visibleRows.map(row => [row._id, row]));
+      const savedKeys = new Map(slice.map(row => [row.postId, row.bookmarkSortKey]));
+      const items = (await present(ids.map(id => byId.get(id)).filter(Boolean), user, true))
+        .filter(row => row.bookmarked)
+        .map(row => ({ ...row, bookmarkSortKey: savedKeys.get(row._id) }));
       return { items, hasMore, nextCursor };
     }
     if (action === 'getSquarePublication') {
@@ -778,7 +848,7 @@ function createSquareService(db, options = {}) {
           createdAt: db.serverDate(), sortKey: `${String(Date.now()).padStart(16, '0')}_${id}`,
           ...(isReply ? { postId: parent._id, likeCount: 0, replyCount: 0, askAI, images, imageSources: sources,
             ...(target ? { rootId, replyToId: target._id, replyToAuthorId: latestTarget.authorId, ancestorIds: [...(latestTarget.ancestorIds || []), latestTarget._id] } : {}) }
-            : { likeCount: 0, replyCount: 0, repostCount: 0, quoteCount: 0, quoteVersion: 0, images, imageSources: sources, hasImages: images.length > 0, declaration,
+            : { likeCount: 0, bookmarkCount: 0, replyCount: 0, repostCount: 0, quoteCount: 0, quoteVersion: 0, images, imageSources: sources, hasImages: images.length > 0, declaration,
               ...(media.length ? { media, mediaSources } : {}), ...(quoteId ? { quotePostId: quoteId } : {}) }) } });
         if (parentRef) await parentRef.update({ data: { replyCount: (latestParent.replyCount || 0) + 1 } });
         if (root) await transaction.collection(tableFor(parentId, 'square_replies')).doc(rootId).update({ data: { replyCount: (root.replyCount || 0) + 1 } });
@@ -795,18 +865,26 @@ function createSquareService(db, options = {}) {
     }
     if (action === 'setSquareReaction') {
       const id = postId(event.postId), kind = event.kind;
-      if ((kind !== 'like' && !(newsTarget && kind === 'bookmark')) || typeof event.active !== 'boolean') fail('INVALID_POST', '不支持此互动操作');
+      if (!['like', 'bookmark'].includes(kind) || typeof event.active !== 'boolean') fail('INVALID_POST', '不支持此互动操作');
       if (newsTarget && kind === 'like') fail('NEWS_LIKES_DISABLED', '全球动态暂不支持点赞');
       const key = hash(`${id}:${user._id}:${kind}`);
       await db.runTransaction(async transaction => {
-        active((await transaction.collection('users').doc(user._id).get()).data);
+        const actor = (await transaction.collection('users').doc(user._id).get()).data;
+        active(actor);
         const parentRef = postRef(transaction, id), post = visible((await parentRef.get()).data, id);
         if (await postAuthorBlocked(post, user, transaction)) fail('USER_BLOCKED', '对方已被你拉黑');
         const stateRef = transaction.collection(tableFor(id, 'square_interactions')).doc(key), state = (await stateRef.get()).data;
         if (Boolean(state && state.active) === event.active) return;
+        const timestamp = Date.now();
+        const bookmarkFolderId = event.active && kind === 'bookmark' && !newsTarget ? resolveDefaultFolderId(actor) : '';
         await stateRef.set({ data: { userId: user._id, postId: id, kind, active: event.active,
-          updatedAt: db.serverDate(), ...(event.active && kind === 'like' ? { likedAt: Date.now() } : {}) } });
+          updatedAt: db.serverDate(), ...(event.active && kind === 'like' ? { likedAt: timestamp } : {}),
+          ...(event.active && kind === 'bookmark' && !newsTarget ? {
+            bookmarkSortKey: `${String(timestamp).padStart(16, '0')}_${id}`,
+            folderId: bookmarkFolderId,
+          } : {}) } });
         if (kind === 'like') await parentRef.update({ data: { likeCount: Math.max(0, (post.likeCount || 0) + (event.active ? 1 : -1)) } });
+        else if (kind === 'bookmark' && !newsTarget) await parentRef.update({ data: { bookmarkCount: Math.max(0, (post.bookmarkCount || 0) + (event.active ? 1 : -1)) } });
       });
       return { post: (await present([await getPost(id)], user))[0] };
     }

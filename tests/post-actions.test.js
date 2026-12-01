@@ -82,6 +82,27 @@ test('点赞失败回退并提示，切换账号后的迟到响应不修改新�
   assert.equal(changed.page.data.posts[0].liked, false); assert.equal(changed.page.data.posts[0].likeCount, 15);
 });
 
+test('书签即时上色与计数，失败回退时保留原点赞数量和图片', async () => {
+  let fail;
+  const images = ['cloud://example/photo'];
+  const f = fixture({ post: { bookmarked: false, bookmarkCount: 0, liked: true, likeCount: 9, images },
+    react: () => new Promise((resolve, reject) => { fail = reject; }) });
+  f.page.data.bookmarks = [{ ...f.page.data.posts[0] }];
+  const saving = f.page.reactPost({ detail: { id: post._id, kind: 'bookmark' } });
+  assert.equal(f.page.data.posts[0].bookmarked, true);
+  assert.equal(f.page.data.posts[0].bookmarkCount, 1);
+  assert.equal(f.page.data.bookmarks[0].bookmarked, true);
+  assert.equal(f.page.data.bookmarks[0].bookmarkCount, 1);
+  assert.equal(f.page.data.posts[0].likeCount, 9);
+  assert.ok(f.updates.every(update => Object.keys(update).every(key => /\.(bookmarked|bookmarkCount)$/.test(key))));
+  fail(new Error('保存失败'));
+  await saving;
+  assert.equal(f.page.data.posts[0].bookmarked, false);
+  assert.equal(f.page.data.posts[0].bookmarkCount, 0);
+  assert.deepEqual(f.page.data.posts[0].images, images);
+  assert.equal(f.page.data.posts[0].liked, true);
+});
+
 test('可见页面订阅共享点赞结果，离开解除订阅，不覆盖其他卡片字段或旧账号', () => {
   const f = fixture({ post: { replyCount: 7 } });
   f.page.startPostUpdates(); f.page.startPostUpdates(); assert.equal(f.listeners.size, 1);

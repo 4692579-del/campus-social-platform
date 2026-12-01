@@ -602,6 +602,49 @@ test('客户端拒绝转发操作，不发送云请求或伪造操作成功', as
 const likeResponse = (liked, extra = {}) => ({ result: { success: true, square: { post: post({ liked, likeCount: liked ? 1 : 0, ...extra }) } } });
 const settleLikes = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
+test('书签快速开关串行保存，点赞并发时两种状态独立回填', async () => {
+  const writes = [];
+  let completeList;
+  const id = post()._id, bookmarkSortKey = '0001700000000000_' + id;
+  const ok = square => ({ result: { success: true, square } });
+  const f = client(data => {
+    if (data.action === 'setSquareReaction') return new Promise(resolve => writes.push({ data, resolve }));
+    if (data.action === 'listSquareBookmarkedPosts') return new Promise(resolve => { completeList = resolve; });
+    return ok({ items: [post({ bookmarked: false })], hasMore: false, nextOffset: 1 });
+  });
+  await f.service.list();
+  const saving = f.service.react(id, 'bookmark', true);
+  assert.equal(f.service.cachedFeed().items[0].bookmarked, true);
+  assert.equal(f.service.cachedFeed().items[0].bookmarkCount, 1);
+  assert.equal(f.service.cachedBookmarkedPosts().length, 0);
+  const removing = f.service.react(id, 'bookmark', false);
+  assert.equal(f.service.cachedFeed().items[0].bookmarkCount, 0);
+  const liking = f.service.react(id, 'like', true);
+  assert.equal(saving, removing);
+  assert.deepEqual(writes.map(write => write.data.kind), ['bookmark', 'like']);
+  writes[0].resolve(ok({ post: post({ bookmarked: true, bookmarkSortKey }) }));
+  await settleLikes();
+  assert.equal(writes[2].data.active, false);
+  assert.equal(f.service.cachedPost(id).bookmarked, false);
+  writes[1].resolve(likeResponse(true));
+  writes[2].resolve(ok({ post: post({ bookmarked: false }) }));
+  await Promise.all([saving, liking]);
+  assert.equal(f.service.cachedPost(id).bookmarked, false);
+  assert.equal(f.service.cachedPost(id).liked, true);
+  const retry = f.service.react(id, 'bookmark', true);
+  writes[3].resolve(ok({ post: post({ bookmarked: true, bookmarkSortKey }) }));
+  await retry;
+  assert.equal(f.service.cachedBookmarkedPosts()[0]._id, id);
+  const lateList = f.service.listBookmarkedPosts();
+  const finalRemove = f.service.react(id, 'bookmark', false);
+  completeList(ok({ items: [post({ bookmarked: true, bookmarkSortKey })], hasMore: false, nextCursor: '' }));
+  assert.equal((await lateList).items.length, 0);
+  assert.equal(f.service.cachedPost(id).bookmarked, false);
+  writes[4].resolve(ok({ post: post({ bookmarked: false }) }));
+  await finalRemove;
+  assert.equal(f.service.cachedBookmarkedPosts().length, 0);
+});
+
 test('点赞立即同步两个列表，快速取消即时复原并串行保存最后选择，旧响应不反弹', async () => {
   const writes = [];
   const f = client(data => data.action === 'setSquareReaction' ? new Promise(resolve => writes.push({ data, resolve })) :

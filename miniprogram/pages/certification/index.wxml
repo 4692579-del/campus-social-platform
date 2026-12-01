@@ -105,3 +105,4 @@
   </block>
   <view wx:else class="unauthenticated"><button size="mini" class="primary-action" bindtap="loadApplication">重新读取</button><navigation-back class="cert-return" bind:back="backToProfile" label="返回上一页" /></view>
 </view>
+<glass-dialog id="glass-dialog" />

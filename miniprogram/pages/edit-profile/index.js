@@ -1,4 +1,5 @@
 const userService = require('../../services/user');
+const publishQueue = require('../../services/publish-queue');
 const AVATAR_MIN_CROP_EDGE = 256;
 const AVATAR_MAX_EDGE = 768;
 
@@ -173,46 +174,33 @@ Page({
         date.toISOString().slice(0, 10) !== birthDate || birthDate < '1900-01-01' || birthDate > todayText())) {
       this.setData({ error: '请选择 1900 年至今天之间的有效出生日期' }); return;
     }
-    this.setData({ saving: true, error: '' });
-    let uploadedFile = '';
-    let uploadedCover = '';
-    try {
-      let avatarFileID = this.data.avatar;
-      if (avatarFileID && !this.data.user.xiaocuiProfile && !avatarFileID.startsWith('cloud://')) {
-        const extension = this.data.avatarType || (avatarFileID.match(/\.(png|jpe?g|webp)(?:\?.*)?$/i) || [])[1] || 'jpg';
-        const filename = Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-        const uploaded = await wx.cloud.uploadFile({
-          cloudPath: `avatars/${this.data.user._id}/${filename}.${extension.toLowerCase()}`,
-          filePath: avatarFileID,
-        });
-        uploadedFile = uploaded.fileID;
-        avatarFileID = uploadedFile;
+    const avatar = this.data.avatar || '';
+    const needsAvatarUpload = Boolean(avatar && !this.data.user.xiaocuiProfile && !avatar.startsWith('cloud://'));
+    const avatarExt = needsAvatarUpload
+      ? (this.data.avatarType || (avatar.match(/\.(png|jpe?g|webp)(?:\?.*)?$/i) || [])[1] || 'jpg').toLowerCase()
+      : '';
+    const profile = { nickname, avatarFileID: needsAvatarUpload ? '' : avatar, bio, birthDate };
+    let tempCoverPath = '';
+    let coverExt = '';
+    if (this.data.cover !== (this.data.user.coverFileID || '')) {
+      const cover = this.data.cover || '';
+      if (cover && !cover.startsWith('cloud://')) {
+        tempCoverPath = cover;
+        coverExt = (this.data.coverType || 'jpg').toLowerCase();
+      } else {
+        profile.coverFileID = cover;
       }
-      if (this._unloaded) return;
-      const profile = { nickname, avatarFileID, bio, birthDate };
-      if (this.data.cover !== (this.data.user.coverFileID || '')) {
-        let coverFileID = this.data.cover;
-        if (coverFileID && !coverFileID.startsWith('cloud://')) {
-          const filename = `cover-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${this.data.coverType}`;
-          uploadedCover = (await wx.cloud.uploadFile({ cloudPath: `avatars/${this.data.user._id}/${filename}`, filePath: coverFileID })).fileID;
-          coverFileID = uploadedCover;
-        }
-        profile.coverFileID = coverFileID;
-      }
-      if (this._unloaded) return;
-      await userService.updateProfile(profile);
-      if (this._unloaded) return;
-      wx.showToast({ title: '资料已保存' });
-      wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) });
-    } catch (error) {
-      // 保存请求超时时，云端仍可能已提交，因此不删除刚上传的文件，避免出现失效头像。
-      // 保留 fileID 以便重试时复用，避免重复上传。
-      if (this._unloaded) return;
-      if (uploadedFile) this.setData({ avatar: uploadedFile });
-      if (uploadedCover) this.setData({ cover: uploadedCover });
-      console.error('资料保存失败', error);
-      this.setData({ error: error.message || '保存失败，请重试' });
-    } finally { if (!this._unloaded) this.setData({ saving: false }); }
+    }
+    publishQueue.enqueueProfileSave({
+      userId: this.data.user._id,
+      sessionVersion: userService.getSessionVersion(),
+      profile,
+      tempAvatarPath: needsAvatarUpload ? avatar : '',
+      avatarExt,
+      tempCoverPath,
+      coverExt,
+    });
+    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) });
   },
   cancel() {
     if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;

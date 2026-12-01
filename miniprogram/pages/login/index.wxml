@@ -51,3 +51,4 @@
     </view>
   </view>
 </view>
+<glass-dialog id="glass-dialog" />

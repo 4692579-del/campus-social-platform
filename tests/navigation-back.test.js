@@ -89,10 +89,14 @@ test('长按持续高亮，已充分放大时松手直接返回，取消的触�
   assert.deepEqual(cancelled.events, []);
 });
 
-test('个人主页返回键和搜索键共用峰值触发，并分别接回各自的导航入口', () => {
+test('个人主页三个顶栏按钮共用峰值触发，并分别接回各自的入口', () => {
   const profile = fs.readFileSync('miniprogram/pages/profile/index.wxml', 'utf8');
   assert.match(profile, /<profile-nav-button[^>]*class="profile-menu-toggle"[^>]*bind:activate="backToHome"/);
-  assert.match(profile, /<profile-nav-button[^>]*class="profile-search-button"[^>]*bind:activate="openSearch"/);
+  assert.match(profile, /<profile-nav-button[^>]*class="profile-search-button"[^>]*fade-opacity="{{navActionsOpacity}}"[^>]*disabled="{{navActionsOpacity === 0}}"[^>]*bind:activate="openSearch"/);
+  assert.match(profile, /<profile-nav-button[^>]*class="profile-more-button"[^>]*diameter="{{navButtonHeight \+ 8}}"[^>]*fade-opacity="{{navActionsOpacity}}"[^>]*bind:activate="openProfileUserMenu"/);
+  assert.doesNotMatch(profile, /class="profile-user-menu"/);
+  const navButton = fs.readFileSync('miniprogram/components/profile-nav-button/index.wxml', 'utf8');
+  assert.match(navButton, /<button[\s\S]*?opacity: {{fadeOpacity}};/);
   const f = fixture(false, 'profile-nav-button');
   f.press(); f.lift(); f.button.activateAfterPress();
   f.advance(169); assert.equal(f.button.data.glassPressed, true); assert.deepEqual(f.events, []);
