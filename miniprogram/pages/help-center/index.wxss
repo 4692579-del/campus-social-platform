@@ -1,0 +1,3 @@
+@import "../settings/settings.wxss";
+
+.help-center-list { padding-top: 48rpx; }

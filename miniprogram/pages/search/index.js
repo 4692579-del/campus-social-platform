@@ -6,7 +6,6 @@ const square = require('../../services/square');
 const postActions = require('../../utils/post-actions');
 const { accountMenuRoutes, menuItems, utilityMenuItems } = require('../../utils/account-menu');
 const { patchState } = require('../../utils/tab-page-layout');
-const { showGlassModal } = require('../../utils/glass-dialog');
 const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const searchRefresh = require('./refresh');
 const base = secondaryTabPage(3);
@@ -33,7 +32,7 @@ Page({
   swallowPostPopover: postActions.swallowPostPopover,
   data: { ...base.data, ...searchRefresh.data,
     user:null, avatarSource:DEFAULT_AVATAR, avatarReady:true, loading:false, accountError:'', accountHint:'未登录',
-    menuOpen:false, menuInstant:false, authChecking:false, loginSheetOpen:false, confirmingLogout:false, membershipOpen:false,
+    menuOpen:false, menuInstant:false, authChecking:false, loginSheetOpen:false, membershipOpen:false,
     menuLikeCount:'—', followerCount:'—', followingCount:'—', menuItems, utilityMenuItems,
     hotPlatforms: [
       { key:'weibo', label:'微博', icon:'platform-weibo' },
@@ -114,9 +113,8 @@ Page({
     this._cuiHotRequest = null;
     this._menuAuthRequest = null;
     this._menuAvatarRequest = null;
-    this._logoutRequest = null;
     this.setData({ hotLoading:false, cuiHotLoading:false, ...(this._menuNavigating ? {} : { menuOpen:false, chromeCompact:false }),
-      searchActive:false, loading:false, loginSheetOpen:false, authChecking:false, confirmingLogout:false });
+      searchActive:false, loading:false, loginSheetOpen:false, authChecking:false });
     base.onHide.call(this);
   },
   onUnload() {
@@ -130,7 +128,6 @@ Page({
     this._cuiHotRequest = null;
     this._menuAuthRequest = null;
     this._menuAvatarRequest = null;
-    this._logoutRequest = null;
     base.onUnload.call(this);
   },
   applyMenuUser(user) {
@@ -265,26 +262,6 @@ Page({
     this.applyMenuUser(cachedUser);
     patchState(this, { menuOpen:this.canRestoreMenu(cachedUser), menuInstant:true });
     this.syncNavigation(true);
-  },
-  logout() {
-    if (this._unloaded || this._visible === false || this._menuNavigating || !this.data.user || this.data.loading || this.data.confirmingLogout) return;
-    const session = users.searchSessionKey(), request = this._logoutRequest = {};
-    patchState(this, { confirmingLogout:true });
-    showGlassModal(this, {
-      title:'退出登录', content:'退出后会保留你的账号和已保存的资料。',
-      confirmText:'退出登录', confirmTone:'danger',
-    }).then(result => {
-      if (!result.confirm || this._logoutRequest !== request || session !== users.searchSessionKey()) return;
-      users.logout();
-      this.applyMenuUser(null);
-      this._searchSession = users.searchSessionKey();
-      this.closeMenu();
-      wx.showToast({ title:'已退出登录' });
-    }).catch(() => {
-      if (this._logoutRequest === request) wx.showToast({ title:'暂时无法确认，请重试', icon:'none' });
-    }).finally(() => {
-      if (this._logoutRequest === request) patchState(this, { confirmingLogout:false });
-    });
   },
   playCuiPromo() {
     if (this._unloaded || this._visible === false || this.data.boardIndex !== 0 || this.data.menuOpen || this.interactionBlocked()) return;

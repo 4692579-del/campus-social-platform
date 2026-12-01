@@ -796,50 +796,6 @@ test('底栏最右入口为搜索，个人主页保留为独立页面，登录�
   assert.match(profile, /bind:activate="backToHome"/);
 });
 
-test('首页菜单退出登录需确认，重复点击只确认一次，取消保留，确认后清空头像和ID', async () => {
-  const f = fixture();
-  await f.page.onShow();
-  f.page.openMenu();
-  f.page.logout(); f.page.logout();
-  assert.equal(f.modals.length, 1);
-  f.modals[0].success({ confirm: false }); f.modals[0].complete();
-  assert.equal(f.page.data.user._id, user._id);
-  assert.equal(f.page.data.menuOpen, true);
-  f.page.logout();
-  const frames = [];
-  const setData = f.page.setData.bind(f.page);
-  f.page.setData = value => {
-    setData(value);
-    frames.push({ menuOpen: f.page.data.menuOpen, user: f.page.data.user });
-  };
-  f.modals[1].success({ confirm: true }); f.modals[1].complete();
-  assert.deepEqual(f.requests, ['restore', 'logout']);
-  assert.equal(f.page.data.user, null);
-  assert.equal(f.page.data.menuOpen, false);
-  assert.equal(f.page.data.confirmingLogout, false);
-  assert.equal(f.page.data.accountHint, '未登录');
-  assert.equal(f.bar.menuOpen, false);
-  assert.ok(frames.every(frame => frame.menuOpen || frame.user === null), '收起菜单展示首页时不能仍携带旧账号头像');
-  f.page.openMenu();
-  assert.equal(f.page.data.menuOpen, false);
-  assert.equal(f.page.data.loginSheetOpen, false);
-  assert.deepEqual(f.routes, ['/pages/login/index']);
-});
-
-test('离开页面或切换账号后，迟到的退出确认不会影响账号', async () => {
-  for (const action of ['hide', 'unload', 'switch']) {
-    const f = fixture();
-    await f.page.onShow();
-    f.page.openMenu(); f.page.logout();
-    if (action === 'hide') f.page.onHide();
-    if (action === 'unload') f.page.onUnload();
-    if (action === 'switch') f.page.applyUser({ ...user, _id: 'bob' });
-    f.modals[0].success({ confirm: true }); f.modals[0].complete();
-    assert.deepEqual(f.requests, ['restore']);
-    assert.ok(f.page.data.user);
-  }
-});
-
 test('离开首页后的迟到恢复不覆盖新页面，首次头像加载过程中打开菜单不会突然关闭', async () => {
   let resolve;
   const f = fixture({ restore: () => new Promise(done => { resolve = done; }) });

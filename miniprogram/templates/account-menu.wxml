@@ -14,9 +14,6 @@
         <view class="menu-utilities">
           <view wx:for="{{utilityMenuItems}}" wx:key="key" class="menu-utility-section"><button size="mini" class="menu-item menu-utility-item" data-key="{{item.key}}" bindtap="selectMenuItem"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" /><text>{{item.label}}</text></button></view>
         </view>
-        <view class="menu-footer">
-          <button size="mini" class="menu-logout" bindtap="logout" disabled="{{!user || loading || coverBusy || confirmingLogout}}">退出登录</button>
-        </view>
       </scroll-view>
     </view>
   </view>

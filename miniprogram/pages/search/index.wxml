@@ -125,7 +125,7 @@
     </view>
   </view>
 </view>
-<template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems, loading: loading, confirmingLogout: confirmingLogout}}" />
+<template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems}}" />
 <membership-sheet wx:if="{{membershipOpen}}" top="{{navHeight}}" capsule-height="{{navButtonHeight}}" bind:close="closeMembership" />
 <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
 <glass-dialog id="glass-dialog" />

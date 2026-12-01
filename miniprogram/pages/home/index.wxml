@@ -85,7 +85,7 @@
     </view>
     <publish-progress-bar top="{{navHeight + 48}}" anchored="{{true}}" suspended="{{menuOpen}}" />
   </view>
-  <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems, loading: loading, coverBusy: false, confirmingLogout: confirmingLogout}}" />
+  <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems}}" />
   <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
   <glass-dialog id="glass-dialog" />
   <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" swipe-dismiss bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />

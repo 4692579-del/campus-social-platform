@@ -1,199 +1,77 @@
-const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../utils/tab-page-layout');
-const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../utils/dock-transparency');
-const { MIN_BLUR, MAX_BLUR, DEFAULT_BLUR, clampBlur, readBlur, saveBlur } = require('../../utils/dock-blur');
+const { groups, sections } = require('./content');
 
-const TRACK_START = 6;
-const TRACK_END = 94;
-const TRACK_MID = (TRACK_START + TRACK_END) / 2;
-const TRACK_SPAN = TRACK_END - TRACK_START;
-const SNAP_RADIUS_PX = 4;
-const SNAP_BLEND_PX = 10;
-const SNAP_HAPTIC_REARM_PX = 12;
-const THUMB_TRANSPARENCY = DEFAULT_TRANSPARENCY * 0.7;
-const PREVIEW_HINT_OFFSET = 150;
-const PREVIEW_HINT_DELAY = 400;
-const PREVIEW_HINT_SLIDE = 960;
-const PREVIEW_HINT_PAUSE = 140;
-const PREVIEW_HINT_FRAME = 16;
+const { title, icon } = sections.account;
 
-const PREVIEW_CITIES = [
-  { id: 'hong-kong', name: '香港', description: '维多利亚港两岸，高楼灯火与山海相映。' },
-  { id: 'tokyo', name: '东京', description: '从热闹的街区到安静的神社，日本首都处处可见新旧交融。' },
-  { id: 'sydney', name: '悉尼', description: '歌剧院的白帆与海港大桥勾勒出悉尼的海岸线。' },
-  { id: 'new-york', name: '纽约', description: '从自由女神像到曼哈顿天际线，纽约的故事沿着港湾展开。' },
-];
-
-function sliderPosition(blur) {
-  return TRACK_START + TRACK_SPAN * (blur - MIN_BLUR) / (MAX_BLUR - MIN_BLUR);
+function buildSearchIndex() {
+  const index = [];
+  for (const [sectionId, section] of Object.entries(sections)) {
+    const sectionUrl = `/pages/settings/section?id=${sectionId}`;
+    index.push({
+      key: `section:${sectionId}`,
+      title: section.title,
+      subtitle: '',
+      icon: section.icon,
+      url: sectionUrl,
+      searchText: section.title.toLowerCase(),
+    });
+    for (const group of (section.groups || [])) {
+      for (const item of (group.items || [])) {
+        if (!item || !item.title || item.title === section.title) continue;
+        const subtitle = group.hideTitle || !group.title
+          ? section.title
+          : `${section.title} · ${group.title}`;
+        index.push({
+          key: `item:${sectionId}:${item.title}`,
+          title: item.title,
+          subtitle,
+          icon: section.icon,
+          url: item.url || sectionUrl,
+          searchText: `${item.title} ${section.title} ${group.title || ''}`.toLowerCase(),
+        });
+      }
+    }
+  }
+  return index;
 }
+
+const searchIndex = buildSearchIndex();
 
 Page({
   data: {
-    ...DEFAULT_LAYOUT,
-    previewCities: PREVIEW_CITIES,
-    previewScrollTop: 0,
-    previewScrollTarget: '',
-    minBlur: MIN_BLUR,
-    maxBlur: MAX_BLUR,
-    thumbGlassStyle: glassStyle(THUMB_TRANSPARENCY),
-    blur: DEFAULT_BLUR,
-    sliderPosition: sliderPosition(DEFAULT_BLUR),
-    snapped: false,
-    draggingSlider: false,
+    groups,
+    account: { title, icon },
+    searchQuery: '',
+    searchKeyword: '',
+    searchResults: [],
   },
   onLoad() {
     const pages = getCurrentPages();
     this._returnPage = pages[pages.length - 2];
-    this._savedBlur = readBlur(wx);
-    this.updateLayout();
-    this.paintSlider(this._savedBlur);
-  },
-  onReady() {
-    if (this._previewHintCancelled) return;
-    this._previewHintTimer = setTimeout(() => this.playPreviewHint(), PREVIEW_HINT_DELAY);
-  },
-  onHide() {
-    this.cancelPreviewHint();
-    this.cancelSliderDrag();
-  },
-  onResize() {
-    this.cancelSliderDrag();
-    this._track = null;
-    this._trackQuery = null;
-    this.updateLayout();
   },
   onUnload() {
-    this.cancelPreviewHint();
-    this._drag = null;
-    this._trackQuery = null;
     this.prepareReturn();
-    this._returnPage = null;
   },
-  cancelPreviewHint() {
-    this._previewHintCancelled = true;
-    if (this._previewHintTimer != null) clearTimeout(this._previewHintTimer);
-    this._previewHintTimer = null;
+  applySearch(raw) {
+    const searchQuery = typeof raw === 'string' ? raw : '';
+    const searchKeyword = searchQuery.normalize('NFKC').trim();
+    const lowered = searchKeyword.toLowerCase();
+    const searchResults = lowered
+      ? searchIndex.filter(entry => entry.searchText.includes(lowered))
+      : [];
+    this.setData({ searchQuery, searchKeyword, searchResults });
   },
-  playPreviewHint() {
-    const startedAt = Date.now();
-    const returnAt = PREVIEW_HINT_SLIDE + PREVIEW_HINT_PAUSE;
-    const endAt = returnAt + PREVIEW_HINT_SLIDE;
-    const frame = () => {
-      const elapsed = Date.now() - startedAt;
-      if (elapsed >= endAt) {
-        this._previewHintTimer = null;
-        this.setData({ previewScrollTop: 0, previewScrollTarget: 'dock-preview-start' });
-        return;
-      }
-      const legTime = Math.min(elapsed, PREVIEW_HINT_SLIDE, endAt - elapsed);
-      const progress = legTime / PREVIEW_HINT_SLIDE;
-      const eased = progress * progress * (3 - 2 * progress);
-      patchState(this, { previewScrollTop: Math.round(PREVIEW_HINT_OFFSET * eased) });
-      const delay = elapsed >= PREVIEW_HINT_SLIDE && elapsed < returnAt ? returnAt - elapsed : PREVIEW_HINT_FRAME;
-      this._previewHintTimer = setTimeout(frame, delay);
-    };
-    frame();
+  onSearchInput(event) {
+    this.applySearch(event.detail.value);
   },
-  updateLayout() {
-    const { navTop, navButtonHeight, navHeight } = readTabLayout(wx);
-    patchState(this, { navTop, navButtonHeight, navHeight });
+  onSearchConfirm(event) {
+    this.applySearch(event.detail.value);
   },
-  paintSlider(blur, state = {}) {
-    patchState(this, { blur, sliderPosition: sliderPosition(blur), ...state });
-  },
-  measureTrack(onMeasured) {
-    const query = wx.createSelectorQuery();
-    this._trackQuery = query;
-    query.select('#dock-slider-track').boundingClientRect(rect => {
-      if (this._trackQuery !== query) return;
-      if (rect?.width > 0) this._track = rect;
-      onMeasured(this._track);
-    }).exec();
-  },
-  startSliderDrag(event) {
-    if (this._drag || event.touches.length !== 1) return;
-    const { identifier, clientX } = event.touches[0];
-    if (!Number.isFinite(clientX)) return;
-    const grabbedThumb = event.target?.dataset?.thumb;
-    const drag = this._drag = {
-      identifier, startX: clientX, x: clientX, grabbedThumb,
-      snapPulsePlayed: grabbedThumb && this.data.blur === DEFAULT_BLUR,
-    };
-    patchState(this, { draggingSlider: true });
-    const begin = track => {
-      if (this._drag !== drag) return;
-      if (!track) { this.cancelSliderDrag(); return; }
-      const { left, width } = track;
-      const center = left + width * this.data.sliderPosition / 100;
-      drag.offset = drag.grabbedThumb ? drag.startX - center : 0;
-      const latestX = drag.x;
-      drag.x = drag.startX;
-      if (!drag.grabbedThumb || latestX !== drag.startX) this.moveSliderTo(latestX);
-      if (drag.ended) this.finishSliderDrag();
-    };
-    if (this._track) begin(this._track);
-    else this.measureTrack(begin);
-  },
-  moveSliderDrag(event) {
-    const drag = this._drag;
-    const touch = drag && event.touches.find(item => item.identifier === drag.identifier);
-    if (touch) this.moveSliderTo(touch.clientX);
-  },
-  moveSliderTo(x) {
-    if (!Number.isFinite(x)) return;
-    const drag = this._drag;
-    if (drag.offset !== undefined && drag.grabbedThumb && x === drag.x) return;
-    drag.x = x;
-    if (drag.offset === undefined) return;
-    const { left, width } = this._track;
-    const distance = x - drag.offset - left;
-    const raw = Math.min(TRACK_END, Math.max(TRACK_START, 100 * distance / width));
-    const centerDistance = Math.abs(distance - width * TRACK_MID / 100);
-    // Ease into and out of the center so the thumb never jumps when the snap releases.
-    const blend = Math.max(0, Math.min(1, (centerDistance - SNAP_RADIUS_PX) / SNAP_BLEND_PX));
-    const position = TRACK_MID + (raw - TRACK_MID) * blend * blend * (3 - 2 * blend);
-    const snapped = blend === 0;
-    this.paintSlider(MIN_BLUR + (MAX_BLUR - MIN_BLUR) * (position - TRACK_START) / TRACK_SPAN,
-      { snapped });
-    if (centerDistance >= SNAP_HAPTIC_REARM_PX) drag.snapPulsePlayed = false;
-    if (snapped && !drag.snapPulsePlayed) {
-      drag.snapPulsePlayed = true;
-      if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light', fail() {} });
-    }
-  },
-  endSliderDrag(event) {
-    const drag = this._drag;
-    const touch = drag && event.changedTouches.find(item => item.identifier === drag.identifier);
-    if (!touch) return;
-    this.moveSliderTo(touch.clientX);
-    if (drag.offset === undefined) drag.ended = true;
-    else this.finishSliderDrag();
-  },
-  finishSliderDrag() {
-    this._drag = null;
-    this.commitSlider(this.data.blur);
-  },
-  cancelSliderDrag() {
-    if (!this._drag) return;
-    this._drag = null;
-    this.paintSlider(this._savedBlur, { draggingSlider: false, snapped: false });
-  },
-  selectSlider(event) {
-    if (!this._drag) this.commitSlider(event.currentTarget.dataset.value);
-  },
-  commitSlider(value) {
-    const blur = clampBlur(value);
-    try {
-      if (blur !== this._savedBlur) saveBlur(wx, blur);
-      this._savedBlur = blur;
-      this.paintSlider(blur, { draggingSlider: false, snapped: false });
-    } catch (error) {
-      this.paintSlider(this._savedBlur, { draggingSlider: false, snapped: false });
-      wx.showToast({ title: '玻璃效果保存失败，请重试', icon: 'none' });
-    }
+  clearSearch() {
+    this.applySearch('');
   },
   prepareReturn() {
-    if (this._returnPrepared || typeof this._returnPage?.prepareMenuReturn !== 'function') return false;
+    if (this._returnPrepared) return true;
+    if (!this._returnPage || typeof this._returnPage.prepareMenuReturn !== 'function') return false;
     this._returnPage.prepareMenuReturn();
     this._returnPrepared = true;
     return true;
@@ -201,13 +79,14 @@ Page({
   back() {
     if (this._returning) return;
     this._returning = true;
-    const prepared = this.prepareReturn();
-    const fallbackUrl = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
-    const navigate = () => wx.navigateBack({ fail: () => wx.switchTab({
-      url: fallbackUrl,
-      fail: () => { this._returning = false; },
-    }) });
-    if (prepared && typeof wx.nextTick === 'function') wx.nextTick(navigate);
+    const fallback = this._returnPage && this._returnPage.route === 'pages/search/index' ? 'search' : 'home';
+    const navigate = () => wx.navigateBack({
+      fail: () => wx.switchTab({
+        url: '/pages/' + fallback + '/index',
+        fail: () => { this._returning = false; },
+      }),
+    });
+    if (this.prepareReturn() && typeof wx.nextTick === 'function') wx.nextTick(navigate);
     else navigate();
   },
 });

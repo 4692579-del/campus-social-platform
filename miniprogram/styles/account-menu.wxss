@@ -18,11 +18,8 @@
 .menu-item-icon { display: block; width: 32rpx; height: 32rpx; flex-shrink: 0; }
 .menu-student-icon { position: relative; }
 .menu-student-icon image { position: absolute; top: -2rpx; left: -2rpx; width: 36rpx; height: 36rpx; filter: brightness(0) invert(.1); }
-.menu-utilities { margin: 48rpx 48rpx 0; padding-top: 48rpx; border-top: 1rpx solid #e4e7eb; }
+.menu-utilities { margin: 48rpx 48rpx 0; padding-top: 48rpx; padding-bottom: calc(28rpx + env(safe-area-inset-bottom)); border-top: 1rpx solid #e4e7eb; }
 .menu-utility-section { padding: 8rpx 0; }
 .menu-utility-section:first-child { padding-top: 0; }
 .account-menu .menu-utility-item { min-height: 78rpx; padding: 14rpx 0; font-size: 29rpx; font-weight: 500; color: #171b20; }
-.menu-footer { display: flex; justify-content: center; padding: 28rpx 48rpx calc(28rpx + env(safe-area-inset-bottom)); }
-.account-menu .menu-logout { display: flex; align-items: center; justify-content: center; width: 208rpx; max-width: 100%; min-width: 0; height: 72rpx; margin: 0; padding: 0 8rpx; border: 0; border-radius: 16rpx; box-sizing: border-box; background: #e9e9e9; color: #d84a4a; font-size: 29rpx; font-weight: 600; line-height: 1; white-space: nowrap; }
-.account-menu .menu-logout[disabled] { color: #d84a4a; background: #e9e9e9; opacity: 0.45; }
 .account-menu button::after { border: 0; }

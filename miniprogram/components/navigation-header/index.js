@@ -5,6 +5,7 @@ Component({
   properties: {
     title: String,
     titleHidden: Boolean,
+    theme: String,
     hasAccessory: Boolean,
     backLabel: { type: String, value: '返回' },
     backDisabled: Boolean,

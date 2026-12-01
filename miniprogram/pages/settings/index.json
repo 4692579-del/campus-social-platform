@@ -1,8 +1,8 @@
 {
   "navigationStyle": "custom",
-  "navigationBarTitleText": "液态玻璃",
-  "backgroundColor": "#FFFFFF",
+  "navigationBarTitleText": "设置",
+  "backgroundColor": "#F2F2F6",
   "usingComponents": {
-    "dock-preview": "/custom-tab-bar/index"
+    "bottom-glass-search": "/components/bottom-glass-search/index"
   }
 }

@@ -103,7 +103,7 @@ test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且�
     getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value),
     vibrateShort: options => vibrations.push(options.type),
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/settings/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.js'), 'utf8'), {
     Page: value => { definition = value; }, wx, getCurrentPages: () => [],
     require: name => require(name.replace('../../utils/', '../miniprogram/utils/')),
   });
@@ -153,7 +153,7 @@ test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且�
 test('设置页预览滑到目标后回到顶部，触碰可以取消回位', () => {
   let definition, now = 0;
   const timers = new Map();
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/settings/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.js'), 'utf8'), {
     Page: value => { definition = value; },
     require: name => require(name.replace('../../utils/', '../miniprogram/utils/')),
     Date: { now: () => now },

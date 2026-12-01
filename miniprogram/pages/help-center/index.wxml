@@ -1,0 +1,46 @@
+<navigation-header theme="settings" title="{{entryTitle || '帮助中心'}}" bind:back="back" />
+<view class="settings-layout" wx:if="{{entryTitle}}">
+  <view class="settings-group">
+    <view class="settings-entry"><text class="settings-entry-title">功能待开放</text></view>
+  </view>
+</view>
+<block wx:else>
+  <view class="settings-layout help-center-list has-bottom-search">
+    <block wx:if="{{searchKeyword}}">
+      <view wx:if="{{searchResults.length}}" class="settings-group">
+        <navigator
+          class="settings-entry settings-entry-with-icon"
+          wx:for="{{searchResults}}"
+          wx:key="id"
+          url="/pages/help-center/index?id={{item.id}}"
+          hover-class="settings-entry-pressed"
+        >
+          <image class="settings-icon settings-entry-icon" src="/images/help-center/{{item.id}}.svg" mode="aspectFit" aria-hidden="true" />
+          <view class="settings-entry-main">
+            <text class="settings-entry-title">{{item.title}}</text>
+            <text wx:if="{{item.groupTitle}}" class="settings-description">{{item.groupTitle}}</text>
+          </view>
+          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </navigator>
+      </view>
+      <view wx:else class="settings-search-empty">未找到与“{{searchKeyword}}”相关的帮助</view>
+    </block>
+    <block wx:else>
+      <view class="settings-section settings-group" wx:for="{{groups}}" wx:key="title" wx:for-item="group" aria-label="{{group.title}}">
+        <navigator class="settings-entry settings-entry-with-icon" wx:for="{{group.items}}" wx:key="id"
+          url="/pages/help-center/index?id={{item.id}}" hover-class="settings-entry-pressed">
+          <image class="settings-icon settings-entry-icon" src="/images/help-center/{{item.id}}.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="settings-entry-title">{{item.title}}</text>
+          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </navigator>
+      </view>
+    </block>
+  </view>
+  <bottom-glass-search
+    value="{{searchQuery}}"
+    placeholder="搜索帮助"
+    bind:input="onSearchInput"
+    bind:confirm="onSearchConfirm"
+    bind:clear="clearSearch"
+  />
+</block>

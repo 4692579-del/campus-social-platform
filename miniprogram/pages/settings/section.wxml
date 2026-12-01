@@ -1,0 +1,24 @@
+<navigation-header theme="settings" title="{{section.title || '设置'}}" bind:back="back" />
+<view class="settings-layout" wx:if="{{section}}">
+  <view class="settings-section" wx:for="{{section.groups}}" wx:key="title" wx:for-item="group">
+    <text wx:if="{{!group.hideTitle}}" class="settings-section-label" aria-role="heading">{{group.title}}</text>
+    <view class="settings-group">
+      <block wx:for="{{group.items}}" wx:key="title">
+        <navigator wx:if="{{item.url}}" class="settings-entry" url="{{item.url}}" hover-class="settings-entry-pressed">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </navigator>
+        <button wx:elif="{{item.action === 'logout'}}" class="settings-entry settings-logout"
+          bindtap="logout" disabled="{{!canLogout || confirmingLogout}}" hover-class="settings-entry-pressed">{{item.title}}</button>
+        <view wx:else class="settings-entry">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <text class="settings-status">待开放</text>
+        </view>
+      </block>
+    </view>
+  </view>
+</view>
+<view wx:else class="settings-layout">
+  <text class="settings-description">找不到此设置项。</text>
+</view>
+<glass-dialog wx:if="{{showLogout}}" id="glass-dialog" />

@@ -21,7 +21,7 @@ function accountMenuRoutes(api, users) {
       this.syncNavigation();
     },
     openProfile() {
-      if (this.interactionBlocked() || this.data.loading || this.data.confirmingLogout) return;
+      if (this.interactionBlocked() || this.data.loading) return;
       if (!this.data.user) { this.openMenu(); return; }
       this.navigateFromMenu('/pages/profile/index', '个人主页打开失败，请重试');
     },
@@ -49,7 +49,7 @@ function accountMenuRoutes(api, users) {
       this.syncNavigation(true);
     },
     selectMenuItem(event) {
-      if (this._menuNavigating || this.interactionBlocked() || this.data.loading || this.data.confirmingLogout) return;
+      if (this._menuNavigating || this.interactionBlocked() || this.data.loading) return;
       const item = [...menuItems, ...utilityMenuItems].find(entry => entry.key === event.currentTarget.dataset.key);
       if (!item) return;
       if (item.key === 'membership') {
@@ -61,6 +61,7 @@ function accountMenuRoutes(api, users) {
       }
       if (item.key === 'xiaocui') { this.navigateFromMenu('/pages/xiaocui-about/index', '小萃AI页面打开失败，请重试'); return; }
       if (item.key === 'settings') { this.navigateFromMenu('/pages/settings/index', '设置页面打开失败，请重试'); return; }
+      if (item.key === 'help') { this.navigateFromMenu('/pages/help-center/index', '帮助中心打开失败，请重试'); return; }
       if (item.key === 'profile') { this.openProfile(); return; }
       if (item.key === 'history') {
         if (!this.data.user) { this.closeMenu(); this.openMenu(); return; }

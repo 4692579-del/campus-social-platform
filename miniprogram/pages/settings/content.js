@@ -1,0 +1,207 @@
+const sections = {
+  account: {
+    title: '账号与安全',
+    icon: 'user',
+    groups: [
+      { title: '账号保护', items: [
+        { title: '登录设备' },
+        { title: '登录活动' },
+      ] },
+      { title: '账号管理', items: [
+        { title: '注销账号' },
+      ] },
+      { title: '退出登录', hideTitle: true, items: [
+        { title: '退出登录', action: 'logout' },
+      ] },
+    ],
+  },
+  privacy: {
+    title: '隐私与互动',
+    icon: 'shield-check',
+    groups: [
+      { title: '个人主页', items: [
+        { title: '主页可见范围' },
+        { title: '相册可见范围' },
+        { title: '关注与粉丝列表可见范围' },
+      ] },
+      { title: '动态与联系', items: [
+        { title: '私信权限' },
+        { title: '谁可以提及我' },
+        { title: '陌生人互动限制' },
+        { title: '黑名单' },
+      ] },
+      { title: '账号发现', items: [
+        { title: '允许通过昵称找到我' },
+        { title: '允许推荐我的账号' },
+      ] },
+    ],
+  },
+  notifications: {
+    title: '消息通知',
+    icon: 'bell',
+    groups: [
+      { title: '站内提醒', items: [
+        { title: '回复与提及' },
+        { title: '点赞与引用' },
+        { title: '新增关注' },
+        { title: '私信消息' },
+      ] },
+      { title: '校园与系统', items: [
+        { title: '认证结果提醒' },
+        { title: '系统公告' },
+      ] },
+      { title: '提醒方式', items: [
+        { title: '免打扰时段' },
+        { title: '通知预览' },
+        { title: '消息红点' },
+      ] },
+    ],
+  },
+  content: {
+    title: '内容偏好',
+    icon: 'sliders',
+    groups: [
+      { title: '动态广场', items: [
+        { title: '个性化推荐' },
+        { title: '推荐兴趣标签' },
+        { title: '屏蔽关键词' },
+        { title: '敏感内容过滤' },
+      ] },
+      { title: '阅读偏好', items: [
+        { title: '默认打开的首页板块' },
+        { title: '隐藏剧透内容' },
+        { title: '减少推荐已读动态' },
+      ] },
+    ],
+  },
+  playback: {
+    title: '播放设置',
+    icon: 'video-play',
+    groups: [
+      { title: '视频播放', items: [
+        { title: '视频自动播放' },
+        { title: '静音' },
+      ] },
+    ],
+  },
+  appearance: {
+    title: '外观与显示',
+    icon: 'album',
+    groups: [
+      { title: '界面材质', items: [
+        { title: '液态玻璃', url: '/pages/liquid-glass/index' },
+      ] },
+      { title: '显示', items: [
+        { title: '颜色模式' },
+        { title: '列表密度' },
+        { title: '时间显示格式' },
+      ] },
+    ],
+  },
+  language: {
+    title: '语言设置',
+    icon: 'globe',
+    groups: [
+      { title: '语言偏好', items: [
+        { title: '界面语言' },
+        { title: '内容语言偏好' },
+      ] },
+    ],
+  },
+  accessibility: {
+    title: '无障碍',
+    icon: 'accessibility',
+    groups: [
+      { title: '阅读辅助', items: [
+        { title: '文字大小' },
+        { title: '减少透明效果' },
+        { title: '增强分隔线' },
+      ] },
+      { title: '媒体辅助', items: [
+        { title: '优先显示视频字幕' },
+        { title: '显示图片说明' },
+      ] },
+    ],
+  },
+  permissions: {
+    title: '设备权限',
+    icon: 'id-card',
+    groups: [
+      { title: '设备访问', items: [
+        { title: '相机权限' },
+        { title: '相册权限' },
+        { title: '麦克风权限' },
+      ] },
+      { title: '权限记录', items: [
+        { title: '权限使用记录' },
+      ] },
+    ],
+  },
+  'post-trash': {
+    title: '回收站',
+    icon: 'trash',
+    groups: [
+      { title: '已删除的动态', hideTitle: true, items: [
+        { title: '已删除的动态' },
+      ] },
+    ],
+  },
+  data: {
+    title: '数据与存储',
+    icon: 'storage',
+    groups: [
+      { title: '本机存储', items: [
+        { title: '媒体缓存' },
+        { title: '缓存空间上限' },
+      ] },
+      { title: '网络用量', items: [
+        { title: '省流量模式' },
+        { title: '移动网络图片质量' },
+        { title: '仅在 Wi-Fi 下预加载媒体' },
+      ] },
+      { title: '账号数据', items: [
+        { title: '导出个人数据' },
+        { title: '数据导出申请记录' },
+      ] },
+    ],
+  },
+  agreements: {
+    title: '协议与隐私指引',
+    icon: 'agreements',
+    groups: [
+      { title: '平台文件', items: [
+        { title: '服务协议' },
+        { title: '隐私保护指引' },
+      ] },
+    ],
+  },
+  about: {
+    title: '关于Cui（萃）',
+    icon: 'info',
+    groups: [
+      { title: '应用信息', items: [
+        { title: '版本信息' },
+        { title: '开源许可' },
+      ] },
+      { title: '信息公示', items: [
+        { title: '数据保留期限' },
+        { title: '第三方组件清单' },
+      ] },
+    ],
+  },
+};
+
+const groups = [
+  { id: 'interaction', entries: ['privacy', 'notifications', 'permissions'] },
+  { id: 'experience', entries: ['content', 'playback', 'appearance', 'language', 'accessibility'] },
+  { id: 'recycle', entries: ['post-trash'] },
+  { id: 'about', entries: ['data', 'agreements', 'about'] },
+].map(group => ({
+  id: group.id,
+  entries: group.entries.map(id => {
+    const { title, icon } = sections[id];
+    return { id, title, icon, url: '/pages/settings/section?id=' + id };
+  }),
+}));
+
+module.exports = { sections, groups };

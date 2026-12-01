@@ -6,7 +6,6 @@ const { postPreview } = require('../../utils/post-view');
 const postActions = require('../../utils/post-actions');
 const homeRefresh = require('../../utils/home-refresh');
 const { readTabLayout, patchState } = require('../../utils/tab-page-layout');
-const { showGlassModal } = require('../../utils/glass-dialog');
 const homeScrollChrome = require('../../utils/home-scroll-chrome');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
 const postRemovalMotion = require('../../utils/post-removal-motion');
@@ -38,7 +37,7 @@ Page({
     ...homeScrollChrome.data,
     user: null, identity: describeUser(null), avatarFailed: false,
     homeAvatarSource: DEFAULT_AVATAR, homeAvatarReady: true,
-    loading: false, error: '', accountHint: '未登录', menuOpen: false, confirmingLogout: false, composerOpen: false,
+    loading: false, error: '', accountHint: '未登录', menuOpen: false, composerOpen: false,
     authChecking: false, loginSheetOpen: false, menuInstant: false,
     navTop: 28, navButtonHeight: 32, navHeight: 72, membershipOpen: false,
     brandRefreshPhase: 'idle', nativeRefreshing: false, refreshThreshold: 72,
@@ -118,10 +117,9 @@ Page({
     this._refreshing = false;
     this._feedRequests = {};
     this._viewVersion = (this._viewVersion || 0) + 1;
-    this._logoutVersion = (this._logoutVersion || 0) + 1;
     if (!this._menuNavigating) this.closeMenu();
     this._openAfterRestore = false;
-    patchState(this, { loading: false, confirmingLogout: false, authChecking: false, loginSheetOpen: false,
+    patchState(this, { loading: false, authChecking: false, loginSheetOpen: false,
       feedLoading: false, feedMoreLoading: false, followingLoading: false, followingMoreLoading: false });
     this.setAuthBlocked(false);
   },
@@ -394,26 +392,6 @@ Page({
     patchState(this, { menuOpen: this.canRestoreMenu(cached), menuInstant: true });
     if (cached !== this.data.user) this.applyUser(cached);
     this.syncNavigation(true);
-  },
-  logout() {
-    if (this._menuNavigating || !this.data.user || this._unloaded || this._visible === false || this.data.loading || this.data.confirmingLogout) return;
-    const userId = this.data.user._id;
-    const version = this._logoutVersion = (this._logoutVersion || 0) + 1;
-    this.setData({ confirmingLogout: true });
-    showGlassModal(this, {
-      title: '退出登录', content: '退出后会保留你的账号和已保存的资料。',
-      confirmText: '退出登录', confirmTone: 'danger',
-    }).then(result => {
-      if (!result.confirm || this._unloaded || this._visible === false || version !== this._logoutVersion ||
-          !this.data.user || this.data.user._id !== userId) return;
-      userService.logout();
-      this.applyUser(null);
-      wx.showToast({ title: '已退出登录' });
-    }).catch(() => {
-      if (!this._unloaded && this._visible !== false && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });
-    }).finally(() => {
-      if (!this._unloaded && version === this._logoutVersion) this.setData({ confirmingLogout: false });
-    });
   },
   selectTab(event) {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.commentPostId || this.interactionBlocked()) return;

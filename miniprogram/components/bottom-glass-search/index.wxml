@@ -1,0 +1,37 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+
+<view
+  class="bgs-layer {{keyboardHeight > 0 ? 'has-keyboard' : ''}}"
+  style="transform: translate3d(0, -{{keyboardHeight}}px, 0); transition-duration: {{motionMs}}ms;"
+>
+  <view class="bgs-pill nav-glass" style="{{glassStyle}}">
+    <template is="dock-glass-surface" />
+    <view class="bgs-body">
+      <image class="bgs-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true" />
+      <input
+        class="bgs-input"
+        value="{{value}}"
+        placeholder="{{placeholder}}"
+        placeholder-class="bgs-placeholder"
+        maxlength="40"
+        confirm-type="search"
+        adjust-position="{{false}}"
+        bindinput="onInput"
+        bindconfirm="onConfirm"
+        bindfocus="onFocus"
+        bindblur="onBlur"
+        bindkeyboardheightchange="onKeyboardHeightChange"
+      />
+      <view
+        wx:if="{{value}}"
+        class="bgs-clear"
+        catchtap="onClear"
+        hover-class="bgs-clear-pressed"
+        aria-role="button"
+        aria-label="清空搜索"
+      >
+        <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+    </view>
+  </view>
+</view>

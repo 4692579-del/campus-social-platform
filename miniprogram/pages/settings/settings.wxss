@@ -1,0 +1,106 @@
+page {
+  background: #f2f2f6;
+  color: #000;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.settings-layout {
+  width: 100%;
+  max-width: 1000rpx;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 24rpx 34rpx 60rpx;
+  padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
+}
+.settings-layout.has-bottom-search {
+  padding-bottom: calc(168rpx + env(safe-area-inset-bottom));
+}
+.settings-entry-main {
+  flex: 1;
+  min-width: 0;
+}
+.settings-search-empty {
+  padding: 88rpx 28rpx;
+  text-align: center;
+  color: #7c838e;
+  font-size: 26rpx;
+}
+
+.settings-entry + .settings-section,
+.settings-section + .settings-section { margin-top: 60rpx; }
+
+.settings-section-label {
+  display: block;
+  margin: 0 30rpx 12rpx;
+  color: #6e6e73;
+  font-size: 24rpx;
+  line-height: 1.35;
+}
+
+.settings-group {
+  overflow: hidden;
+  border-radius: 46rpx;
+  background: #fff;
+}
+
+.settings-entry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  min-height: 89rpx;
+  padding: 12rpx 34rpx 12rpx 30rpx;
+  box-sizing: border-box;
+  color: inherit;
+}
+
+.settings-entry + .settings-entry::before {
+  position: absolute;
+  top: 0;
+  right: 34rpx;
+  left: 30rpx;
+  height: 1px;
+  background: #e7e7e8;
+  content: '';
+  pointer-events: none;
+}
+
+.settings-entry-with-icon + .settings-entry-with-icon::before { left: 102rpx; }
+.settings-entry-pressed { background: #eeeef2; }
+
+.settings-entry-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-size: 28rpx;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.settings-description {
+  display: block;
+  margin-top: 6rpx;
+  color: #6e6e73;
+  font-size: 23rpx;
+  line-height: 1.35;
+}
+
+.settings-icon { display: block; width: 48rpx; height: 48rpx; }
+.settings-entry-icon { flex: 0 0 auto; padding: 7rpx; box-sizing: border-box; }
+.settings-chevron { display: block; flex: 0 0 auto; width: 23rpx; height: 23rpx; opacity: .48; }
+.settings-status { flex: 0 0 auto; color: #6e6e73; font-size: 26rpx; line-height: 1.35; }
+
+.settings-group .settings-logout {
+  width: 100%;
+  margin: 0;
+  border-radius: 0;
+  justify-content: center;
+  padding: 12rpx 30rpx;
+  color: #d23030;
+  font-size: 28rpx;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.settings-group .settings-logout[disabled] { background: transparent; color: #d23030; opacity: .5; }
