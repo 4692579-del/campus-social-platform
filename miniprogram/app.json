@@ -20,9 +20,7 @@
     "pages/certification/index",
     "pages/admin/index",
     "pages/admin-certifications/index",
-    "pages/admin-certification-detail/index",
-    "pages/index/index",
-    "pages/example/index"
+    "pages/admin-certification-detail/index"
   ],
   "subpackages": [
     {
