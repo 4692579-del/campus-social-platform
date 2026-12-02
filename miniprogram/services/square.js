@@ -509,17 +509,17 @@ function removePost(id, knownOwn = false) {
     if (quote !== post.quote) updatePost({ ...post, quote });
   }
 }
-function publishConnectionError(error) {
+function publishConnectionError(error, preparing) {
   const detail = String(error?.errMsg || error?.message || '');
   const rawCode = error?.errCode ?? detail.match(/\berrCode:\s*(-\d+)/i)?.[1];
   const match = String(rawCode ?? '').match(/^-\d{4,8}$/);
   const code = match ? match[0] : '';
   const suffix = code ? `（${code}）` : '';
-  let message = '未能确认视频是否发布，正文和附件已保留，请重试';
+  let message = preparing ? '视频处理结果尚未返回，附件已保留，可重试' : '未能确认视频是否发布，正文和附件已保留，请重试';
   if (/timed?\s*out|timeout|超时/i.test(detail)) message = '视频处理或云函数等待超时，正文和附件已保留，请重试';
   else if (/out of memory|memory limit|heap limit|内存/i.test(detail)) message = '云函数内存不足，请调高 userService 的运行内存后重试';
   else if (/cannot find module|module_not_found|require stack|function not exist|invalid env/i.test(detail)) message = '发布云函数未就绪，请检查 userService 的部署及依赖';
-  return Object.assign(new Error(`${message}${suffix}`), { code: 'VIDEO_PUBLICATION_UNCONFIRMED' });
+  return Object.assign(new Error(`${message}${suffix}`), { code: preparing ? 'VIDEO_PREPARATION_UNCONFIRMED' : 'VIDEO_PUBLICATION_UNCONFIRMED' });
 }
 async function call(action, data = {}, authenticated = false) {
   session();
@@ -530,7 +530,7 @@ async function call(action, data = {}, authenticated = false) {
   catch (error) {
     session();
     if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
-    if (action === 'publishSquarePost' && data.post?.media?.some(item => item.type === 'video')) throw publishConnectionError(error);
+    if (action === 'prepareSquareVideo' || action === 'publishSquarePost' && data.post?.media?.some(item => item.type === 'video')) throw publishConnectionError(error, action === 'prepareSquareVideo');
     throw new Error(action === 'translateNews' ? '小萃翻译暂时无法连接，请稍后重试' :
       action === 'listNewsPosts' ? '暂时无法连接全球新闻，请稍后重试' : '暂时无法连接广场，请稍后重试');
   }
@@ -879,11 +879,38 @@ function readComments(id, rootId, { offset, force }) {
     return value;
   });
 }
+async function prepareVideos(requestId, media, story = false) {
+  session();
+  const owner = generation;
+  for (const [index, item] of media.entries()) {
+    if (item.type !== 'video') continue;
+    session();
+    if (generation !== owner) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+    const input = { requestId, index, media: item, ...(story ? { scope: 'story' } : {}) };
+    const started = Date.now();
+    try {
+      await call('prepareSquareVideo', input, true);
+    } catch (error) {
+      if (error.code !== 'VIDEO_PREPARATION_UNCONFIRMED') throw error;
+      // A transport error may precede the cloud function's final receipt.
+      for (;;) {
+        session();
+        if (generation !== owner) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+        const state = await call('getSquareVideoPreparation', input, true);
+        if (state.ready) break;
+        if (Date.now() - started >= 55000) throw error;
+        await new Promise(resolve => setTimeout(resolve, 2500));
+      }
+    }
+  }
+}
 async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media) {
   if (quotePostId && !/^p_[a-f0-9]{40}$/.test(quotePostId)) throw new Error('引用的动态无效');
   let result;
   try {
-    result = await call('publishSquarePost', { post: { content, requestId, scope: 'square', ...(images.length ? { images } : {}), ...(media ? { media } : {}),
+    const preparedVideos = (media || []).some(item => item.type === 'video');
+    if (preparedVideos) await prepareVideos(requestId, media);
+    result = await call('publishSquarePost', { ...(preparedVideos ? { preparedVideos } : {}), post: { content, requestId, scope: 'square', ...(images.length ? { images } : {}), ...(media ? { media } : {}),
       ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}) } }, true);
   } catch (error) {
     if (error.code !== 'VIDEO_PUBLICATION_UNCONFIRMED') throw error;
@@ -1249,4 +1276,4 @@ async function reportPost(id, reason) {
   return call('reportSquarePost', { postId: id, reason }, true);
 }
 function consumePublication() { session(); const value = published; published = false; return value; }
-module.exports = { cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+module.exports = { prepareVideos, cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

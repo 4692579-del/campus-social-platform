@@ -94,6 +94,7 @@ function fixture(options = {}) {
         records.set(data._id, { ...data });
       },
       doc: id => ({
+        remove: async () => records.delete(id),
         get: async () => {
           docReads.push({ name, id, inTransaction });
           if (inTransaction && hooks.serialTransactionReads) {

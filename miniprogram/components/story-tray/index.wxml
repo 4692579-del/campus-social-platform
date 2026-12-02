@@ -1,0 +1,55 @@
+<view class="story-tray">
+  <scroll-view class="story-tray-scroll" scroll-x enhanced show-scrollbar="{{false}}" enable-flex>
+    <view class="story-tray-row">
+      <view
+        class="story-item is-own"
+        hover-class="story-item-pressed"
+        hover-start-time="0"
+        hover-stay-time="60"
+        bindtap="onTapOwn"
+        aria-role="button"
+        aria-label="{{ownGroup ? '查看你的快拍' : '发布你的快拍'}}"
+      >
+        <view class="story-ring story-own-ring {{ownGroup ? 'is-unseen' : 'is-empty'}} {{ownLanding ? 'is-landing' : ''}}">
+          <view wx:if="{{ownGroup}}" class="story-ring-gradient {{ownSpinning ? 'is-spinning' : ''}}" aria-hidden="true"></view>
+          <view wx:if="{{ownGroup && (ownSpinning || ownSettling)}}" class="story-ring-dashes {{ownSpinning ? 'is-spinning' : ''}} {{ownSettling ? 'is-settling' : ''}}" aria-hidden="true"></view>
+          <view class="story-ring-inner">
+            <image class="story-avatar" src="{{user && user.avatarFileID ? user.avatarFileID : '/images/avatar.png'}}" mode="aspectFill" />
+          </view>
+          <view
+            class="story-add-badge"
+            catchtap="onTapAdd"
+            hover-class="story-add-pressed"
+            aria-role="button"
+            aria-label="发布新快拍"
+          >
+            <image src="/images/interface/plus-white.svg" mode="aspectFit" aria-hidden="true" />
+          </view>
+        </view>
+        <text class="story-name">你的快拍</text>
+      </view>
+
+      <view
+        wx:for="{{otherGroups}}"
+        wx:key="authorId"
+        class="story-item"
+        hover-class="story-item-pressed"
+        hover-start-time="0"
+        hover-stay-time="60"
+        data-author="{{item.authorId}}"
+        bindtap="onTapOther"
+        aria-role="button"
+        aria-label="查看{{item.author.nickname}}的快拍"
+      >
+        <view class="story-ring story-other-ring {{item.hasUnseen ? 'is-unseen' : 'is-seen'}}">
+          <view wx:if="{{item.hasUnseen}}" class="story-ring-gradient {{spinningMap[item.authorId] ? 'is-spinning' : ''}}" aria-hidden="true"></view>
+          <view wx:if="{{item.hasUnseen && (spinningMap[item.authorId] || settlingMap[item.authorId])}}" class="story-ring-dashes {{spinningMap[item.authorId] ? 'is-spinning' : ''}} {{settlingMap[item.authorId] ? 'is-settling' : ''}}" aria-hidden="true"></view>
+          <view class="story-ring-inner">
+            <image class="story-avatar" src="{{item.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" lazy-load />
+          </view>
+        </view>
+        <text class="story-name {{item.hasUnseen ? '' : 'is-seen'}}">{{item.author.nickname}}</text>
+      </view>
+    </view>
+  </scroll-view>
+</view>

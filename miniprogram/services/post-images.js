@@ -2,7 +2,7 @@ const users = require('./user');
 const { token } = require('../utils/post-view');
 const MAX_IMAGES = 9, MAX_BYTES = 5 * 1024 * 1024;
 const MAX_POST_MEDIA = 3;
-const MiB = 1024 * 1024, VIDEO_COMPRESSION_TARGET = 20 * MiB, MAX_VIDEO_UPLOAD = 100 * MiB;
+const MiB = 1024 * 1024, VIDEO_COMPRESSION_TARGET = 20 * MiB, MAX_VIDEO_UPLOAD = 256 * MiB;
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', '3gp', '3g2', 'mkv', 'webm', 'avi', 'mpeg', 'mpg', 'ts', 'mts', 'm2ts', 'flv', 'wmv', 'asf', 'ogv'];
 const urls = new Map();
 let urlOwner;
@@ -23,13 +23,22 @@ async function prepareVideo(file, owner) {
   let path = file.tempFilePath;
   let { size } = await native('getFileInfo', { filePath: path });
   if (!size) throw new Error('无法读取视频，请重新选择');
-  if (size > VIDEO_COMPRESSION_TARGET && typeof wx.compressVideo === 'function') {
+  let codec = '';
+  if (size <= VIDEO_COMPRESSION_TARGET && typeof wx.getVideoInfo === 'function') {
+    try {
+      const info = await native('getVideoInfo', { src: path });
+      codec = String(info.videoCodec || info.codec || info.type || '').toLowerCase();
+    } catch (_) { /* 未识别编码时也可尝试手机原生转换。 */ }
+    unchanged(owner);
+  }
+  const normalizeSmall = size <= VIDEO_COMPRESSION_TARGET && !['h264', 'h.264', 'avc', 'avc1'].includes(codec);
+  if ((size > VIDEO_COMPRESSION_TARGET || normalizeSmall) && typeof wx.compressVideo === 'function') {
     for (const quality of ['medium', 'low']) {
       try {
         const compressed = await native('compressVideo', { src: file.tempFilePath, quality });
         if (compressed.tempFilePath) {
           const info = await native('getFileInfo', { filePath: compressed.tempFilePath });
-          if (info.size > 0 && info.size < size) { path = compressed.tempFilePath; size = info.size; }
+          if (info.size > 0 && (info.size < size || normalizeSmall && info.size <= VIDEO_COMPRESSION_TARGET)) { path = compressed.tempFilePath; size = info.size; }
         }
       } catch (_) { /* 手机不能压缩的格式交给云端处理。 */ }
       unchanged(owner);

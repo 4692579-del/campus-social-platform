@@ -166,3 +166,12 @@ test('图片存储规则保留头像公开读取，限制原件为创建者访�
   assert.equal(allow('read', 'avatars/alice/avatar.jpg', 'alice', 'bob'), true);
   assert.equal(allow('write', 'avatars/alice/avatar.jpg', 'alice', 'bob'), false);
 });
+
+test('小体积 HEVC 也尝试手机转换，允许使用略大的有效输出', async () => {
+  const f = fixture({ files: [{ tempFilePath: '/tmp/in.mov', fileType: 'video' }] });
+  f.wx.getVideoInfo = ({ success }) => success({ type: 'HEVC' });
+  f.wx.getFileInfo = ({ filePath, success }) => success({ size: (filePath === '/tmp/in.mov' ? 7 : 8) * 1024 * 1024 });
+  f.wx.compressVideo = ({ success }) => success({ tempFilePath: '/tmp/out.mp4' });
+  const [video] = await f.service.chooseImages(1, true);
+  assert.equal(video.path, '/tmp/out.mp4');
+});

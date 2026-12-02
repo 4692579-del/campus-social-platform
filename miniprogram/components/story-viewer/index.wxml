@@ -1,0 +1,203 @@
+<view
+  wx:if="{{mode}}"
+  class="sv-layer {{entered && !closing ? 'is-entered' : ''}} {{closing && !flyClosing ? 'is-closing' : ''}} {{flyClosing ? 'is-fly-closing' : ''}} {{draggingDown ? 'is-dragging' : ''}}"
+  style="{{dragLayerStyle}}"
+  catchtouchmove="noop"
+>
+  <block wx:if="{{mode === 'view' && currentGroup && currentItem}}">
+    <view
+      class="sv-stage {{draggingDown ? 'is-dragging' : ''}}"
+      style="{{dragStageStyle}}"
+    >
+      <view
+        class="sv-slides-track {{slideAnimate && !draggingX ? 'is-animated' : ''}}"
+        style="transform: translate3d(calc(-{{slideIndex * 100}}% + {{dragOffsetX}}px), 0, 0);"
+        bindtouchstart="onStageTouchStart"
+        bindtouchmove="onStageTouchMove"
+        bindtouchend="onStageTouchEnd"
+        bindtouchcancel="onStageTouchEnd"
+      >
+        <view wx:for="{{slides}}" wx:key="_id" class="sv-slide">
+          <view class="sv-skeleton loading-shimmer {{loadedMap[item._id] ? 'is-loaded' : ''}}" aria-hidden="true"></view>
+          <view class="sv-media-wrap {{loadedMap[item._id] ? 'is-loaded' : ''}}">
+            <video wx:if="{{item.videoFileID && !item.imageFileID && index === slideIndex && videoURL}}" class="sv-media-bg" src="{{videoURL}}" autoplay muted loop controls="{{false}}" object-fit="cover" />
+            <image wx:elif="{{item.imageFileID}}" class="sv-media-bg" src="{{item.imageFileID}}" mode="aspectFill" aria-hidden="true" />
+            <view class="sv-media-bg-veil" aria-hidden="true"></view>
+            <video wx:if="{{item.videoFileID && index === slideIndex && videoURL}}" id="story-player" class="sv-media-fg sv-video" style="{{videoFitStyle}}" src="{{videoURL}}" object-fit="contain" autoplay controls="{{false}}" show-center-play-btn="{{false}}" enable-play-gesture="{{false}}" data-id="{{item._id}}" bindloadedmetadata="onVideoMetadata" bindtimeupdate="onVideoTime" bindended="onVideoEnded" binderror="onVideoError" />
+            <image wx:elif="{{!item.videoFileID}}"
+              class="sv-media-fg"
+              src="{{item.imageFileID}}"
+              mode="aspectFit"
+              data-id="{{item._id}}"
+              bindload="onSlideImageLoad"
+              binderror="onSlideImageLoad"
+            />
+          </view>
+          <view wx:if="{{item.caption && !chromeHidden}}" class="sv-caption-wrap">
+            <text class="sv-caption">{{item.caption}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="sv-top-scrim" aria-hidden="true"></view>
+      <view class="sv-bottom-scrim" aria-hidden="true"></view>
+
+      <view
+        class="sv-chrome {{chromeHidden ? 'is-hidden' : ''}}"
+        style="padding-top: {{headerTop}}px; {{glassStyle}}"
+      >
+        <view class="sv-progress-row">
+          <view wx:for="{{currentGroup.items}}" wx:key="_id" class="sv-progress-track">
+            <view
+              class="sv-progress-fill"
+              style="width: {{index < itemIndex ? 100 : (index === itemIndex ? progress : 0)}}%;"
+            ></view>
+          </view>
+        </view>
+
+        <view class="sv-header">
+          <view class="sv-author" catchtap="onAuthorTap">
+            <image class="sv-avatar" src="{{currentGroup.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+            <text class="sv-nickname">{{currentGroup.isOwn ? '你的快拍' : currentGroup.author.nickname}}</text>
+            <image
+              wx:if="{{currentGroup.author.verified || currentGroup.author.officialVerified}}"
+              class="sv-badge"
+              src="/images/verification/{{currentGroup.author.officialVerified ? 'verified.png' : 'student.svg'}}"
+              mode="aspectFit"
+            />
+            <text class="sv-time">{{timeText}}</text>
+          </view>
+          <view class="sv-header-actions">
+            <view
+              wx:if="{{currentItem.isOwn && !currentItem.pending}}"
+              class="sv-icon-btn sv-glass-btn"
+              catchtap="onDeleteStory"
+              hover-class="sv-btn-pressed"
+              aria-role="button"
+              aria-label="删除快拍"
+            >
+              <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+              <image class="sv-icon-img" src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" />
+            </view>
+            <view
+              class="sv-icon-btn sv-glass-btn"
+              catchtap="close"
+              hover-class="sv-btn-pressed"
+              aria-role="button"
+              aria-label="关闭快拍"
+            >
+              <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+              <view class="sv-close-x"></view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="sv-footer {{chromeHidden ? 'is-hidden' : ''}}" style="{{glassStyle}}">
+        <block wx:if="{{currentItem.isOwn}}">
+          <view class="sv-viewers-btn sv-glass-btn" catchtap="openViewers" hover-class="sv-btn-pressed" aria-role="button">
+            <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+            <text class="sv-glass-text sv-viewers-count">{{currentItem.pending ? '发布中…' : currentItem.viewCount + ' 人看过'}}</text>
+            <text wx:if="{{!currentItem.pending && currentItem.likeCount > 0}}" class="sv-glass-text sv-viewers-likes"> · {{currentItem.likeCount}} 赞</text>
+          </view>
+          <view class="sv-footer-spacer"></view>
+          <view class="sv-add-more-btn" catchtap="onAddMore" hover-class="sv-btn-pressed" aria-role="button">
+            <image src="/images/interface/plus-white.svg" mode="aspectFit" aria-hidden="true" />
+            <text>再拍一条</text>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="sv-footer-spacer"></view>
+          <view
+            class="sv-like-btn sv-glass-btn {{currentItem.liked ? 'is-liked' : ''}} {{likePulse ? 'is-pulsing' : ''}}"
+            catchtap="onToggleLike"
+            hover-class="sv-btn-pressed"
+            aria-role="button"
+            aria-label="{{currentItem.liked ? '取消点赞' : '点赞快拍'}}"
+          >
+            <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+            <image class="sv-like-img" src="/images/interface/{{currentItem.liked ? 'heart-solid' : 'heart'}}.svg" mode="aspectFit" aria-hidden="true" />
+            <text wx:if="{{currentItem.likeCount > 0}}" class="sv-glass-text">{{currentItem.likeCount}}</text>
+          </view>
+        </block>
+      </view>
+    </view>
+
+    <view wx:if="{{viewersOpen}}" class="sv-viewers-sheet-layer" catchtap="closeViewers">
+      <view class="sv-viewers-sheet" catchtap="noop">
+        <view class="sv-viewers-header">
+          <text class="sv-viewers-title">看过的人（{{viewers.length}}）</text>
+          <view class="sv-viewers-close" bindtap="closeViewers">完成</view>
+        </view>
+        <scroll-view class="sv-viewers-list" scroll-y enhanced show-scrollbar="{{false}}">
+          <view wx:if="{{viewersLoading}}" class="sv-viewers-empty">正在读取…</view>
+          <view wx:elif="{{!viewers.length}}" class="sv-viewers-empty">暂时还没有人看过这条快拍</view>
+          <view wx:for="{{viewers}}" wx:key="userId" class="sv-viewer-row">
+            <image class="sv-viewer-avatar" src="{{item.user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+            <view class="sv-viewer-info">
+              <text class="sv-viewer-name">{{item.user.nickname}}</text>
+              <text class="sv-viewer-time">{{item.timeText}}</text>
+            </view>
+            <image wx:if="{{item.liked}}" class="sv-viewer-heart" src="/images/interface/heart-solid.svg" mode="aspectFit" />
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{mode === 'compose' && composeImage}}">
+    <view class="sv-stage sv-compose-stage {{flyActive ? 'is-flying' : ''}}" style="{{flyStageStyle}}">
+      <view class="sv-media-wrap is-loaded">
+        <video wx:if="{{composeImage.type === 'mp4' && !composeImage.poster}}" class="sv-media-bg" src="{{composeImage.path}}" autoplay muted loop controls="{{false}}" object-fit="cover" />
+        <image wx:else class="sv-media-bg" src="{{composeImage.poster.path || composeImage.path}}" mode="aspectFill" aria-hidden="true" />
+        <view class="sv-media-bg-veil" aria-hidden="true"></view>
+        <video wx:if="{{composeImage.type === 'mp4'}}" class="sv-media-fg sv-video" style="{{composeVideoFit}}" src="{{composeImage.path}}" object-fit="contain" autoplay loop controls="{{false}}" show-center-play-btn="{{false}}" bindloadedmetadata="onVideoMetadata" binderror="onVideoError" />
+        <image wx:else class="sv-media-fg sv-compose-fg {{flyActive ? 'is-flying' : ''}}" style="{{flyContentStyle}}" src="{{composeImage.path}}" mode="aspectFit" />
+      </view>
+      <view class="sv-top-scrim" aria-hidden="true"></view>
+      <view class="sv-bottom-scrim" aria-hidden="true"></view>
+
+      <view class="sv-compose-top {{flyClosing ? 'is-hidden' : ''}}" style="padding-top: {{headerTop}}px; {{glassStyle}}">
+        <view class="sv-pill-btn" bindtap="close" hover-class="sv-btn-pressed" aria-role="button">
+          <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+          <text class="sv-pill-text">取消</text>
+        </view>
+        <view class="sv-pill-btn" bindtap="onRepickImage" hover-class="sv-btn-pressed" aria-role="button">
+          <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+          <text class="sv-pill-text">重新选择</text>
+        </view>
+      </view>
+
+      <view
+        class="sv-compose-bar {{flyClosing ? 'is-hidden' : ''}}"
+        style="transform: translate3d(0, -{{keyboardHeight}}px, 0); {{glassStyle}}"
+      >
+        <view class="sv-compose-input-shell">
+          <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+          <input
+            class="sv-compose-input"
+            value="{{composeCaption}}"
+            maxlength="80"
+            placeholder="添加配文（可选，24小时后自动消失）"
+            placeholder-class="sv-compose-placeholder"
+            adjust-position="{{false}}"
+            confirm-type="done"
+            bindinput="onCaptionInput"
+            bindkeyboardheightchange="onComposeKeyboard"
+            bindblur="onComposeBlur"
+          />
+        </view>
+        <view
+          class="sv-publish-circle {{publishing ? 'is-publishing' : ''}}"
+          bindtap="onPublishStory"
+          hover-class="sv-btn-pressed"
+          aria-role="button"
+          aria-label="发布快拍"
+        >
+          <view wx:if="{{publishing}}" class="sv-publish-spinner" aria-hidden="true"></view>
+          <view wx:else class="sv-arrow-up" aria-hidden="true"></view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

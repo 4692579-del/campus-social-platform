@@ -58,11 +58,12 @@
       <view class="home-panels" style="left: {{-100 * activeTabIndex}}%;">
         <scroll-view wx:for="{{tabs}}" wx:key="key" wx:for-item="tab" class="home-feed" data-feed="{{tab.key}}" aria-hidden="{{activeTab !== tab.key}}"
           bindscroll="{{headerMotion.scroll}}" capture-bind:touchstart="onHomeFeedTouchStart" binddragstart="onHomeFeedDragStart" scroll-into-view="{{topTargets[tab.key]}}" scroll-with-animation
-          scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen}}" enhanced show-scrollbar="{{false}}" enable-back-to-top
-          refresher-enabled="{{activeTab === tab.key && (tab.key === 'square' && !postRemoval || tab.key === 'following' && user) && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen}}"
+          scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen && !storyViewerMode}}" enhanced show-scrollbar="{{false}}" enable-back-to-top
+          refresher-enabled="{{activeTab === tab.key && (tab.key === 'square' && !postRemoval || tab.key === 'following' && user) && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen && !storyViewerMode}}"
           refresher-triggered="{{activeTab === tab.key && nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}" refresher-default-style="none" refresher-background="#FFFFFF"
           bindrefresherpulling="pullHomeFeed" bindrefresherrefresh="refreshFeed" bindrefresherrestore="restoreHomePull" bindrefresherabort="cancelHomePull" bindtouchend="releaseHomePull" bindtouchcancel="cancelHomePull" bindscrolltolower="loadMoreFeed" lower-threshold="160">
           <view id="home-{{tab.key}}-top" class="home-feed-top" aria-hidden="true"></view>
+          <story-tray wx:if="{{tab.key === 'square'}}" id="home-story-tray" user="{{user}}" groups="{{storyGroups}}" publish-pulse="{{storyPublishPulse}}" bind:open="openStoryViewer" bind:create="createStory" />
           <view wx:if="{{tab.key === 'campus'}}" class="feed-empty">
             <view class="empty-heading">你的校园，你的圈子</view>
             <view class="empty-caption">{{identity.isStudent ? '校园圈将在后续开放' : '完成学校认证后，即可加入校园圈'}}</view>
@@ -76,7 +77,7 @@
             defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId,
             removal: tab.key === 'square' ? postRemoval : null,
             enteringPostId: tab.key === 'square' ? enteringPostId : '',
-            videoEnabled: activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !unfollowTarget && !commentPostId && !composerOpen && !loginSheetOpen && !authChecking
+            videoEnabled: activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !unfollowTarget && !commentPostId && !composerOpen && !storyViewerMode && !loginSheetOpen && !authChecking
           }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
           <view slot="refresher" class="home-refresh-space" aria-hidden="true"></view>
@@ -92,5 +93,22 @@
 </view>
 
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" bind:close="closeComposer" bind:resumenavigation="syncNavigation" />
+<story-viewer
+  wx:if="{{storyViewerMode}}"
+  mode="{{storyViewerMode}}"
+  groups="{{storyGroups}}"
+  initial-author-id="{{storyInitialAuthorId}}"
+  compose-image="{{storyComposeImage}}"
+  target-rect="{{storyTargetRect}}"
+  bind:close="closeStoryViewer"
+  bind:published="onStoryPublished"
+  bind:publishlanded="onStoryPublishLanded"
+  bind:deleted="onStoryDeleted"
+  bind:refresh="loadStories"
+  bind:create="createStory"
+  bind:repick="createStory"
+  bind:author="onStoryAuthorTap"
+  bind:login="openMenu"
+/>
 <membership-sheet wx:if="{{membershipOpen}}" top="{{navHeight}}" capsule-height="{{navButtonHeight}}" bind:close="closeMembership" />
 <template is="post-popover" data="{{menu: postPopover, closing: postPopover.closing, label: postPopover.label, options: postPopover.options, kind: 'post'}}" />

@@ -94,6 +94,8 @@
 }
 .pub-bar-card.is-error .pub-bar-label {
   color: #c93232;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .pub-bar-percent {
   flex-shrink: 0;
@@ -123,6 +125,7 @@
   flex-shrink: 0;
 }
 .pub-bar-retry {
+  width: auto;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,0 +1,333 @@
+const users = require('./user');
+const media = require('./post-images');
+
+let cachedKey = '';
+let cachedGroups = null;
+let cachedAt = 0;
+let inFlight = null;
+const FRESH_MS = 20000;
+const changeListeners = new Set();
+
+function emitChange() {
+  const snap = cachedGroups || [];
+  for (const fn of changeListeners) {
+    try { fn(snap); } catch (_) {}
+  }
+}
+
+function onChange(fn) {
+  if (typeof fn !== 'function') return () => {};
+  changeListeners.add(fn);
+  return () => changeListeners.delete(fn);
+}
+
+function sessionKey() {
+  return users.searchSessionKey();
+}
+
+function ensureSession() {
+  const key = sessionKey();
+  if (key !== cachedKey) {
+    cachedKey = key;
+    cachedGroups = null;
+    cachedAt = 0;
+    inFlight = null;
+  }
+  return key;
+}
+
+function cached() {
+  ensureSession();
+  return cachedGroups;
+}
+
+function invalidate() {
+  cachedAt = 0;
+}
+
+async function callStory(action, data = {}) {
+  const res = await wx.cloud.callFunction({
+    name: 'userService',
+    data: { action, ...data },
+  });
+  const result = res && res.result;
+  if (!result || !result.success) {
+    const err = new Error(result?.message || '快拍服务暂不可用，请重试');
+    err.code = result?.code || 'SERVICE_ERROR';
+    throw err;
+  }
+  return result.square || result;
+}
+
+function sortGroups(groups) {
+  return groups
+    .map(g => ({
+      ...g,
+      items: Array.isArray(g.items) ? g.items.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [],
+    }))
+    .sort((a, b) => {
+      if (a.isOwn !== b.isOwn) return a.isOwn ? -1 : 1;
+      if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
+      return (b.latestAt || 0) - (a.latestAt || 0);
+    });
+}
+
+async function list(force = false) {
+  const key = ensureSession();
+  if (!force && cachedGroups && Date.now() - cachedAt < FRESH_MS) {
+    return cachedGroups;
+  }
+  if (inFlight && !force) return inFlight;
+  const req = callStory('listStories').then(res => {
+    if (sessionKey() !== key) return cachedGroups || [];
+    const groups = sortGroups(Array.isArray(res.groups) ? res.groups : []);
+    cachedGroups = groups;
+    cachedAt = Date.now();
+    return groups;
+  }).finally(() => {
+    if (inFlight === req) inFlight = null;
+  });
+  inFlight = req;
+  return req;
+}
+
+function insertStoryLocal(user, story) {
+  const groups = (cachedGroups || []).map(g => ({ ...g, items: g.items.slice() }));
+  let own = groups.find(g => g.isOwn);
+  if (!own) {
+    own = {
+      authorId: user._id,
+      accountId: user.accountId || '',
+      author: {
+        nickname: user.nickname || '我',
+        avatarFileID: user.avatarFileID || '',
+        accountId: user.accountId || '',
+        verified: user.role === 'student' && user.certificationStatus === 'approved',
+        officialVerified: user.officialVerified === true,
+      },
+      isOwn: true,
+      latestAt: story.createdAt,
+      hasUnseen: false,
+      items: [story],
+    };
+    groups.unshift(own);
+  } else {
+    own.items = [story, ...own.items.filter(item => item._id !== story._id)];
+    own.latestAt = Math.max(own.latestAt || 0, story.createdAt || 0);
+  }
+  cachedGroups = sortGroups(groups);
+  cachedAt = Date.now();
+  emitChange();
+}
+
+function replaceStoryLocal(tempId, realStory) {
+  if (!cachedGroups) return;
+  let replaced = false;
+  const next = cachedGroups.map(group => {
+    if (!group.isOwn) return group;
+    const items = group.items.map(item => {
+      if (item._id === tempId) {
+        replaced = true;
+        return realStory;
+      }
+      return item;
+    });
+    return { ...group, items, latestAt: items[0] ? items[0].createdAt : group.latestAt };
+  });
+  if (replaced) {
+    cachedGroups = sortGroups(next);
+    cachedAt = Date.now();
+    emitChange();
+  }
+}
+
+async function publish(localImage, caption = '') {
+  const key = ensureSession();
+  const user = users.getCachedUser();
+  if (!user) {
+    const err = new Error('请先登录后发布快拍');
+    err.code = 'UNAUTHENTICATED';
+    throw err;
+  }
+  const video = localImage.type === 'mp4';
+  const files = video && localImage.poster ? [localImage, localImage.poster] : [localImage];
+  const [fileID, poster] = await media.uploadImages(files, undefined, undefined, video);
+  const sameSession = () => { if (sessionKey() !== key) throw new Error('登录状态已变更'); };
+  sameSession();
+  const requestId = localImage.key;
+  const item = { type: 'video', fileID, ...(poster ? { poster } : {}) };
+  if (video) await require('./square').prepareVideos(requestId, [item], true);
+  sameSession();
+  const res = await callStory('publishStory', { ...(video ? { media: item } : { imageFileID: fileID }), caption, requestId });
+  sameSession();
+  if (res.story) void media.discardUploads([fileID, poster].filter(Boolean));
+  const story = res.story;
+  if (story) {
+    insertStoryLocal(user, story);
+  } else {
+    invalidate();
+  }
+  return story;
+}
+
+function publishOptimistic(localImage, caption = '') {
+  const key = ensureSession();
+  const user = users.getCachedUser();
+  if (!user) {
+    const err = new Error('请先登录后发布快拍');
+    err.code = 'UNAUTHENTICATED';
+    throw err;
+  }
+  const now = Date.now();
+  const tempId = `st_local_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  const optimistic = {
+    _id: tempId,
+    imageFileID: localImage.path,
+    caption: (caption || '').trim(),
+    createdAt: now,
+    expiresAt: now + 24 * 60 * 60 * 1000,
+    viewCount: 0,
+    likeCount: 0,
+    viewed: true,
+    liked: false,
+    isOwn: true,
+    pending: true,
+  };
+  insertStoryLocal(user, optimistic);
+
+  const task = (async () => {
+    try {
+      const uploaded = await media.uploadImages([localImage], undefined, undefined, false);
+      const imageFileID = uploaded && uploaded[0];
+      if (!imageFileID) throw new Error('图片上传失败，请重试');
+      const requestId = `st_${now}_${Math.random().toString(36).slice(2, 10)}`;
+      const res = await callStory('publishStory', { imageFileID, caption, requestId });
+      if (sessionKey() !== key) return res.story;
+      if (res && res.story) {
+        replaceStoryLocal(tempId, res.story);
+      } else {
+        removeLocal(tempId);
+        emitChange();
+        invalidate();
+      }
+      return res && res.story;
+    } catch (err) {
+      if (sessionKey() === key) {
+        removeLocal(tempId);
+        emitChange();
+      }
+      if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
+        wx.showToast({ title: (err && err.message) || '快拍发布失败，请重试', icon: 'none' });
+      }
+      throw err;
+    }
+  })();
+
+  task.catch(() => {});
+  return { tempId, promise: task };
+}
+
+function markViewedLocal(storyId) {
+  if (!cachedGroups) return;
+  let changed = false;
+  const next = cachedGroups.map(group => {
+    let touched = false;
+    const items = group.items.map(item => {
+      if (item._id === storyId && !item.viewed) {
+        touched = true;
+        changed = true;
+        return { ...item, viewed: true };
+      }
+      return item;
+    });
+    if (!touched) return group;
+    return { ...group, items, hasUnseen: items.some(i => !i.viewed) };
+  });
+  if (changed) cachedGroups = sortGroups(next);
+}
+
+async function markViewed(storyId) {
+  markViewedLocal(storyId);
+  if (!users.getCachedUser() || !storyId || String(storyId).startsWith('st_local_')) return;
+  try {
+    await callStory('markStoryViewed', { storyId });
+  } catch (_) {}
+}
+
+function setLikedLocal(storyId, active, likeCount) {
+  if (!cachedGroups) return;
+  cachedGroups = cachedGroups.map(group => ({
+    ...group,
+    items: group.items.map(item =>
+      item._id === storyId
+        ? { ...item, liked: active, ...(Number.isFinite(likeCount) ? { likeCount } : {}) }
+        : item
+    ),
+  }));
+}
+
+async function toggleLike(storyId, active) {
+  const key = ensureSession();
+  const res = await callStory('toggleStoryLike', { storyId, active });
+  if (sessionKey() === key) setLikedLocal(storyId, res.liked, res.likeCount);
+  return res;
+}
+
+function removeLocal(storyId) {
+  if (!cachedGroups) return;
+  const next = [];
+  for (const group of cachedGroups) {
+    const items = group.items.filter(item => item._id !== storyId);
+    if (items.length) {
+      next.push({
+        ...group,
+        items,
+        latestAt: items[0].createdAt,
+        hasUnseen: items.some(i => !i.viewed),
+      });
+    }
+  }
+  cachedGroups = sortGroups(next);
+}
+
+async function remove(storyId) {
+  const key = ensureSession();
+  const prev = cachedGroups;
+  removeLocal(storyId);
+  try {
+    await callStory('deleteStory', { storyId });
+  } catch (err) {
+    if (sessionKey() === key) cachedGroups = prev;
+    throw err;
+  }
+}
+
+async function listViewers(storyId) {
+  const res = await callStory('listStoryViewers', { storyId });
+  return Array.isArray(res.viewers) ? res.viewers : [];
+}
+
+function relativeTime(ts) {
+  const diff = Math.max(0, Date.now() - (Number(ts) || 0));
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return '刚刚';
+  if (mins < 60) return `${mins}分钟前`;
+  const hours = Math.floor(mins / 60);
+  return `${hours}小时前`;
+}
+
+module.exports = {
+  cached,
+  invalidate,
+  onChange,
+  list,
+  publish,
+  publishOptimistic,
+  markViewed,
+  markViewedLocal,
+  setLikedLocal,
+  toggleLike,
+  remove,
+  listViewers,
+  relativeTime,
+};

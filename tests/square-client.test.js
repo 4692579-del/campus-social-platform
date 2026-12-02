@@ -16,6 +16,7 @@ test('视频发布回包丢失时只查询本人发布状态，未写入则保�
   let committed = false;
   const published = post({ media: [{ type: 'video', fileID: 'cloud://test.bucket/square-media/alice/post/clip.mp4' }] });
   const f = client(data => {
+    if (data.action === 'prepareSquareVideo') return { result: { success: true, square: {} } };
     if (data.action === 'publishSquarePost') throw { errCode: -504002, errMsg: 'cloud function timeout, internal trace' };
     assert.equal(data.action, 'getSquarePublication'); assert.equal(data.requestId, requestId);
     return { result: { success: true, square: { post: committed ? published : null } } };
@@ -25,7 +26,7 @@ test('视频发布回包丢失时只查询本人发布状态，未写入则保�
     assert.match(error.message, /超时.*-504002/); assert.doesNotMatch(error.message, /internal trace/);
     return true;
   });
-  assert.deepEqual(f.calls.map(row => row.action), ['publishSquarePost', 'getSquarePublication']);
+  assert.deepEqual(f.calls.map(row => row.action), ['prepareSquareVideo', 'publishSquarePost', 'getSquarePublication']);
   committed = true;
   assert.equal((await f.service.publish('', requestId, [], 'none', '', media))._id, published._id);
 });

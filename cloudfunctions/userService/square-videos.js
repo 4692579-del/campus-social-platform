@@ -10,9 +10,9 @@ const { Worker } = require('worker_threads');
 const run = promisify(execFile);
 const copy = promisify(pipeline);
 const MiB = 1024 * 1024;
-const MAX_SOURCE_BYTES = 100 * MiB;
+const MAX_SOURCE_BYTES = 256 * MiB;
 const MAX_OUTPUT_BYTES = 48 * MiB;
-const DIRECT_COPY_BYTES = 20 * MiB;
+const DIRECT_COPY_BYTES = MAX_SOURCE_BYTES;
 const VIDEO_ERRORS = {
   VIDEO_READ_FAILED: '无法读取已上传的视频，请重试；如果文件已失效，请重新选择',
   VIDEO_PROCESS_TIMEOUT: '视频处理超时，正文和附件已保留，请稍后重试',
@@ -68,7 +68,7 @@ function isCompatibleHevc(bytes, entry) {
 }
 
 function videoSize(bytes, { allowQuickTime = false, allowHevc = false } = {}) {
-  if (!Buffer.isBuffer(bytes) || bytes.length < 32 || bytes.length > MAX_OUTPUT_BYTES) throw invalid();
+  if (!Buffer.isBuffer(bytes) || bytes.length < 32 || bytes.length > DIRECT_COPY_BYTES) throw invalid();
   const top = atoms(bytes);
   const brand = top.find(atom => atom.type === 'ftyp'), movie = top.find(atom => atom.type === 'moov');
   if (!brand || brand.end - brand.start < 8 || !allowQuickTime && bytes.toString('ascii', brand.start, brand.start + 4) === 'qt  ' ||
@@ -109,6 +109,41 @@ function videoSize(bytes, { allowQuickTime = false, allowHevc = false } = {}) {
   throw invalid();
 }
 
+// Read only container metadata. The media payload can occupy almost all of a 4K file.
+async function inspectVideoFile(file, length, options) {
+  if (length <= 2 * MiB) return videoSize(await fs.promises.readFile(file), options);
+  const handle = await fs.promises.open(file, 'r');
+  const parts = [];
+  const header = Buffer.alloc(16);
+  let metadataBytes = 0, count = 0;
+  try {
+    for (let offset = 0; offset < length;) {
+      if (++count > 4096 || length - offset < 8) throw invalid();
+      const { bytesRead } = await handle.read(header, 0, 16, offset);
+      let size = header.readUInt32BE(0), prefix = 8;
+      const type = header.toString('ascii', 4, 8);
+      if (size === 1) {
+        if (bytesRead < 16 || header.readUInt32BE(8)) throw invalid();
+        size = header.readUInt32BE(12);
+        prefix = 16;
+      } else if (!size) size = length - offset;
+      if (size < prefix || size > length - offset) throw invalid();
+      if (type === 'ftyp' || type === 'moov') {
+        metadataBytes += size;
+        if (metadataBytes > 16 * MiB) throw invalid();
+        const atom = Buffer.alloc(size);
+        if ((await handle.read(atom, 0, size, offset)).bytesRead !== size) throw invalid();
+        atom.writeUInt32BE(prefix === 16 ? 1 : size, 0);
+        parts.push(atom);
+      } else if (type === 'mdat' && size > prefix) {
+        parts.push(Buffer.from([0, 0, 0, 9, 109, 100, 97, 116, 0]));
+      }
+      offset += size;
+    }
+    return videoSize(Buffer.concat(parts), options);
+  } finally { await handle.close(); }
+}
+
 async function remuxVideo(input, output, deadline) {
   let source, destination, conversion, timer;
   try {
@@ -116,8 +151,8 @@ async function remuxVideo(input, output, deadline) {
     const { Input, FilePathSource, MP4, QTFF, Output, Mp4OutputFormat, FilePathTarget, Conversion } = require('mediabunny');
     source = new Input({ source: new FilePathSource(input), formats: [MP4, QTFF] });
     const [video, audio] = await Promise.all([source.getPrimaryVideoTrack(), source.getPrimaryAudioTrack()]);
-    if (!video || await video.getCodec() !== 'avc' || audio && await audio.getCodec() !== 'aac') return false;
-    destination = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new FilePathTarget(output) });
+    if (!video || !['avc', 'hevc'].includes(await video.getCodec()) || audio && await audio.getCodec() !== 'aac') return false;
+    destination = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new FilePathTarget(output) });
     conversion = await Conversion.init({ input: source, output: destination, tracks: 'primary',
       copy: { mode: 'forced', shiftTolerance: Infinity }, tags: {}, showWarnings: false });
     // 原视频有声音时不能让只复制画面的成品通过。
@@ -154,7 +189,7 @@ async function beforeDeadline(operation, deadline) {
 }
 
 function download(url, destination, deadline) {
-  const timeout = Math.min(16000, timeLeft(deadline));
+  const timeout = timeLeft(deadline);
   return new Promise((resolve, reject) => {
     let timer, streaming = false, timedOut = false;
     const finish = error => {
@@ -259,39 +294,36 @@ function createSquareVideoProcessor(cloud, { read = download, convert = transcod
       await read(file.tempFileURL, input, deadline);
       const { size: sourceSize } = await fs.promises.stat(input);
       if (sourceSize > MAX_SOURCE_BYTES) throw failure('VIDEO_TOO_LARGE');
-      let bytes, size;
-      if (sourceSize <= DIRECT_COPY_BYTES) {
-        bytes = await fs.promises.readFile(input);
-        try { size = videoSize(bytes, { allowHevc: true }); }
+      let filePath = input, length = sourceSize, size;
+      async function inspect(options) {
+        try { return await inspectVideoFile(filePath, length, options); }
         catch (error) { if (error.code !== 'INVALID_MEDIA') throw error; }
-        if (!size) {
-          let compatible = false;
-          try { videoSize(bytes, { allowQuickTime: true }); compatible = true; }
-          catch (error) { if (error.code !== 'INVALID_MEDIA') throw error; }
-          bytes = null;
-          if (compatible && await remux(input, output, deadline)) {
-            const result = await fs.promises.stat(output);
-            if (result.size <= MAX_OUTPUT_BYTES) {
-              bytes = await fs.promises.readFile(output);
-              try { size = videoSize(bytes); }
-              catch (error) { if (error.code !== 'INVALID_MEDIA') throw error; }
-            }
-          }
-        }
+      }
+      size = await inspect({ allowHevc: true });
+      if (!size && await inspect({ allowQuickTime: true, allowHevc: true }) && await remux(input, output, deadline)) {
+        filePath = output;
+        length = (await fs.promises.stat(output)).size;
+        if (length <= DIRECT_COPY_BYTES) size = await inspect({ allowHevc: true });
       }
       if (!size) {
-        bytes = null;
         await convert(input, output, deadline);
-        const result = await fs.promises.stat(output);
-        if (result.size > MAX_OUTPUT_BYTES) throw failure('VIDEO_TOO_LARGE');
-        bytes = await fs.promises.readFile(output);
-        try { size = videoSize(bytes); }
-        catch (_) { throw failure('VIDEO_DECODE_FAILED'); }
+        filePath = output;
+        length = (await fs.promises.stat(output)).size;
+        if (length > MAX_OUTPUT_BYTES) throw failure('VIDEO_TOO_LARGE');
+        size = await inspect({});
+        if (!size) throw failure('VIDEO_DECODE_FAILED');
       }
-      timeLeft(deadline);
-      const digest = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
-      const cloudPath = `square-media/${userId}/${postId}/${index}-${digest}.mp4`;
-      const publicFile = await beforeDeadline(() => cloud.uploadFile({ cloudPath, fileContent: bytes }), deadline);
+      const hash = crypto.createHash('sha256');
+      for await (const chunk of fs.createReadStream(filePath)) {
+        timeLeft(deadline);
+        hash.update(chunk);
+      }
+      const cloudPath = `square-media/${userId}/${postId}/${index}-${hash.digest('hex').slice(0, 24)}.mp4`;
+      const fileContent = length <= 2 * MiB ? await fs.promises.readFile(filePath) : fs.createReadStream(filePath);
+      let publicFile;
+      try {
+        publicFile = await beforeDeadline(() => cloud.uploadFile({ cloudPath, fileContent }), deadline);
+      } finally { if (fileContent.destroy) fileContent.destroy(); }
       return { fileID: publicFile.fileID, ...size };
     } finally {
       await Promise.allSettled([fs.promises.unlink(input), fs.promises.unlink(output)]);

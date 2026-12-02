@@ -189,3 +189,50 @@ test('混排发布保留选择顺序，视频和封面不进个人相册，重�
   assert.deepEqual(album.square.items.map(item => item.fileID), post.images);
   assert.equal((await send([video], 'post-video-request02')).success, true);
 });
+
+test('多视频独立准备，失败重试复用已完成项，全部就绪后按选择顺序提交', async () => {
+  const calls = [];
+  const f = fixture({ processSquareVideo: async (source, { userId, postId, index }) => {
+    calls.push(index);
+    return { width: 360, height: 640, fileID: `cloud://test.bucket/square-media/${userId}/${postId}/${index}.mp4` };
+  } });
+  const user = await f.login();
+  const requestId = 'multi-video-request-01';
+  const media = [0, 1, 2].map(i => ({ type: 'video', fileID: `cloud://test.bucket/square-uploads/${user._id}/clip${i}.video` }));
+  const prepare = index => f.handle({ action: 'prepareSquareVideo', requestId, index, media: media[index] }, f.alice);
+  const publish = () => f.handle({ action: 'publishSquarePost', preparedVideos: true, post: { scope: 'square', requestId, content: '', media } }, f.alice);
+  assert.equal((await prepare(2)).success, true);
+  assert.equal((await publish()).code, 'VIDEO_UPLOAD_UNAVAILABLE');
+  for (const index of [2, 0, 1]) assert.equal((await prepare(index)).success, true);
+  const sent = await publish();
+  assert.equal(sent.success, true, sent.message);
+  assert.deepEqual(sent.square.post.media.map(item => item.fileID.slice(-5)), ['0.mp4', '1.mp4', '2.mp4']);
+  assert.equal((await prepare(1)).success, true);
+  assert.deepEqual(calls, [2, 0, 1]);
+});
+
+test('单视频快拍消费专属准备结果，只展示公开成品，重复提交不会重复发布', async () => {
+  let conversions = 0;
+  const f = fixture({ processSquareVideo: async (_, { userId, postId, index }) => {
+    conversions++;
+    return { fileID: `cloud://test.bucket/square-media/${userId}/${postId}/${index}.mp4`, width: 1920, height: 1080 };
+  } });
+  const user = await f.login();
+  const requestId = 'story-test-video-request1';
+  const media = { type: 'video', fileID: `cloud://test.bucket/square-uploads/${user._id}/source.video` };
+  const send = extra => f.handle({ action: 'publishStory', requestId, media, ...extra }, f.alice);
+  const prepare = scope => f.handle({ action: 'prepareSquareVideo', scope, requestId, index: 0, media }, f.alice);
+  assert.equal((await send({ media: [media, media] })).success, false);
+  assert.equal((await prepare('square')).success, true);
+  assert.equal((await send()).success, false);
+  assert.equal((await prepare('story')).success, true);
+  const sent = await send();
+  assert.equal(sent.success, true, sent.message);
+  assert.match(sent.square.story.videoFileID, /square-media\/.*\/st_/);
+  assert.equal(sent.square.story.height, 1080);
+  assert.equal((await send()).square.story._id, sent.square.story._id);
+  assert.equal(conversions, 2);
+  const list = await f.handle({ action: 'listStories' }, f.alice);
+  assert.equal(list.square.groups[0].items[0].videoFileID, sent.square.story.videoFileID);
+  assert.ok(!JSON.stringify(list.square.groups).includes('square-uploads'));
+});

@@ -10,6 +10,8 @@ const homeScrollChrome = require('../../utils/home-scroll-chrome');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
 const postRemovalMotion = require('../../utils/post-removal-motion');
 const publishQueue = require('../../services/publish-queue');
+const stories = require('../../services/stories');
+const media = require('../../services/post-images');
 const DEFAULT_AVATAR = '/images/avatar.png';
 const CUI_WELCOME_POST_ID = 'p_1efff1a54dbe48e2e8e6ceb309fc2f56bde1a7e6';
 const TAB_INDICATOR_OVERHANG = 8; // 两侧各延伸 8rpx。
@@ -45,6 +47,8 @@ Page({
     menuLikeCount: '—', followerCount: '—', followingCount: '—', menuItems, utilityMenuItems,
     activeTab: 'square', activeTabIndex: 0, authorMenu: null, followPreviews: {}, defaultFollowPreview: { followed: false }, followingPreview: { followed: true, phase: 'followed' }, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false, commentPostId: '',
     authorMenuExpanded: false, postRemoval: null, enteringPostId: '',
+    storyGroups: [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null,
+    storyPublishPulse: 0, storyTargetRect: null,
     tabIndicatorLeft: 22.5 - TAB_ICON_SPACE / 4, tabIndicatorWidth: 72 + TAB_ICON_SPACE / 2, tabIndicatorDirection: '',
     posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: false, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
     followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false,
@@ -98,6 +102,12 @@ Page({
     this.syncNavigation();
     if (!this._tabAnchors) this.measureHomeTabs();
     if (this.isPostFeed()) this.loadFeed(false);
+    if (!this._unsubStories) {
+      this._unsubStories = stories.onChange(groups => {
+        if (!this._unloaded) this.setData({ storyGroups: Array.isArray(groups) ? groups : [] });
+      });
+    }
+    this.loadStories(false);
     return account;
   },
   onHide() {
@@ -112,6 +122,9 @@ Page({
     this._tabMeasureVersion = (this._tabMeasureVersion || 0) + 1;
     this.closeAuthorMenu();
     if (this.data.commentPostId && !this.commentsUsingNativeMedia()) this.closeComments();
+    if (this.data.storyViewerMode && !this._pickingStoryImage) {
+      patchState(this, { storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null });
+    }
     this.stopHomeRefresh();
     this._visible = false;
     this._refreshing = false;
@@ -125,6 +138,7 @@ Page({
   },
   onUnload() {
     if (this._unsubPublishQueue) { this._unsubPublishQueue(); this._unsubPublishQueue = null; }
+    if (this._unsubStories) { this._unsubStories(); this._unsubStories = null; }
     this.finishPostRemoval();
     this.closeMembership();
     this.resetFollowAnimations();
@@ -226,7 +240,7 @@ Page({
     if (!bar || this._unloaded || (this._visible === false && !preparingReturn)) return;
     const values = {
       menuOpen: this.data.menuOpen, menuInstant: this.data.menuInstant, authBlocked: this.interactionBlocked(),
-      commentsOpen: Boolean(this.data.commentPostId), composerOpen: Boolean(this.data.composerOpen),
+      commentsOpen: Boolean(this.data.commentPostId), composerOpen: Boolean(this.data.composerOpen || this.data.storyViewerMode),
     };
     const compact = Boolean(this.data.chromeCompact && !values.menuOpen && !values.commentsOpen && !values.authBlocked);
     if (typeof bar.syncFromPage === 'function' && !preparingReturn) bar.syncFromPage(0, { ...values, compact });
@@ -237,10 +251,10 @@ Page({
     const tabBar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (tabBar) patchState(tabBar, { menuOpen: open, menuInstant: this.data.menuInstant });
   },
-  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.membershipOpen); },
+  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.membershipOpen || this.data.storyViewerMode); },
   setAuthBlocked(blocked) {
     const bar = typeof this.getTabBar === 'function' && this.getTabBar();
-    if (bar) patchState(bar, { authBlocked: Boolean(blocked), composerOpen: Boolean(this.data.composerOpen && this._visible !== false && !this._unloaded) });
+    if (bar) patchState(bar, { authBlocked: Boolean(blocked), composerOpen: Boolean((this.data.composerOpen || this.data.storyViewerMode) && this._visible !== false && !this._unloaded) });
   },
   currentView(version) {
     return !this._unloaded && this._visible !== false && version === (this._viewVersion || 0);
@@ -282,7 +296,7 @@ Page({
     if (accountChanged) { this.closeComments(); this._followAction = null; }
     patchState(this, { user, identity: describeUser(user), error,
       ...(avatarChanged ? { homeAvatarSource: avatarSource, homeAvatarReady: avatarSource === DEFAULT_AVATAR, avatarFailed: false } : {}),
-      ...(accountChanged ? { menuOpen: false, composerOpen: false } : {}),
+      ...(accountChanged ? { menuOpen: false, composerOpen: false, storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
       authChecking: false, loginSheetOpen: user ? false : this.data.loginSheetOpen,
       accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—', followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
@@ -294,6 +308,7 @@ Page({
       patchState(this, { feedLoading: false, feedMoreLoading: false });
       this.setData({ posts: this.data.posts.map(post => ({ ...post, liked: false, reposted: false })) });
       if (this.isPostFeed()) this.loadFeed(false);
+      this.loadStories(true);
     }
   },
   onHomeAvatarLoad(event) {
@@ -414,6 +429,7 @@ Page({
     if (cached) this.showFeed(cached, 'following');
     patchState(this, { followingMoreLoading: false });
     if (this.data.activeTab === 'following' && !event.pending) this.loadFeed(true);
+    if (!event.pending) this.loadStories(true);
   },
   closeAuthorMenu() {
     this._authorMenuTicket = (this._authorMenuTicket || 0) + 1;
@@ -614,6 +630,7 @@ Page({
       }
       return pending.promise;
     }
+    if (tab === 'square' && force && !append) this.loadStories(true);
     const request = { append };
     requests[tab] = request;
     const version = this._viewVersion || 0, session = this.followSessionKey();
@@ -668,5 +685,99 @@ Page({
   openCampusCertification() {
     if (!this.data.user) { this.openMenu(); return; }
     wx.navigateTo({ url: '/pages/certification/index' });
+  },
+  loadStories(force = false) {
+    if (this._unloaded || this._visible === false) return;
+    const isForce = force === true;
+    const version = this._viewVersion || 0;
+    const session = this.followSessionKey();
+    const cached = stories.cached();
+    if (cached) this.setData({ storyGroups: cached });
+    return stories.list(isForce).then(groups => {
+      if (!this.currentView(version) || session !== this.followSessionKey()) return;
+      this.setData({ storyGroups: Array.isArray(groups) ? groups : [] });
+    }).catch(() => { /* 保留已有快拍缓存，不打断首页浏览。 */ });
+  },
+  async createStory() {
+    if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.commentPostId) return;
+    if (this.interactionBlocked() && this.data.storyViewerMode !== 'compose') return;
+    this.revealHomeChrome();
+    if (!this.data.user) { this.openMenu(); return; }
+    this.closeAuthorMenu();
+    this.stopHomeRefresh();
+    this.measureStoryTarget();
+    this._pickingStoryImage = true;
+    try {
+      const chosen = await media.chooseImages(1, true);
+      if (this._unloaded || !chosen || !chosen.length) return;
+      this.setData({
+        storyViewerMode: 'compose',
+        storyInitialAuthorId: '',
+        storyComposeImage: chosen[0],
+      });
+      this.syncNavigation();
+    } catch (err) {
+      const msg = err && err.errMsg ? String(err.errMsg) : '';
+      if (!msg.includes('cancel')) {
+        wx.showToast({ title: err && err.message ? err.message : '选择快拍素材失败，请重试', icon: 'none' });
+      }
+    } finally {
+      this._pickingStoryImage = false;
+    }
+  },
+  openStoryViewer(event) {
+    if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.menuOpen || this.data.commentPostId) return;
+    const authorId = event && event.detail && event.detail.authorId || '';
+    if (!authorId) return;
+    this.revealHomeChrome();
+    this.closeAuthorMenu();
+    this.stopHomeRefresh();
+    this.setData({
+      storyViewerMode: 'view',
+      storyInitialAuthorId: authorId,
+      storyComposeImage: null,
+    });
+    this.syncNavigation();
+  },
+  closeStoryViewer() {
+    const cached = stories.cached();
+    this.setData({
+      storyViewerMode: '',
+      storyInitialAuthorId: '',
+      storyComposeImage: null,
+      ...(cached ? { storyGroups: cached } : {}),
+    });
+    this.syncNavigation();
+  },
+  measureStoryTarget() {
+    const tray = typeof this.selectComponent === 'function' && this.selectComponent('#home-story-tray');
+    if (!tray || typeof tray.getOwnAvatarRect !== 'function') return;
+    tray.getOwnAvatarRect(rect => {
+      if (this._unloaded || !rect || !rect.width) return;
+      this.setData({
+        storyTargetRect: {
+          cx: rect.left + rect.width / 2,
+          cy: rect.top + rect.height / 2,
+          size: rect.width,
+        },
+      });
+    });
+  },
+  onStoryPublished() {
+    const cached = stories.cached();
+    if (cached) this.setData({ storyGroups: cached });
+  },
+  onStoryPublishLanded() {
+    this.setData({ storyPublishPulse: (this.data.storyPublishPulse || 0) + 1 });
+  },
+  onStoryDeleted() {
+    const cached = stories.cached();
+    if (cached) this.setData({ storyGroups: cached });
+  },
+  onStoryAuthorTap(event) {
+    const accountId = event && event.detail && event.detail.accountId;
+    if (!accountId) return;
+    this.closeStoryViewer();
+    wx.navigateTo({ url: `/pages/profile/index?accountId=${encodeURIComponent(accountId)}` });
   },
 });

@@ -20,6 +20,7 @@ const {
   resolveBookmarkFolderId,
   createBookmarkFolders,
 } = require('./bookmark-folders');
+const { STORY_ACTIONS, STORY_CODES, createStories } = require('./stories');
 const { joinDateFields } = require('./profile-join-date');
 const { isNewsId, newsView } = require('./news-adapter');
 const { NEWS_CODES } = require('./world-news');
@@ -31,7 +32,7 @@ const tableFor = (id, table) => isNewsId(id) ? table.replace(/^square_/, 'news_'
 
 const SQUARE_ACTIONS = ['getSquareOwnStats', 'listSquarePosts', 'listSquareAlbum', 'getSquarePost', 'publishSquarePost', 'setSquareReaction', 'listSquareReplies', 'listSquareReplyChildren', 'setSquareCommentState', 'publishSquareReply', 'processSquareAIReply', 'deleteSquarePost', 'reportSquarePost', 'deleteSquareReply', 'reportSquareReply', 'optimizeSquareContent'];
 const REPORT_REASONS = ['spam', 'illegal', 'sexual', 'abuse', 'other'];
-SQUARE_ACTIONS.push('listSquareOwnReplies', 'getSquareReplyContext', 'getSquarePublication');
+SQUARE_ACTIONS.push('listSquareOwnReplies', 'getSquareReplyContext', 'getSquarePublication', 'prepareSquareVideo', 'getSquareVideoPreparation');
 SQUARE_ACTIONS.push('listSquareLikedPosts', 'listSquareBookmarkedPosts', 'editSquarePost');
 const DECLARATIONS = ['none', 'ai', 'opinion', 'repost', 'fiction', 'marketing'];
 const SQUARE_CODES = ['INVALID_POST', 'POST_NOT_FOUND', 'CONTENT_REJECTED', 'CONTENT_CHECK_UNAVAILABLE', 'REQUEST_CONFLICT', 'INVALID_IMAGES', 'IMAGE_UPLOAD_UNAVAILABLE', ...POLISH_CODES];
@@ -40,8 +41,8 @@ SQUARE_CODES.push('QUOTE_UNAVAILABLE');
 SQUARE_CODES.push('INVALID_MEDIA', 'VIDEO_UPLOAD_UNAVAILABLE', ...Object.keys(VIDEO_ERRORS));
 SQUARE_ACTIONS.push('setSquareProfilePin');
 SQUARE_ACTIONS.push('getSquarePublicProfile', 'getSquarePublicAccountInfo', 'reportSquareUser');
-SQUARE_ACTIONS.push('listNewsPosts', 'translateNews', 'listSquareVideos', ...FOLDER_ACTIONS);
-SQUARE_CODES.push(...NEWS_CODES, ...TRANSLATION_CODES, ...FOLDER_CODES);
+SQUARE_ACTIONS.push('listNewsPosts', 'translateNews', 'listSquareVideos', ...FOLDER_ACTIONS, ...STORY_ACTIONS);
+SQUARE_CODES.push(...NEWS_CODES, ...TRANSLATION_CODES, ...FOLDER_CODES, ...STORY_CODES);
 SQUARE_ACTIONS.push(searchModule.ACTION, ...followsModule.ACTIONS);
 SQUARE_CODES.push(...searchModule.CODES);
 SQUARE_CODES.push(...followsModule.CODES);
@@ -247,6 +248,21 @@ function createSquareService(db, options = {}) {
   const follows = followsModule.createFollows(db, { active, fail, profileOwner, recheckProfile, present });
   const history = createReplyHistory(db, { active, fail, postId, commentId, getPost, getComment, presentComments, profilesFor, excludeBlockedPosts });
   const bookmarkFolders = createBookmarkFolders(db, { active, excludeBlockedPosts });
+  const videoReceipt = (id, index, fileID, source = posts) => source.doc('v_' + hash(JSON.stringify([id, index, fileID])).slice(0, 40));
+  const stories = createStories(db, {
+    active,
+    author,
+    profilesFor,
+    excludeBlockedPosts,
+    readFollowEdges: (viewer, accountIds) => followsModule.readEdges(db, viewer, accountIds),
+    imageFiles,
+    checkText: (content, _user, identity) => checked(content, identity),
+    postMedia, videoReceipt,
+    publishImages: async (sources, userId, storyId, identity) => {
+      if (!options.processSquareImages) return sources;
+      return options.processSquareImages(sources, { userId, postId: storyId, identity });
+    },
+  });
   return async function square(action, event, user, identity) {
     // 仅复用本次可信身份查询的资料，不跨请求缓存认证或账号状态。
     if (user) profileReads.set(user._id, Promise.resolve(author(user)));
@@ -415,6 +431,7 @@ function createSquareService(db, options = {}) {
       return { items, hasMore, nextCursor };
     }
     if (FOLDER_ACTIONS.includes(action)) return bookmarkFolders(action, event, user);
+    if (STORY_ACTIONS.includes(action)) return stories(action, event, user, identity);
     if (action === 'listSquareBookmarkedPosts') {
       const cursor = event.cursor === undefined ? '' : event.cursor;
       if (typeof cursor !== 'string' || (cursor && !/^\d{16}_p_[a-f0-9]{40}$/.test(cursor))) fail('INVALID_POST', '分页参数不正确');
@@ -470,6 +487,26 @@ function createSquareService(db, options = {}) {
         .filter(row => row.bookmarked)
         .map(row => ({ ...row, bookmarkSortKey: savedKeys.get(row._id) }));
       return { items, hasMore, nextCursor };
+    }
+    // Staging documents have a separate ID prefix and never enter published feeds.
+    if (action === 'prepareSquareVideo' || action === 'getSquareVideoPreparation') {
+      const token = requestId(event.requestId);
+      const id = event.scope === 'story' ? `st_${hash(`${user._id}:story:${token}`).slice(0, 40)}` : squarePostId(user._id, token);
+      if (event.scope === 'story' && event.index !== 0) fail('INVALID_STORY', '一次只能发布一段快拍视频');
+      const index = event.index;
+      const [item] = postMedia([event.media], user, identity);
+      if (item.type !== 'video' || !Number.isInteger(index) || index < 0 || index > 2) fail('INVALID_MEDIA', '视频位置无效');
+      if ((await posts.doc(id).get()).data?.status === 'published') return { ready: true };
+      const ref = videoReceipt(id, index, item.fileID);
+      const receipt = (await ref.get()).data;
+      const ready = receipt?.status === 'video_prepared' && receipt.authorId === user._id;
+      if (action === 'getSquareVideoPreparation') return { ready };
+      if (!ready) {
+        const video = await options.processSquareVideo(item.fileID, { userId: user._id, postId: id, identity, index });
+        if (!video?.fileID?.startsWith(`cloud://${identity.env}.`)) fail('VIDEO_UPLOAD_UNAVAILABLE', '视频保存未确认');
+        await ref.set({ data: { status: 'video_prepared', authorId: user._id, video, createdAt: db.serverDate() } });
+      }
+      return {};
     }
     if (action === 'getSquarePublication') {
       const id = squarePostId(user._id, requestId(event.requestId));
@@ -814,7 +851,9 @@ function createSquareService(db, options = {}) {
           }
           if (!options.processSquareVideo) fail('VIDEO_UPLOAD_UNAVAILABLE', '视频发布服务尚未更新，请重新部署 userService');
           try {
-            const video = await options.processSquareVideo(item.fileID, { ...context, index, deadline });
+            const prepared = event.preparedVideos === true && (await videoReceipt(id, index, item.fileID).get()).data;
+            if (event.preparedVideos === true && (!prepared || prepared.status !== 'video_prepared' || prepared.authorId !== user._id)) fail('VIDEO_UPLOAD_UNAVAILABLE', '视频准备未完成，请重试');
+            const video = prepared ? prepared.video : await options.processSquareVideo(item.fileID, { ...context, index, deadline });
             const [poster] = item.poster ? await options.processSquareImages([item.poster], context) : [];
             const prefix = `cloud://${identity.env}.`;
             if (!video || !video.fileID?.startsWith(prefix) || (item.poster && !poster?.startsWith(prefix))) fail('VIDEO_UPLOAD_UNAVAILABLE', '视频保存未确认，请重试');
@@ -850,6 +889,11 @@ function createSquareService(db, options = {}) {
             ...(target ? { rootId, replyToId: target._id, replyToAuthorId: latestTarget.authorId, ancestorIds: [...(latestTarget.ancestorIds || []), latestTarget._id] } : {}) }
             : { likeCount: 0, bookmarkCount: 0, replyCount: 0, repostCount: 0, quoteCount: 0, quoteVersion: 0, images, imageSources: sources, hasImages: images.length > 0, declaration,
               ...(media.length ? { media, mediaSources } : {}), ...(quoteId ? { quotePostId: quoteId } : {}) }) } });
+        if (event.preparedVideos === true) {
+          for (const [index, item] of mediaSources.entries()) {
+            if (item.type === 'video') await videoReceipt(id, index, item.fileID, transaction.collection('square_posts')).remove();
+          }
+        }
         if (parentRef) await parentRef.update({ data: { replyCount: (latestParent.replyCount || 0) + 1 } });
         if (root) await transaction.collection(tableFor(parentId, 'square_replies')).doc(rootId).update({ data: { replyCount: (root.replyCount || 0) + 1 } });
         if (latestQuote) await transaction.collection('square_posts').doc(quoteId).update({ data: { quoteCount: (latestQuote.quoteCount || 0) + 1, quoteVersion: (latestQuote.quoteVersion || 0) + 1 } });
