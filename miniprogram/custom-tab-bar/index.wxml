@@ -1,14 +1,18 @@
 <import src="./nav-glass.wxml" />
-<view wx:if="{{!authBlocked && !commentsOpen && !composerOpen}}" class="tab-bar-viewport {{previewBlur >= 0 ? 'is-preview' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}" aria-hidden="{{previewBlur >= 0}}">
-  <view class="tab-dock">
+<view class="tab-bar-viewport {{previewBlur >= 0 ? 'is-preview' : ''}} {{authBlocked || commentsOpen || composerOpen ? 'is-dock-hidden' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}"
+  aria-hidden="{{previewBlur >= 0 || authBlocked || commentsOpen || composerOpen}}">
+  <view class="tab-dock {{webglActive ? 'lab-texture-mode' : ''}}">
     <view class="tab-dock-scale {{compact ? 'is-compact' : ''}} {{dockScrollMotion ? 'dock-scroll-motion' : ''}} {{dockHandoff ? (indicatorAnimating ? (indicatorVariant ? 'dock-grow-a' : 'dock-grow-b') : 'dock-handoff') : ''}}"
-      style="--tab-dock-from: {{dockScaleFrom}}; --tab-dock-delay: {{indicatorDelay}}ms; {{dockGlassStyle}}">
-      <view class="tab-bar nav-glass {{glassPress === 'tabs' ? 'is-glass-pressed' : ''}}">
-        <template is="dock-glass-surface" />
-        <view class="tab-indicator-layer" aria-hidden="true">
+      style="--tab-dock-from: {{dockScaleFrom}}; --tab-dock-delay: {{indicatorDelay}}ms; {{dockGlassStyle}} {{labBackdropStyle}}">
+      <view class="tab-bar nav-glass {{!webglActive && glassPress === 'tabs' ? 'is-glass-pressed' : ''}} {{dockPressExpanded ? 'lab-dock-pressed' : ''}} {{dockTracksLens ? 'lab-dock-lift' : ''}}"
+        style="--lab-press-scale:{{dockLiftScale}}; --lab-press-rise:{{dockPressRiseMs}}ms; --lab-press-release:{{dockPressReleaseMs}}ms;">
+        <view class="nav-glass-surface dock-glass-surface dock-glass-outline" style="{{backdropClipStyle}}" aria-hidden="true"></view>
+        <canvas wx:if="{{canvasMounted}}" id="dock-webgl" type="webgl" aria-hidden="true"
+          class="lab-gl-canvas {{webglActive ? 'lab-gl-visible' : ''}}" />
+        <view wx:if="{{!webglActive}}" class="tab-indicator-layer" aria-hidden="true">
           <view class="tab-indicator-track">
             <view class="tab-indicator {{indicatorAnimating ? (indicatorVariant ? 'slide-a' : 'slide-b') : ''}}" style="opacity: {{selected >= 0 ? 1 : 0}}; width: {{100 / dockSlotCount}}%; --tab-slide-position: {{indicatorPosition}}%; --tab-slide-scale: {{indicatorScale}}; --tab-slide-to: {{indicatorTo}}%; --tab-slide-duration: {{indicatorDuration}}ms; --tab-slide-delay: {{indicatorDelay}}ms; {{indicatorMotionStyle}}">
-              <view class="tab-indicator-glass {{glassPress === 'tabs' && glassPressedIndex === selected ? 'is-lens-pressed' : ''}}">
+              <view class="tab-indicator-glass {{dockLensExpanded ? 'lab-lens-expanded' : ''}} {{glassPress === 'tabs' && glassPressedIndex === selected ? 'is-lens-pressed' : ''}}">
                 <view class="tab-indicator-refraction"></view>
                 <view class="tab-indicator-tint"></view>
                 <view class="tab-indicator-shine"></view>
@@ -19,12 +23,12 @@
         <view class="tab-items">
           <block wx:for="{{items}}" wx:key="path">
             <button wx:if="{{index === publishSlot}}" class="tab-item tab-compose-button {{glassPress === 'compose' ? 'is-compose-pressed' : ''}}" data-glass="compose" bindtap="openComposer" hover-class="none" aria-label="发布广场动态"
-              bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="clearGlassPress">
+              bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="cancelGlassPress">
               <image class="tab-icon compose-icon" src="/images/tab-bar/plus.svg" mode="aspectFit" />
             </button>
             <button class="tab-item {{selected === index ? 'is-selected' : ''}}"
               data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
-              bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="clearGlassPress">
+              bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="cancelGlassPress">
               <view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view>
             </button>
           </block>

@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const { createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT } = require('../miniprogram/utils/tab-selection');
 const dockTransparency = require('../miniprogram/utils/dock-transparency');
 const dockBlur = require('../miniprogram/utils/dock-blur');
+const { createDockSession } = require('../miniprogram/custom-tab-bar/dock-session');
 const tabPosition = index => [0, 100, 300, 400][index];
 
 function fixture(options = {}) {
@@ -15,13 +16,17 @@ function fixture(options = {}) {
   const pages = [];
   const selection = options.selection || createTabSelection(options.now);
   const timers = new Map(); let timerSequence = 0;
+  const session = createDockSession(options.now);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/custom-tab-bar/index.js'), 'utf8'), {
     Component: value => { definition = value; },
     require: name => {
       if (name === '../utils/dock-transparency') return dockTransparency;
       if (name === '../utils/dock-blur') return dockBlur;
-      assert.equal(name, '../utils/tab-selection');
-      return { ...selection, DOCK_SLOT_COUNT, PUBLISH_SLOT };
+      if (name === '../utils/tab-page-layout') return require('../miniprogram/utils/tab-page-layout');
+      if (name === '../utils/tab-selection') return { ...selection, DOCK_SLOT_COUNT, PUBLISH_SLOT };
+      if (name === './dock-session') return { createDockSession, sharedDockSession: session };
+      if (name.startsWith('./')) return require(path.join(__dirname, '../miniprogram/custom-tab-bar', name));
+      throw new Error('Unexpected require: ' + name);
     },
     setTimeout: (callback, delay) => { const id = ++timerSequence; timers.set(id, { callback: () => { timers.delete(id); callback(); }, delay }); return id; },
     clearTimeout: id => timers.delete(id),
