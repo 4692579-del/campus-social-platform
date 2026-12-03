@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const { groups, sections } = require('./content');
 
 const { title, icon } = sections.account;
@@ -46,7 +47,8 @@ Page({
   },
   onLoad() {
     const pages = getCurrentPages();
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
   },
   onUnload() {
     this.prepareReturn();
@@ -81,7 +83,7 @@ Page({
     this._returning = true;
     const fallback = this._returnPage && this._returnPage.route === 'pages/search/index' ? 'search' : 'home';
     const navigate = () => wx.navigateBack({
-      fail: () => wx.switchTab({
+      fail: () => openTab({
         url: '/pages/' + fallback + '/index',
         fail: () => { this._returning = false; },
       }),

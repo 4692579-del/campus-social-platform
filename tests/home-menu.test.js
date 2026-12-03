@@ -312,7 +312,7 @@ test('隐藏时结束关注动画并关闭确认，换账号清空显示，旧�
 test('荟萃计划使用胶囊下方的导航高度，打开时隐藏底栏并在关闭后恢复侧栏', async () => {
   const f = fixture({ cachedUser: user });
   f.page.onLoad(); await f.page.onShow(); f.page.openMenu();
-  const markup = fs.readFileSync('miniprogram/pages/home/index.wxml', 'utf8');
+  const markup = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
   assert.match(markup, /<membership-sheet[^>]*top="{{navHeight}}"/);
   assert.equal(f.page.data.navHeight, f.page.data.navTop + f.page.data.navButtonHeight + 8);
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'membership' } } });
@@ -365,10 +365,10 @@ function fixture(options = {}) {
     cachedFeed: () => options.cachedFeed || null, consumePublication: () => false, list: async args => {
     feedRequests.push(args); return options.list ? options.list(args) : { items: [], hasMore: false, nextOffset: 0 };
   } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/panel.js'), 'utf8'), {
     Page: value => { definition = value; },
     setTimeout: setTimer, clearTimeout: clearTimer,
-    require: name => name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
+    require: name => name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
     wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: key => options[key],
       ...(options.nextTick ? { nextTick: options.nextTick } : {}),
       navigateTo: value => { routes.push(value.url); navigation.push(value); }, switchTab: value => routes.push(value.url),
@@ -376,7 +376,7 @@ function fixture(options = {}) {
   });
   const page = { ...definition, data: structuredClone(definition.data),
     selectComponent: () => ({ setState: state => brandStates.push(state) }),
-    setData(value, callback) { applyPageData(this.data, value); if (callback) callback(); }, getTabBar: () => ({ setData: value => Object.assign(bar, value) }) };
+    setData(value, callback) { applyPageData(this.data, value); if (callback) callback(); }, getShellDock: () => ({ setData: value => Object.assign(bar, value) }) };
   return { page, square, routes, navigation, toasts, modals, requests, feedRequests, bar, timers, delays, brandStates,
     runTimer(delay) { const entry = [...delays].find(([, ms]) => ms === delay); assert.ok(entry, '缺少指定时长计时器：' + delay); const fn = timers.get(entry[0]); clearTimer(entry[0]); fn(); },
   };
@@ -403,13 +403,13 @@ test('首页滚动同步收起标题栏和缩小底栏，返回及打开发布�
 test('原生标签切换过程中，首页迟到的导航同步不覆盖目标索引和已恢复的底栏尺寸', () => {
   const f = fixture();
   const bar = { _switching: true, data: { selected: 3, compact: false }, setData(values) { Object.assign(this.data, values); } };
-  f.page.getTabBar = () => bar;
+  f.page.getShellDock = () => bar;
   f.page.data.chromeCompact = true; f.page.syncNavigation();
   assert.equal(bar.data.selected, 3); assert.equal(bar.data.compact, false);
 });
 
 test('顶部Cui通过原生动画回到当前列表顶部，重复使用保留动态和图片且不查询云端', () => {
-  const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8');
+  const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/panel.wxml'), 'utf8');
   assert.match(template, /scroll-into-view="{{topTargets\[tab\.key\]}}" scroll-with-animation\s*\n/);
   const post = { _id: 'normal', content: '图文动态', images: ['cloud://test/photo.jpg'], author: { nickname: '同学' } };
   const f = fixture({ cachedUser: user, cachedFeed: { items: [post], hasMore: false, nextOffset: 1 } });
@@ -555,7 +555,7 @@ test('首页依次显示广场、校园圈和关注，标签重复点击不打�
   f.page.onAvatarError();
   assert.equal(f.page.data.avatarFailed, true);
   assert.deepEqual(Array.from(f.page.data.tabs, tab => tab.key), ['square', 'campus', 'following']);
-  assert.doesNotMatch(fs.readFileSync('miniprogram/pages/home/index.wxml', 'utf8'), /tab-dropdown|home-tab-arrow/);
+  assert.doesNotMatch(fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8'), /tab-dropdown|home-tab-arrow/);
   const calls = f.feedRequests.length;
   await tapTab(f.page, 'following'); await tapTab(f.page, 'following');
   assert.equal(f.page.data.activeTab, 'following');
@@ -573,57 +573,31 @@ test('首页依次显示广场、校园圈和关注，标签重复点击不打�
   assert.equal(f.bar.menuOpen, false);
 });
 
-test('三个板块往返切换在同一帧提交内容位置和蓝条，保留已有动态', async () => {
+test('三个板块往返切换在同一帧提交内容位置与白色胶囊索引，保留已有动态', async () => {
   const feed = { items: [{ _id: 'retained', content: '已有动态', author: { nickname: '同学' } }], hasMore: false, nextOffset: 1 };
   const f = fixture({ cachedFeed: feed, list: () => feed }); f.page.onLoad();
   const changes = [], setData = f.page.setData.bind(f.page);
   f.page.setData = value => { if ('activeTab' in value) changes.push(value); setData(value); };
-  const original = f.page.tabIndicatorState('square');
-  for (const [key, direction] of [['campus', 'right'], ['following', 'right'], ['campus', 'left'], ['square', 'left']]) {
+  for (const key of ['campus', 'following', 'campus', 'square']) {
     await tapTab(f.page, key);
     const state = changes.at(-1);
     assert.equal(state.activeTab, key);
-    assert.equal(state.tabIndicatorDirection, direction);
-    assert.equal(state.tabIndicatorLeft, f.page.tabIndicatorState(key).tabIndicatorLeft);
-    assert.equal(state.tabIndicatorWidth, f.page.tabIndicatorState(key).tabIndicatorWidth);
-    assert.equal(f.page.data.posts[0]._id, 'retained');
     assert.equal(state.activeTabIndex, ['square', 'campus', 'following'].indexOf(key));
+    assert.equal(f.page.data.posts[0]._id, 'retained');
   }
-  assert.equal(f.page.data.tabIndicatorLeft, original.tabIndicatorLeft);
-  assert.equal(f.page.data.tabIndicatorWidth, original.tabIndicatorWidth);
+  assert.equal(f.page.data.activeTabIndex, 0);
   assert.equal(changes.length, 4);
   await Promise.resolve();
 });
 
-test('蓝条按文字和展开图标的总宽度居中，过期测量不回写', () => {
-  const f = fixture(); f.page.onLoad();
-  assert.deepEqual(Array.from(f.page.data.tabs, tab => tab.icon),
-    ['/images/home-tabs/square.svg', '/images/home-tabs/campus.svg', '/images/home-tabs/following.svg']);
-  assert.match(fs.readFileSync('miniprogram/pages/home/index.wxml', 'utf8'), /home-tab-icon-slot tab-reveal[^>]*><image[^>]*src="{{item.icon}}"/);
-  const reads = [];
-  f.page.createSelectorQuery = () => {
-    const query = { select: () => query, selectAll: () => query, boundingClientRect: () => query, exec: callback => reads.push(callback) };
-    return query;
-  };
-  f.page.measureHomeTabs(); f.page.measureHomeTabs();
-  const groups = [{ left: 12, width: 117 }, { left: 129, width: 117 }, { left: 246, width: 117 }];
-  const labels = [{ left: 49, width: 64 }, { left: 164, width: 48 }, { left: 289, width: 32 }];
-  const rects = [{ left: 12 }, groups, labels];
-  reads[0](rects); assert.equal(f.page.data.tabIndicatorLeft, 12);
-  tapTab(f.page, 'following');
-  reads[1](rects);
-  for (const [index, key] of ['square', 'campus', 'following'].entries()) {
-    const group = groups[index];
-    const { tabIndicatorLeft, tabIndicatorWidth } = f.page.tabIndicatorState(key);
-    assert.equal(tabIndicatorLeft + tabIndicatorWidth / 2, group.left - rects[0].left + group.width / 2);
-    assert.equal(tabIndicatorWidth - labels[index].width, 29);
-  }
-  assert.equal(f.page.data.tabIndicatorLeft, 262); assert.equal(f.page.data.tabIndicatorWidth, 61);
-  f.page.onResize({ size: { windowWidth: 430 } });
-  assert.ok(Math.abs(f.page.data.tabIndicatorWidth - 122 * 430 / 750) < .001);
-  const before = f.page.data.tabIndicatorLeft;
-  f.page.onHide(); reads[2](rects);
-  assert.equal(f.page.data.tabIndicatorLeft, before);
+test('首页顶部标签栏采用灰底胶囊轨道与可移动白色胶囊，不再包含蓝条或展开图标', () => {
+  const wxml = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
+  const wxss = fs.readFileSync('miniprogram/pages/home/panel.wxss', 'utf8');
+  assert.match(wxml, /class="home-tabs-track"/);
+  assert.match(wxml, /class="home-tab-pill"\s+style="transform:\s*translate3d\(\{\{activeTabIndex \* 100\}\}%, 0, 0\);"/);
+  assert.doesNotMatch(wxml, /label-indicator|home-tab-icon-slot/);
+  assert.match(wxss, /\.home-tabs\s*\{[^}]*border-radius:\s*999rpx;/);
+  assert.match(wxss, /\.home-tab-pill\s*\{[^}]*background:\s*#fff;/);
 });
 
 test('认证入口连接原有认证页，未登录头像先弹登录，其他菜单保持占位', async () => {
@@ -787,8 +761,9 @@ test('头像点击等待会话恢复后再决定进入登录页；离开首页�
 
 test('底栏最右入口为搜索，个人主页保留为独立页面，登录面板及菜单头像使用共享模板', () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json'), 'utf8'));
-  assert.equal(config.tabBar.list.at(-1).pagePath, 'pages/search/index');
-  assert.ok(!config.tabBar.list.some(tab => tab.pagePath === 'pages/profile/index'));
+  const { routes } = require('../miniprogram/shell/navigation');
+  assert.equal(routes.at(-1), '/pages/search/index');
+  assert.ok(!routes.includes('/pages/profile/index'));
   assert.ok(config.pages.includes('pages/profile/index'));
   assert.ok(config.pages.includes('pages/search/index'));
   const profile = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');

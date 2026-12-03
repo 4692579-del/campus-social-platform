@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const { nav } = require('../../utils/post-view');
 const { showGlassModal } = require('../../utils/glass-dialog');
@@ -26,7 +27,8 @@ Page({
   onLoad(options = {}) {
     nav(this);
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-    this._returnPage = pages[pages.length - 2] || null;
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage || null;
     this._from = options.from || '';
     this._authVersion = 0;
   },
@@ -58,7 +60,7 @@ Page({
   leave(fallbackToHome = false) {
     if (this._leaving) return;
     this._leaving = true;
-    const goHome = () => wx.switchTab({
+    const goHome = () => openTab({
       url: '/pages/home/index',
       fail: () => { this._leaving = false; },
     });

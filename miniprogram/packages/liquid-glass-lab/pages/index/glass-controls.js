@@ -1,5 +1,5 @@
 const { GLASS_DEFAULTS } = require('../../../../custom-tab-bar/glass-settings');
-const { HIGHLIGHT_BLUR, EDGE_WIDTH, TOP_HIGHLIGHT, BOTTOM_HIGHLIGHT } = require('../../../../custom-tab-bar/dock-texture');
+const { EDGE_WIDTH } = require('../../../../custom-tab-bar/dock-texture');
 
 // Label, initial value, minimum, maximum, and the value of one slider tick.
 const controls = {
@@ -27,11 +27,11 @@ const controls = {
     reflection: ['反光强度', GLASS_DEFAULTS.reflection, 0, 100, 1, '%'],
     bevelGlow: ['360° 玻璃壁厚光泽', GLASS_DEFAULTS.bevelGlow, 0, 200, 5, '%'],
     domeClarity: ['顶面通透提亮', GLASS_DEFAULTS.domeClarity, 0, 200, 5, '%'],
-    reflectionBlur: ['反光柔度', HIGHLIGHT_BLUR, .5, 5, .1, 'px'],
-    topHighlight: ['上侧光源亮度', TOP_HIGHLIGHT.opacity * 100, 0, 100, 1, '%'],
-    bottomHighlight: ['下侧光源亮度', BOTTOM_HIGHLIGHT.opacity * 100, 0, 100, 1, '%'],
-    topHighlightOffset: ['上侧光源偏移', TOP_HIGHLIGHT.offset, 0, 5, .1, 'px'],
-    bottomHighlightOffset: ['下侧光源偏移', -BOTTOM_HIGHLIGHT.offset, 0, 5, .1, 'px'],
+    reflectionBlur: ['反光柔度', GLASS_DEFAULTS.reflectionBlur, .5, 5, .1, 'px'],
+    topHighlight: ['上侧光源亮度', GLASS_DEFAULTS.topHighlight, 0, 100, 1, '%'],
+    bottomHighlight: ['下侧光源亮度', GLASS_DEFAULTS.bottomHighlight, 0, 100, 1, '%'],
+    topHighlightOffset: ['上侧光源偏移', GLASS_DEFAULTS.topHighlightOffset, 0, 5, .1, 'px'],
+    bottomHighlightOffset: ['下侧光源偏移', GLASS_DEFAULTS.bottomHighlightOffset, 0, 5, .1, 'px'],
     straightHighlight: ['上下直边反光保留量', GLASS_DEFAULTS.straightHighlight, 0, 100, 1, '%'],
   },
   '内胶囊 · 灰边与阴影': {

@@ -1,3 +1,4 @@
+const { openTab } = require('../shell/navigation');
 const users = require('../services/user');
 const browsingHistory = require('../services/browsing-history');
 const square = require('../services/square');
@@ -181,6 +182,6 @@ module.exports = { methods: {
     this._returningHome = true;
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [], previous = pages[pages.length - 2];
     if (previous && previous.route === 'pages/home/index' && typeof previous.prepareMenuReturn === 'function') previous.prepareMenuReturn();
-    wx.navigateBack({ delta: 1, fail: () => wx.switchTab({ url: '/pages/home/index', fail: () => { this._returningHome = false; } }) });
+    wx.navigateBack({ delta: 1, fail: () => openTab({ url: '/pages/home/index', fail: () => { this._returningHome = false; } }) });
   },
 } };

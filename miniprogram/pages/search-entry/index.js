@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const history = require('../../services/search-history');
 const { normalize, resultUrl } = require('../../utils/search-query');
@@ -105,7 +106,7 @@ Page({
     if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
     wx.navigateBack({ fail: () => {
       if (this._navigation !== request || this._unloaded) return;
-      wx.switchTab({ url: '/pages/search/index', fail: () => {
+      openTab({ url: '/pages/search/index', fail: () => {
         if (this._navigation === request && !this._unloaded) {
           this._navigation = null;
           wx.showToast({ title: '返回搜索页失败，请重试', icon: 'none' });

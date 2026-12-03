@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const publishQueue = require('../../services/publish-queue');
 const AVATAR_MIN_CROP_EDGE = 256;
@@ -200,11 +201,11 @@ Page({
       tempCoverPath,
       coverExt,
     });
-    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) });
+    wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
   },
   cancel() {
     if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
-    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) });
+    wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
   },
-  backToProfile() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },
+  backToProfile() { wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) }); },
 });

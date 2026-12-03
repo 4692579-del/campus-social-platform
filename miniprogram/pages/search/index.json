@@ -6,9 +6,10 @@
   "navigationStyle": "custom",
   "disableScroll": true,
   "usingComponents": {
-    "membership-sheet": "/components/membership-sheet/index",
-    "search-box": "/components/search-box/index",
-    "cui-refresh": "/components/cui-refresh/index",
-    "orbit-stars": "/components/orbit-stars/index"
+    "shell-dock": "/custom-tab-bar/index",
+    "home-panel": "/pages/home/panel",
+    "inbox-panel": "/pages/inbox/panel",
+    "messages-panel": "/pages/messages/panel",
+    "search-panel": "/pages/search/panel"
   }
 }

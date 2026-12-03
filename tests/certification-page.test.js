@@ -55,7 +55,7 @@ function fixture({ signedIn = user(), cachedUser = null, cachedCertification = n
     },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/certification/index.js'), 'utf8'), {
-    Page: value => { definition = value; }, require: name => name === './schools' ? schools : service,
+    Page: value => { definition = value; }, require: name => name.endsWith('/shell/navigation') ? { openTab: options => tabCalls.push(options) } : name === './schools' ? schools : service,
     getCurrentPages: () => [...previousPages, page],
     wx: {
       chooseMedia(options) {

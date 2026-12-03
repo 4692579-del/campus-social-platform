@@ -1,0 +1,5 @@
+<view class="shell-content" wx:if="{{visited[0]}}" hidden="{{active !== 0}}"><home-panel shell-active="{{active === 0}}" id="panel-0" bind:panelready="panelReady" /></view>
+<view class="shell-content" wx:if="{{visited[1]}}" hidden="{{active !== 1}}"><inbox-panel shell-active="{{active === 1}}" id="panel-1" bind:panelready="panelReady" /></view>
+<view class="shell-content" wx:if="{{visited[2]}}" hidden="{{active !== 2}}"><messages-panel shell-active="{{active === 2}}" id="panel-2" bind:panelready="panelReady" /></view>
+<view class="shell-content" wx:if="{{visited[3]}}" hidden="{{active !== 3}}"><search-panel shell-active="{{active === 3}}" id="panel-3" bind:panelready="panelReady" /></view>
+<shell-dock initial-index="{{entry}}" id="shell-dock" bind:tabselect="selectFromDock" bind:expanddock="expandDock" bind:compose="compose" bind:closemenu="closeMenu" />

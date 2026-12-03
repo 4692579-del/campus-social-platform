@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const browsingHistory = require('../../services/browsing-history');
 const square = require('../../services/square');
@@ -19,7 +20,8 @@ Page({
   onLoad(options = {}) {
     nav(this);
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
     if (!/^[pn]_[a-f0-9]{40}$/.test(options.id || '')) {
       this.setData({ unavailable: true });
       return;
@@ -165,7 +167,7 @@ Page({
     if (this._returning) return;
     this._returning = true;
     this.prepareReturn();
-    const leave = () => wx.navigateBack({ fail: () => wx.switchTab({ url: this.data.isNews ? '/pages/search/index' : '/pages/home/index', fail: () => { this._returning = false; } }) });
+    const leave = () => wx.navigateBack({ fail: () => openTab({ url: this.data.isNews ? '/pages/search/index' : '/pages/home/index', fail: () => { this._returning = false; } }) });
     if (typeof wx.nextTick === 'function') wx.nextTick(leave);
     else leave();
   },

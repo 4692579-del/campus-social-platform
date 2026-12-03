@@ -1,6 +1,6 @@
 const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('./tab-page-layout');
 
-// 仍是独立原生 Page；统一视窗与首页一致，避免切页时创建/移除系统导航栏。
+// 占位内容模块与搜索模块共用顶部测量和底栏状态同步。
 module.exports = function secondaryTabPage(index, extra = {}) {
   return {
     ...extra,
@@ -19,7 +19,7 @@ module.exports = function secondaryTabPage(index, extra = {}) {
       patchState(this, layout);
     },
     syncNavigation() {
-      const bar = typeof this.getTabBar === 'function' && this.getTabBar();
+      const bar = typeof this.getShellDock === 'function' && this.getShellDock();
       if (!bar || this._unloaded || this._visible === false) return;
       const values = { compact: false, menuOpen: false, authBlocked: false, commentsOpen: false, composerOpen: false };
       if (typeof bar.syncFromPage === 'function') bar.syncFromPage(index, values);

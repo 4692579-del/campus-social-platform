@@ -42,7 +42,7 @@ function login(page) {
   return false;
 }
 function syncCommentsTabBar(page) {
-  const bar = typeof page.getTabBar === 'function' && page.getTabBar();
+  const bar = page.getShellDock ? page.getShellDock() : page.getTabBar?.();
   if (bar) bar.setData({ commentsOpen: Boolean(page.data.commentPostId) });
 }
 function sync(page, id, removed = false) {

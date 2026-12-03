@@ -7,9 +7,9 @@ const INSET_RPX = 10;
 const ICON_RPX = 44;
 const EDGE_WIDTH = .65;
 // Inset white box shadows and the masked border in custom-tab-bar/index.wxss.
-const HIGHLIGHT_BLUR = 1.4;
-const TOP_HIGHLIGHT = { offset: 1.4, opacity: .94 };
-const BOTTOM_HIGHLIGHT = { offset: -1.4, opacity: .88 };
+const HIGHLIGHT_BLUR = .85;
+const TOP_HIGHLIGHT = { offset: .85, opacity: .94 };
+const BOTTOM_HIGHLIGHT = { offset: -.85, opacity: .88 };
 const SIDE_STOPS = [[0, .155], [8, .125], [20, .078], [36, .028], [52, 0]];
 const EDGE_STOPS = [[0, .042], [.5, .05], [1, .068]];
 const INSET_SHADOW_COLOR = [18, 28, 48];

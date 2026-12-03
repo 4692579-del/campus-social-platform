@@ -1,2 +1,1 @@
-const secondaryTabPage = require('../../utils/secondary-tab-page');
-Page(secondaryTabPage(1));
+Page(require('../../shell/page')(1));

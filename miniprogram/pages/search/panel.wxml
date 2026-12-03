@@ -1,0 +1,133 @@
+<import src="../../templates/account-avatar.wxml" />
+<import src="../../templates/account-menu.wxml" />
+<import src="../../templates/post-popover.wxml" />
+<wxs module="discovery" src="./discovery-motion.wxs" />
+<view class="search-shell {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}">
+<view class="tab-secondary-page" prop="{{ {active:searchActive, compact:chromeCompact, menu:!!postPopover} }}" change:prop="{{discovery.sync}}">
+  <view class="tab-page-header" style="height: {{navHeight}}px;">
+    <template is="account-avatar" data="{{navTop: navTop, navButtonHeight: navButtonHeight, menuOpen: menuOpen, avatarSource: avatarSource, avatarReady: avatarReady}}" />
+    <view class="tab-page-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">搜索</view>
+  </view>
+  <view class="search-page">
+    <view class="search-toolbar search-toolbar-inset" bindtap="tapSearchEntry" aria-role="button" aria-label="打开搜索">
+      <view class="search-toolbar-field"><search-box entry="{{true}}" /></view>
+    </view>
+    <view class="search-discovery-frame {{searchRefreshPhase === 'returning' ? 'is-refresh-returning' : ''}}" bindtouchstart="beginSearchPull">
+    <view wx:if="{{searchRefreshVisible}}" class="search-refresh-anchor" aria-hidden="true">
+      <cui-refresh id="search-cui" class="search-refresh-logo" bind:ready="onSearchBrandReady" />
+    </view>
+    <scroll-view class="search-discovery" scroll-y="{{!menuOpen && !postPopover && !loginSheetOpen && !authChecking}}" enhanced bounces="{{false}}"
+      refresher-enabled="{{searchActive && (boardIndex === 0 || boardIndex === hotBoardIndex) && !menuOpen && !postPopover && !loginSheetOpen && !authChecking}}"
+      refresher-triggered="{{searchRefreshing}}" refresher-threshold="{{searchRefreshThreshold}}" refresher-default-style="none" refresher-background="transparent"
+      bindrefresherpulling="pullSearch" bindrefresherrefresh="refreshSearch" bindrefresherrestore="cancelSearchPull" bindrefresherabort="cancelSearchPull"
+      bindtouchend="releaseSearchPull" bindtouchcancel="deferSearchPullCancel" show-scrollbar="{{false}}" bindscroll="{{discovery.scroll}}" bindtouchstart="{{discovery.begin}}">
+      <view class="search-discovery-content">
+        <view class="search-board-tabs {{boardIndex === 0 ? 'is-cui-board' : ''}}" role="tablist">
+          <view wx:for="{{boardTabs}}" wx:key="*this" class="board-tab {{boardIndex === index ? 'selected' : ''}}" data-index="{{index}}" catchtap="selectBoardTab" aria-role="tab" aria-selected="{{boardIndex === index}}">
+            <view class="board-tab-label">
+              <view class="board-tab-icon-slot tab-reveal" aria-hidden="true"><image class="board-tab-icon tab-reveal-content" src="/images/search-tabs/{{index === hotBoardIndex ? 'explore' : index === 0 ? 'hotboard' : 'campus'}}.svg" mode="aspectFit" /></view>
+              <text class="board-tab-text">{{item}}</text>
+              <view wx:if="{{index === hotBoardIndex && boardIndex === index}}" class="board-arrow" catchtap="togglePlatformMenu" aria-role="button" aria-label="选择热榜平台" aria-haspopup="menu" aria-expanded="{{!!postPopover && !postPopover.closing}}"><image class="board-chevron {{postPopover && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" /></view>
+            </view>
+          </view>
+          <view class="board-indicator label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
+        </view>
+        <view wx:if="{{boardsMounted}}" class="board-viewport">
+          <view class="board-panels" style="left:{{-boardIndex * 100}}%;">
+            <view class="board-panel cui-board-panel {{boardIndex === 0 ? 'is-active' : ''}}" style="min-height:{{boardIndex === 0 ? boardMinHeight : 0}}px;">
+              <view class="cui-promo-frame">
+                <block wx:if="{{cuiPromoSrc}}">
+                  <video id="cui-promo" class="cui-promo" src="{{cuiPromoSrc}}" object-fit="contain"
+                    autoplay="{{searchActive && boardIndex === 0 && !menuOpen && !loginSheetOpen && !authChecking}}" loop="{{true}}" muted="{{cuiPromoMuted}}" controls="{{false}}"
+                    show-play-btn="{{false}}" show-center-play-btn="{{false}}" show-fullscreen-btn="{{false}}"
+                    play-gesture="{{false}}" enable-progress-gesture="{{false}}" binderror="cuiPromoFailed" aria-label="Cui 宣传片" />
+                  <view class="cui-promo-link" catchtap="openCuiPromoPost" aria-role="button" aria-label="查看 Cui 官方推荐动态">
+                    <text class="cui-promo-credit">由「Cui · 萃」官方推荐</text>
+                  </view>
+                  <view class="cui-promo-sound" catchtap="toggleCuiPromoSound" aria-role="button" aria-label="{{cuiPromoMuted ? '开启声音' : '静音'}}">
+                    <image class="cui-promo-sound-icon" src="{{cuiPromoMuted ? '/images/interface/speaker-muted-white.png' : '/images/interface/speaker-on-white.png'}}" mode="aspectFit" aria-hidden="true" />
+                  </view>
+                </block>
+                <button wx:elif="{{cuiPromoError}}" class="cui-promo-retry" bindtap="loadCuiPromo">重新加载宣传片</button>
+                <text wx:elif="{{cuiPromoLoading}}" class="cui-promo-status" role="status">正在加载宣传片…</text>
+              </view>
+              <view wx:if="{{recommendations.length}}" class="cui-recommendations">
+                <view class="cui-recommendations-title" aria-role="heading">推荐关注</view>
+                <scroll-view class="cui-recommendations-scroll" scroll-x enhanced bounces="{{false}}" show-scrollbar="{{false}}" aria-label="推荐账号">
+                  <view class="cui-recommendations-track">
+                    <view wx:for="{{recommendations}}" wx:key="accountId" class="cui-recommendation">
+                      <button class="cui-recommendation-avatar" data-account-id="{{item.accountId}}" bindtap="openRecommendation" aria-label="查看{{item.nickname}}的主页" hover-class="cui-recommendation-pressed"><image src="{{item.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" aria-hidden="true" /></button>
+                      <text class="cui-recommendation-name">{{item.nickname}}</text>
+                      <button class="cui-recommendation-follow {{item.following ? 'is-following' : ''}}" data-account-id="{{item.accountId}}" bindtap="followRecommendation" disabled="{{item.following}}" aria-label="{{(item.following ? '已关注' : '关注') + item.nickname}}" hover-class="cui-recommendation-pressed">{{item.following ? '已关注' : '关注'}}</button>
+                    </view>
+                  </view>
+                </scroll-view>
+              </view>
+              <view class="cui-hotboard">
+                <view wx:if="{{cuiHotWarning}}" class="hot-warning">{{cuiHotWarning}}</view>
+                <view wx:if="{{cuiHotError}}" class="hot-error"><text class="hot-error-text">{{cuiHotError}}</text><view class="hot-retry" bindtap="loadCuiHotboard" aria-role="button">重试</view></view>
+                <view wx:if="{{cuiHotLoading && !cuiHotRows.length}}" class="hot-skeleton-list {{searchActive && boardIndex === 0 ? '' : 'is-paused'}}" role="status" aria-label="正在加载热搜">
+                  <view wx:for="{{hotSkeletons}}" wx:key="index" class="hot-item hot-skeleton-item" aria-hidden="true">
+                    <view class="hot-skeleton-rank loading-shimmer"></view>
+                    <view class="hot-skeleton-title loading-shimmer" style="width:{{item}}%;"></view>
+                  </view>
+                </view>
+                <view wx:elif="{{!cuiHotRows.length && !cuiHotError}}" class="hot-empty">今日头条暂无热搜</view>
+                <view class="hot-list">
+                  <view wx:for="{{cuiHotRows}}" wx:key="rank" class="hot-row {{cuiHotRevealFrom >= 0 && index >= cuiHotRevealFrom ? 'is-revealing' : ''}}">
+                    <view class="hot-row-clip"><view class="hot-item" data-rank="{{item.rank}}" bindtap="searchHotword" aria-role="button"><text class="hot-rank {{item.rank <= 3 ? 'is-top rank-' + item.rank : ''}}">{{item.rank}}</text><text class="hot-title">{{item.title}}</text></view></view>
+                  </view>
+                </view>
+                <view wx:if="{{cuiHotHasMore || cuiHotRevealFrom >= 0}}" class="hot-row {{cuiHotHasMore ? '' : 'is-finishing'}}">
+                  <view class="hot-row-clip"><view class="hot-more" bindtap="showMoreCuiHotwords" aria-role="button" aria-hidden="{{!cuiHotHasMore}}" aria-disabled="{{!cuiHotHasMore}}">显示更多<image class="hot-more-icon" src="/images/interface/chevron-down-muted.svg" /></view></view>
+                </view>
+              </view>
+            </view>
+            <view class="board-panel {{boardIndex === 1 ? 'is-active' : ''}}" style="min-height:{{boardIndex === 1 ? boardMinHeight : 0}}px;"></view>
+            <view class="board-panel global-trends-panel {{boardIndex === hotBoardIndex ? 'is-active' : ''}}" style="min-height:{{boardIndex === hotBoardIndex ? boardMinHeight : 0}}px;">
+              <view class="global-trends-banner {{searchActive && boardIndex === hotBoardIndex && !menuOpen ? 'is-animated' : ''}}">
+                <view class="global-trends-art" aria-hidden="true">
+                  <image class="global-trends-earth" src="/images/interface/global-trends-earth.jpg" mode="aspectFill" />
+                  <view class="global-trends-glow"></view>
+                  <orbit-stars class="global-trends-stars" active="{{searchActive && boardIndex === hotBoardIndex && !menuOpen}}" />
+                </view>
+                <view class="global-trends-content">
+                  <text class="global-trends-title">全球热点</text>
+                  <text class="global-trends-subtitle">最受欢迎的动态</text>
+                  <view class="global-trends-explore" catchtap="exploreHotList" aria-role="button" aria-label="探索全球新闻">探索</view>
+                </view>
+              </view>
+              <view class="hot-source">
+                {{hotPlatforms[hotType === 'weibo' ? 0 : hotType === 'zhihu' ? 1 : hotType === 'bilibili' ? 2 : 3].label}}热榜
+              </view>
+              <view wx:if="{{hotWarning}}" class="hot-warning">{{hotWarning}}</view>
+              <view wx:if="{{hotError}}" class="hot-error"><text class="hot-error-text">{{hotError}}</text><view class="hot-retry" bindtap="loadHotboard" aria-role="button">重试</view></view>
+              <view wx:if="{{hotLoading && !hotRows.length}}" class="hot-skeleton-list {{searchActive && boardIndex === hotBoardIndex ? '' : 'is-paused'}}" role="status" aria-label="正在加载热搜">
+                <view wx:for="{{hotSkeletons}}" wx:key="index" class="hot-item hot-skeleton-item" aria-hidden="true">
+                  <view class="hot-skeleton-rank loading-shimmer"></view>
+                  <view class="hot-skeleton-title loading-shimmer" style="width:{{item}}%;"></view>
+                </view>
+              </view>
+              <view wx:elif="{{!hotRows.length && !hotError}}" class="hot-empty">该平台暂无热搜</view>
+              <view class="hot-list">
+                <view wx:for="{{hotRows}}" wx:key="rank" class="hot-row {{hotRevealFrom >= 0 && index >= hotRevealFrom ? 'is-revealing' : ''}}">
+                  <view class="hot-row-clip"><view class="hot-item" data-rank="{{item.rank}}" bindtap="searchHotword" aria-role="button"><text class="hot-rank {{item.rank <= 3 ? 'is-top rank-' + item.rank : ''}}">{{item.rank}}</text><text class="hot-title">{{item.title}}</text></view></view>
+                </view>
+              </view>
+              <view wx:if="{{hotHasMore}}" class="hot-more" bindtap="showMoreHotwords" aria-role="button">显示更多<image class="hot-more-icon" src="/images/interface/chevron-down-muted.svg" /></view>
+              <view wx:elif="{{hotRows.length}}" class="hot-end">已显示全部热搜</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view slot="refresher" class="search-refresh-space" style="height:{{searchRefreshThreshold}}px;" aria-hidden="true"></view>
+    </scroll-view>
+    </view>
+  </view>
+</view>
+<template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems}}" />
+<membership-sheet wx:if="{{membershipOpen}}" top="{{navHeight}}" capsule-height="{{navButtonHeight}}" bind:close="closeMembership" />
+<view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
+<glass-dialog id="glass-dialog" />
+</view>
+<template is="post-popover" data="{{menu: postPopover, closing: postPopover.closing, options: postPopover.options, label: postPopover.label, kind: 'platform', centered: true, selectedKey: hotType}}" />

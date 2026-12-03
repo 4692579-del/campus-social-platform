@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const { describeUser } = require('../../utils/user-role');
 const { menuItems, utilityMenuItems } = require('../../utils/account-menu');
@@ -70,7 +71,7 @@ Page({
   },
   onLoad(options = {}) {
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-    this._menuSource = [...pages.slice(0, -1)].reverse().find(page => typeof page.prepareMenuReturn === 'function');
+    this._menuSource = [...pages.slice(0, -1)].reverse().map(page => page.activePanel?.() || page).find(page => typeof page.prepareMenuReturn === 'function');
     this.updateNavigationLayout();
     this._unsubPublishQueue = publishQueue.onPublished(detail => {
       if (this._unloaded) return;
@@ -603,7 +604,7 @@ Page({
     userService.logout();
     this._viewVersion = (this._viewVersion || 0) + 1;
     this.setData({ loading: false, error: '' });
-    wx.switchTab({
+    openTab({
       url: '/pages/home/index',
       fail: () => {
         if (!this._unloaded && this._visible !== false) this.setData({ error: '返回首页失败，请重试' });
@@ -700,12 +701,12 @@ Page({
     if (this._returningHome || this._unloaded) return;
     this._returningHome = true;
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-    const sourceIndex = this._menuSource ? pages.indexOf(this._menuSource) : -1;
+    const sourceIndex = this._menuSource ? pages.indexOf(this._menuSource.shell || this._menuSource) : -1;
     const prepared = this.prepareMenuSourceReturn();
     const fallbackUrl = this._menuSource?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
     const fallback = () => {
       if (this._unloaded) return;
-      wx.switchTab({ url: fallbackUrl, fail: () => {
+      openTab({ url: fallbackUrl, fail: () => {
         this._returningHome = false;
         if (!this._unloaded) wx.showToast({ title: fallbackUrl === '/pages/search/index' ? '返回搜索页失败，请重试' : '返回首页失败，请重试', icon: 'none' });
       } });
@@ -726,7 +727,7 @@ Page({
     if (this.data.isVisitor && !/^[1-9][0-9]{7}$/.test(id || '')) return;
     const ticket = typeof userService.stageProfileSearch === 'function' ? userService.stageProfileSearch(id) : null;
     this._openingSearch = true;
-    wx.switchTab({ url: '/pages/search/index', fail: () => {
+    openTab({ url: '/pages/search/index', fail: () => {
       if (typeof userService.cancelSearchEntry === 'function') userService.cancelSearchEntry(ticket);
       this._openingSearch = false;
       if (!this._unloaded && this._visible !== false) wx.showToast({ title: '搜索页打开失败，请重试', icon: 'none' });

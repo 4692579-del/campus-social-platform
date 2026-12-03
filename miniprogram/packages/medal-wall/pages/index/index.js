@@ -1,3 +1,4 @@
+const { openTab } = require('../../../../shell/navigation');
 const { MedalGLRenderer } = require('./medal-gl');
 const userService = require('../../../../services/user');
 
@@ -373,9 +374,9 @@ Page({
       return;
     }
     if (getCurrentPages().length > 1) {
-      wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) });
+      wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
       return;
     }
-    wx.switchTab({ url: '/pages/home/index' });
+    openTab({ url: '/pages/home/index' });
   },
 });

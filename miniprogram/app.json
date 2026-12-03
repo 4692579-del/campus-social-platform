@@ -48,31 +48,6 @@
     "navigationBarTitleText": "校园生活",
     "navigationBarTextStyle": "black"
   },
-  "tabBar": {
-    "custom": true,
-    "color": "#777777",
-    "selectedColor": "#4775FA",
-    "backgroundColor": "#FFFFFF",
-    "borderStyle": "white",
-    "list": [
-      {
-        "pagePath": "pages/home/index",
-        "text": "首页"
-      },
-      {
-        "pagePath": "pages/inbox/index",
-        "text": "消息"
-      },
-      {
-        "pagePath": "pages/messages/index",
-        "text": "私信"
-      },
-      {
-        "pagePath": "pages/search/index",
-        "text": "搜索"
-      }
-    ]
-  },
   "usingComponents": {
     "navigation-back": "/components/navigation-back/index",
     "navigation-header": "/components/navigation-header/index",

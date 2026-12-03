@@ -39,8 +39,8 @@
   backdrop-filter: none !important;
   border: 0.5px solid rgba(0, 0, 0, .08);
   box-shadow:
-    inset 0 1.4px 1.4px rgba(255, 255, 255, .94),
-    inset 0 -1.4px 1.4px rgba(255, 255, 255, .88),
+    inset 0 0.85px 0.85px rgba(255, 255, 255, .94),
+    inset 0 -0.85px 0.85px rgba(255, 255, 255, .88),
     inset 0 8px 12px -4px rgba(18, 28, 48, .034),
     inset 0 -3px 6px -2px rgba(18, 28, 48, .016),
     inset 6px 0 10px -4px rgba(18, 28, 48, .024),

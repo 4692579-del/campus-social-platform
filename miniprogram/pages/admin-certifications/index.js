@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const { describeApplication } = require('../../utils/certification-view');
 
@@ -63,5 +64,5 @@ Page({
   openDetail(event) {
     if (this.data.authorized) wx.navigateTo({ url: '/pages/admin-certification-detail/index?id=' + encodeURIComponent(event.currentTarget.dataset.id) });
   },
-  backToAdmin() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },
+  backToAdmin() { wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) }); },
 });

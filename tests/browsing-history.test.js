@@ -122,7 +122,7 @@ function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: i
   const square = { detail, listLikedPosts, listBookmarkedPosts, cachedPost: () => null, visiblePosts: rows => rows, isBlocked: () => false };
   const actions = Object.fromEntries(['closeComments', 'closePostPopover', 'closeUnfollowPrompt', 'startPostUpdates', 'stopPostUpdates', 'commentsUsingNativeMedia'].map(key => [key, () => {}]));
   actions.openPost = event => calls.push(event.detail.id);
-  const mods = { user: users, square, 'browsing-history': history,
+  const mods = { navigation: require('../miniprogram/shell/navigation'), user: users, square, 'browsing-history': history,
     'post-actions': actions, 'login-gate': {}, 'post-view': require('../miniprogram/utils/post-view'),
     'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'label-indicator': require('../miniprogram/utils/label-indicator'),
     'dock-transparency': require('../miniprogram/utils/dock-transparency') };
@@ -445,7 +445,7 @@ test('喜欢页按点赞时间排序，取消点赞后留在当前页直到离�
     const index = this.data.posts.findIndex(item => item._id === id);
     if (index >= 0) this.setData({ [`posts[${index}].liked`]: updated.liked, [`posts[${index}].likeCount`]: updated.likeCount });
   };
-  const mods = { user: users, square, 'browsing-history': history, 'post-actions': actions, 'login-gate': {},
+  const mods = { navigation: require('../miniprogram/shell/navigation'), user: users, square, 'browsing-history': history, 'post-actions': actions, 'login-gate': {},
     'post-view': require('../miniprogram/utils/post-view'), 'post-image-layout': require('../miniprogram/utils/post-image-layout'),
     'label-indicator': require('../miniprogram/utils/label-indicator'), 'dock-transparency': require('../miniprogram/utils/dock-transparency') };
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/history/index.js', 'utf8'), {

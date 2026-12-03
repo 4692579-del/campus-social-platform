@@ -17,8 +17,8 @@ test('搜索参数按JSON传递，包含百分号、中文和符号时不被重�
 function entryFixture() {
   let definition,entry={accountId:target},key='alice:0',pending=null;
   const routes=[],toasts=[];
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/index.js','utf8'),{
-    Page:value=>{definition=value;},require: name => name.includes('utils/post-actions') ? require('../miniprogram/utils/post-actions') : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name === './refresh' ? require('../miniprogram/pages/search/refresh') : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('services/square') ? {} : name.includes('services/hotboard')?{cached:()=>null,load:async()=>{throw new Error('此测试不联网');}}:name.includes('services/user')?{getCachedUser:()=>null,restore:async()=>null,searchSessionKey:()=>key,consumeSearchEntry:()=>{const value=entry;entry=null;return value;}}:name.includes('tab-selection')?{pendingIndex:()=>pending}:name.includes('search-query')?queryTools:()=>({data:{},onLoad(){},onShow(){this._visible=true;}}),
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js','utf8'),{
+    Page:value=>{definition=value;},require: name => name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('utils/post-actions') ? require('../miniprogram/utils/post-actions') : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name === './refresh' ? require('../miniprogram/pages/search/refresh') : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('services/square') ? {} : name.includes('services/hotboard')?{cached:()=>null,load:async()=>{throw new Error('此测试不联网');}}:name.includes('services/user')?{getCachedUser:()=>null,restore:async()=>null,searchSessionKey:()=>key,consumeSearchEntry:()=>{const value=entry;entry=null;return value;}}:name.includes('tab-selection')?{pendingIndex:()=>pending}:name.includes('search-query')?queryTools:()=>({data:{},onLoad(){},onShow(){this._visible=true;}}),
     wx:{navigateTo:args=>routes.push(args),showToast:args=>toasts.push(args.title),hideKeyboard(){}},
   });
   const page={...definition,data:structuredClone(definition.data),setData(patch){applyPageData(this.data,patch);}};
@@ -51,7 +51,7 @@ function searchEntryFixture() {
   vm.runInNewContext(fs.readFileSync('miniprogram/services/search-history.js', 'utf8'), history);
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/search-entry/index.js', 'utf8'), {
     wx, setTimeout, clearTimeout, Page: value => { definition = value; },
-    require: name => name.endsWith('services/user') ? users : name.endsWith('search-history') ? history.module.exports :
+    require: name => name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.endsWith('services/user') ? users : name.endsWith('search-history') ? history.module.exports :
       require('../miniprogram/utils/' + name.split('/').pop()),
   });
   const page = { ...definition, data: structuredClone(definition.data), setData(values, callback) {

@@ -18,7 +18,7 @@ function fixture() {
   const page = { ...definition.methods, _visible: true,
     data: { ...definition.data, activeTab: 'square', navTop: 52, navHeight: 92, brandRefreshPhase: 'idle', posts },
     interactionBlocked() { return Boolean(this.data.composerOpen || this.data.loginSheetOpen || this.data.authChecking); },
-    getTabBar: () => bar,
+    getShellDock: () => bar,
     syncNavigation() { if (bar.data.compact !== this.data.chromeCompact) bar.setData({ compact: this.data.chromeCompact }); },
     setData(values) { writes.push(values); Object.assign(this.data, values); } };
   page.configureHomeChrome(); page.resetHomeChrome(); writes.length = 0;
@@ -39,7 +39,7 @@ test('微小抖动不反复切换，向下与向上分别产生紧凑和正常�
 
 test('下滑缩小、上滑恢复；持续同向滚动不重复setData，不重写列表、图片或原生滚动位置', () => {
   const f = fixture(); f.touch(); f.scroll(4);
-  assert.equal(f.page.data.chromeSafeTop, 44); assert.equal(f.page.data.chromeHeaderHeight, 136.5);
+  assert.equal(f.page.data.chromeSafeTop, 44); assert.equal(f.page.data.chromeHeaderHeight, 150);
   assert.equal(f.page.data.chromeCompact, true); assert.equal(f.bar.data.compact, true);
   for (const top of [20, 40, 100, 180]) f.scroll(top);
   assert.equal(f.writes.length, 1); assert.equal(f.navWrites.length, 1);

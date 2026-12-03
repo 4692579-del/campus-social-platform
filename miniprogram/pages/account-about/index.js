@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 
 // 云端时间统一按中国标准时间展示，缺失时间不使用资料更新时间代替。
@@ -134,5 +135,5 @@ Page({
       complete: () => { this._copying = false; },
     });
   },
-  back() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },
+  back() { wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) }); },
 });

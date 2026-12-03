@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const schools = require('./schools');
 const { showGlassModal } = require('../../utils/glass-dialog');
@@ -63,7 +64,8 @@ Page({
   },
   onLoad() {
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
     try {
       const info = wx.getWindowInfo();
       const capsule = wx.getMenuButtonBoundingClientRect();
@@ -364,7 +366,7 @@ Page({
     this._returning = true;
     const prepared = this.prepareReturnSurface();
     const fallbackUrl = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
-    const fallback = () => wx.switchTab({ url: fallbackUrl, fail: () => {
+    const fallback = () => openTab({ url: fallbackUrl, fail: () => {
       this._returning = false;
       if (!this._unloaded) wx.showToast({ title: '返回失败，请重试', icon: 'none' });
     } });

@@ -1,10 +1,12 @@
+const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 Page({
   data: { user: null, usage: null, percentText: '', hourlyPercentText: '', hourlyResetText: '', loading: false, refreshing: false, error: '',
     navTop: 28, navButtonHeight: 32, navHeight: 72 },
   onLoad() {
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
     try {
       const info = wx.getWindowInfo(), capsule = wx.getMenuButtonBoundingClientRect();
       const status = info.statusBarHeight || 0, valid = capsule && capsule.height > 0 && capsule.top >= status;
@@ -63,7 +65,7 @@ Page({
     this._returning = true;
     const prepared = this.prepareReturn();
     const fallbackUrl = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
-    const navigate = () => wx.navigateBack({ fail: () => wx.switchTab({ url: fallbackUrl, fail: () => { this._returning = false; } }) });
+    const navigate = () => wx.navigateBack({ fail: () => openTab({ url: fallbackUrl, fail: () => { this._returning = false; } }) });
     if (prepared && typeof wx.nextTick === 'function') wx.nextTick(navigate); else navigate();
   },
 });

@@ -1,0 +1,13 @@
+{
+  "component": true,
+  "usingComponents": {
+    "membership-sheet": "/components/membership-sheet/index",
+    "cui-refresh": "/components/cui-refresh/index",
+    "square-post": "/components/square-post/index",
+    "comments-sheet": "/components/comments-sheet/index",
+    "square-composer": "/components/square-composer/index",
+    "unfollow-confirm": "/components/unfollow-confirm/index",
+    "story-tray": "/components/story-tray/index",
+    "story-viewer": "/components/story-viewer/index"
+  }
+}

@@ -302,7 +302,7 @@ function createDockHarness(options = {}) {
       if (name === '../utils/dock-transparency') return dockTransparency;
       if (name === '../utils/dock-blur') return dockBlur;
       if (name === '../utils/tab-page-layout') return tabPageLayout;
-      if (name === '../utils/tab-selection') return { ...selection, DOCK_SLOT_COUNT, PUBLISH_SLOT };
+      if (name === '../utils/tab-selection') return { ...selection, createTabSelection: () => selection, DOCK_SLOT_COUNT, PUBLISH_SLOT };
       if (name === './glass-settings') return glassSettings;
       if (name === './dock-texture') return dockTexture;
       if (name === './liquid-glass-renderer') return renderer;
@@ -331,6 +331,10 @@ function createDockHarness(options = {}) {
     const bar = {
       ...definition.methods,
       data: { ...structuredClone(definition.data), previewBlur: barOptions.previewBlur ?? -1 },
+      triggerEvent(name, detail) {
+        if (name === 'tabselect') this.selectTab(detail.index, this.data.selected);
+        if (name === 'expanddock') pages.at(-1)?.revealHomeChrome?.();
+      },
       createSelectorQuery() {
         const ops = [];
         const q = {
@@ -397,7 +401,11 @@ function createDockHarness(options = {}) {
         return glMock;
       },
       pendingCommits,
-      attach: () => definition.lifetimes.attached.call(bar),
+      attach() {
+        definition.lifetimes.attached.call(bar);
+        const index = bar.data.items.findIndex(item => item.path === '/' + pages.at(-1)?.route);
+        if (index >= 0) bar.initializeTab(index);
+      },
       ready: () => definition.lifetimes.ready.call(bar),
       show: () => definition.pageLifetimes.show.call(bar),
       hide: () => definition.pageLifetimes.hide.call(bar),
@@ -550,29 +558,15 @@ test('按压选中胶囊连续跟手拖拽：回落原位与停在加号中点�
   dockTexture.clearDockTextureCache();
 });
 
-test('拖拽胶囊跨标签松手触发真实 switchTab，已缓存目标页预绘抬起姿态并连续完成吸附回弹', async () => {
+test('拖拽松手在常驻画布完成同一条吸附动画', async () => {
   dockTexture.clearDockTextureCache();
-  const h = createDockHarness({ switchTab() {} });
+  const h = createDockHarness();
   const home = h.mountBar();
-  const search = h.mountBar();
-  const homePage = { route: 'pages/home/index', data: {}, getTabBar: () => home.bar };
-  const searchPage = { route: 'pages/search/index', data: {}, getTabBar: () => search.bar };
-
-  // 先初始化并缓存 search 底栏，再回到 home
-  h.pages[0] = searchPage;
-  search.attach();
-  search.ready();
-  await Promise.resolve();
-  await Promise.resolve();
-  search.hide();
-
-  h.pages[0] = homePage;
+  h.pages.push({ route: 'pages/home/index' });
   home.attach();
   home.ready();
   await Promise.resolve();
   await Promise.resolve();
-  home.bar.setData({ selected: 0, indicatorPosition: 0 });
-
   const slotWidth = (335 - 10) / 5;
   const startX = 20 + 5 + slotWidth * 0.5;
   const nearSearchX = startX + slotWidth * 3.8; // position ≈ 380%，靠近搜索格 (400%)
@@ -587,64 +581,13 @@ test('拖拽胶囊跨标签松手触发真实 switchTab，已缓存目标页预�
   h.advance(16);
   home.glMock.flushFrame();
 
-  const drawsBeforeRelease = search.glMock.drawCount;
   home.bar.releaseGlass({ touches: [], changedTouches: [{ identifier: 1, clientX: nearSearchX, clientY: 742 }] });
-
-  assert.deepEqual(h.routes, ['/pages/search/index']);
-  assert.equal(search.bar.data.selected, 3);
-  assert.ok(search.glMock.drawCount > drawsBeforeRelease, '切页前已向目标缓存画布预绘拖拽松手瞬间姿态');
-  assert.match(search.bar.data.backdropClipStyle, /^--lab-glass-clip:path\(evenodd,/);
-
-  // 原生切页完成并进入 search
-  home.hide();
-  h.navigation[0].success();
-  h.navigation[0].complete();
-  h.pages[0] = searchPage;
-  search.show();
-
-  assert.ok(search.glMock.rafQueue.size > 0, '目标页接管剩余弹性吸附与反光释放帧循环');
-  h.advance(500);
-  while (search.glMock.flushFrame()) h.advance(16);
-  assert.equal(search.bar.data.backdropClipStyle, '', '完全回落后恢复普通静止胶囊并清空底板挖孔');
-
-  home.detach();
-  search.detach();
-  dockTexture.clearDockTextureCache();
-});
-
-test('拖拽切页若原生 switchTab 失败则平滑回退到原页面，不残留错误选中态', async () => {
-  dockTexture.clearDockTextureCache();
-  const h = createDockHarness({ switchTab() {} });
-  const home = h.mountBar();
-  h.pages[0] = { route: 'pages/home/index', data: {}, getTabBar: () => home.bar };
-  home.attach();
-  home.ready();
-  await Promise.resolve();
-  await Promise.resolve();
-
-  const slotWidth = (335 - 10) / 5;
-  const startX = 20 + 5 + slotWidth * 0.5;
-  const targetX = startX + slotWidth * 3.9;
-
-  home.bar.pressGlass({
-    currentTarget: { dataset: { glass: 'tabs', index: 0 } },
-    touches: [{ identifier: 3, clientX: startX, clientY: 742 }],
-  });
-  h.advance(120);
-  home.bar.moveGlassPress({ touches: [{ identifier: 3, clientX: targetX, clientY: 742 }] });
-  h.advance(20);
-  home.bar.releaseGlass({ touches: [], changedTouches: [{ identifier: 3, clientX: targetX, clientY: 742 }] });
-
   assert.equal(home.bar.data.selected, 3);
-  h.navigation[0].fail();
-  h.navigation[0].complete();
-
-  assert.equal(home.bar.data.selected, 0);
-  assert.equal(home.bar._switching, false);
-  assert.deepEqual(h.toasts, ['页面打开失败，请重试']);
-
+  assert.deepEqual(h.routes, []);
+  while (home.glMock.flushFrame()) h.advance(16);
+  assert.equal(home.glMock.texUploadCount, 3);
+  assert.equal(home.bar.data.backdropClipStyle, '');
   home.detach();
-  dockTexture.clearDockTextureCache();
 });
 
 test('页面滚动 80% 缩放与底栏拖拽共存：缓冲不重传纹理、拖拽阻断惯性缩小、松手同步恢复 100%', async () => {
@@ -734,47 +677,33 @@ test('评论、发布与登录遮挡仅隐藏视口而不销毁 WebGL 画布；�
   dockTexture.clearDockTextureCache();
 });
 
-test('点击切换标签跨页面接续 740ms 液态飞行曲线，且实验页复用共享模块保持完整功能', async () => {
+test('四个入口快速切换共用画布和纹理，中断从实际绘制位置出发', async () => {
   dockTexture.clearDockTextureCache();
-  const h = createDockHarness({ switchTab() {} });
+  const h = createDockHarness();
   const home = h.mountBar();
-  h.pages[0] = { route: 'pages/home/index', data: {}, getTabBar: () => home.bar };
+  h.pages.push({ route: 'pages/messages/index' });
   home.attach();
   home.ready();
   await Promise.resolve();
   await Promise.resolve();
-
-  // 未缓存目标首次切页：源页立即启动飞行，目标页 80ms 后挂载并在当前时刻无缝接续
-  home.bar.switchTab({ currentTarget: { dataset: { index: 3 } } });
-  assert.deepEqual(h.routes, ['/pages/search/index']);
-  h.advance(80);
-  home.glMock.flushFrame();
-  const midPose = h.session.tap.read(3, PUBLISH_SLOT, h.now);
-  assert.ok(midPose.active && midPose.position > 0 && midPose.position < 400);
-  assert.ok(midPose.scaleX > 1.1 && midPose.glassMix > 0.4);
-
-  home.hide();
-  h.navigation[0].success();
-  h.navigation[0].complete();
-
-  const search = h.mountBar();
-  h.pages[0] = { route: 'pages/search/index', data: {}, getTabBar: () => search.bar };
-  search.attach();
-  search.ready();
-  search.show();
-  await Promise.resolve();
-  assert.equal(search.bar.data.webglActive, true);
-  assert.ok(search.glMock.rafQueue.size > 0, '新挂载的目标页继续执行剩余的 740ms 液态飞行');
-
-  // 飞行途中快速反向点击消息页 (index = 1)，携带当前形变平滑折返
-  h.advance(70);
-  search.glMock.flushFrame();
-  const turnPose = h.session.tap.read(3, PUBLISH_SLOT, h.now);
-  search.bar.switchTab({ currentTarget: { dataset: { index: 1 } } });
-  const reversedStart = h.session.tap.read(1, PUBLISH_SLOT, h.now);
-  assert.ok(Math.abs(reversedStart.position - turnPose.position) < 1e-6, '快速反向从当前真实坐标接续');
-  assert.ok(reversedStart.scaleX > 1.1, '快速反向保留飞行中的液态拉伸形变');
-
+  const canvas = home.bar._canvasNode;
+  const renderer = home.bar._glCanvas;
+  for (const index of [3, 0, 2, 1, 0, 3]) {
+    const displayed = home.bar._displayedTap;
+    h.advance(24); // Logic clock advances ahead of the next GL frame.
+    home.bar.switchTab({ currentTarget: { dataset: { index } } });
+    const pose = home.bar.session().tap.read(index, PUBLISH_SLOT, h.now);
+    assert.equal(pose.position, displayed.position);
+    assert.equal(pose.scaleX, displayed.scaleX);
+    assert.equal(pose.glassMix, displayed.glassMix);
+    h.advance(80);
+    home.glMock.flushFrame();
+    assert.equal(home.bar._canvasNode, canvas);
+    assert.equal(home.bar._glCanvas, renderer);
+    assert.equal(home.glMock.texUploadCount, 3);
+    assert.equal(home.bar.data.webglActive, true);
+    assert.deepEqual(h.routes, []);
+  }
   // 验证实验页脚本在共享模块架构下依然正常加载并读取最新默认参数
   let labPageDef;
   vm.runInNewContext(
@@ -790,6 +719,5 @@ test('点击切换标签跨页面接续 740ms 液态飞行曲线，且实验页�
   assert.deepEqual({ ...labPageDef.data.glassSettings }, EXPECTED_USER_PARAMS);
 
   home.detach();
-  search.detach();
   dockTexture.clearDockTextureCache();
 });

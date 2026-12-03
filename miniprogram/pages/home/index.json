@@ -8,13 +8,10 @@
   "enablePullDownRefresh": false,
   "disableScroll": true,
   "usingComponents": {
-    "membership-sheet": "/components/membership-sheet/index",
-    "cui-refresh": "/components/cui-refresh/index",
-    "square-post": "/components/square-post/index",
-    "comments-sheet": "/components/comments-sheet/index",
-    "square-composer": "/components/square-composer/index",
-    "unfollow-confirm": "/components/unfollow-confirm/index",
-    "story-tray": "/components/story-tray/index",
-    "story-viewer": "/components/story-viewer/index"
+    "shell-dock": "/custom-tab-bar/index",
+    "home-panel": "/pages/home/panel",
+    "inbox-panel": "/pages/inbox/panel",
+    "messages-panel": "/pages/messages/panel",
+    "search-panel": "/pages/search/panel"
   }
 }

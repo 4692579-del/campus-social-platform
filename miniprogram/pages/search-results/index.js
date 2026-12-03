@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const square = require('../../services/square');
 const postActions = require('../../utils/post-actions');
@@ -149,6 +150,6 @@ Page({
   },
   back() {
     if (this._returning) return; this._returning = true;
-    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/search/index', fail: () => { this._returning = false; } }) });
+    wx.navigateBack({ fail: () => openTab({ url: '/pages/search/index', fail: () => { this._returning = false; } }) });
   },
 });

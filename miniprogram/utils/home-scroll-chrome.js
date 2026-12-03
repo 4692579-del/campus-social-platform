@@ -23,7 +23,7 @@ function createDirectionTracker(initial = 0) {
 
 module.exports = {
   createDirectionTracker,
-  data: { chromeCompact: false, chromeSafeTop: 20, chromeHeaderHeight: 116.5 },
+  data: { chromeCompact: false, chromeSafeTop: 20, chromeHeaderHeight: 130 },
   methods: {
     configureHomeChrome() {
       try {
@@ -31,7 +31,7 @@ module.exports = {
         this._chromeViewportHeight = info.windowHeight || 0;
         const width = info.windowWidth || this._homeWidth || 375;
         patchState(this, { chromeSafeTop: Math.max(0, Math.min(info.statusBarHeight || 0, this.data.navTop)),
-          chromeHeaderHeight: this.data.navHeight + 89 * width / 750 });
+          chromeHeaderHeight: this.data.navHeight + 116 * width / 750 });
       } catch (error) { /* 旧客户端保留顶部安全留白。 */ }
     },
     resetHomeChrome(returning = false) {
@@ -46,7 +46,7 @@ module.exports = {
       compact = Boolean(compact);
       if (this.data.chromeCompact === compact) return;
       this.setData({ chromeCompact: compact });
-      const bar = typeof this.getTabBar === 'function' && this.getTabBar();
+      const bar = typeof this.getShellDock === 'function' && this.getShellDock();
       if (animate && typeof bar?.setDockScrollCompact === 'function') bar.setDockScrollCompact(compact);
       this.syncNavigation();
     },
@@ -99,7 +99,7 @@ module.exports = {
       }
       const compact = tracker.update(top);
       if (compact !== null && compact !== this.data.chromeCompact) {
-        const bar = typeof this.getTabBar === 'function' && this.getTabBar();
+        const bar = typeof this.getShellDock === 'function' && this.getShellDock();
         if (!bar || !bar._switching) this.setHomeChrome(compact);
       }
     },

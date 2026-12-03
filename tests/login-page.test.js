@@ -10,6 +10,7 @@ function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: 'æµ
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/login/index.js', 'utf8'), {
     Page(value) { definition = value; },
     require(name) {
+      if (name === '../../shell/navigation') return { openTab: ({ url }) => calls.push(['switchTab', url]) };
       if (name === '../../services/user') return { login: loginImpl };
       if (name === '../../utils/post-view') return { nav: page => page.setData({ navTop: 44, navButtonHeight: 32, navHeight: 84 }) };
       throw new Error('Unexpected require: ' + name);

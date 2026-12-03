@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const groups = [
   { title: '使用帮助', items: [
     { id: 'faq', title: '常见问题' },
@@ -35,7 +36,8 @@ Page({
   },
   onLoad(options) {
     const pages = getCurrentPages();
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
     const entry = groups.flatMap(group => group.items).find(item => item.id === (options && options.id));
     if (entry) this.setData({ entryTitle: entry.title });
   },
@@ -75,7 +77,7 @@ Page({
     const navigate = () => wx.navigateBack({
       fail: () => {
         if (this.data.entryTitle) wx.redirectTo({ url: '/pages/help-center/index', fail });
-        else wx.switchTab({ url: '/pages/' + fallback + '/index', fail });
+        else openTab({ url: '/pages/' + fallback + '/index', fail });
       },
     });
     if (this.prepareReturn() && typeof wx.nextTick === 'function') wx.nextTick(navigate);

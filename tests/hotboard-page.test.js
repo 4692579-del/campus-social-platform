@@ -28,8 +28,8 @@ function pageFixture(read, api = {}, pendingIndex = () => null, account = {}){
     getSessionVersion: () => 0, consumeSearchEntry: () => null, getPublicProfile: async () => null, ...account.users };
   const square = { getFollowStates: async () => [], ...account.square };
   const wx = { hideKeyboard() {}, navigateTo: value => routes.push(value.url), showToast() {}, ...api };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/index.js','utf8'),{
-    Page:value=>{definition=value;},require:name=> name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') :name === './refresh' ? refresh : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('utils/post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('services/hotboard')?hot:name.includes('services/user')?users:name.includes('tab-selection')?{pendingIndex}:name.includes('search-query')?queryTools:()=>base,
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js','utf8'),{
+    Page:value=>{definition=value;},require:name=> name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') :name === './refresh' ? refresh : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('utils/post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('services/hotboard')?hot:name.includes('services/user')?users:name.includes('tab-selection')?{pendingIndex}:name.includes('search-query')?queryTools:()=>base,
     wx,
   });
   const page={...definition,data:structuredClone(definition.data),setData(value, done){applyPageData(this.data,value);done?.();}};page.onLoad();
@@ -85,7 +85,7 @@ test('Cui热榜宣传片和词条之间展示固定账号，新登录会话可�
   assert.equal(f.page.data.recommendations[0].following, true);
   f.page.openRecommendation(event(ids[1]));
   assert.deepEqual(f.routes, ['/pages/profile/index?accountId=19090448']);
-  const markup = fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8');
+  const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
   const recommendations = markup.indexOf('class="cui-recommendations"');
   const hotboard = markup.indexOf('class="cui-hotboard"');
   const section = markup.slice(recommendations, hotboard);
@@ -110,7 +110,7 @@ test('探索标签的全球热点横幅位于榜单前，探索按钮只导航�
   assert.deepEqual(f.routes, ['/pages/global-news/index']);
   assert.equal(f.page.data.hotRows, rows);
   assert.equal(f.calls.length, requests);
-  const markup = fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8');
+  const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
   assert.match(markup, /class="global-trends-banner [^"]+"[\s\S]*?全球热点[\s\S]*?最受欢迎的动态[\s\S]*?catchtap="exploreHotList"[\s\S]*?wx:for="{{hotRows}}"/);
 });
 
@@ -209,7 +209,7 @@ test('搜索下拉刷新只重新查询当前榜单，保留已有词条并在�
   assert.equal(f.page.data.searchRefreshVisible, false);
   assert.equal(timers.size, 0);
 
-  const markup = fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8');
+  const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
   const logo = markup.indexOf('id="search-cui"');
   const scroll = markup.indexOf('<scroll-view class="search-discovery"');
   assert.ok(logo >= 0 && logo < scroll);
@@ -234,13 +234,13 @@ test('热榜完整展示原排名，预填和平台切换复用缓存',async()=>
 test('搜索侧栏打开荟萃计划时隐藏底栏，页面隐藏后清除遮挡', () => {
   const f = pageFixture();
   const bar = { data: {}, setData(patch) { Object.assign(this.data, patch); } };
-  f.page.getTabBar = () => bar;
+  f.page.getShellDock = () => bar;
   f.page.onShow();
   f.page.setData({ menuOpen: true });
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'membership' } } });
   assert.equal(f.page.data.membershipOpen, true);
   assert.equal(bar.data.authBlocked, true);
-  assert.match(fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8'), /<membership-sheet[^>]*top="{{navHeight}}"/);
+  assert.match(fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8'), /<membership-sheet[^>]*top="{{navHeight}}"/);
   f.page.onHide();
   assert.equal(f.page.data.membershipOpen, false);
   assert.equal(bar.data.authBlocked, false);
@@ -257,7 +257,7 @@ test('搜索页的侧栏使用已登录头像和统计，菜单跳转保留展�
     },
   });
   const bar = { data: {}, setData(patch) { Object.assign(this.data, patch); } };
-  f.page.getTabBar = () => bar;
+  f.page.getShellDock = () => bar;
   f.page.onShow();
   assert.equal(f.page.data.avatarSource, 'avatar');
   f.openHotboard();
@@ -318,7 +318,7 @@ test('热搜点击进入现有站内动态搜索并移除作者限定，不打�
 test('探索平台菜单在蓝条下方居中且右边对齐卡片，隐藏后丢弃迟到测量', async () => {
   const f = pageFixture();
   f.page.onShow();
-  const markup = fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8');
+  const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
   assert.match(markup, /wx:if="{{index === hotBoardIndex && boardIndex === index}}" class="board-arrow"/);
   assert.match(markup, /class="board-tab-icon-slot tab-reveal"[^>]*><image class="board-tab-icon tab-reveal-content" src="\/images\/search-tabs\/{{index === hotBoardIndex \? 'explore' : index === 0 \? 'hotboard' : 'campus'}}\.svg"/);
   let measure;
@@ -389,7 +389,7 @@ test('Cui 热榜在宣传片下读取今日头条缓存和真实排名，点击�
   assert.deepEqual(f.calls,['toutiao']);
   f.page.searchHotword({currentTarget:{dataset:{rank:12}}});
   assert.equal(queryTools.fromOptions({query:f.routes[0].split('?query=')[1]}).keyword,'仅用于自动测试的词条1');
-  const markup=fs.readFileSync('miniprogram/pages/search/index.wxml','utf8');
+  const markup=fs.readFileSync('miniprogram/pages/search/panel.wxml','utf8');
   assert.ok(markup.indexOf('class="cui-hotboard"') > markup.indexOf('id="cui-promo"'));
   assert.doesNotMatch(markup,/今日头条热搜/);
 });
@@ -440,7 +440,7 @@ test('从底栏返回搜索保留在看的标签、热榜平台和展开数量�
   f.page.onHide();
   assert.deepEqual(playback.at(-1), ['pause', 'cui-promo']);
 
-  const markup = fs.readFileSync('miniprogram/pages/search/index.wxml', 'utf8');
+  const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
   const promo = markup.match(/<view class="cui-promo-frame">\s*<block wx:if="{{cuiPromoSrc}}">([\s\S]*?)<\/block>/)[1];
   const video = promo.match(/<video\b[\s\S]*?\/>/)[0];
   assert.match(video, /autoplay="{{searchActive && boardIndex === 0 && !menuOpen && !loginSheetOpen && !authChecking}}"/);

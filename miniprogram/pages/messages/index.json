@@ -2,5 +2,12 @@
   "navigationBarTitleText": "私信",
   "navigationStyle": "custom",
   "disableScroll": true,
-  "backgroundColor": "#FFFFFF"
+  "backgroundColor": "#FFFFFF",
+  "usingComponents": {
+    "shell-dock": "/custom-tab-bar/index",
+    "home-panel": "/pages/home/panel",
+    "inbox-panel": "/pages/inbox/panel",
+    "messages-panel": "/pages/messages/panel",
+    "search-panel": "/pages/search/panel"
+  }
 }

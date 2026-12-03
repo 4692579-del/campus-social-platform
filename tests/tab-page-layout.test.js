@@ -8,8 +8,9 @@ const layout = require('../miniprogram/utils/tab-page-layout');
 test('四个原生标签页保持同样的全屏视窗、顶部计算和白色背景，不混用系统顶栏', () => {
   const root = path.join(__dirname, '../miniprogram');
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-  assert.equal(app.tabBar.custom, true);
-  for (const tab of app.tabBar.list) {
+  assert.equal(app.tabBar, undefined);
+  for (const url of require('../miniprogram/shell/navigation').routes) {
+    const tab = { pagePath: url.slice(1) };
     const config = JSON.parse(fs.readFileSync(path.join(root, tab.pagePath + '.json'), 'utf8'));
     assert.equal(config.navigationStyle, 'custom', tab.pagePath);
     assert.equal(config.disableScroll, true, tab.pagePath);
@@ -40,7 +41,7 @@ test('占位页切换只同步变化的导航状态，不重复写顶部、不�
     const definition = factory(index, { data: { keyword: '尚未提交' } });
     const bar = { data: { selected: -1, menuOpen: false, authBlocked: false, commentsOpen: false, composerOpen: false },
       setData(value) { barWrites.push(value); Object.assign(this.data, value); } };
-    const page = { ...definition, data: { ...definition.data }, getTabBar: () => bar,
+    const page = { ...definition, data: { ...definition.data }, getShellDock: () => bar,
       setData(value) { pageWrites.push(value); Object.assign(this.data, value); } };
     page.onLoad(); assert.equal(page.data.navHeight, 100);
     const count = pageWrites.length;

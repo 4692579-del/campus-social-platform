@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../utils/tab-page-layout');
 const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../utils/dock-transparency');
 const { MIN_BLUR, MAX_BLUR, DEFAULT_BLUR, clampBlur, readBlur, saveBlur } = require('../../utils/dock-blur');
@@ -43,7 +44,8 @@ Page({
   },
   onLoad() {
     const pages = getCurrentPages();
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
     this._savedBlur = readBlur(wx);
     this.updateLayout();
     this.paintSlider(this._savedBlur);
@@ -203,7 +205,7 @@ Page({
     this._returning = true;
     const prepared = this.prepareReturn();
     const fallbackUrl = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
-    const navigate = () => wx.navigateBack({ fail: () => wx.switchTab({
+    const navigate = () => wx.navigateBack({ fail: () => openTab({
       url: fallbackUrl,
       fail: () => { this._returning = false; },
     }) });

@@ -84,7 +84,7 @@ test('游客、未启用页面和过期点击不播放动画，不阻塞原点�
 });
 
 test('首页显式启用动效，模板传递局部字段；CSS动画不影响数字且支持减少动态效果', () => {
-  const home = fs.readFileSync('miniprogram/pages/home/index.wxml', 'utf8');
+  const home = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
   const template = fs.readFileSync('miniprogram/components/square-post/index.wxml', 'utf8');
   const css = fs.readFileSync('miniprogram/components/square-post/index.wxss', 'utf8');
   assert.match(home, /like-motion="{{true}}"/);

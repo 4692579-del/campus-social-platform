@@ -8,12 +8,13 @@ const { createDockWebgl } = require('./liquid-glass-renderer');
 const { backdropClip } = require('./dock-clip');
 const { DOCK_PRESS_RISE_MS, DOCK_PRESS_RELEASE_MS, lensGeometry, containsLensPoint } = require('./dock-motion');
 const { nearestTab } = require('./dock-drag');
-const { createDockSession, sharedDockSession } = require('./dock-session');
+const { createDockSession } = require('./dock-session');
 
 const TAP_SUPPRESSION_MS = 450;
 
 Component({
   properties: {
+    initialIndex: { type: Number, value: -1 },
     previewBlur: { type: Number, value: -1, observer: 'updatePreviewBlur' },
   },
   data: {
@@ -77,20 +78,16 @@ Component({
         this.preloadAtlas();
         return;
       }
-      this._session = sharedDockSession;
+      this._session = createDockSession();
+      this._selection = tabSelection.createTabSelection();
+      this.initializeTab(this.data.initialIndex);
       this.updateGlassStyle(readBlur(wx));
       this._stopObservingBlur = observeBlur(value => this.updateGlassStyle(value));
       this._indicatorVisible = true;
       this.preloadAtlas();
-      this.syncPageState();
     },
     ready() {
-      if (this.data.previewBlur >= 0) {
-        this._indicatorVisible = true;
-        this.measureCanvas(true);
-        return;
-      }
-      this.syncPageState(true);
+      if (this.data.previewBlur >= 0) this._indicatorVisible = true;
       this.measureCanvas(true);
     },
     detached() {
@@ -103,54 +100,21 @@ Component({
       if (this.data.previewBlur >= 0) return;
       this._stopObservingBlur?.();
       this.stopIndicator();
-      tabSelection.unregister(this._tabOwner, this);
     },
   },
   pageLifetimes: {
     show() {
-      if (this.data.previewBlur >= 0) {
-        this._indicatorVisible = true;
-        this.ensureCanvasHealthy();
-        return;
-      }
       this._indicatorVisible = true;
-      this._dockDeparture = null;
-      const page = this._tabPageState;
-      this._tabPageState = null;
-      if (page && tabSelection.pendingIndex() === page.index) this.syncFromPage(page.index, page.values);
-      else this.syncPageState(true);
+      this._glCanvas?.invalidate?.();
+      this.paintSelection(this.data.selected);
       this.ensureCanvasHealthy();
     },
     hide() {
-      if (this.data.previewBlur >= 0) {
-        this._indicatorVisible = false;
-        this.stopLensFrames();
-        return;
-      }
       this._indicatorVisible = false;
-      this._arrivingFlight = null;
-      this._tabPageState = null;
       this._clipCommit = null;
       this.stopLensFrames();
-      const handingOff = tabSelection.pendingIndex() !== null && tabSelection.pendingIndex() !== this._tabOwner;
-      this.clearGlassPress(0, !handingOff);
+      this.clearGlassPress();
       this.stopIndicator(false);
-      if (!handingOff && !this._session.hasActiveHandoff()) {
-        this._session.resetAll();
-        if (this._glCanvas?.isReady && this._lensLayout) {
-          const lift = this._session.lift.read();
-          const reflection = this._session.reflection.read();
-          const frame = this.readLensFrame(lift);
-          this.renderPoseImmediate(frame, lift, reflection);
-        }
-      }
-      patchState(this, {
-        dockScrollMotion: false,
-        dockTracksLens: false,
-        dockLiftScale: 1,
-        ...(handingOff ? {} : { backdropClipStyle: '' }),
-      });
-      this.clearDepartedDock();
     },
     resize() {
       if (this._glassTouch) this.cancelGlassPress();
@@ -159,10 +123,10 @@ Component({
   },
   methods: {
     clock() {
-      return (this._session || sharedDockSession).clock();
+      return this.session().clock();
     },
     session() {
-      return (this._session ||= (this.data.previewBlur >= 0 ? createDockSession() : sharedDockSession));
+      return (this._session ||= createDockSession());
     },
     preloadAtlas() {
       const cached = getCachedDockAtlas();
@@ -192,7 +156,7 @@ Component({
         this.measureCanvas(true);
         return;
       }
-      this.refreshLensFrame();
+      this.refreshLensFrame(true);
     },
     recoverLostContext() {
       if (this._recoveringContext || this._indicatorDetached) return;
@@ -329,11 +293,15 @@ Component({
       if (!this._glCanvas?.isReady || !this._lensLayout?.atlas) return false;
       const { mode, scene, style } = this.buildScene(frame, liftState, reflectionState);
       const outcome = this._glCanvas.draw(...this._lensLayout.buffer, mode, scene);
+      if (outcome.ok) this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
       if (outcome.lost) {
         patchState(this, { webglActive: false, backdropClipStyle: '' });
         return false;
       }
-      if (!outcome.ok) return false;
+      if (!outcome.ok) {
+        patchState(this, { webglActive: false, backdropClipStyle: '' });
+        return false;
+      }
       const trackingLift = Boolean(this._glassTouch?.lifted || liftState.moving || liftState.waiting || liftState.value > 0);
       const dockScale = trackingLift ? 1 + .035 * liftState.value : 1;
       const changes = {};
@@ -350,13 +318,16 @@ Component({
       const draw = () => {
         if (!this._glCanvas) return;
         const outcome = this._glCanvas.draw(...this._lensLayout.buffer, mode, scene);
+        if (outcome.ok) this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
         if (outcome.lost) {
           patchState(this, { webglActive: false, backdropClipStyle: '' });
           if (this._indicatorVisible !== false) this.recoverLostContext();
           onDraw(false, true);
           return;
         }
-        if (outcome.ok && !this.data.webglActive) {
+        if (!outcome.ok) {
+          patchState(this, { webglActive: false, backdropClipStyle: '' });
+        } else if (!this.data.webglActive) {
           this.setData({ webglActive: true });
         }
         onDraw(outcome.drawn, false);
@@ -395,6 +366,9 @@ Component({
       const shouldAnimate = this._indicatorVisible !== false && this.data.previewBlur < 0 &&
         (frame.active || liftState.moving || reflectionState.moving);
       if (forceImmediate || this._indicatorVisible === false) {
+        // Prevent an older clip callback from repainting over the handoff pose.
+        this._clipCommit = null;
+        this.stopLensFrames();
         this.renderPoseImmediate(frame, liftState, reflectionState);
       } else if (!shouldAnimate) {
         this.drawLensFrame(frame, liftState, reflectionState);
@@ -483,42 +457,20 @@ Component({
       }
     },
     setDockScrollCompact(compact) {
-      if (this._indicatorDetached || this._indicatorVisible === false || this._switching ||
+      if (this._indicatorDetached || this._indicatorVisible === false ||
           (compact && (this._glassTouch || this.session().drag.isSnapping())) ||
           compact === this.data.compact) return;
       this.setData({ compact, dockScrollMotion: true, dockHandoff: false });
     },
     expandCompactDockFromTouch() {
       if (!this.data.compact) return;
-      const pages = getCurrentPages(), page = pages[pages.length - 1];
-      if (page && !page._unloaded && page._visible !== false) {
-        if (typeof page.revealHomeChrome === 'function') {
-          page.revealHomeChrome();
-          return;
-        }
-        if (page.data?.chromeCompact && typeof page.setData === 'function') {
-          page.setData({ chromeCompact: false });
-        }
-      }
-      this.setData({ compact: false, dockScrollMotion: true, dockHandoff: false });
-    },
-    clearDepartedDock() {
-      const departure = this._dockDeparture;
-      if (!departure?.succeeded || this._indicatorVisible !== false || this._indicatorDetached) return;
-      this._dockDeparture = null;
-      const page = departure.page;
-      if (page && !page._unloaded && page.data?.chromeCompact && typeof page.setData === 'function') page.setData({ chromeCompact: false });
-      // 快速返回若已预填了下一次交接，旧页面的成功回调不能覆盖那一帧。
-      if (this.data.selected !== departure.target) return;
-      if (this.data.compact || this.data.dockHandoff || this.data.dockScaleFrom !== 1) {
-        this.setData({ compact: false, dockHandoff: false, dockScaleFrom: 1 });
-      }
+      this.triggerEvent('expanddock');
     },
     suppressDockTap() {
       return Boolean(this._glassTouch?.lifted) || this.clock() < (this._ignoreDockTapUntil || 0);
     },
     pressGlass(event) {
-      if (this.data.previewBlur >= 0 || this._indicatorDetached || this._indicatorVisible === false || this._switching ||
+      if (this.data.previewBlur >= 0 || this._indicatorDetached || this._indicatorVisible === false ||
           this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen || this.data.menuOpen) return;
       if (!event.touches || event.touches.length !== 1) {
         this.cancelGlassPress();
@@ -569,7 +521,6 @@ Component({
           return;
         }
         session.tap.reset();
-        session.clearHandoff();
         touch.lifted = true;
         touch.at = this.clock();
         patchState(this, { dockTracksLens: true, dockLiftScale: 1 + .035 * liftState.value, dockPressExpanded: true });
@@ -638,8 +589,7 @@ Component({
         this.settleDragOnCurrent(current, from);
         return false;
       }
-      this.syncPageState();
-      if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen || this._switching) {
+      if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen) {
         this.settleDragOnCurrent(current, from);
         return false;
       }
@@ -653,7 +603,8 @@ Component({
         this.settleDragOnCurrent(current, from);
         return false;
       }
-      return this.performTabNavigation(index, from);
+      this.triggerEvent('tabselect', { index });
+      return true;
     },
     settleDragOnCurrent(index, from) {
       if (index < 0) {
@@ -662,7 +613,7 @@ Component({
       }
       this.stopIndicator(false);
       this.session().settleCurrentDrag(index, this.data.publishSlot, from);
-      const { position } = tabSelection.read(index);
+      const { position } = this._selection.read(index);
       patchState(this, {
         selected: index,
         indicatorAnimating: false,
@@ -701,8 +652,8 @@ Component({
         this.setData({ indicatorAnimating: false, dockHandoff: false });
     },
     paintSelection(index, patch = {}, onPaint) {
-      if (this._indicatorDetached || !this.data.items[index]) return;
-      const state = tabSelection.read(index), key = `${index}:${state.id}${state.waiting ? ':waiting' : ''}`;
+      if (!this._selection || this._indicatorDetached || !this.data.items[index]) return;
+      const state = this._selection.read(index), key = `${index}:${state.id}${state.waiting ? ':waiting' : ''}`;
       // 交接首帧由来源底栏的尺寸决定，目标页缓存的缩小状态不能盖过它。
       if (state.waiting) patch = { ...patch, compact: false, dockScrollMotion: false };
       if (this._indicatorFlight === key) {
@@ -742,171 +693,61 @@ Component({
       }, onPaint);
       if (this._glCanvas?.isReady && this._lensLayout?.atlas) this.startLensFrames(true);
     },
-    syncFromPage(index, values, arriving = true) {
-      if (this._indicatorDetached) return;
-      if (this._tabOwner !== undefined && this._tabOwner !== index) return;
-      const pending = tabSelection.pendingIndex();
-      if (pending !== null && pending !== index) return;
-      if (this._tabOwner !== index) {
-        tabSelection.unregister(this._tabOwner, this);
-        this._tabOwner = index;
-        tabSelection.register(index, this);
+    initializeTab(index) {
+      if (this.data.selected < 0) this.paintSelection(index);
+    },
+    syncFromPage(index, values) {
+      this.initializeTab(index);
+      if (this.data.selected === index) patchState(this, values);
+    },
+    selectTab(index, previous) {
+      if (!this._selection || !this.data.items[index]) return;
+      const optical = this.data.webglActive;
+      const wasCompact = this.data.compact;
+      // Only the CSS renderer needs CSS keyframes. The optical renderer uses the drawn pose.
+      if (!optical) {
+        const id = this._selection.begin(previous, index, wasCompact);
+        this._selection.start(index, id);
       }
-      if (this._indicatorVisible === false) {
-        if (pending === index && arriving) this._tabPageState = { index, values };
-        return;
-      }
-      if (this._switching) return;
-      const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) => this.data[key] !== value));
-      const state = tabSelection.read(index);
-      if (!state.waiting || !arriving) {
-        if (arriving) {
-          tabSelection.acknowledge(index);
-          this.session().startHandoff(index, state.id);
-        }
-        this.paintSelection(index, changed);
-        return;
-      }
-      if (this._arrivingFlight === state.id) return;
-      this._arrivingFlight = state.id;
-      this.paintSelection(index, changed, () => {
-        if (this._indicatorDetached || this._arrivingFlight !== state.id) return;
-        this._arrivingFlight = null;
-        if (this._indicatorVisible === false || this._switching) return;
-        const started = tabSelection.start(index, state.id);
-        const resumedLens = this.session().startHandoff(index, state.id);
-        if (started || resumedLens || tabSelection.pendingIndex() === null) this.paintSelection(index);
-      });
-    },
-    syncPageState(arriving = false) {
-      const pages = getCurrentPages(), page = pages[pages.length - 1];
-      if (!page || !page.data || (typeof page.getTabBar === 'function' && page.getTabBar() !== this)) return;
-      const index = this.data.items.findIndex(item => item.path === `/${page.route}`);
-      if (this._tabOwner !== undefined && this._tabOwner !== index) return;
-      // 相册/相机返回时底栏可能比页面晚恢复，始终以当前页面为准。
-      const next = {
-        composerOpen: Boolean(page.data.composerOpen),
-        commentsOpen: Boolean(page.data.commentPostId),
-        authBlocked: Boolean(page.data.authChecking || page.data.loginSheetOpen || page.data.composerOpen || page.data.membershipOpen),
-        menuOpen: Boolean(page.data.menuOpen),
-        menuInstant: Boolean(page.data.menuInstant),
-        compact: ['pages/home/index', 'pages/search/index'].includes(page.route) && Boolean(page.data.chromeCompact) &&
-          !page.data.menuOpen && !page.data.commentPostId && !page.data.composerOpen && !page.data.authChecking && !page.data.loginSheetOpen && !page.data.membershipOpen,
-      };
-      // 组件 show/ready 可能比页面 onShow 早，不能用还没重置的旧滚动状态。
-      if (arriving && index >= 0 && tabSelection.read(index).scaleFrom !== undefined) next.compact = false;
-      if (index >= 0) this.syncFromPage(index, next, arriving);
-      else if (!this._switching) {
-        const changed = Object.fromEntries(Object.entries(next).filter(([key, value]) => this.data[key] !== value));
-        if (Object.keys(changed).length) this.setData(changed);
-      }
-    },
-    stopMenuTouch() {},
-    closeProfileMenu() {
-      const pages = getCurrentPages();
-      const page = pages[pages.length - 1];
-      if (page && typeof page.closeMenu === 'function') page.closeMenu();
-    },
-    openComposer() {
-      if (this.data.previewBlur >= 0 || this.suppressDockTap()) return;
-      this.syncPageState();
-      if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen || this._switching) return;
-      if (this.data.menuOpen) { this.closeProfileMenu(); return; }
-      const pages = getCurrentPages(), page = pages[pages.length - 1];
-      if (!page || !page.data || page._unloaded || page._visible === false) return;
-      if (typeof page.openComposer === 'function') { page.openComposer(); return; }
-      this._switching = true;
-      wx.switchTab({
-        url: '/pages/home/index',
-        success: () => {
-          const open = () => {
-            const currentPages = getCurrentPages(), home = currentPages[currentPages.length - 1];
-            if (home && home.route === 'pages/home/index' && !home._unloaded && home._visible !== false &&
-                typeof home.openComposer === 'function') home.openComposer();
-          };
-          if (typeof wx.nextTick === 'function') wx.nextTick(open); else open();
-        },
-        fail: () => wx.showToast({ title: '发布入口打开失败，请重试', icon: 'none' }),
-        complete: () => { this._switching = false; },
-      });
-    },
-    switchTab(event) {
-      if (this.data.previewBlur >= 0 || this._switching || this.suppressDockTap()) return;
-      this.syncPageState();
-      if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen) return;
-      if (this.data.menuOpen) { this.closeProfileMenu(); return; }
-      const index = Number(event.currentTarget.dataset.index);
-      if (!Number.isInteger(index) || !this.data.items[index] || index === this.data.selected || this._switching) return;
-      this.performTabNavigation(index, null);
-    },
-    performTabNavigation(index, dragSourceFrame = null) {
-      const previous = this.data.selected, previousCompact = this.data.compact;
-      const animationId = tabSelection.begin(previous, index, previousCompact);
       const session = this.session();
-      if (dragSourceFrame) {
-        session.beginDragSnapSwitch({
-          animationId,
-          target: index,
-          publishSlot: this.data.publishSlot,
-          from: dragSourceFrame,
-          waiting: true,
-        });
+      const lift = session.lift.read();
+      const from = this.readLensFrame(lift);
+      if (from.gesture === 'drag' || session.drag.isSnapping()) {
+        session.beginDragSnapSwitch({ target: index, publishSlot: this.data.publishSlot, from });
       } else {
         session.beginTapSwitch({
-          animationId,
-          previous,
-          target: index,
-          publishSlot: this.data.publishSlot,
-          itemCount: this.data.items.length,
-          layout: this._lensLayout,
-          waiting: true,
+          previous, target: index, publishSlot: this.data.publishSlot,
+          itemCount: this.data.items.length, layout: this._lensLayout,
+          displayed: this.data.webglActive ? this._displayedTap : null,
         });
       }
-      this._switching = true;
-      this._tabNavigationId = animationId;
-      const pages = getCurrentPages(), source = pages[pages.length - 1];
-      const departure = this._dockDeparture = { target: index, page: source, succeeded: false };
-      const rollback = () => {
-        if (this._tabNavigationId !== animationId) return false;
-        if (!tabSelection.rollback(animationId, previous)) return false;
-        session.rollbackHandoff({
-          animationId,
-          previous: Math.max(0, previous),
-          publishSlot: this.data.publishSlot,
-          itemCount: this.data.items.length,
-          layout: this._lensLayout,
-        });
-        this.paintSelection(previous, { compact: previousCompact });
-        tabSelection.prepare(index, this);
-        return true;
+      this._clipCommit = null;
+      this.stopLensFrames();
+      const values = {
+        compact: false, dockScrollMotion: wasCompact, authBlocked: false, commentsOpen: false,
+        composerOpen: false, menuOpen: false, menuInstant: true,
       };
-      const cachedTarget = tabSelection.prepare(index, this);
-      if (!cachedTarget) {
-        tabSelection.start(index, animationId, true);
-        session.startHandoff(index, animationId);
-      }
-      this.paintSelection(index, { compact: false, dockScrollMotion: false });
-      wx.switchTab({
-        url: this.data.items[index].path,
-        success: () => {
-          if (this._dockDeparture === departure) {
-            departure.succeeded = true;
-            this.clearDepartedDock();
-          }
-        },
-        fail: () => {
-          if (this._dockDeparture === departure) this._dockDeparture = null;
-          if (!rollback()) return;
-          wx.showToast({ title: '页面打开失败，请重试', icon: 'none' });
-        },
-        complete: () => {
-          if (this._tabNavigationId !== animationId) return;
-          this._tabNavigationId = null;
-          this._switching = false;
-          if (this._indicatorVisible !== false && tabSelection.pendingIndex() === this._tabOwner) this.syncPageState(true);
-        },
-      });
-      return true;
+      if (optical) {
+        this.stopIndicator(false);
+        this.setData({ ...values, selected: index, dockHandoff: false, indicatorAnimating: false,
+          indicatorPosition: (index < this.data.publishSlot ? index : index + 1) * 100 });
+        this.startLensFrames();
+      } else this.paintSelection(index, values);
+    },
+    stopMenuTouch() {},
+    closeProfileMenu() { this.triggerEvent('closemenu'); },
+    openComposer() {
+      if (this._indicatorVisible === false || this.data.previewBlur >= 0 || this.suppressDockTap() || this.data.authBlocked ||
+          this.data.commentsOpen || this.data.composerOpen) return;
+      if (this.data.menuOpen) return this.closeProfileMenu();
+      this.triggerEvent('compose');
+    },
+    switchTab(event) {
+      if (this._indicatorVisible === false || this.data.previewBlur >= 0 || this.suppressDockTap() || this.data.authBlocked ||
+          this.data.commentsOpen || this.data.composerOpen) return;
+      if (this.data.menuOpen) return this.closeProfileMenu();
+      const index = Number(event.currentTarget.dataset.index);
+      if (this.data.items[index] && index !== this.data.selected) this.triggerEvent('tabselect', { index });
     },
   },
 });

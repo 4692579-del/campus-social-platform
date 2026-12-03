@@ -1,3 +1,4 @@
+const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const square = require('../../services/square');
 const history = require('../../services/browsing-history');
@@ -75,7 +76,8 @@ Page({
     commentPostId: '', composerOpen: false, postPopover: null, loginSheetOpen: false, loginLoading: false, loginError: '' },
   onLoad() {
     const pages = getCurrentPages();
-    this._returnPage = pages[pages.length - 2];
+    const previousPage = pages[pages.length - 2];
+    this._returnPage = previousPage?.activePanel?.() || previousPage;
     this.syncSearchGlass();
     this.applyUser();
   },
@@ -1167,7 +1169,7 @@ Page({
     if (this._swipedPersonId) { this.closePersonSwipe(); return; }
     this._returning = true;
     const fallback = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
-    const navigate = () => wx.navigateBack({ fail: () => wx.switchTab({ url: fallback, fail: () => { this._returning = false; } }) });
+    const navigate = () => wx.navigateBack({ fail: () => openTab({ url: fallback, fail: () => { this._returning = false; } }) });
     if (this.prepareReturn() && typeof wx.nextTick === 'function') wx.nextTick(navigate);
     else navigate();
   },

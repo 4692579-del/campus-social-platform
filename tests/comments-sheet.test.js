@@ -272,7 +272,7 @@ const release = y => ({ touches: [], changedTouches: [{ clientY: y }] });
 test('首页和个人主页评论面板隐藏右上按钮，短下拉复位，长下拉在退出动画结束后关闭', async () => {
   const markup = fs.readFileSync('miniprogram/components/comments-sheet/index.wxml', 'utf8');
   for (const page of ['home', 'profile']) {
-    const pageMarkup = fs.readFileSync(`miniprogram/pages/${page}/index.wxml`, 'utf8');
+    const pageMarkup = fs.readFileSync(`miniprogram/pages/${page}/${page === "home" ? "panel" : "index"}.wxml`, 'utf8');
     assert.match(pageMarkup, /<comments-sheet[^>]*\bswipe-dismiss\b/);
   }
   assert.match(markup, /wx:if="{{!swipeDismiss}}" class="comments-header-actions"/);
