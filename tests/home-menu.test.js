@@ -368,7 +368,7 @@ function fixture(options = {}) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/panel.js'), 'utf8'), {
     Page: value => { definition = value; },
     setTimeout: setTimer, clearTimeout: clearTimer,
-    require: name => name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
+    require: name => name.endsWith('/services/stories') ? { cached: () => null } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
     wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: key => options[key],
       ...(options.nextTick ? { nextTick: options.nextTick } : {}),
       navigateTo: value => { routes.push(value.url); navigation.push(value); }, switchTab: value => routes.push(value.url),
@@ -590,14 +590,19 @@ test('三个板块往返切换在同一帧提交内容位置与白色胶囊索�
   await Promise.resolve();
 });
 
-test('首页顶部标签栏采用灰底胶囊轨道与可移动白色胶囊，不再包含蓝条或展开图标', () => {
+test('首页顶部标签栏采用液态玻璃胶囊组件，支持组件事件切换且不再包含旧蓝条或展开图标', () => {
   const wxml = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
-  const wxss = fs.readFileSync('miniprogram/pages/home/panel.wxss', 'utf8');
-  assert.match(wxml, /class="home-tabs-track"/);
-  assert.match(wxml, /class="home-tab-pill"\s+style="transform:\s*translate3d\(\{\{activeTabIndex \* 100\}\}%, 0, 0\);"/);
+  const tabWxml = fs.readFileSync('miniprogram/components/home-glass-tabs/index.wxml', 'utf8');
+  const tabWxss = fs.readFileSync('miniprogram/components/home-glass-tabs/index.wxss', 'utf8');
+  assert.match(wxml, /<home-glass-tabs[\s\S]*bind:change="selectTab"/);
   assert.doesNotMatch(wxml, /label-indicator|home-tab-icon-slot/);
-  assert.match(wxss, /\.home-tabs\s*\{[^}]*border-radius:\s*999rpx;/);
-  assert.match(wxss, /\.home-tab-pill\s*\{[^}]*background:\s*#fff;/);
+  assert.match(tabWxml, /id="home-tabs-webgl"[^>]*type="webgl"/);
+  assert.match(tabWxss, /\.hgt-root\s*\{[^}]*border-radius:\s*999rpx;/);
+  assert.match(tabWxss, /\.hgt-pill-fallback\s*\{[^}]*background:\s*#fff;/);
+  const f = fixture(); f.page.onLoad();
+  f.page.selectTab({ detail: { key: 'following', index: 2, source: 'drag' } });
+  assert.equal(f.page.data.activeTab, 'following');
+  assert.equal(f.page.data.activeTabIndex, 2);
 });
 
 test('认证入口连接原有认证页，未登录头像先弹登录，其他菜单保持占位', async () => {

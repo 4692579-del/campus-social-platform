@@ -9,12 +9,12 @@
   <view wx:if="{{loading}}" class="page-notice">正在读取个人资料…</view>
   <block wx:elif="{{user}}">
     <view class="edit-cover" style="height: calc({{navHeight}}px + 260rpx);">
-      <image wx:if="{{cover && !coverFailed}}" class="cover-image" src="{{cover}}" mode="aspectFill" binderror="onCoverError" />
+      <cached-photo wx:if="{{cover && !coverFailed}}" class="cover-image" src="{{cover}}" mode="aspectFill" binderror="onCoverError" />
       <button size="mini" class="cover-change" bindtap="chooseCover" disabled="{{saving || choosingCover || choosingAvatar}}" loading="{{choosingCover}}">{{choosingCover ? '选择中' : '更换封面'}}</button>
     </view>
     <view class="avatar-row">
       <button size="mini" class="avatar-picker" bindtap="chooseAvatarPhoto" disabled="{{saving || choosingCover || choosingAvatar || user.xiaocuiProfile}}" aria-label="从相册选取头像原图">
-        <image class="edit-avatar avatar-outline" src="{{avatar || '/images/avatar.png'}}" mode="aspectFill" />
+        <cached-photo class="edit-avatar avatar-outline" src="{{avatar || '/images/avatar.png'}}" mode="aspectFill" />
         <view class="avatar-overlay"><view class="camera-icon"><view class="camera-lens"></view></view><view class="camera-plus">+</view></view>
       </button>
       <button wx:if="{{!user.xiaocuiProfile}}" size="mini" class="wechat-avatar-picker" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{saving || choosingCover || choosingAvatar}}">使用微信头像</button>

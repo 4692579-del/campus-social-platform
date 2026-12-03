@@ -141,7 +141,7 @@ page { height: 100%; background: #fff; color: #171b20; }
   content: ''; border: solid #fff; border-width: 0 3rpx 3rpx 0; transform: rotate(45deg);
 }
 .history-cover { position: relative; overflow: hidden; background: #e8eef7; }
-.history-cover image { display: block; width: 100%; height: 100%; }
+.history-cover-image { display: block; width: 100%; height: 100%; }
 .history-cover.is-text { display: flex; align-items: center; background: #eaf1ff; }
 .history-column:nth-child(2) .history-cover.is-text { background: #e9f4f7; }
 .history-text-cover { padding: 24rpx; color: #25395c; font-size: 33rpx; font-weight: 650; line-height: 1.37; }

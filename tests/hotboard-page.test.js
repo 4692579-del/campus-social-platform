@@ -5,6 +5,7 @@ const flush=async()=>{for(let n=0;n<20;n++)await Promise.resolve();};
 const makeBoard=(type='weibo',count=20)=>({type,updateTime:'2026-11-21T16:24:00.000Z',fetchedAt:100000000,expiresAt:100300000,stale:false,list:Array.from({length:count},(_,index)=>({rank:index+11,title:`仅用于自动测试的词条${index}`}))});
 function clientFixture(read){
   const calls=[];let now=100000000;const context={module:{exports:{}},Date:class extends Date{static now(){return now;}},wx:{cloud:{callFunction:async value=>{calls.push(value);return read(value,calls.length);}}}};
+  require('./helpers/cache-modules')(context);
   vm.runInNewContext(fs.readFileSync('miniprogram/services/hotboard.js','utf8'),context);
   return {client:context.module.exports,calls,advance:ms=>{now+=ms;}};
 }
@@ -29,7 +30,7 @@ function pageFixture(read, api = {}, pendingIndex = () => null, account = {}){
   const square = { getFollowStates: async () => [], ...account.square };
   const wx = { hideKeyboard() {}, navigateTo: value => routes.push(value.url), showToast() {}, ...api };
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js','utf8'),{
-    Page:value=>{definition=value;},require:name=> name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') :name === './refresh' ? refresh : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('utils/post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('services/hotboard')?hot:name.includes('services/user')?users:name.includes('tab-selection')?{pendingIndex}:name.includes('search-query')?queryTools:()=>base,
+    Page:value=>{definition=value;},require:name=> name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') :name === './refresh' ? refresh : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('utils/post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('services/hotboard')?hot:name.includes('services/user')?users:name.includes('tab-selection')?{pendingIndex}:name.includes('search-query')?queryTools:()=>base,
     wx,
   });
   const page={...definition,data:structuredClone(definition.data),setData(value, done){applyPageData(this.data,value);done?.();}};page.onLoad();
@@ -119,7 +120,7 @@ test('搜索下拉刷新只重新查询当前榜单，保留已有词条并在�
   const timers = new Map();
   const context = {
     module: { exports: {} }, Date: { now: () => now },
-    require: name => require('../miniprogram/utils/' + name.split('/').at(-1)),
+    require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : require('../miniprogram/utils/' + name.split('/').at(-1)),
     setTimeout(fn, delay) { timers.set(fn, { fn, delay }); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
   };
@@ -304,7 +305,7 @@ test('慢响应不会覆盖新平台或隐藏页面，失败保留旧词条且�
   waiting[1].resolve(makeBoard('zhihu'));await flush();waiting[0].resolve(makeBoard());await flush();
   assert.equal(f.page.data.hotType,'zhihu');assert.ok(f.page.data.hotRows.every(row=>row.title));
   const before=f.page.data.hotRows;const pending=f.page.loadHotboard();waiting[2].reject(new Error('网络失败'));await pending;
-  assert.equal(f.page.data.hotRows,before);assert.equal(f.page.data.hotError,'网络失败');
+  assert.equal(f.page.data.hotRows,before);assert.equal(f.page.data.hotError,'');
   f.page.loadHotboard();f.page.onHide();waiting[3].resolve({...makeBoard('zhihu'),list:[]});await flush();assert.equal(f.page.data.hotRows,before);
   const empty=pageFixture(async()=>{throw new Error('云函数未配置');});empty.page.onShow();empty.openHotboard();await flush();assert.equal(empty.page.data.hotRows.length,0);assert.equal(empty.page.data.hotError,'云函数未配置');
 });
@@ -457,4 +458,45 @@ test('从底栏返回搜索保留在看的标签、热榜平台和展开数量�
   f.page.openCuiPromoPost();
   f.page.openCuiPromoPost();
   assert.deepEqual(f.routes, ['/pages/square-detail/index?id=p_1efff1a54dbe48e2e8e6ceb309fc2f56bde1a7e6']);
+});
+
+test('搜索页宣传片等待真实播放推进后才淡出封面，页面可见暂停时先盖封面再卸载视频', async () => {
+  const playback = [], steps = [], pendingCallbacks = [];
+  const f = pageFixture(undefined, {
+    cloud: { async getTempFileURL() {
+      return { fileList: [{ status: 0, tempFileURL: 'https://example.test/promo.mp4' }] };
+    } },
+    createVideoContext: id => ({
+      play() { playback.push(['play', id]); steps.push('play'); },
+      pause() { playback.push(['pause', id]); steps.push('pause'); },
+    }),
+  });
+  // 模拟真实 WebView：setData 回调异步在渲染落帧后触发。
+  const rawSetData = f.page.setData.bind(f.page);
+  f.page.setData = (patch, done) => {
+    steps.push(['setData', { ...patch }]);
+    rawSetData(patch);
+    if (done) pendingCallbacks.push(done);
+  };
+  f.page.onShow();
+  await flush();
+  assert.equal(f.page.data.cuiPromoMounted, true);
+  assert.equal(f.page.data.cuiPromoReady, false);
+
+  // 0 秒与首帧前抖动不能掀开封面
+  f.page.onCuiPromoFrame({ detail: { currentTime: 0 } });
+  f.page.onCuiPromoFrame({ detail: { currentTime: 0.03 } });
+  assert.equal(f.page.data.cuiPromoReady, false);
+  f.page.onCuiPromoFrame({ detail: { currentTime: 0.12 } });
+  assert.equal(f.page.data.cuiPromoReady, true);
+
+  // 页面仍可见时切到校园热榜：先盖回不透明封面（cuiPromoReady:false），落帧后才 pause 并卸载视频
+  steps.length = 0;
+  f.page.selectBoardTab({ currentTarget: { dataset: { index: 1 } } });
+  assert.equal(f.page.data.cuiPromoReady, false);
+  assert.equal(f.page.data.cuiPromoMounted, true);
+  assert.equal(steps.includes('pause'), false);
+  while (pendingCallbacks.length) pendingCallbacks.shift()();
+  assert.equal(f.page.data.cuiPromoMounted, false);
+  assert.equal(steps.includes('pause'), true);
 });

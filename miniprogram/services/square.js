@@ -1,3 +1,4 @@
+const display = require('./display-cache');
 const users = require('./user');
 const { projectComment, reactComment } = require('../utils/comment-state');
 const { newestComments, oldestComments } = require('../utils/comment-order');
@@ -50,6 +51,9 @@ function rememberBlock(accountId, blocked) {
   if (blockedAccounts.has(accountId) === blocked) return;
   if (blocked) blockedAccounts.add(accountId); else blockedAccounts.delete(accountId);
   blockRevision++;
+  display.clear(undefined, 'square');
+  display.clear(undefined, 'profile');
+  display.clear(undefined, 'stories');
   invalidatePublicContent(accountId);
   if (feed) { feed.value.items = visiblePosts(feed.value.items); feed.time = 0; }
   if (followingFeed) { followingFeed.value.items = visiblePosts(followingFeed.value.items); followingFeed.time = 0; }
@@ -123,7 +127,7 @@ function cachedFollowState(accountId) {
   return write ? { ...(confirmed || { accountId, version: 0 }), following: write.desired, pending: true } : confirmed;
 }
 function cachedFollowProfile(accountId) {
-  session(); const cached = followProfiles.get(accountId);
+  session(); const cached = restoreEntry(followProfiles, accountId, 'relation:' + accountId);
   if (!cached) return null;
   const value = { ...cached.value }, viewer = users.getCachedUser();
   for (const [id, write] of followWrites) {
@@ -150,7 +154,10 @@ function saveFollowState(value) {
 function saveFollowProfile(value) {
   if (!value || !/^[1-9][0-9]{7}$/.test(value.accountId || '') || !['followingCount', 'followerCount', 'version'].every(key => Number.isSafeInteger(value[key]) && value[key] >= 0)) throw new Error('关注统计暂不可用');
   const old = followProfiles.get(value.accountId);
-  if (!old || value.version >= old.value.version) followProfiles.set(value.accountId, { value, time: Date.now() });
+  if (!old || value.version >= old.value.version) {
+    followProfiles.set(value.accountId, { value, time: Date.now() });
+    display.write(displayOwner(), 'square', 'relation:' + value.accountId, value, 6 * 3600000);
+  }
   if (typeof value.following === 'boolean') saveFollowState({ accountId: value.accountId, following: value.following, version: value.relationVersion });
 }
 function getFollowProfile(accountId, { force = false } = {}) {
@@ -238,11 +245,11 @@ function projectFollowing(cached) {
     return !blockedAccounts.has(post.author.accountId) && (!write || write.desired);
   }) };
 }
-function cachedFollowingFeed() { session(); return projectFollowing(followingFeed); }
+function cachedFollowingFeed() { session(); if (!followingFeed) { followingFeed = savedEntry('following'); if (followingFeed) followingFeed.revision = followRevision; } return projectFollowing(followingFeed); }
 function listFollowing({ force = false, cursor = '' } = {}) {
   session(); const revision = followRevision, before = new Map(revisions), removed = removals;
   if (!force && !cursor && followingFeed && Date.now() - followingFeed.time < TTL) return Promise.resolve(projectFollowing(followingFeed));
-  return merged(`following-feed:${cursor}:${revision}`, async () => {
+  return readDisplay('following', `following-feed:${cursor}:${revision}`, async () => {
     const result = await call('listSquareFollowing', { cursor }, true);
     if (revision !== followRevision || removed !== removals) throw Object.assign(new Error('关注动态已更新，请刷新'), { code: 'FOLLOW_CHANGED' });
     if (!Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' || result.hasMore && (!result.nextCursor || result.nextCursor === cursor)) throw new Error('关注动态暂不可用');
@@ -254,7 +261,7 @@ function listFollowing({ force = false, cursor = '' } = {}) {
   });
 }
 
-function cachedOwnStats() { session(); return ownStats && ownStats.value; }
+function cachedOwnStats() { session(); ownStats ||= savedEntry('stats'); return ownStats && ownStats.value; }
 function subscribeOwnStats(listener) { ownStatsListeners.add(listener); return () => ownStatsListeners.delete(listener); }
 function invalidateOwnStats() {
   statsRevision += 1;
@@ -268,7 +275,7 @@ function getOwnStats({ force = false } = {}) {
   if (!users.getCachedUser()) return Promise.reject(Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' }));
   if (!force && ownStats && Date.now() - ownStats.time < TTL) return Promise.resolve(ownStats.value);
   const revision = statsRevision;
-  return merged(`own-stats:${revision}`, async () => {
+  return readDisplay('stats', `own-stats:${revision}`, async () => {
     const result = await call('getSquareOwnStats', {}, true);
     if (revision !== statsRevision) throw Object.assign(new Error('获赞数据已更新，请重试'), { code: 'STATS_CHANGED' });
     if (!Number.isSafeInteger(result.receivedLikes) || result.receivedLikes < 0) throw new Error('获赞数据暂不可用');
@@ -276,13 +283,14 @@ function getOwnStats({ force = false } = {}) {
     return ownStats.value;
   });
 }
-function cachedFeed() { session(); return feed && feed.value; }
-function cachedAlbum() { session(); return albumFeed && albumFeed.value; }
+function cachedFeed() { session(); feed ||= savedEntry('feed'); return feed && feed.value; }
+function cachedAlbum() { session(); albumFeed ||= savedEntry('album'); return albumFeed && albumFeed.value; }
 function ownCache(postType) { return postType === 'all' ? ownFeed : profileFeeds.get(postType); }
 function ownMatches(post, postType) { return postType === 'all' || Boolean(post.quotePostId) === (postType === 'quotes'); }
 function cachedOwnFeed(postType = 'all') {
   session();
-  let cached = ownCache(postType);
+  let cached = ownCache(postType) || savedEntry('own:' + postType);
+  if (cached && !ownCache(postType)) { if (postType === 'all') ownFeed = cached; else profileFeeds.set(postType, cached); }
   if (!cached && (ownFeed || feed)) {
     const user = users.getCachedUser(), source = ownFeed || feed;
     const items = user && user.accountId ? source.value.items.filter(post => post.author.accountId === user.accountId && ownMatches(post, postType)) : [];
@@ -298,17 +306,33 @@ function cachedOwnFeed(postType = 'all') {
 }
 function cachedPost(id) {
   session();
+  if (!deleted.has(id) && !posts.has(id)) { const saved = snapshot('post:' + id); if (saved) posts.set(id, saved); }
   const post = posts.get(id) || feed?.value.items.find(item => item._id === id);
   return post ? visiblePosts([post])[0] || null : null;
 }
-function cachedReplies(id) { session(); return replies.get(id) || null; }
-function cachedOwnReplies() { session(); return ownHistory && ownHistory.value; }
+function cachedCommentList(store, id, rootId = '') {
+  session();
+  if (deleted.has(id) || deletedComments.has(rootId)) return null;
+  const key = rootId ? id + ':' + rootId : id;
+  if (!store.has(key)) {
+    const saved = snapshot('comments:' + key);
+    if (saved && Array.isArray(saved.items)) {
+      saved.time = 0;
+      saved.items = saved.items.filter(row => !commentGone(row));
+      for (const row of saved.items) if (!comments.has(row._id)) comments.set(row._id, row);
+      store.set(key, saved);
+    }
+  }
+  return store.get(key) || null;
+}
+function cachedReplies(id) { return cachedCommentList(replies, id); }
+function cachedOwnReplies() { session(); ownHistory ||= savedEntry('history:'); return ownHistory && ownHistory.value; }
 function listOwnReplies({ cursor = '', force = false, profileAccountId = '' } = {}) {
   session();
   const cached = profileAccountId ? publicHistories.get(profileAccountId) : ownHistory;
   if (!force && !cursor && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
   const revision = historyRevision;
-  return merged(`own-replies:${profileAccountId || 'self'}:${cursor}:${revision}`, async () => {
+  return readDisplay('history:' + profileAccountId, `own-replies:${profileAccountId || 'self'}:${cursor}:${revision}`, async () => {
     const versions = new Map(commentVersions);
     let result;
     try { result = await call('listSquareOwnReplies', { cursor, ...(profileAccountId ? { profileAccountId } : {}) }, true); }
@@ -358,7 +382,7 @@ function replyWindow(id, rootId, { offset = 0 } = {}) {
       pendingComment(versions.get(row._id) !== commentVersions.get(row._id) && comments.has(row._id) ? comments.get(row._id) : row)) };
   });
 }
-function cachedChildren(id, rootId) { session(); return children.get(`${id}:${rootId}`) || null; }
+function cachedChildren(id, rootId) { return cachedCommentList(children, id, rootId); }
 function cachedComment(id) { session(); return comments.get(id) || null; }
 function subscribeComment(listener) { commentListeners.add(listener); return () => commentListeners.delete(listener); }
 function saveComment(row, changed = false, notify = false) {
@@ -521,7 +545,90 @@ function publishConnectionError(error, preparing) {
   else if (/cannot find module|module_not_found|require stack|function not exist|invalid env/i.test(detail)) message = '发布云函数未就绪，请检查 userService 的部署及依赖';
   return Object.assign(new Error(`${message}${suffix}`), { code: preparing ? 'VIDEO_PREPARATION_UNCONFIRMED' : 'VIDEO_PUBLICATION_UNCONFIRMED' });
 }
+let writing = 0;
+function displayOwner() { return users.getCachedUser()?._id || 'guest'; }
+function snapshot(key) { return display.read(displayOwner(), 'square', key); }
+function savedEntry(key) {
+  const value = snapshot(key);
+  return value ? { time: 0, value } : null;
+}
+function restoreEntry(map, key, diskKey) {
+  if (!map.has(key)) {
+    const entry = savedEntry(diskKey);
+    if (entry) map.set(key, entry);
+  }
+  return map.get(key);
+}
+function readDisplay(diskKey, mergeKey, request) {
+  const revision = display.revision(), account = displayOwner();
+  return merged(mergeKey, async () => {
+    const value = await request();
+    if (diskKey && value && !writing && revision === display.revision() && account === displayOwner() &&
+        !likeWrites.size && !bookmarkWrites.size && !commentWrites.size && !followWrites.size) {
+      display.write(account, 'square', diskKey, value, 6 * 3600000);
+    }
+    return value;
+  });
+}
+function confirmReaction(data, post) {
+  const account = displayOwner(), like = data.kind === 'like';
+  const fields = like ? ['likeCount', 'liked'] : ['bookmarkCount', 'bookmarked', 'bookmarkSortKey'];
+  display.invalidateKeys('square', key => like ? key === 'stats' || key === 'liked' :
+    key === 'folders' || key.startsWith('bookmarked:'));
+  display.reconcile('square', data.postId, (entry, value) => {
+    let changed = false;
+    function update(row) {
+      if (!row || typeof row !== 'object') return;
+      if (row._id === data.postId) {
+        for (const field of fields) {
+          if (field !== fields[0] && entry.owner !== account) continue;
+          if (post[field] !== undefined && row[field] !== post[field]) { row[field] = post[field]; changed = true; }
+        }
+      }
+      for (const child of Object.values(row)) if (child && typeof child === 'object') update(child);
+    }
+    update(value);
+    return changed;
+  });
+}
+function invalidateMutation(action, data) {
+  if (action.includes('BookmarkFolder')) {
+    display.invalidateKeys('square', key => key === 'folders' || key.startsWith('bookmarked:'));
+  } else if (action === 'setSquareFollow') {
+    display.invalidateKeys('square', key => key === 'following' || key.startsWith('relation:') || key.startsWith('search:'));
+  } else if (action === 'setSquareProfilePin') {
+    display.invalidateKeys('square', key => key.startsWith('own:') || key.startsWith('public:'));
+  } else if (action === 'setSquareCommentState') {
+    display.invalidateKeys('square', key => key === 'comments:' + data.postId ||
+      key.startsWith('comments:' + data.postId + ':') || key.startsWith('history:'));
+  } else {
+    display.clear(undefined, 'square');
+  }
+}
+function saveConfirmedFeed(post) {
+  if (writing || likeWrites.size || bookmarkWrites.size || commentWrites.size || followWrites.size) return;
+  const account = displayOwner();
+  if (feed) display.write(account, 'square', 'feed', feed.value, 6 * 3600000);
+  if (post) display.write(account, 'square', 'post:' + post._id, post, 6 * 3600000);
+}
 async function call(action, data = {}, authenticated = false) {
+  const mutation = /^(set|publish|edit|delete|create|rename|process)/.test(action);
+  if (mutation) { writing++; display.fence(); }
+  try {
+    const result = await requestSquare(action, data, authenticated);
+    if (mutation) {
+      if (action === 'setSquareReaction' && result?.post) confirmReaction(data, result.post);
+      else invalidateMutation(action, data);
+    }
+    return result;
+  } catch (error) {
+    if (/NOT_FOUND|FORBIDDEN|BLOCKED|UNAVAILABLE_POST/.test(error.code || '')) display.clear(undefined, 'square');
+    throw error;
+  } finally {
+    if (mutation) { writing--; display.fence(); }
+  }
+}
+async function requestSquare(action, data, authenticated) {
   session();
   if (authenticated && !users.getCachedUser()) throw Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' });
   const version = generation;
@@ -582,9 +689,14 @@ function translateNews(id, version) {
     }
   });
 }
+function isNewsFresh(language) {
+  session();
+  const entry = newsFeeds.get(language);
+  return Boolean(entry?.time && Date.now() - entry.time < TTL);
+}
 function cachedNews(language = 'en') {
   session();
-  const value = newsFeeds.get(language)?.value;
+  const value = restoreEntry(newsFeeds, language, 'news:' + language)?.value;
   if (!value) return null;
   return { ...value, items: value.items.filter(item => !deleted.has(item._id)).map(item => {
     const current = posts.get(item._id);
@@ -597,7 +709,7 @@ function listNews({ language = 'en', offset = 0, anchor = 0, force = false } = {
   session();
   const cached = newsFeeds.get(language);
   if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedNews(language));
-  return merged(`news:${language}:${offset ? anchor : 0}:${offset}`, async () => {
+  return readDisplay('news:' + language, `news:${language}:${offset ? anchor : 0}:${offset}`, async () => {
     const before = new Map(revisions);
     const result = await call('listNewsPosts', { language, offset, anchor });
     const previous = newsFeeds.get(language)?.value;
@@ -621,7 +733,7 @@ function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}
   const blockVersion = blockRevision;
   const cached = mine ? ownCache(postType) : feed;
   if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
-  return merged(`${mine ? 'own:' + postType : 'feed'}:${offset}:${blockVersion}`, async () => {
+  return readDisplay(mine ? 'own:' + postType : 'feed', `${mine ? 'own:' + postType : 'feed'}:${offset}:${blockVersion}`, async () => {
     const pinBefore = pinRevision;
     const revision = mutation;
     const before = new Map(revisions);
@@ -661,7 +773,7 @@ function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}
 function listLikedPosts({ cursor = '' } = {}) {
   session();
   const blockVersion = blockRevision;
-  return merged(`liked:${cursor}:${blockVersion}`, async () => {
+  return readDisplay(cursor ? null : 'liked', `liked:${cursor}:${blockVersion}`, async () => {
     const before = new Map(revisions);
     const result = await call('listSquareLikedPosts', { cursor }, true);
     if (blockVersion !== blockRevision) throw Object.assign(new Error('拉黑关系已更新，请刷新'), { code: 'BLOCK_CHANGED' });
@@ -677,6 +789,12 @@ function listLikedPosts({ cursor = '' } = {}) {
     return { ...result, items };
   });
 }
+function cachedHistoryPosts(kind, folderId = '') {
+  session();
+  if (!users.getCachedUser()) return [];
+  const value = snapshot(kind === 'liked' ? 'liked' : 'bookmarked:' + folderId);
+  return visiblePosts(value?.items || []);
+}
 function cachedBookmarkedPosts() {
   session();
   if (!users.getCachedUser()) return [];
@@ -687,7 +805,7 @@ function cachedBookmarkedPosts() {
 function listBookmarkedPosts({ cursor = '', folderId = '' } = {}) {
   session();
   const blockVersion = blockRevision;
-  return merged(`bookmarked:${folderId}:${cursor}:${blockVersion}`, async () => {
+  return readDisplay(cursor ? null : 'bookmarked:' + folderId, `bookmarked:${folderId}:${cursor}:${blockVersion}`, async () => {
     const before = new Map(revisions);
     const result = await call('listSquareBookmarkedPosts', { cursor, ...(folderId ? { folderId } : {}) }, true);
     if (blockVersion !== blockRevision) throw Object.assign(new Error('拉黑关系已更新，请刷新'), { code: 'BLOCK_CHANGED' });
@@ -706,7 +824,7 @@ function listBookmarkedPosts({ cursor = '', folderId = '' } = {}) {
   });
 }
 function cachedBookmarkFolders() {
-  session();
+  session(); bookmarkFoldersCache ||= savedEntry('folders');
   return users.getCachedUser() && bookmarkFoldersCache ? bookmarkFoldersCache.value : null;
 }
 function invalidateBookmarkFolders() {
@@ -720,7 +838,7 @@ function listBookmarkFolders({ force = false } = {}) {
     return Promise.resolve(bookmarkFoldersCache.value);
   }
   const version = generation, revision = bookmarkFoldersRevision, blockVersion = blockRevision;
-  return merged(`bookmarkFolders:${revision}:${blockVersion}`, async () => {
+  return readDisplay('folders', `bookmarkFolders:${revision}:${blockVersion}`, async () => {
     const result = await call('listBookmarkFolders', {}, true);
     session();
     if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
@@ -748,7 +866,7 @@ function setDefaultBookmarkFolder(folderId) { return mutateBookmarkFolders('setD
 function deleteBookmarkFolder(folderId) { return mutateBookmarkFolders('deleteBookmarkFolder', { folderId }); }
 function searchKey(keyword, accountId, kind) { return JSON.stringify([String(keyword || '').trim(), accountId || '', kind || 'square']); }
 function cachedSearch({ keyword = '', accountId = '', kind = 'square' } = {}) {
-  session(); const cached = searchFeeds.get(searchKey(keyword, accountId, kind));
+  session(); const key = searchKey(keyword, accountId, kind), cached = restoreEntry(searchFeeds, key, 'search:' + key);
   if (!cached) return null;
   if (kind === 'square') cached.value.items = visiblePosts(cached.value.items.filter(row => !deleted.has(row._id)).map(row => posts.has(row._id) ? previewPost(posts.get(row._id)) : row));
   return cached.value;
@@ -757,7 +875,7 @@ function searchContent({ keyword = '', accountId = '', kind = 'square', cursor =
   session(); keyword = String(keyword).trim(); const key = searchKey(keyword, accountId, kind), cached = searchFeeds.get(key);
   if (!force && !cursor && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedSearch({ keyword, accountId, kind }));
   const revision = removals, epoch = publicEpoch.get(accountId) || 0, before = new Map(revisions), blockVersion = blockRevision;
-  return merged(`search:${key}:${cursor}:${revision}:${epoch}:${blockVersion}`, async () => {
+  return readDisplay('search:' + key, `search:${key}:${cursor}:${revision}:${epoch}:${blockVersion}`, async () => {
     let result;
     try { result = await call('searchSquareContent', { keyword, accountId, kind, cursor }, Boolean(accountId || kind === 'users')); }
     catch (error) { if (accountId && error.code === 'PROFILE_NOT_FOUND') { clearPublicAccount(accountId); if (typeof users.invalidatePublicProfile === 'function') users.invalidatePublicProfile(accountId, { unavailable: true }); } throw error; }
@@ -773,12 +891,12 @@ function searchContent({ keyword = '', accountId = '', kind = 'square', cursor =
   });
 }
 
-function cachedProfileReplies(accountId) { session(); return unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId) ? null : publicHistories.get(accountId)?.value || null; }
+function cachedProfileReplies(accountId) { session(); return unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId) ? null : restoreEntry(publicHistories, accountId, 'history:' + accountId)?.value || null; }
 function cachedPublicContent(accountId, kind) {
   session();
   if (!users.getCachedUser() || unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId)) return null;
   const key = `${accountId}:${kind}`;
-  let cached = publicContent.get(key);
+  let cached = restoreEntry(publicContent, key, 'public:' + key);
   if (!cached && ['posts', 'quotes', 'album'].includes(kind)) {
     const known = [...posts.values()].filter(row => row.author && row.author.accountId === accountId && !deleted.has(row._id));
     const items = kind === 'album' ? known.flatMap(row => (row.images || []).map((fileID, index) => ({ _id: `${row._id}_${index}`, postId: row._id, fileID, createdAt: row.createdAt, index }))) :
@@ -794,7 +912,7 @@ function listPublicContent(accountId, kind, { force = false, offset = 0 } = {}) 
   if (!/^[1-9][0-9]{7}$/.test(accountId || '') || !['posts', 'quotes', 'album'].includes(kind)) return Promise.reject(new Error('个人主页参数不正确'));
   const key = `${accountId}:${kind}`, cached = publicContent.get(key);
   if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedPublicContent(accountId, kind));
-  return merged(`public:${key}:${offset}:${publicEpoch.get(accountId) || 0}`, async () => {
+  return readDisplay('public:' + key, `public:${key}:${offset}:${publicEpoch.get(accountId) || 0}`, async () => {
     const removalVersion = removals, before = new Map(revisions), epoch = publicEpoch.get(accountId) || 0;
     let result;
     try { result = await call(kind === 'album' ? 'listSquareAlbum' : 'listSquarePosts', { profileAccountId: accountId, offset,
@@ -822,7 +940,7 @@ function detail(id, force = false) {
   try { unavailable(id); } catch (error) { return Promise.reject(error); }
   if (!force && posts.has(id) && (!id.startsWith('n_') || (posts.get(id).detailReady && !posts.get(id).bodyMissing)) && Date.now() - postTimes.get(id) < TTL) return Promise.resolve(cachedPost(id));
   const blockVersion = blockRevision;
-  return merged(`post:${id}:${blockVersion}`, async () => {
+  return readDisplay('post:' + id, `post:${id}:${blockVersion}`, async () => {
     const revision = revisions.get(id);
     let result;
     try { result = await call('getSquarePost', { postId: id }); }
@@ -857,7 +975,7 @@ function readComments(id, rootId, { offset, force }) {
   if (rootId && deletedComments.has(rootId)) return Promise.reject(new Error('评论不存在或已不可见'));
   const store = rootId ? children : replies, key = rootId ? `${id}:${rootId}` : id;
   if (!force && !offset && store.has(key) && Date.now() - store.get(key).time < TTL) return Promise.resolve(store.get(key));
-  return merged(`replies:${key}:${offset}`, async () => {
+  return readDisplay('comments:' + key, `replies:${key}:${offset}`, async () => {
     const revision = revisions.get(id);
     const versions = new Map(commentVersions);
     const beforeRemovals = commentRemovals;
@@ -933,6 +1051,7 @@ async function publish(content, requestId, images = [], declaration = 'none', qu
     if (cached) cached.time = 0;
   }
   published = true;
+  saveConfirmedFeed(result.post);
   return result.post;
 }
 async function editPost(id, content, images = [], declaration = 'none', media) {
@@ -952,12 +1071,13 @@ async function editPost(id, content, images = [], declaration = 'none', media) {
   if (albumFeed) albumFeed.time = 0;
   const cachedVideos = profileVideos.get('');
   if (cachedVideos) { videosRevision++; cachedVideos.time = 0; }
+  saveConfirmedFeed(result.post);
   return result.post;
 }
 function album({ force = false, offset = 0 } = {}) {
   session();
   if (!force && !offset && albumFeed && Date.now() - albumFeed.time < TTL) return Promise.resolve(albumFeed.value);
-  return merged(`album:${offset}`, async () => {
+  return readDisplay('album', `album:${offset}`, async () => {
     const revision = mutation, beforeRemovals = removals;
     let result = await call('listSquareAlbum', { offset }, true);
     if (beforeRemovals !== removals) {
@@ -974,14 +1094,14 @@ function album({ force = false, offset = 0 } = {}) {
 }
 function cachedProfileVideos(accountId = '') {
   session();
-  return unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId) ? null : profileVideos.get(accountId)?.value || null;
+  return unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId) ? null : restoreEntry(profileVideos, accountId, 'videos:' + accountId)?.value || null;
 }
 function listProfileVideos(accountId = '', { force = false, cursor = '' } = {}) {
   session();
   const cached = profileVideos.get(accountId);
   if (!force && !cursor && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
   const epoch = publicEpoch.get(accountId), revision = videosRevision;
-  return merged(`profile-videos:${accountId}:${cursor}:${epoch}:${revision}`, async () => {
+  return readDisplay('videos:' + accountId, `profile-videos:${accountId}:${cursor}:${epoch}:${revision}`, async () => {
     let result;
     try { result = await call('listSquareVideos', { cursor, ...(accountId ? { profileAccountId: accountId } : {}) }, true); }
     catch (error) {
@@ -1094,6 +1214,7 @@ async function reply(id, content, requestId, replyToId, askAI = false, images = 
   saveComment(result.reply, true);
   if (result.root) { result.root = pendingComment(result.root); saveComment(result.root, true); }
   if (!id.startsWith('n_')) historyChanged(true);
+  saveConfirmedFeed(result.post);
   return result;
 }
 function processAIReply(id, replyId) {
@@ -1205,6 +1326,7 @@ async function deletePost(id) {
   if (result.deletedId !== id) throw new Error('删除未确认，请重试');
   removePost(id, true);
   if (result.quotedPost) updatePost(result.quotedPost);
+  saveConfirmedFeed();
   return id;
 }
 async function setProfilePin(id, pinned) {
@@ -1276,4 +1398,4 @@ async function reportPost(id, reason) {
   return call('reportSquarePost', { postId: id, reason }, true);
 }
 function consumePublication() { session(); const value = published; published = false; return value; }
-module.exports = { prepareVideos, cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+module.exports = { isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, bookmarkNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

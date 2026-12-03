@@ -24,6 +24,7 @@ async function fixture() {
     }));
   }}};
   const context={module:{exports:{}},wx,require:name=>name==='./user'?users:require('../miniprogram/utils/'+name.split('/').pop())};
+  require('./helpers/cache-modules')(context);
   vm.runInNewContext(fs.readFileSync('miniprogram/services/square.js','utf8'),context);const square=context.module.exports;
   await Promise.all([square.getFollowProfile(target),square.getFollowProfile(viewer.accountId)]);
   const page={...loadPostActions(users,square,wx),_visible:true,interactionBlocked(){return Boolean(this.data.unfollowTarget);},

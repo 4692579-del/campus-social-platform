@@ -224,6 +224,7 @@ function client(handler, clock = Date) {
   const users = { getCachedUser: () => current, getSessionVersion: () => version, logout: () => { current = null; version++; } };
   const context = { Date: clock, module: { exports: {} }, require: name => name.includes('comment-order') ? require('../miniprogram/utils/comment-order') : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : users,
     wx: { cloud: { callFunction: async args => { calls.push(args.data); return handler(args.data); } } } };
+  require('./helpers/cache-modules')(context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/square.js'), 'utf8'), context);
   return { service: context.module.exports, users, calls, login(value = user) { current = { ...value }; version++; } };
 }

@@ -33,18 +33,25 @@ Page({
   onUnload() { this._unloaded = true; },
   async loadProfile(force = false) {
     if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
+    const ticket = this._profileRead = {};
+    const current = () => !this._unloaded && this._profileRead === ticket;
     const cached = userService.getCachedUser();
     this.setData({ loading: !cached, error: '' });
+    if (cached && !this.data.dirty) this.fillProfile(cached);
     try {
-      // 编辑表单使用会话内最新资料，避免后台响应覆盖用户正在输入的草稿。
-      const user = cached && force === false ? cached : await userService.restore({ force: force !== false });
-      if (this._unloaded) return;
-      this.setData({ user, nickname: user ? user.nickname : '', avatar: user ? user.avatarFileID : '', avatarType: '',
-        bio: user ? user.bio || '' : '', bioLength: user ? Array.from(user.bio || '').length : 0,
-        birthDate: user ? user.birthDate || '' : '', cover: user ? user.coverFileID || '' : '', coverFailed: false, dirty: false });
+      const user = await userService.restore({ force: force !== false });
+      if (!current()) return;
+      if (user?._id !== this.data.user?._id || (!this.data.dirty && !this.data.saving &&
+          !this.data.choosingAvatar && !this.data.choosingCover && JSON.stringify(user) !== JSON.stringify(this.data.user))) this.fillProfile(user);
       if (!user) this.setData({ error: '请先到“我的”页面登录' });
-    } catch (error) { if (!this._unloaded) this.setData({ user: null, error: error.message }); }
-    finally { if (!this._unloaded) this.setData({ loading: false }); }
+    } catch (error) {
+      if (current() && !userService.getCachedUser()) { this.fillProfile(null); this.setData({ error: error.message }); }
+    } finally { if (current() && this.data.loading) this.setData({ loading: false }); }
+  },
+  fillProfile(user) {
+    this.setData({ user, nickname: user?.nickname || '', avatar: user?.avatarFileID || '', avatarType: '',
+      bio: user?.bio || '', bioLength: Array.from(user?.bio || '').length, birthDate: user?.birthDate || '',
+      cover: user?.coverFileID || '', coverFailed: false, dirty: false });
   },
   canChooseAvatar() {
     const { user, loading, saving, choosingAvatar, choosingCover } = this.data;

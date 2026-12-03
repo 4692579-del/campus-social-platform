@@ -1,14 +1,17 @@
+const display = require('./display-cache');
 const users = require('./user');
 const media = require('./post-images');
 
 let cachedKey = '';
 let cachedGroups = null;
-let cachedAt = 0;
+let cachedAt = 0, revision = 0;
 let inFlight = null;
+let mutations = 0;
 const FRESH_MS = 20000;
 const changeListeners = new Set();
 
 function emitChange() {
+  revision++;
   const snap = cachedGroups || [];
   for (const fn of changeListeners) {
     try { fn(snap); } catch (_) {}
@@ -29,7 +32,7 @@ function ensureSession() {
   const key = sessionKey();
   if (key !== cachedKey) {
     cachedKey = key;
-    cachedGroups = null;
+    cachedGroups = display.read(users.getCachedUser()?._id || 'guest', 'stories', 'groups');
     cachedAt = 0;
     inFlight = null;
   }
@@ -38,25 +41,41 @@ function ensureSession() {
 
 function cached() {
   ensureSession();
+  if (cachedGroups?.some(group => require('./square').isBlocked(group.accountId))) {
+    cachedGroups = cachedGroups.filter(group => !require('./square').isBlocked(group.accountId));
+  }
+  if (cachedGroups?.some(group => group.items.some(row => row.expiresAt <= Date.now()))) {
+    cachedGroups = sortGroups(cachedGroups.map(group => {
+      const items = group.items.filter(row => row.expiresAt > Date.now());
+      return { ...group, items, latestAt: items[0]?.createdAt, hasUnseen: items.some(row => !row.viewed) };
+    }).filter(group => group.items.length));
+  }
   return cachedGroups;
 }
 
 function invalidate() {
+  revision++;
   cachedAt = 0;
 }
 
 async function callStory(action, data = {}) {
-  const res = await wx.cloud.callFunction({
-    name: 'userService',
-    data: { action, ...data },
-  });
-  const result = res && res.result;
-  if (!result || !result.success) {
-    const err = new Error(result?.message || '快拍服务暂不可用，请重试');
-    err.code = result?.code || 'SERVICE_ERROR';
-    throw err;
+  const key = sessionKey(), mutation = action !== 'listStories' && action !== 'listStoryViewers';
+  if (mutation) { mutations++; revision++; }
+  try {
+    const { result } = await wx.cloud.callFunction({ name: 'userService', data: { action, ...data } });
+    if (key !== sessionKey()) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
+    if (!result?.success) {
+      if (['ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE'].includes(result?.code)) users.logout();
+      if (/NOT_FOUND|FORBIDDEN|BLOCKED/.test(result?.code || '')) {
+        display.clear(undefined, 'stories'); cachedGroups = null; cachedAt = 0; emitChange();
+      }
+      throw Object.assign(new Error(result?.message || '快拍服务暂不可用，请重试'), { code: result?.code || 'SERVICE_ERROR' });
+    }
+    if (mutation) display.clear(undefined, 'stories');
+    return result.square || result;
+  } finally {
+    if (mutation) { mutations--; revision++; }
   }
-  return result.square || result;
 }
 
 function sortGroups(groups) {
@@ -75,15 +94,19 @@ function sortGroups(groups) {
 async function list(force = false) {
   const key = ensureSession();
   if (!force && cachedGroups && Date.now() - cachedAt < FRESH_MS) {
-    return cachedGroups;
+    return cached();
   }
-  if (inFlight && !force) return inFlight;
+  if (inFlight) return inFlight;
+  const started = revision, epoch = display.revision();
   const req = callStory('listStories').then(res => {
-    if (sessionKey() !== key) return cachedGroups || [];
+    if (sessionKey() !== key) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
+    if (started !== revision || mutations) return cached() || [];
     const groups = sortGroups(Array.isArray(res.groups) ? res.groups : []);
     cachedGroups = groups;
     cachedAt = Date.now();
-    return groups;
+    const visible = cached();
+    if (epoch === display.revision()) display.write(users.getCachedUser()?._id || 'guest', 'stories', 'groups', visible, 3600000);
+    return visible;
   }).finally(() => {
     if (inFlight === req) inFlight = null;
   });

@@ -404,6 +404,10 @@ Page({
     const requests = this._requests;
     if (requests[kind]) return requests[kind];
     const session = this._session, previous = this._pages[kind] || {};
+    if ((kind === 'likes' || kind === 'bookmarks') && !this.rowsFor(kind).length && !append) {
+      const saved = square.cachedHistoryPosts?.(kind === 'likes' ? 'liked' : 'bookmarks');
+      if (saved?.length) this.showRows(kind, saved);
+    }
     if (kind === 'bookmarks' && !this.data.state.bookmarks.ready && !this._bookmarkedRows.length) {
       const cached = square.cachedBookmarkedPosts?.();
       if (cached?.length) this.showRows(kind, cached);

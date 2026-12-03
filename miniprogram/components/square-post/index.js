@@ -229,10 +229,18 @@ Component({
       const player = this.data.feedVideo;
       this._feedVideoTicket = null;
       if (!player) return;
-      if (player.src) {
-        try { wx.createVideoContext(`feed-video-${player.token}`, this).pause(); } catch (_) { /* 卸载时原生播放器可能已释放。 */ }
+      const teardown = () => {
+        if (player.src) {
+          try { wx.createVideoContext(`feed-video-${player.token}`, this).pause(); } catch (_) { /* 卸载时原生播放器可能已释放。 */ }
+        }
+        if (!this._unloaded && this.data.feedVideo?.token === player.token) this.setData({ feedVideo: null });
+      };
+      if (player.ready && !this._unloaded && !this._pageHidden) {
+        // 页面可见时先将不透明封面层盖回原生 <video> 上方，待落帧后再暂停并销毁播放器，避免 iOS 卸载瞬间黑闪。
+        this.setData({ 'feedVideo.ready': false, 'feedVideo.stopping': true }, teardown);
+        return;
       }
-      if (!this._unloaded) this.setData({ feedVideo: null });
+      teardown();
     },
     currentFeedVideo(event) {
       const ticket = this._feedVideoTicket;
@@ -249,12 +257,15 @@ Component({
         if (time > (ticket.duration ? Math.min(VIDEO_END_MARGIN, ticket.duration / 2) : VIDEO_END_MARGIN)) return;
         ticket.restarting = false;
       }
+      // 忽略从断点续播时 seek 完成前偶尔上报的 0 秒附近进度，防止覆写续播点或提前掀开封面露出黑屏。
+      if (!player.ready && player.start > 0 && time < player.start - 0.5) return;
       const history = this._feedVideoHistory || (this._feedVideoHistory = new Map());
       const nearEnd = ticket.duration && ticket.duration - time <= Math.min(VIDEO_END_MARGIN, ticket.duration / 2);
       history.set(ticket.file, nearEnd ? 0 : time);
       if (!player.ready) {
-        // 原生播放器启动时仍可能是黑屏，等播放时间开始推进再露出画面。
-        if (time <= 0 || time === player.start) return;
+        // 原生播放器启动或续播 seek 时仍可能是黑屏，等播放时间真实推进至少 80ms 再淡出封面。
+        const minReadyTime = player.start > 0 ? player.start + 0.08 : 0.08;
+        if (time < minReadyTime) return;
         this.setData({ 'feedVideo.ready': true });
       }
     },

@@ -1,3 +1,4 @@
+const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const browsingHistory = require('../../services/browsing-history');
@@ -80,7 +81,7 @@ Page({
     this.hydrateFollowAuthors([post]);
     const changed = this.data.isNews && post.translationVersion !== this.data.posts[0]?.translationVersion;
     if (changed) this._translationRequest = null;
-    this.setData({ posts: [postView({ ...post, content: post.fullContent || post.content })], unavailable: false, loading: false,
+    patchDisplay(this, { posts: [postView({ ...post, content: post.fullContent || post.content })], unavailable: false, loading: false,
       ...(changed ? { newsTranslation: null, translatingNews: false } : {}) });
   },
   async toggleNewsTranslation() {
@@ -135,7 +136,7 @@ Page({
         this._translationRequest = null;
         this.setData({ posts: [], unavailable: true, newsTranslation: null, translatingNews: false });
       }
-      else this.setData({ error: error.message || '动态读取失败，请重试' });
+      else if (force || !this.data.posts.length) this.setData({ error: error.message || '动态读取失败，请重试' });
     }).finally(() => {
       if (current()) this.setData({ loading: false });
       if (this._request === request) this._request = null;

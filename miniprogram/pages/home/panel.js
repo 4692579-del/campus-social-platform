@@ -36,7 +36,7 @@ require('../../shell/panel')(0, {
     user: null, identity: describeUser(null), avatarFailed: false,
     homeAvatarSource: DEFAULT_AVATAR, homeAvatarReady: true,
     loading: false, error: '', accountHint: '未登录', menuOpen: false, composerOpen: false,
-    authChecking: false, loginSheetOpen: false, menuInstant: false,
+    authChecking: false, loginSheetOpen: false, menuInstant: false, homeActive: false,
     navTop: 28, navButtonHeight: 32, navHeight: 72, membershipOpen: false,
     brandRefreshPhase: 'idle', nativeRefreshing: false, refreshThreshold: 72,
     brandBouncing: false, topTargets: { square: '', campus: '', following: '' },
@@ -88,7 +88,7 @@ require('../../shell/panel')(0, {
     this._viewVersion = (this._viewVersion || 0) + 1;
     const menuOpen = this.canRestoreMenu(userService.getCachedUser());
     this._menuNavigating = null;
-    patchState(this, { menuInstant: true });
+    patchState(this, { menuInstant: true, homeActive: true });
     // 返回前同步当前账号，侧栏延续离开时的画面。
     const account = this.refreshUser(false);
     patchState(this, { menuOpen });
@@ -128,7 +128,7 @@ require('../../shell/panel')(0, {
     this._viewVersion = (this._viewVersion || 0) + 1;
     if (!this._menuNavigating) this.closeMenu();
     this._openAfterRestore = false;
-    patchState(this, { loading: false, authChecking: false, loginSheetOpen: false,
+    patchState(this, { homeActive: false, loading: false, authChecking: false, loginSheetOpen: false,
       feedLoading: false, feedMoreLoading: false, followingLoading: false, followingMoreLoading: false });
     this.setAuthBlocked(false);
   },
@@ -254,7 +254,7 @@ require('../../shell/panel')(0, {
     if (accountChanged) { this.closeComments(); this._followAction = null; }
     patchState(this, { user, identity: describeUser(user), error,
       ...(avatarChanged ? { homeAvatarSource: avatarSource, homeAvatarReady: avatarSource === DEFAULT_AVATAR, avatarFailed: false } : {}),
-      ...(accountChanged ? { menuOpen: false, composerOpen: false, storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
+      ...(accountChanged ? { menuOpen: false, composerOpen: false, storyGroups: stories.cached() || [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
       authChecking: false, loginSheetOpen: user ? false : this.data.loginSheetOpen,
       accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—', followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
@@ -264,7 +264,9 @@ require('../../shell/panel')(0, {
     if (feedOwnerChanged && this._visible === true) {
       this._feedRequests = {};
       patchState(this, { feedLoading: false, feedMoreLoading: false });
-      this.setData({ posts: this.data.posts.map(post => ({ ...post, liked: false, reposted: false })) });
+      const feed = square.cachedFeed();
+      if (feed) this.showFeed(feed, 'square');
+      else if (this.data.posts.length) this.setData({ posts: [] });
       if (this.isPostFeed()) this.loadFeed(false);
       this.loadStories(true);
     }
@@ -368,7 +370,7 @@ require('../../shell/panel')(0, {
   },
   selectTab(event) {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.commentPostId || this.interactionBlocked()) return;
-    const key = event.currentTarget.dataset.key;
+    const key = event?.detail?.key ?? event?.currentTarget?.dataset?.key;
     if (key === this.data.activeTab || !HOME_TABS.some(tab => tab.key === key)) return;
     this.closeAuthorMenu();
     this.resetHomeChrome();
@@ -603,7 +605,7 @@ require('../../shell/panel')(0, {
         const result = following ? await square.listFollowing({ force, cursor: append ? position : '' }) : await square.list({ force, offset: append ? position : 0 });
         if (current()) this.showFeed(result, tab);
       } catch (error) {
-        if (current() && !['SESSION_CHANGED', 'BLOCK_CHANGED'].includes(error.code)) this.setData({ [fields.error]: error.message || '动态读取失败，请稍后重试' });
+        if (current() && (force || append || !this.data[fields.posts].length) && !['SESSION_CHANGED', 'BLOCK_CHANGED'].includes(error.code)) this.setData({ [fields.error]: error.message || '动态读取失败，请稍后重试' });
       } finally {
         if (current()) patchState(this, { [fields.loading]: false, [fields.appending]: false });
         else if (ownsRequest()) this.applyUser(userService.getCachedUser());
@@ -650,10 +652,10 @@ require('../../shell/panel')(0, {
     const version = this._viewVersion || 0;
     const session = this.followSessionKey();
     const cached = stories.cached();
-    if (cached) this.setData({ storyGroups: cached });
+    if (cached && JSON.stringify(cached) !== JSON.stringify(this.data.storyGroups)) this.setData({ storyGroups: cached });
     return stories.list(isForce).then(groups => {
       if (!this.currentView(version) || session !== this.followSessionKey()) return;
-      this.setData({ storyGroups: Array.isArray(groups) ? groups : [] });
+      if (Array.isArray(groups) && JSON.stringify(groups) !== JSON.stringify(this.data.storyGroups)) this.setData({ storyGroups: groups });
     }).catch(() => { /* 保留已有快拍缓存，不打断首页浏览。 */ });
   },
   async createStory() {

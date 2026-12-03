@@ -217,14 +217,14 @@ test('新闻页进入共用详情，返回保留列表，分页追加并拒绝�
   const loaded = { items: [row], hasMore: true, nextOffset: 10, anchor: 123 };
   const users = { getSessionVersion: () => version, getCachedUser: () => null };
   const square = {
-    subscribePost: () => () => {}, cachedNews: () => cache,
+    subscribePost: () => () => {}, cachedNews: () => cache, isNewsFresh: () => Boolean(cache),
     listNews(options) { calls.push(options); return new Promise(resolve => { resolvePage = resolve; }); },
   };
   const wx = { navigateTo: options => routes.push(options.url), navigateBack: () => routes.push('back') };
   const dependencies = { user: users, square, 'login-gate': {}, 'post-actions': loadPostActions(users, square, wx) };
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/global-news/index.js', 'utf8'), {
     wx, Page: value => { definition = value; },
-    require: name => dependencies[name.split('/').at(-1)] || require('../miniprogram/utils/' + name.split('/').at(-1)),
+    require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : dependencies[name.split('/').at(-1)] || require('../miniprogram/utils/' + name.split('/').at(-1)),
   });
   const page = { ...definition, data: structuredClone(definition.data), setData(patch) { applyPageData(this.data, patch); } };
   page.onLoad();

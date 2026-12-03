@@ -4,7 +4,7 @@
   <view id="comment-{{row._id}}" class="comment-row {{row.motionLikeClass}} {{row.motionFoldClass}} {{row.folded ? 'is-personally-folded' : ''}} {{child ? 'is-child' : ''}} {{row.highlighted ? 'is-located' : ''}} {{pressedCommentId === row._id ? 'is-comment-pressed' : ''}}" data-id="{{row._id}}" bindtap="{{history ? 'openComment' : 'selectReply'}}"
     bindtouchstart="{{row.pending || historyReadOnly ? '' : 'beginCommentPress'}}" bindtouchmove="moveCommentPress" bindtouchend="cancelCommentPress" bindtouchcancel="cancelCommentPress"
     catchlongpress="{{row.pending || historyReadOnly ? '' : 'stopEvent'}}">
-    <image data-id="{{row._id}}" catchtap="viewCommentAuthor" class="comment-avatar avatar-outline {{row.author.isAI ? 'is-ai' : ''}}" src="{{row.author.isAI ? '/images/ai/xiaocui.jpg' : (row.author.avatarFileID || '/images/avatar.png')}}" mode="aspectFill" />
+    <cached-photo data-id="{{row._id}}" catchtap="viewCommentAuthor" class="comment-avatar avatar-outline {{row.author.isAI ? 'is-ai' : ''}}" src="{{row.author.isAI ? '/images/ai/xiaocui.jpg' : (row.author.avatarFileID || '/images/avatar.png')}}" mode="aspectFill" />
     <view class="comment-main">
       <view class="comment-heading"><text>{{row.author.nickname}}</text><text wx:if="{{row.author.isAI}}" class="comment-ai-badge">AI</text><image wx:if="{{row.author.verified || row.author.officialVerified}}" class="comment-badge {{row.author.officialVerified ? '' : 'is-student'}}" src="/images/verification/{{row.author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{row.author.officialVerified ? 'Cui官方' : '学生已认证'}}" /><text wx:if="{{row.addressed}}" class="comment-address">回复 {{row.replyToName}}</text></view>
       <view class="comment-content-grid {{row.folded ? 'is-folded' : ''}}" aria-hidden="{{row.folded}}"><view class="comment-content-inner">
@@ -92,7 +92,7 @@
           <view class="comment-composer-input-row">
             <view class="comment-input-pill">
               <view class="composer-avatar-slot {{inputFocused || inputFocusRequested || keyboardHeight || count || selectedImages.length || sending ? 'is-retracted' : ''}}" aria-hidden="true">
-                <image class="composer-avatar avatar-outline" src="{{viewer.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+                <cached-photo class="composer-avatar avatar-outline" src="{{viewer.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
               </view>
               <view class="comment-entry"><view class="comment-input-content"><textarea class="comment-textarea" fixed hold-keyboard disable-default-padding="{{true}}" auto-height bindlinechange="traceInputLines" show-confirm-bar="{{false}}" value="{{nativeInputValue}}" cursor="{{inputCursor}}" focus="{{inputFocusRequested}}" bindtouchstart="prepareKeyboardFocus" bindfocus="focusInput" bindblur="blurInput" bindinput="input" bindkeyboardheightchange="keyboard" maxlength="-1" disabled="{{sending}}" placeholder="{{askAI ? '' : '添加回复...'}}" placeholder-class="composer-placeholder" aria-label="评论输入框" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" /><view wx:if="{{askAI}}" class="composer-ai-chip composer-ai-mention" aria-label="已选择小萃，退格可删除"><text class="composer-ai-mention-label">@小萃</text></view></view></view>
             </view>

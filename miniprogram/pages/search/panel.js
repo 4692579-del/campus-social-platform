@@ -1,3 +1,4 @@
+const { patchDisplay } = require('../../utils/display-patch');
 const secondaryTabPage = require('../../utils/secondary-tab-page');
 const users = require('../../services/user');
 const { resultUrl } = require('../../utils/search-query');
@@ -44,7 +45,7 @@ require('../../shell/panel')(3, {
     hotSkeletons:[78, 64, 86, 58, 74, 82, 62, 76],
     cuiHotRows:[], cuiHotHasMore:false, cuiHotLoading:false, cuiHotError:'', cuiHotWarning:'', cuiHotRevealFrom:-1,
     boardMinHeight:300, boardsMounted:false,
-    cuiPromoSrc:'', cuiPromoError:false, cuiPromoLoading:false, cuiPromoMuted:true,
+    cuiPromoSrc:'', cuiPromoError:false, cuiPromoLoading:false, cuiPromoMuted:true, cuiPromoMounted:false, cuiPromoReady:false,
     recommendations:[],
     boardIndex:0, boardTabs:['Cui热榜','校园热榜','探索'], hotBoardIndex:HOT_BOARD_INDEX, postPopover:null, chromeCompact:false, searchActive:false,
     ...labelIndicator({}, 0, 0, 3, 109, 0, BOARD_TAB_ICON_SPACE),
@@ -107,13 +108,13 @@ require('../../shell/panel')(3, {
     this.stopRecommendations();
     this.closeMembership();
     this.stopSearchRefresh();
-    this.pauseCuiPromo();
+    this.pauseCuiPromo(true);
     this._hotView = (this._hotView || 0) + 1;
     this._hotRequest = null;
     this._cuiHotRequest = null;
     this._menuAuthRequest = null;
     this._menuAvatarRequest = null;
-    this.setData({ hotLoading:false, cuiHotLoading:false, ...(this._menuNavigating ? {} : { menuOpen:false, chromeCompact:false }),
+    this.setData({ hotLoading:false, cuiHotLoading:false, cuiPromoMounted:false, cuiPromoReady:false, ...(this._menuNavigating ? {} : { menuOpen:false, chromeCompact:false }),
       searchActive:false, loading:false, loginSheetOpen:false, authChecking:false });
     base.onHide.call(this);
   },
@@ -122,7 +123,7 @@ require('../../shell/panel')(3, {
     this.stopRecommendations();
     this.closeMembership();
     this.stopSearchRefresh();
-    this.pauseCuiPromo();
+    this.pauseCuiPromo(true);
     this._hotView = (this._hotView || 0) + 1;
     this._hotRequest = null;
     this._cuiHotRequest = null;
@@ -263,9 +264,22 @@ require('../../shell/panel')(3, {
     patchState(this, { menuOpen:this.canRestoreMenu(cachedUser), menuInstant:true });
     this.syncNavigation(true);
   },
+  canMountCuiPromo() {
+    return Boolean(!this._unloaded && this._visible !== false && this.data.searchActive &&
+      this.data.boardIndex === 0 && !this.data.menuOpen && !this.interactionBlocked() && this.data.cuiPromoSrc);
+  },
   playCuiPromo() {
     if (this._unloaded || this._visible === false || this.data.boardIndex !== 0 || this.data.menuOpen || this.interactionBlocked()) return;
     if (!this.data.cuiPromoSrc) return this.loadCuiPromo();
+    const seq = this._cuiPromoSeq = (this._cuiPromoSeq || 0) + 1;
+    if (!this.data.cuiPromoMounted) {
+      this.setData({ cuiPromoMounted:true, cuiPromoReady:false }, () => {
+        if (this._cuiPromoSeq === seq && this.canMountCuiPromo() && typeof wx.createVideoContext === 'function') {
+          wx.createVideoContext('cui-promo', this).play();
+        }
+      });
+      return;
+    }
     if (typeof wx.createVideoContext === 'function') wx.createVideoContext('cui-promo', this).play();
   },
   async loadCuiPromo() {
@@ -276,8 +290,10 @@ require('../../shell/panel')(3, {
       const result = await wx.cloud.getTempFileURL({ fileList:[CUI_PROMO_FILE] });
       const file = result.fileList?.[0];
       if (this._cuiPromoRequest !== request || this._unloaded) return;
-      if (file?.status === 0 && file.tempFileURL) this.setData({ cuiPromoSrc:file.tempFileURL });
-      else this.setData({ cuiPromoError:true });
+      if (file?.status === 0 && file.tempFileURL) {
+        const shouldMount = this._visible !== false && this.data.searchActive && this.data.boardIndex === 0 && !this.data.menuOpen && !this.interactionBlocked();
+        this.setData({ cuiPromoSrc:file.tempFileURL, cuiPromoMounted:shouldMount, cuiPromoReady:false });
+      } else this.setData({ cuiPromoError:true });
     } catch (_) {
       if (this._cuiPromoRequest === request && !this._unloaded) this.setData({ cuiPromoError:true });
     } finally {
@@ -287,7 +303,16 @@ require('../../shell/panel')(3, {
       }
     }
   },
-  cuiPromoFailed() { this.setData({ cuiPromoSrc:'', cuiPromoError:true }); },
+  cuiPromoFailed() {
+    this._cuiPromoSeq = (this._cuiPromoSeq || 0) + 1;
+    this.setData({ cuiPromoSrc:'', cuiPromoError:true, cuiPromoMounted:false, cuiPromoReady:false });
+  },
+  onCuiPromoFrame(event) {
+    if (this._unloaded || this._visible === false || !this.data.searchActive || !this.data.cuiPromoMounted || this.data.cuiPromoReady) return;
+    const time = Number(event?.detail?.currentTime);
+    if (!Number.isFinite(time) || time < 0.08) return;
+    this.setData({ cuiPromoReady: true });
+  },
   toggleCuiPromoSound() {
     if (this._unloaded || this._visible === false || this._openingCuiPromoPost || !this.data.cuiPromoSrc ||
         this.data.boardIndex !== 0 || this.data.menuOpen || this.interactionBlocked()) return;
@@ -302,8 +327,24 @@ require('../../shell/panel')(3, {
       if (!this._unloaded && this._visible !== false) wx.showToast({ title: '动态打开失败，请重试', icon: 'none' });
     } });
   },
-  pauseCuiPromo() {
-    if (this.data.cuiPromoSrc && typeof wx.createVideoContext === 'function') wx.createVideoContext('cui-promo', this).pause();
+  pauseCuiPromo(immediate = false) {
+    const seq = this._cuiPromoSeq = (this._cuiPromoSeq || 0) + 1;
+    const isImmediate = immediate === true || this._unloaded || this._visible === false || !this.data.searchActive;
+    const teardown = () => {
+      if (this._cuiPromoSeq !== seq) return;
+      if (this.data.cuiPromoSrc && typeof wx.createVideoContext === 'function') {
+        try { wx.createVideoContext('cui-promo', this).pause(); } catch (_) {}
+      }
+      if (!this._unloaded && (this.data.cuiPromoMounted || this.data.cuiPromoReady)) {
+        patchState(this, { cuiPromoMounted:false, cuiPromoReady:false });
+      }
+    };
+    if (!isImmediate && this.data.cuiPromoMounted && this.data.cuiPromoReady) {
+      // 页面仍可见时先将不透明封面盖回视频上方，落帧后再暂停并卸载原生 <video>，彻底避免黑闪。
+      this.setData({ cuiPromoReady:false }, teardown);
+      return;
+    }
+    teardown();
   },
   activateCuiBoard() {
     this.playCuiPromo();
@@ -377,7 +418,7 @@ require('../../shell/panel')(3, {
   showCuiHotboard(board, revealMore = false) {
     const count = this._cuiHotVisible || DEFAULT_HOT_VISIBLE;
     const revealFrom = revealMore ? this.data.cuiHotRevealFrom : -1;
-    this.setData({ cuiHotRows:board.list.slice(0, count), cuiHotHasMore:count < board.list.length, cuiHotError:'',
+    patchDisplay(this, { cuiHotRows:board.list.slice(0, count), cuiHotHasMore:count < board.list.length, cuiHotError:'',
       cuiHotRevealFrom:revealMore && revealFrom < 0 ? this.data.cuiHotRows.length : revealFrom,
       cuiHotWarning:board.stale ? '更新暂不可用，显示上次获取的榜单' : '' });
   },
@@ -386,11 +427,11 @@ require('../../shell/panel')(3, {
     if (this._cuiHotRequest) return this._cuiHotRequest.promise;
     const request = this._cuiHotRequest = {};
     const current = () => this._cuiHotRequest === request && this._visible !== false && !this._unloaded;
-    patchState(this, { cuiHotLoading:true, cuiHotError:'' });
+    patchState(this, { cuiHotLoading:!this.data.cuiHotRows.length, cuiHotError:'' });
     request.promise = hotboard.load(CUI_HOT_TYPE, { force:force === true }).then(board => {
       if (current() && this.data.boardIndex === 0) this.showCuiHotboard(board);
     }).catch(error => {
-      if (current() && this.data.boardIndex === 0) this.setData({ cuiHotError:error.message || '热榜暂不可用，请稍后再试' });
+      if (current() && this.data.boardIndex === 0 && (force || !this.data.cuiHotRows.length)) this.setData({ cuiHotError:error.message || '热榜暂不可用，请稍后再试' });
     }).finally(() => {
       if (!current()) return;
       this._cuiHotRequest = null;
@@ -409,7 +450,7 @@ require('../../shell/panel')(3, {
     if (board.type !== this.data.hotType) return;
     const count = Math.min(this._hotVisible?.[board.type] || DEFAULT_HOT_VISIBLE, board.list.length);
     const revealFrom = revealMore ? this.data.hotRevealFrom : -1;
-    this.setData({ hotRows:board.list.slice(0, count), hotHasMore:count < board.list.length, hotError:'',
+    patchDisplay(this, { hotRows:board.list.slice(0, count), hotHasMore:count < board.list.length, hotError:'',
       hotRevealFrom:revealMore && revealFrom < 0 ? this.data.hotRows.length : revealFrom,
       hotWarning:board.stale ? '更新暂不可用，显示上次获取的榜单' : '' });
   },
@@ -424,10 +465,10 @@ require('../../shell/panel')(3, {
     if (this._hotRequest) return this._hotRequest.promise;
     const request = this._hotRequest = { type:this.data.hotType, view:this._hotView };
     const current = () => this._hotRequest === request && !this._unloaded && this._visible !== false && request.view === this._hotView && request.type === this.data.hotType;
-    this.setData({ hotLoading:true, hotError:'' });
+    patchDisplay(this, { hotLoading:!this.data.hotRows.length, hotError:'' });
     request.promise = hotboard.load(request.type, { force:force === true }).then(board => { if (current()) this.showHotboard(board); })
-      .catch(error => { if (current()) this.setData({ hotError:error.message || '热榜暂不可用，请稍后再试' }); })
-      .finally(() => { if (current()) { this._hotRequest = null; this.setData({ hotLoading:false }); } });
+      .catch(error => { if (current() && (force || !this.data.hotRows.length)) this.setData({ hotError:error.message || '热榜暂不可用，请稍后再试' }); })
+      .finally(() => { if (current()) { this._hotRequest = null; patchDisplay(this, { hotLoading:false }); } });
     return request.promise;
   },
   selectHotPlatform(event) {
@@ -438,7 +479,7 @@ require('../../shell/panel')(3, {
     this.stopSearchRefresh();
     this._hotView = (this._hotView || 0) + 1; this._hotRequest = null;
     const cached = hotboard.cached(type);
-    this.setData({ hotType:type, hotRows:[], hotHasMore:false, hotError:'', hotWarning:'', hotRevealFrom:-1 });
+    this.setData({ hotType:type, ...(cached ? {} : { hotRows:[], hotHasMore:false }), hotError:'', hotWarning:'', hotRevealFrom:-1 });
     if (cached) this.showHotboard(cached);
     return this.loadHotboard();
   },

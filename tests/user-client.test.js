@@ -99,6 +99,7 @@ function clientFixture(callFunction, options = {}) {
       cloud: { callFunction: args => { requests.push(args); return callFunction(args); } },
     },
   };
+  require('./helpers/cache-modules')(context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/user.js'), 'utf8'), context);
   return { service: context.module.exports, storage, app, requests };
 }
@@ -183,7 +184,7 @@ test('重复点击登录只发一次请求；恢复会重新向云端读取', as
   assert.equal(f.app.globalData.currentUser._id, 'alice');
   await f.service.restore();
   assert.equal(f.requests[1].data.action, 'getProfile');
-  assert.deepEqual([...f.storage.values()], [true]);
+  assert.equal(f.storage.get('campus.session.v1'), 'alice');
 });
 
 test('云端返回业务失败时不会留下登录状态', async () => {

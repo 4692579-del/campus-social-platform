@@ -1,3 +1,4 @@
+const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const { describeUser } = require('../../utils/user-role');
@@ -862,17 +863,17 @@ Page({
       return;
     }
     const quote = postType === 'quotes', prefix = quote ? 'quotes' : 'posts';
-    this.setData({ [quote ? 'quotePosts' : 'ownPosts']: result.items.filter(post => Boolean(post.quotePostId) === quote).map(postPreview),
+    patchDisplay(this, { [quote ? 'quotePosts' : 'ownPosts']: result.items.filter(post => Boolean(post.quotePostId) === quote).map(postPreview),
       ...(!quote ? { pinnedPostId: result.pinnedPostId || '' } : {}), [prefix + 'HasMore']: result.hasMore, [prefix + 'Offset']: result.nextOffset });
     this.updatePostCount(result);
   },
   updatePostCount(result = square.cachedOwnFeed('posts') || square.cachedOwnFeed('quotes') || square.cachedOwnFeed()) {
-    if (this.data.isVisitor) { const total = result && result.allTotal; if (Number.isSafeInteger(total)) this.setData({ postCountText: `${total} 条动态` }); return; }
+    if (this.data.isVisitor) { const total = result && result.allTotal; if (Number.isSafeInteger(total)) patchDisplay(this, { postCountText: `${total} 条动态` }); return; }
     if (!result) return;
     const count = Number.isSafeInteger(result.allTotal) ? result.allTotal : result.postType && result.postType !== 'all' ? null : result.total;
     const total = Number.isSafeInteger(count) && count >= 0 ? count :
       !result.postType && !result.hasMore && result.nextOffset === result.items.length ? result.items.length : null;
-    if (total !== null) this.setData({ postCountText: `${total} 条动态` });
+    if (total !== null) patchDisplay(this, { postCountText: `${total} 条动态` });
   },
   loadOwnPosts(force = false, append = false) { return this.loadProfilePosts('posts', force, append); },
   loadOwnQuotes(force = false, append = false) { return this.loadProfilePosts('quotes', force, append); },
@@ -907,7 +908,7 @@ Page({
   },
   retryOwnPosts() { return this.loadOwnPosts(true); },
   retryOwnQuotes() { return this.loadOwnQuotes(true); },
-  showAlbum(result) { this.setData({ albumImages: result.items, albumHasMore: result.hasMore, albumOffset: result.nextOffset }); },
+  showAlbum(result) { patchDisplay(this, { albumImages: result.items, albumHasMore: result.hasMore, albumOffset: result.nextOffset }); },
   async loadAlbum(force = false, append = false) {
     if (this.data.isVisitor) return this.loadPublicContent('album', force, append);
     if (!this.data.user || this.interactionBlocked() || this._unloaded || this._visible === false) return;
@@ -917,13 +918,13 @@ Page({
     const request = { version: this._viewVersion || 0, account: this.data.user._id };
     this._albumRequest = request;
     const current = () => this._albumRequest === request && this.currentView(request.version) && this.data.user && this.data.user._id === request.account;
-    this.setData({ albumLoading: !this.data.albumImages.length, albumMoreLoading: append, albumError: '' });
+    patchDisplay(this, { albumLoading: !this.data.albumImages.length, albumMoreLoading: append, albumError: '' });
     request.promise = (async () => {
       try {
         const result = await square.album({ force, offset: append ? this.data.albumOffset : 0 });
         if (current()) this.showAlbum(result);
-      } catch (error) { if (current() && error.code !== 'SESSION_CHANGED') this.setData({ albumError: error.message || '相册读取失败，请重试' }); }
-      finally { if (current()) { this._albumRequest = null; this.setData({ albumLoading: false, albumMoreLoading: false }); } }
+      } catch (error) { if (current() && error.code !== 'SESSION_CHANGED') patchDisplay(this, { albumError: error.message || '相册读取失败，请重试' }); }
+      finally { if (current()) { this._albumRequest = null; patchDisplay(this, { albumLoading: false, albumMoreLoading: false }); } }
     })();
     return request.promise;
   },
@@ -944,7 +945,7 @@ Page({
     if (this._shownVideos === result && this._shownVideoRows === items) return;
     this._shownVideos = result;
     this._shownVideoRows = items;
-    this.setData({ videos: items.map(item => postView(item)), videosHasMore: hasMore, videosCursor: nextCursor });
+    patchDisplay(this, { videos: items.map(item => postView(item)), videosHasMore: hasMore, videosCursor: nextCursor });
   },
   loadProfileVideos(force = false, append = false) {
     const user = this.data.user;

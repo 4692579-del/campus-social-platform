@@ -1,6 +1,7 @@
+const display = require('./display-cache');
 const TYPES = ['weibo', 'zhihu', 'bilibili', 'baidu', 'toutiao'];
 const cache = new Map(), pending = new Map();
-function cached(type) { return cache.get(type)?.board || null; }
+function cached(type) { return cache.get(type)?.board || display.read('public', 'hotboard', type); }
 function load(type, { force = false } = {}) {
   if (!TYPES.includes(type)) return Promise.reject(new Error('不支持的热榜平台'));
   const saved = cache.get(type);
@@ -14,6 +15,7 @@ function load(type, { force = false } = {}) {
     if (!board || board.type !== type || !Array.isArray(board.list) || typeof board.updateTime !== 'string' || !Number.isFinite(Date.parse(board.updateTime)) ||
       !Number.isFinite(board.fetchedAt) || !Number.isFinite(board.expiresAt) || typeof board.stale !== 'boolean' ||
       !board.list.every(item => Number.isSafeInteger(item.rank) && item.rank > 0 && typeof item.title === 'string' && item.title.trim())) throw new Error('热榜数据格式异常，请更新云函数后重试');
+    display.write('public', 'hotboard', type, board);
     cache.set(type, { board, until: board.stale ? Date.now() + 15000 : Math.min(Date.now() + 60000, board.expiresAt) });
     return board;
   }).finally(() => { if (pending.get(type) === request) pending.delete(type); });

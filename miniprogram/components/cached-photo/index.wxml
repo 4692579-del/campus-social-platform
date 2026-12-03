@@ -1,0 +1,1 @@
+<view class="frame"><image wx:for="{{layers}}" wx:key="id" class="photo" src="{{item.path}}" mode="{{mode}}" lazy-load="{{lazyLoad}}" data-id="{{item.id}}" bindload="loaded" binderror="failed" /></view>

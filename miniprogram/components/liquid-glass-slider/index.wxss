@@ -1,0 +1,36 @@
+:host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.lgs-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* 横向两侧外扩 56rpx、纵向外扩 32rpx，确保 1.5x 液态玻璃滑块放大、拉伸过冲与 3D 悬浮阴影完整落入画布内不被裁切。 */
+.lgs-gl-canvas {
+  position: absolute;
+  top: -32rpx;
+  right: -56rpx;
+  bottom: -32rpx;
+  left: -56rpx;
+  width: calc(100% + 112rpx);
+  height: calc(100% + 64rpx);
+  z-index: -1;
+  pointer-events: none;
+  background: transparent;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.lgs-gl-canvas.is-gl-visible {
+  z-index: 2;
+  visibility: visible;
+  opacity: 1;
+}

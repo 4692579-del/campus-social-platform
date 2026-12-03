@@ -63,6 +63,10 @@ page { background: #f2f2f6; }
 .is-dragging .dock-slider-thumb { transform: translate(-50%, -50%) scale(1.55); transition-duration: 215ms; }
 .is-dragging .dock-slider-thumb-rest { opacity: 0; }
 .is-dragging .dock-slider-thumb-glass .nav-glass-shine { opacity: 1; }
+/* WebGL2 完成首帧绘制后由 GPU 画布接管滑轨、中心吸附点与液态玻璃滑块渲染，保留原 DOM 节点用于触控命中与测量。 */
+.dock-slider-control.is-webgl-active .dock-slider-track,
+.dock-slider-control.is-webgl-active .dock-slider-mark,
+.dock-slider-control.is-webgl-active .dock-slider-thumb { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .dock-slider-thumb, .dock-slider-thumb-rest, .dock-slider-thumb-glass .nav-glass-shine { transition: none; }
 }

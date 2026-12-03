@@ -28,12 +28,15 @@
         bindtap="selectSlider" hover-class="settings-pressed" aria-label="透明">
         <view class="dock-slider-icon" aria-hidden="true"></view>
       </button>
-      <view class="dock-slider-control {{draggingSlider ? 'is-dragging' : ''}}"
+      <view class="dock-slider-control {{draggingSlider ? 'is-dragging' : ''}} {{sliderWebglActive ? 'is-webgl-active' : ''}}"
         style="--dock-slider-position: {{sliderPosition}}%;"
         catchtouchstart="startSliderDrag" catchtouchmove="moveSliderDrag"
         catchtouchend="endSliderDrag" catchtouchcancel="cancelSliderDrag"
         aria-role="slider" aria-valuemin="{{minBlur}}" aria-valuemax="{{maxBlur}}" aria-valuenow="{{blur}}"
         aria-label="液态玻璃效果">
+        <liquid-glass-slider id="dock-slider-glass"
+          position="{{sliderPosition}}" snapped="{{snapped}}"
+          bind:webglchange="onSliderWebglChange" />
         <view class="dock-slider-track" id="dock-slider-track" aria-hidden="true">
           <view class="dock-slider-fill"></view>
         </view>

@@ -1,3 +1,4 @@
+const { patchDisplay } = require('../../utils/display-patch');
 const users = require('../../services/user');
 const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
@@ -40,6 +41,7 @@ Page({
     if (changed || !this._loaded) return this.loadFeed();
     const cached = square.cachedNews(this.data.language);
     if (cached) this.showNews(cached);
+    if (!square.isNewsFresh(this.data.language)) return this.loadFeed();
   },
   onHide() {
     this._visible = false;
@@ -62,14 +64,14 @@ Page({
     this._loaded = false;
     this.stopHomeRefresh();
     const cached = square.cachedNews(this.data.language);
-    this.setData({ user: users.getCachedUser(), posts: [], feedLoading: !cached, feedError: '', feedWarning: '',
+    this.setData({ user: users.getCachedUser(), ...(cached ? {} : { posts: [] }), feedLoading: !cached, feedError: '', feedWarning: '',
       feedHasMore: false, feedMoreLoading: false, commentPostId: '' });
     if (cached) this.showNews(cached);
     return true;
   },
   showNews(result) {
     this._page = result;
-    this.setData({ posts: result.items.map(postView), feedHasMore: result.hasMore, feedLoading: false,
+    patchDisplay(this, { posts: result.items.map(postView), feedHasMore: result.hasMore, feedLoading: false,
       feedWarning: result.stale ? result.warning || '更新暂不可用，显示上次获取的新闻' : '', feedError: '' });
   },
   loadFeed(force = false, append = false) {
@@ -85,13 +87,13 @@ Page({
     }
     const ticket = this._newsRequest = { append }, language = this.data.language, version = users.getSessionVersion();
     const current = () => this._newsRequest === ticket && this._visible !== false && !this._unloaded && version === users.getSessionVersion();
-    this.setData({ feedLoading: !this.data.posts.length && !append, feedMoreLoading: append, feedError: '' });
+    patchDisplay(this, { feedLoading: !this.data.posts.length && !append, feedMoreLoading: append, feedError: '' });
     ticket.promise = square.listNews({ language, force, ...(append ? { offset: this._page.nextOffset, anchor: this._page.anchor } : {}) })
       .then(result => { if (current() && result) { this._loaded = true; this.showNews(result); } })
       .catch(error => {
         if (current()) {
           this._failedAppend = append && error.code !== 'NEWS_INVALID_PAGE';
-          this.setData({ feedError: error.message || '新闻暂时无法读取，请重试' });
+          if (force || append || !this.data.posts.length) this.setData({ feedError: error.message || '新闻暂时无法读取，请重试' });
         }
       })
       .finally(() => {
@@ -99,7 +101,7 @@ Page({
         this._newsRequest = null;
         if (this._visible === false || this._unloaded) return;
         if (version !== users.getSessionVersion()) { this.syncViewer(); this.loadFeed(); }
-        else this.setData({ feedLoading: false, feedMoreLoading: false });
+        else patchDisplay(this, { feedLoading: false, feedMoreLoading: false });
       });
     return ticket.promise;
   },

@@ -1,0 +1,67 @@
+const images = require('../../services/image-cache');
+Component({
+  properties: { src: String, mode: { type: String, value: 'aspectFill' }, lazyLoad: Boolean, news: Boolean },
+  data: { layers: [] },
+  observers: { src() { if (this._attached) this.prepare(); } },
+  lifetimes: {
+    attached() { this._attached = true; this.prepare(); },
+    ready() {
+      if (!this.data.lazyLoad || !this.createIntersectionObserver) { this._visible = true; return this.start(); }
+      try {
+        this._observer = this.createIntersectionObserver();
+        this._observer.relativeToViewport({ top: 100, bottom: 100 }).observe('.frame', entry => {
+          if (entry.intersectionRatio > 0) { this._visible = true; this.start(); this._observer?.disconnect(); }
+        });
+      } catch (_) { this._visible = true; this.start(); }
+    },
+    detached() { this._attached = false; this._observer?.disconnect(); this._ticket = null; },
+  },
+  methods: {
+    prepare() {
+      const src = this.data.src;
+      if (this._ticket?.src === src) return;
+      const ticket = this._ticket = { src };
+      const folder = src?.match(/^(cloud:\/\/[^/]+\/avatars\/[^/]+)\//)?.[1];
+      if (!folder || folder !== this._folder) {
+        this._shown = null;
+        if (this.data.layers.length) this.setData({ layers: [] });
+      }
+      this._folder = folder;
+      if (!src) return;
+      const path = images.cached(src, this.data.news);
+      if (path || !images.eligible(src, this.data.news)) this.stage(ticket, path || src);
+      else if (!this.data.lazyLoad || this._visible) this.start();
+    },
+    start() {
+      const ticket = this._ticket;
+      if (!ticket?.src || ticket.started || !this._attached) return;
+      ticket.started = true;
+      images.resolve(ticket.src, this.data.news).then(path => this.stage(ticket, path), error => {
+        if (error?.code !== 'SESSION_CHANGED') this.stage(ticket, ticket.src);
+      });
+    },
+    stage(ticket, path) {
+      if (ticket !== this._ticket || !this._attached) return;
+      ticket.started = true;
+      const layer = { id: this._sequence = (this._sequence || 0) + 1, path };
+      ticket.layer = layer;
+      this.setData({ layers: this._shown ? [this._shown, layer] : [layer] });
+    },
+    loaded(event) {
+      const layer = this._ticket?.layer;
+      if (layer?.id !== Number(event.currentTarget.dataset.id)) return;
+      this._shown = layer;
+      if (this.data.layers.length > 1) this.setData({ layers: [layer] });
+      this.triggerEvent('load', event.detail);
+    },
+    failed(event) {
+      const ticket = this._ticket;
+      if (ticket?.layer?.id !== Number(event.currentTarget.dataset.id)) return;
+      if (ticket.layer.path !== ticket.src && !ticket.retried) {
+        ticket.retried = true; images.forget(ticket.src); this.stage(ticket, ticket.src); return;
+      }
+      if (this._shown) this.setData({ layers: [this._shown] });
+      else this.triggerEvent('error', event.detail);
+    },
+  },
+});

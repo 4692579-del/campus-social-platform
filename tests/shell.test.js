@@ -10,8 +10,13 @@ function fixture(entry) {
   const dock = { selectTab(to, from) { selections.push([from, to]); }, initializeTab() {} };
   shell.selectComponent = id => id === '#shell-dock' ? dock : panels[Number(id.slice(7))];
   shell.setData = (patch, callback) => {
-    shell.data.active = patch.active;
-    shell.data.visited[patch.active] = true;
+    Object.assign(shell.data, {
+      ...(patch.active !== undefined ? { active: patch.active } : {}),
+      ...(patch.exiting !== undefined ? { exiting: patch.exiting } : {}),
+      ...(patch.transitionDir !== undefined ? { transitionDir: patch.transitionDir } : {}),
+      ...(patch.transitionPhase !== undefined ? { transitionPhase: patch.transitionPhase } : {}),
+    });
+    if (patch.active !== undefined) shell.data.visited[patch.active] = true;
     paints.push(callback);
   };
   function ready(index) {
@@ -31,6 +36,8 @@ function fixture(entry) {
 test('四个独立入口使用同一个主模板，页面参数和分享指向当前内容', () => {
   const template = fs.readFileSync('miniprogram/shell/main.wxml', 'utf8');
   assert.equal((template.match(/<shell-dock\b/g) || []).length, 1);
+  assert.equal((template.match(/class="shell-content [^"]+'is-active' : 'is-hidden'/g) || []).length, routes.length);
+  assert.doesNotMatch(template.match(/<shell-dock[^>]+>/)[0], /shell-content|is-hidden/);
   assert.doesNotMatch(template.match(/<shell-dock[^>]+>/)[0], /wx:if|wx:for|hidden=/);
   for (const [index, route] of routes.entries()) {
     const { shell, ready } = fixture(index);
@@ -91,4 +98,49 @@ test('二级页跨标签返回复用来源壳，直接打开二级页可回到�
     openTab({ url: routes[2] });
     assert.equal(destination, routes[2]);
   } finally { global.getCurrentPages = prevPages; global.wx = prevWx; }
+});
+
+test('切换底栏标签播放 25vw 方向性渐消渐显过渡，过渡结束后才清理并隐藏旧面板防视频黑闪', async () => {
+  const { shell, ready, paints } = fixture(0);
+  const home = ready(0);
+  const search = ready(3);
+  const shellWxml = fs.readFileSync('miniprogram/shell/main.wxml', 'utf8');
+  const shellCss = fs.readFileSync('miniprogram/shell/main.wxss', 'utf8');
+  assert.match(shellWxml, /is-enter-' \+ transitionDir/);
+  assert.match(shellWxml, /is-exit-' \+ transitionDir/);
+  assert.match(shellCss, /translate3d\(25vw,\s*0,\s*0\)/);
+  assert.match(shellCss, /translate3d\(-25vw,\s*0,\s*0\)/);
+  assert.match(shellCss, /290ms cubic-bezier\(\.22,\s*\.86,\s*\.36,\s*1\)/);
+
+  // 向右切页（0 -> 3）：原页向左移出 25vw 渐消，新页从右 +25vw 渐显移入
+  shell.selectFromDock({ detail: { index: 3 } });
+  assert.equal(shell.data.active, 3);
+  assert.equal(shell.data.exiting, 0);
+  assert.equal(shell.data.transitionDir, 'forward');
+  assert.equal(shell.data.transitionPhase, 'a');
+  assert.equal(home.hides, 0);
+  paints.splice(0).forEach(paint => paint?.());
+  // 过渡动画播放期间新页已激活，旧页尚未触发 onHide（避免视频在退场动画中黑闪）
+  assert.equal(search.shows, 1);
+  assert.equal(home.hides, 0);
+
+  // 等待 300ms 过渡完成并落帧后，清理过渡类并调用旧页 onHide
+  await new Promise(resolve => setTimeout(resolve, 330));
+  assert.equal(shell.data.exiting, -1);
+  assert.equal(shell.data.transitionDir, '');
+  paints.splice(0).forEach(paint => paint?.());
+  assert.equal(home.hides, 1);
+
+  // 向左切页（3 -> 0）：方向为 backward 且交替阶段 b，中途快速再切走（0 -> 2）会立即冲刷旧退场
+  shell.selectFromDock({ detail: { index: 0 } });
+  assert.equal(shell.data.exiting, 3);
+  assert.equal(shell.data.transitionDir, 'backward');
+  assert.equal(shell.data.transitionPhase, 'b');
+  shell.selectFromDock({ detail: { index: 2 } });
+  assert.equal(search.hides, 1);
+  assert.equal(shell.data.transitionDir, 'forward');
+  assert.equal(shell.data.transitionPhase, 'a');
+  shell.onHide();
+  assert.equal(shell.data.exiting, -1);
+  assert.equal(shell.data.transitionDir, '');
 });

@@ -243,7 +243,11 @@ Page({
     const session = this._session;
     const previous = this._page || {};
     const current = () => !this._unloaded && this._visible && this._request === task && users.searchSessionKey() === session;
-    this.setStatus({ loading: true, error: '' });
+    if (!append && !this._rows?.length) {
+      const saved = square.cachedHistoryPosts?.('bookmarks', this.data.folderId);
+      if (saved?.length) this.showRows(saved);
+    }
+    this.setStatus({ loading: !this._rows?.length || append, error: '' });
     const task = Promise.resolve().then(async () => {
       if (!current()) return;
       const result = await this.fetchPage(previous, append, current);

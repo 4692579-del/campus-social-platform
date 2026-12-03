@@ -12,7 +12,7 @@
     </view>
     <view class="compose-body {{quotePostId ? 'is-quoted' : ''}} {{panel === 'destination' ? 'has-destination-menu' : ''}}"><view class="compose-body-inner {{quotePostId ? 'has-quote' : ''}}">
       <view class="compose-author">
-        <image class="compose-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+        <cached-photo class="compose-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
         <view class="compose-destination">
           <text class="compose-nickname">{{user.nickname || '未登录'}}</text><image src="/images/interface/chevron-right-muted.svg" mode="aspectFit" />
           <view class="compose-scope-anchor {{panel === 'destination' ? 'is-open' : ''}}">

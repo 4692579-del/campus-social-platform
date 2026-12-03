@@ -52,7 +52,7 @@ function fixture(options = {}) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/square-detail/index.js'), 'utf8'), {
     Page: value => { definition = value; }, wx,
     getCurrentPages: () => options.returnPage ? [options.returnPage, page] : [page],
-    require: name => name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.includes('services/user') ? users : name.includes('services/square') ? square :
+    require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.includes('services/user') ? users : name.includes('services/square') ? square :
       name.includes('login-gate') ? gateContext.module.exports : name.includes('post-actions') ? loadPostActions(users, square, wx) :
         name.includes('browsing-history') ? require('../miniprogram/services/browsing-history') : require('../miniprogram/utils/post-view'),
   });

@@ -37,16 +37,16 @@
     <view class="home-header" style="padding-top: {{navHeight}}px;">
       <template is="account-avatar" data="{{navTop: navTop, navButtonHeight: navButtonHeight, menuOpen: menuOpen, avatarSource: homeAvatarSource, avatarReady: homeAvatarReady}}" />
       <button size="mini" class="home-brand-button" style="top: {{navTop}}px; height: {{navButtonHeight}}px;" bindtap="backToFeedTop" disabled="{{menuOpen || commentPostId || composerOpen || loginSheetOpen || authChecking || brandRefreshPhase !== 'idle'}}" aria-hidden="{{menuOpen}}" aria-label="Cui，返回列表顶部" hover-class="none"><view class="home-brand-art {{brandBouncing ? 'is-bouncing' : ''}}" bindanimationend="finishBrandBounce"><cui-refresh id="home-cui" class="home-brand-icon" bind:ready="onHomeBrandReady" /></view></button>
-      <view class="home-tabs" role="tablist" aria-label="首页板块">
-        <view class="home-tabs-track">
-          <view class="home-tab-pill" style="transform: translate3d({{activeTabIndex * 100}}%, 0, 0);" aria-hidden="true"></view>
-          <view wx:for="{{tabs}}" wx:key="key" class="home-tab-group">
-            <button size="mini" class="home-tab {{activeTab === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="selectTab" aria-role="tab" aria-selected="{{activeTab === item.key}}" hover-class="none">
-              <text class="home-tab-text">{{item.label}}</text>
-            </button>
-          </view>
-        </view>
-      </view>
+      <home-glass-tabs
+        id="home-glass-tabs"
+        class="home-tabs"
+        tabs="{{tabs}}"
+        active-key="{{activeTab}}"
+        active-index="{{activeTabIndex}}"
+        active="{{shellActive}}"
+        blocked="{{menuOpen || commentPostId || composerOpen || loginSheetOpen || authChecking || unfollowTarget || membershipOpen || storyViewerMode || brandRefreshPhase !== 'idle'}}"
+        bind:change="selectTab"
+      />
     </view>
     <template is="post-popover" data="{{menu: authorMenu, closing: !authorMenuExpanded, kind: 'author', label: '作者菜单', options: [ {key: 'follow', label: authorMenu.following ? '取关' : '关注', icon: authorMenu.following ? 'unfollow' : 'follow'}, {key: 'profile', label: '查看个人主页', icon: 'user'} ]}}" />
     <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollow" bind:confirm="confirmUnfollow" />
@@ -65,13 +65,13 @@
             <view class="empty-caption">{{identity.isStudent ? '校园圈将在后续开放' : '完成学校认证后，即可加入校园圈'}}</view>
             <button wx:if="{{!identity.isStudent}}" size="mini" class="empty-publish" bindtap="openCampusCertification">去认证</button>
           </view>
-          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: shellActive && activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !unfollowTarget && !commentPostId && !composerOpen && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
+          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !unfollowTarget && !commentPostId && !composerOpen && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
           <view slot="refresher" class="home-refresh-space" aria-hidden="true"></view>
         </scroll-view>
       </view>
     </view>
-    <publish-progress-bar top="{{navHeight + 62}}" anchored="{{true}}" suspended="{{menuOpen}}" />
+    <publish-progress-bar top="{{navHeight + 55}}" anchored="{{true}}" suspended="{{menuOpen}}" />
   </view>
   <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems}}" />
   <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>

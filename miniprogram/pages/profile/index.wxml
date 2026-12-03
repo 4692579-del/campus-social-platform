@@ -6,7 +6,7 @@
     <view class="profile-nav-background" aria-hidden="true">
       <view class="profile-nav-blur" style="opacity: {{navBlurOpacity}};">
         <view class="profile-nav-scene blurred-cover" style="height: {{coverArtHeight}}px; transform: translateY(-{{navCoverOffset}}px);">
-          <image wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" />
+          <cached-photo wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" />
         </view>
       </view>
       <view class="profile-nav-tint" style="opacity: {{navShadeOpacity}};"></view>
@@ -22,7 +22,7 @@
   <view class="profile-page">
   <view class="profile-cover" style="height: {{coverHeight}}px;">
     <view class="profile-cover-art {{pullDragging || (profileRefreshing && profileRefreshPhase !== 'closing') ? 'is-refresh-blurred' : ''}}" style="height: {{coverArtHeight}}px;">
-    <image wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" binderror="onCoverError" />
+    <cached-photo wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" binderror="onCoverError" />
     <view class="cover-shade"></view>
     </view>
     <view wx:if="{{profileRefreshPhase !== 'idle'}}" class="profile-pull-window {{pullDragging ? 'is-pulling' : ''}}" style="height: {{profilePullOffset}}px;" role="status" aria-label="{{profileRefreshing ? '正在刷新' : '下拉刷新'}}">
@@ -33,7 +33,7 @@
   <view class="profile-white {{pullDragging ? 'is-pulling' : ''}}" style="transform: translateY({{profilePullOffset}}px);">
   <view class="profile-body">
     <view class="profile-avatar-row">
-      <view class="profile-avatar"><image class="profile-avatar-photo avatar-outline" src="{{profileUser.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" /></view>
+      <view class="profile-avatar"><cached-photo class="profile-avatar-photo avatar-outline" src="{{profileUser.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" /></view>
       <view class="profile-avatar-right">
         <view wx:if="{{!profileUnavailable}}" class="profile-medal-wall" hover-class="profile-medal-wall-pressed" bindtap="openMedalWall" aria-role="button" aria-label="查看勋章墙">
           <view class="profile-medal-icons" aria-hidden="true">

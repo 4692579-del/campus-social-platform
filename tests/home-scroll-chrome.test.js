@@ -39,7 +39,7 @@ test('微小抖动不反复切换，向下与向上分别产生紧凑和正常�
 
 test('下滑缩小、上滑恢复；持续同向滚动不重复setData，不重写列表、图片或原生滚动位置', () => {
   const f = fixture(); f.touch(); f.scroll(4);
-  assert.equal(f.page.data.chromeSafeTop, 44); assert.equal(f.page.data.chromeHeaderHeight, 150);
+  assert.equal(f.page.data.chromeSafeTop, 44); assert.equal(f.page.data.chromeHeaderHeight, 143.5);
   assert.equal(f.page.data.chromeCompact, true); assert.equal(f.bar.data.compact, true);
   for (const top of [20, 40, 100, 180]) f.scroll(top);
   assert.equal(f.writes.length, 1); assert.equal(f.navWrites.length, 1);

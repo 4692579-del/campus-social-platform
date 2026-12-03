@@ -13,7 +13,7 @@
   <block wx:elif="{{user}}">
     <view wx:if="{{error}}" class="account-inline-error"><text>{{error}}</text><button class="retry-button" size="mini" bindtap="refresh">重新读取</button></view>
     <view class="account-hero">
-      <image class="account-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+      <cached-photo class="account-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
       <view class="account-nickname">{{user.nickname}}</view>
       <view wx:if="{{user.officialVerified}}" class="verified-badge"><image src="/images/verification/verified.png" mode="aspectFit" /><text>Cui官方</text></view>
     </view>

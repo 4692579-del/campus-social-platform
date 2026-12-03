@@ -6,7 +6,7 @@
     <template is="dock-glass-surface" />
     <view class="glass-dialog-body">
       <view class="unfollow-person">
-        <image class="unfollow-avatar avatar-outline" src="{{target.avatar || '/images/avatar.png'}}" mode="aspectFill" />
+        <cached-photo class="unfollow-avatar avatar-outline" src="{{target.avatar || '/images/avatar.png'}}" mode="aspectFill" />
         <view class="unfollow-title">取关 <text>{{target.nickname}}</text>？</view>
       </view>
       <button class="glass-dialog-btn is-danger" disabled="{{busy}}" bindtap="confirm" hover-class="glass-dialog-btn-pressed">取关</button>

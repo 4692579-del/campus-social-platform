@@ -1,6 +1,6 @@
 const { hasDecodedSize, rememberSize } = require('../../utils/post-image-layout');
 Component({
-  properties: { src: String, mode: { type: String, value: 'aspectFill' }, lazyLoad: { type: Boolean, value: true } },
+  properties: { news: Boolean, src: String, mode: { type: String, value: 'aspectFill' }, lazyLoad: { type: Boolean, value: true } },
   data: { nodes: [], ready: false, failed: false, known: false, active: false },
   observers: { src(value) { this.syncSource(value); } },
   lifetimes: {

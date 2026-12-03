@@ -136,6 +136,9 @@ Page({
   noop() {},
 
   applyMedalState(unlockedIds, equippedIds) {
+    if (this.data.hasLoaded && !this.data.loading && !this.data.loadError &&
+        JSON.stringify(this.data.unlockedIds) === JSON.stringify(unlockedIds) &&
+        JSON.stringify(this.data.equippedIds) === JSON.stringify(equippedIds)) return;
     const parts = partitionMedals(unlockedIds, equippedIds);
     const next = {
       loading: false,
@@ -164,6 +167,13 @@ Page({
       this.applyMedalState(res.unlockedIds || [], res.equippedIds || []);
     } catch (err) {
       if (this._unloaded || this._loadVersion !== reqVersion) return;
+      if (!userService.getCachedUser() || ['PROFILE_NOT_FOUND', 'SESSION_CHANGED'].includes(err?.code)) {
+        this.clearCloseTimers();
+        this.destroyRenderer();
+        this.setData({ hasLoaded: false, activeMedal: null, unlockedIds: [], equippedIds: [], unlockedMedals: [],
+          lockedMedals: [], loading: false, loadError: err.message || '勋章暂不可查看' });
+        return;
+      }
       this.setData({
         loading: false,
         loadError: this.data.hasLoaded ? '' : (err && err.message) || '勋章加载失败，请重试',

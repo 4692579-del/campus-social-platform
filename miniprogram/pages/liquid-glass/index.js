@@ -10,6 +10,7 @@ const TRACK_SPAN = TRACK_END - TRACK_START;
 const SNAP_RADIUS_PX = 4;
 const SNAP_BLEND_PX = 10;
 const SNAP_HAPTIC_REARM_PX = 12;
+const DRAG_MOTION_THRESHOLD_PX = 4;
 const THUMB_TRANSPARENCY = DEFAULT_TRANSPARENCY * 0.7;
 const PREVIEW_HINT_OFFSET = 150;
 const PREVIEW_HINT_DELAY = 400;
@@ -41,6 +42,7 @@ Page({
     sliderPosition: sliderPosition(DEFAULT_BLUR),
     snapped: false,
     draggingSlider: false,
+    sliderWebglActive: false,
   },
   onLoad() {
     const pages = getCurrentPages();
@@ -56,10 +58,10 @@ Page({
   },
   onHide() {
     this.cancelPreviewHint();
-    this.cancelSliderDrag();
+    this.cancelSliderDrag(true);
   },
   onResize() {
-    this.cancelSliderDrag();
+    this.cancelSliderDrag(true);
     this._track = null;
     this._trackQuery = null;
     this.updateLayout();
@@ -70,6 +72,12 @@ Page({
     this._trackQuery = null;
     this.prepareReturn();
     this._returnPage = null;
+  },
+  sliderGlass() {
+    return typeof this.selectComponent === 'function' ? this.selectComponent('#dock-slider-glass') : null;
+  },
+  onSliderWebglChange(event) {
+    patchState(this, { sliderWebglActive: Boolean(event?.detail?.active) });
   },
   cancelPreviewHint() {
     this._previewHintCancelled = true;
@@ -116,12 +124,21 @@ Page({
     if (this._drag || event.touches.length !== 1) return;
     const { identifier, clientX } = event.touches[0];
     if (!Number.isFinite(clientX)) return;
-    const grabbedThumb = event.target?.dataset?.thumb;
+    const grabbedThumb = Boolean(event.target?.dataset?.thumb);
+    const startPosition = this.data.sliderPosition;
     const drag = this._drag = {
       identifier, startX: clientX, x: clientX, grabbedThumb,
+      startPosition, moved: false,
       snapPulsePlayed: grabbedThumb && this.data.blur === DEFAULT_BLUR,
     };
     patchState(this, { draggingSlider: true });
+    if (grabbedThumb) {
+      this.sliderGlass()?.onPressStart?.({
+        position: startPosition,
+        targetPosition: startPosition,
+        grabbedThumb: true,
+      });
+    }
     const begin = track => {
       if (this._drag !== drag) return;
       if (!track) { this.cancelSliderDrag(); return; }
@@ -130,7 +147,23 @@ Page({
       drag.offset = drag.grabbedThumb ? drag.startX - center : 0;
       const latestX = drag.x;
       drag.x = drag.startX;
-      if (!drag.grabbedThumb || latestX !== drag.startX) this.moveSliderTo(latestX);
+      if (!drag.grabbedThumb) {
+        this.moveSliderTo(latestX, true);
+        this.sliderGlass()?.onPressStart?.({
+          position: startPosition,
+          targetPosition: this.data.sliderPosition,
+          grabbedThumb: false,
+        });
+        if (Math.abs(latestX - drag.startX) >= DRAG_MOTION_THRESHOLD_PX) {
+          drag.moved = true;
+          this.sliderGlass()?.onDragMove?.({
+            position: this.data.sliderPosition,
+            rawPosition: drag.rawPosition,
+          });
+        }
+      } else if (latestX !== drag.startX) {
+        this.moveSliderTo(latestX);
+      }
       if (drag.ended) this.finishSliderDrag();
     };
     if (this._track) begin(this._track);
@@ -141,7 +174,7 @@ Page({
     const touch = drag && event.touches.find(item => item.identifier === drag.identifier);
     if (touch) this.moveSliderTo(touch.clientX);
   },
-  moveSliderTo(x) {
+  moveSliderTo(x, isInitialJump = false) {
     if (!Number.isFinite(x)) return;
     const drag = this._drag;
     if (drag.offset !== undefined && drag.grabbedThumb && x === drag.x) return;
@@ -149,18 +182,29 @@ Page({
     if (drag.offset === undefined) return;
     const { left, width } = this._track;
     const distance = x - drag.offset - left;
-    const raw = Math.min(TRACK_END, Math.max(TRACK_START, 100 * distance / width));
+    const rawUnclamped = 100 * distance / width;
+    const raw = Math.min(TRACK_END, Math.max(TRACK_START, rawUnclamped));
     const centerDistance = Math.abs(distance - width * TRACK_MID / 100);
     // Ease into and out of the center so the thumb never jumps when the snap releases.
     const blend = Math.max(0, Math.min(1, (centerDistance - SNAP_RADIUS_PX) / SNAP_BLEND_PX));
     const position = TRACK_MID + (raw - TRACK_MID) * blend * blend * (3 - 2 * blend);
     const snapped = blend === 0;
+    drag.rawPosition = rawUnclamped;
     this.paintSlider(MIN_BLUR + (MAX_BLUR - MIN_BLUR) * (position - TRACK_START) / TRACK_SPAN,
       { snapped });
     if (centerDistance >= SNAP_HAPTIC_REARM_PX) drag.snapPulsePlayed = false;
     if (snapped && !drag.snapPulsePlayed) {
       drag.snapPulsePlayed = true;
       if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light', fail() {} });
+    }
+    if (!isInitialJump) {
+      if (Math.abs(x - drag.startX) >= DRAG_MOTION_THRESHOLD_PX) drag.moved = true;
+      if (drag.grabbedThumb || drag.moved) {
+        this.sliderGlass()?.onDragMove?.({
+          position: this.data.sliderPosition,
+          rawPosition: rawUnclamped,
+        });
+      }
     }
   },
   endSliderDrag(event) {
@@ -172,16 +216,31 @@ Page({
     else this.finishSliderDrag();
   },
   finishSliderDrag() {
+    const drag = this._drag;
     this._drag = null;
     this.commitSlider(this.data.blur);
+    this.sliderGlass()?.onPressEnd?.({
+      position: this.data.sliderPosition,
+      dragged: Boolean(drag?.moved),
+      grabbedThumb: Boolean(drag?.grabbedThumb),
+    });
   },
-  cancelSliderDrag() {
+  cancelSliderDrag(immediate = false) {
     if (!this._drag) return;
     this._drag = null;
     this.paintSlider(this._savedBlur, { draggingSlider: false, snapped: false });
+    this.sliderGlass()?.onPressCancel?.({
+      position: this.data.sliderPosition,
+      immediate: immediate === true,
+    });
   },
   selectSlider(event) {
-    if (!this._drag) this.commitSlider(event.currentTarget.dataset.value);
+    if (this._drag) return;
+    const from = this.data.sliderPosition;
+    this.commitSlider(event.currentTarget.dataset.value);
+    if (this.data.sliderPosition !== from) {
+      this.sliderGlass()?.onTapJump?.({ from, to: this.data.sliderPosition });
+    }
   },
   commitSlider(value) {
     const blur = clampBlur(value);

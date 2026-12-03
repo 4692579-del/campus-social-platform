@@ -1,0 +1,21 @@
+<view class="hgt-root {{webglActive ? 'is-webgl-active' : ''}}" role="tablist" aria-label="首页板块">
+  <canvas wx:if="{{canvasMounted}}" id="home-tabs-webgl" type="webgl" aria-hidden="true"
+    class="hgt-gl-canvas {{webglActive ? 'is-gl-visible' : ''}}" />
+  <view class="hgt-track">
+    <view wx:if="{{!webglActive}}" class="hgt-pill-fallback" style="width: calc(100% / {{tabs.length || 3}}); transform: translate3d({{activeIndex * 100}}%, 0, 0);" aria-hidden="true"></view>
+    <view class="hgt-items">
+      <view wx:for="{{tabs}}" wx:key="key" class="hgt-group">
+        <button size="mini" class="hgt-tab {{activeKey === item.key ? 'selected' : ''}}"
+          data-key="{{item.key}}" data-index="{{index}}"
+          bindtap="onTabTap"
+          bindtouchstart="onTabTouchStart"
+          catchtouchmove="onTabTouchMove"
+          bindtouchend="onTabTouchEnd"
+          bindtouchcancel="onTabTouchCancel"
+          aria-role="tab" aria-selected="{{activeKey === item.key}}" hover-class="none">
+          <text class="hgt-text">{{item.label}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+</view>

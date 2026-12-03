@@ -19,31 +19,7 @@ page { background: #fff; }
 .home-brand-icon { display: block; width: 100%; height: 100%; }
 .home-brand-art.is-bouncing { animation: home-brand-bounce .4s cubic-bezier(.22, .7, .28, 1) both; will-change: transform; }
 .home-shell.menu-open .home-brand-button { opacity: 0; pointer-events: none; }
-.home-tabs {
-  position: relative; flex-shrink: 0; height: 74rpx; margin: 28rpx 28rpx 14rpx; padding: 6rpx;
-  box-sizing: border-box; border-radius: 999rpx; background: #eceef2;
-}
-.home-tabs-track { position: relative; display: flex; align-items: stretch; width: 100%; height: 100%; }
-.home-tab-pill {
-  position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: calc(100% / 3);
-  border-radius: 999rpx; background: #fff;
-  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, .08), 0 1rpx 2rpx rgba(15, 23, 42, .04);
-  pointer-events: none; will-change: transform;
-  transition: transform 280ms cubic-bezier(.22, .8, .28, 1);
-}
-.home-tab-group { position: relative; z-index: 2; flex: 1 1 0; min-width: 0; height: 100%; }
-.home-tabs .home-tab {
-  display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
-  min-width: 0; margin: 0; padding: 0 8rpx; box-sizing: border-box; border: 0; border-radius: 999rpx;
-  background: transparent; color: #5b636e; font-size: 28rpx; font-weight: 600; line-height: 1;
-  white-space: nowrap; transition: color 220ms ease;
-}
-.home-tab::after { border: 0; }
-.home-tabs .home-tab.selected { color: #15191d; font-weight: 700; }
-.home-tab-text { display: block; line-height: 1; }
-@media (prefers-reduced-motion: reduce) {
-  .home-tab-pill, .home-tabs .home-tab { transition: none; }
-}
+.home-tabs { display: block; flex-shrink: 0; margin: 20rpx 28rpx 9rpx; }
 .home-feed-top { height: calc(var(--home-header-height) - var(--home-safe-top) + 1rpx); pointer-events: none; }
 .home-feed-bottom { height: calc(128rpx + constant(safe-area-inset-bottom) + var(--home-safe-top)); height: calc(128rpx + env(safe-area-inset-bottom) + var(--home-safe-top)); pointer-events: none; }
 @keyframes home-brand-bounce { 0%, 100% { transform: scale(1); } 28% { transform: scale(.82, .88); } 58% { transform: scale(1.08, 1.04); } 76% { transform: scale(.98, 1.015); } 90% { transform: scale(1.012, .994); } }

@@ -1,0 +1,123 @@
+:host {
+  display: block;
+  flex-shrink: 0;
+}
+
+.hgt-root {
+  position: relative;
+  z-index: 0;
+  height: 74rpx;
+  padding: 6rpx;
+  box-sizing: border-box;
+  border-radius: 999rpx;
+  background: #eceef2;
+  overflow: visible;
+}
+
+/* WebGL2 完成首帧绘制并激活后，由 GPU 画布接管灰底轨道、液态玻璃胶囊与文字的真实折射渲染。 */
+.hgt-root.is-webgl-active {
+  background: transparent;
+}
+
+.hgt-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* 四周外扩 36rpx，确保按下放大、拖拽过冲与 3D 悬浮阴影完整落在画布内不被裁切。 */
+.hgt-gl-canvas {
+  position: absolute;
+  inset: -36rpx;
+  width: calc(100% + 72rpx);
+  height: calc(100% + 72rpx);
+  z-index: -1;
+  pointer-events: none;
+  background: transparent;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.hgt-gl-canvas.is-gl-visible {
+  z-index: 2;
+  visibility: visible;
+  opacity: 1;
+}
+
+/* 模拟器或首帧 WebGL2 就绪前的静态 CSS 占位，与原视觉保持完全一致。 */
+.hgt-pill-fallback {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999rpx;
+  background: #fff;
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 280ms cubic-bezier(.22, .8, .28, 1);
+}
+
+.hgt-items {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+}
+
+.hgt-group {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+}
+
+.hgt-root .hgt-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999rpx;
+  background: transparent;
+  color: #5b636e;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  touch-action: none;
+  transition: color 220ms ease;
+}
+
+.hgt-tab::after {
+  border: 0;
+}
+
+.hgt-root .hgt-tab.selected {
+  color: #15191d;
+  font-weight: 700;
+}
+
+.hgt-text {
+  display: block;
+  line-height: 1;
+}
+
+.hgt-root.is-webgl-active .hgt-text {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hgt-pill-fallback,
+  .hgt-root .hgt-tab {
+    transition: none;
+  }
+}

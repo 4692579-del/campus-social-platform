@@ -1,3 +1,4 @@
+const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const square = require('../../services/square');
@@ -55,7 +56,7 @@ Page({
       this._session = key; this._requests = {}; this._viewVersion = (this._viewVersion || 0) + 1;
       this.closeComments(); this.closeUnfollowPrompt(true);
       this.setData({ user: users.getCachedUser(), posts: [], userRows: [], composerOpen: false, needsLogin: false });
-    } else this.setData({ user: users.getCachedUser() });
+    } else patchDisplay(this, { user: users.getCachedUser() });
     const visible = square.visiblePosts?.(this.data.posts);
     if (visible && (visible.length !== this.data.posts.length || visible.some((row, index) => row !== this.data.posts[index]))) this.setData({ posts: visible });
     this.prefillResults();
@@ -111,7 +112,7 @@ Page({
     if (JSON.stringify(rows) !== JSON.stringify(this.data[key])) patch[key] = rows;
     if (this.data[kind + 'HasMore'] !== result.hasMore) patch[kind + 'HasMore'] = result.hasMore;
     if (this.data[kind + 'Cursor'] !== result.nextCursor) patch[kind + 'Cursor'] = result.nextCursor;
-    if (Object.keys(patch).length) this.setData(patch);
+    if (Object.keys(patch).length) patchDisplay(this, patch);
   },
   loadActive(force = false) { const kind = tabs[this.data.tabIndex].key; if (kind !== 'campus') return this.loadResults(kind, false, force); },
   loadResults(kind, append = false, force = false) {
@@ -125,15 +126,17 @@ Page({
     const current = () => !this._unloaded && this._visible !== false && this._requests === requests && requests[kind] === request && this._queryVersion === request.queryVersion && this.sessionKey() === request.session && (this._viewVersion || 0) === request.view;
     const cached = square.cachedSearch({ ...query, kind }); if (cached) this.showResults(kind, cached);
     const rows = kind === 'square' ? this.data.posts : this.data.userRows;
-    this.setData({ [kind + 'Loading']: !rows.length, [kind + 'MoreLoading']: append, [kind + 'Error']: '', needsLogin: false });
+    patchDisplay(this, { [kind + 'Loading']: !cached && !rows.length, [kind + 'MoreLoading']: append, [kind + 'Error']: '', needsLogin: false });
     request.promise = square.searchContent({ ...query, kind, force, cursor: append ? this.data[kind + 'Cursor'] : '' }).then(result => { if (current()) this.showResults(kind, result); })
       .catch(error => {
-        if (current() && error.code !== 'SESSION_CHANGED') this.setData({ [kind + 'Error']: error.message || '搜索失败，请重试', needsLogin: !users.getCachedUser() });
+        if (current() && error.code === 'PROFILE_NOT_FOUND') {
+          this.setData({ posts: [], userRows: [], [kind + 'Error']: error.message });
+        } else if (current() && error.code !== 'SESSION_CHANGED' && (!cached || force || append)) this.setData({ [kind + 'Error']: error.message || '搜索失败，请重试', needsLogin: !users.getCachedUser() });
         else if (!this._unloaded && this._visible !== false && this._requests === requests && this._queryVersion === request.queryVersion && this.sessionKey() !== request.session) {
           this.syncViewer(); this.setData({ squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false }); this.loadActive(true);
         }
       })
-      .finally(() => { if (current()) { requests[kind] = null; this.setData({ [kind + 'Loading']: false, [kind + 'MoreLoading']: false }); } });
+      .finally(() => { if (current()) { requests[kind] = null; patchDisplay(this, { [kind + 'Loading']: false, [kind + 'MoreLoading']: false }); } });
     return request.promise;
   },
   loadMore(event) { const kind = event.currentTarget.dataset.kind; if (this.data[kind + 'HasMore']) return this.loadResults(kind, true); },

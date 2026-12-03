@@ -52,7 +52,8 @@
     "navigation-back": "/components/navigation-back/index",
     "navigation-header": "/components/navigation-header/index",
     "glass-dialog": "/components/glass-dialog/index",
-    "publish-progress-bar": "/components/publish-progress-bar/index"
+    "publish-progress-bar": "/components/publish-progress-bar/index",
+    "cached-photo": "/components/cached-photo/index"
   },
   "sitemapLocation": "sitemap.json",
   "style": "v2",

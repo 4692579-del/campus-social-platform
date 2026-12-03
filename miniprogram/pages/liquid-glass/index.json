@@ -3,6 +3,7 @@
   "navigationBarTitleText": "液态玻璃",
   "backgroundColor": "#F2F2F6",
   "usingComponents": {
-    "dock-preview": "/custom-tab-bar/index"
+    "dock-preview": "/custom-tab-bar/index",
+    "liquid-glass-slider": "/components/liquid-glass-slider/index"
   }
 }

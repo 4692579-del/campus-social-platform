@@ -1,0 +1,4 @@
+<view class="lgs-root" aria-hidden="true">
+  <canvas wx:if="{{canvasMounted}}" id="dock-slider-webgl" type="webgl" aria-hidden="true"
+    class="lgs-gl-canvas {{webglActive ? 'is-gl-visible' : ''}}" />
+</view>

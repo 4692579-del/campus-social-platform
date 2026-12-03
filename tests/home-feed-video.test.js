@@ -267,3 +267,42 @@ test('首页视频解析地址时开始显示加载动画，等待实际播放�
   c.feedVideoTime(event({ currentTime: .6 }));
   assert.equal(c.data.feedVideo.ready, true);
 });
+
+test('首页视频续播忽略 seek 前回退和亚帧抖动，可见状态停止时先盖回封面不闪加载圈再卸载', async () => {
+  const f = fixture();
+  const a = f.card([video('a')]);
+  a.see(.8);
+  await flush();
+  a.c.feedVideoTime(a.event({ currentTime: 4, duration: 10 }));
+  assert.equal(a.c.data.feedVideo.ready, true);
+
+  // 模拟真实 WebView：setData 回调异步在封面落帧后执行
+  const callbacks = [];
+  const rawSetData = a.c.setData.bind(a.c);
+  a.c.setData = (values, done) => {
+    rawSetData(values);
+    if (done) callbacks.push(done);
+  };
+  a.enable(false);
+  // 第一阶段：立刻盖回封面并标记 stopping（避免闪出加载圈），尚未卸载或 pause
+  assert.equal(a.c.data.feedVideo.ready, false);
+  assert.equal(a.c.data.feedVideo.stopping, true);
+  assert.equal(f.paused.length, 0);
+  // 第二阶段：封面落帧后暂停并卸载播放器
+  while (callbacks.length) callbacks.shift()();
+  assert.equal(f.paused.length, 1);
+  assert.equal(a.c.data.feedVideo, null);
+
+  // 恢复原始同步 setData 后从 4 秒续播：seek 前 0.02s 或 4.02s 抖动均不掀开封面、不覆写进度
+  a.c.setData = rawSetData;
+  a.enable(true);
+  a.see(.8);
+  await flush();
+  assert.equal(a.c.data.feedVideo.start, 4);
+  a.c.feedVideoTime(a.event({ currentTime: 0.02, duration: 10 }));
+  assert.equal(a.c._feedVideoHistory.get('a'), 4);
+  a.c.feedVideoTime(a.event({ currentTime: 4.02, duration: 10 }));
+  assert.equal(a.c.data.feedVideo.ready, false);
+  a.c.feedVideoTime(a.event({ currentTime: 4.15, duration: 10 }));
+  assert.equal(a.c.data.feedVideo.ready, true);
+});

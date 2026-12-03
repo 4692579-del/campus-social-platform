@@ -1,8 +1,17 @@
 const { routes } = require('./navigation');
 
+const TAB_TRANSITION_SETTLE_MS = 300;
+
 module.exports = function shellPage(entry) {
   return {
-    data: { entry, active: entry, visited: routes.map((_, index) => index === entry) },
+    data: {
+      entry,
+      active: entry,
+      visited: routes.map((_, index) => index === entry),
+      exiting: -1,
+      transitionDir: '',
+      transitionPhase: '',
+    },
     activePanel() { return this.selectComponent('#panel-' + this.data.active); },
     onLoad(options) { this.entryOptions = options; },
     onShow() {
@@ -10,7 +19,7 @@ module.exports = function shellPage(entry) {
       if (this.pendingTab) {
         const { index } = this.pendingTab;
         this.pendingTab = null;
-        this.selectShellTab(index);
+        this.selectShellTab(index, { animate: false });
       }
       this.activatePanel();
     },
@@ -21,6 +30,12 @@ module.exports = function shellPage(entry) {
     onHide() {
       this.shellVisible = false;
       this.composePending = false;
+      this.clearTabTransition(true);
+      this.deactivatePanel();
+    },
+    onUnload() {
+      this.shellVisible = false;
+      this.clearTabTransition(false);
       this.deactivatePanel();
     },
     onResize(event) {
@@ -53,23 +68,83 @@ module.exports = function shellPage(entry) {
         panel.openComposer?.();
       }
     },
+    flushPendingDeactivate() {
+      const pending = this.pendingDeactivate;
+      this.pendingDeactivate = null;
+      pending?.onHide?.();
+    },
+    clearTabTransition(resetData = true) {
+      if (this._transitionTimer != null) {
+        clearTimeout(this._transitionTimer);
+        this._transitionTimer = null;
+      }
+      this._transitionToken = (this._transitionToken || 0) + 1;
+      if (resetData && (this.data.exiting !== -1 || this.data.transitionDir)) {
+        this.setData({ active: this.data.active, exiting: -1, transitionDir: '', transitionPhase: '' });
+      }
+    },
     deactivatePanel() {
+      this.flushPendingDeactivate();
       const panel = this.visiblePanel;
       this.visiblePanel = null;
       panel?.onHide?.();
     },
     selectFromDock(event) { if (this.shellVisible) this.selectShellTab(event.detail.index); },
-    selectShellTab(index) {
+    selectShellTab(index, { animate = true } = {}) {
       if (!routes[index] || index === this.data.active) return;
+      const from = this.data.active;
       this.composePending = index === 0 && this.composePending;
       const dock = this.selectComponent('#shell-dock');
-      dock?.selectTab(index, this.data.active);
-      this.deactivatePanel();
+      dock?.selectTab(index, from);
+
+      // 连续切页打断旧过渡时，先清理旧定时并结束上一个已退场面板。
+      if (this._transitionTimer != null) {
+        clearTimeout(this._transitionTimer);
+        this._transitionTimer = null;
+      }
+      this.flushPendingDeactivate();
+
+      const leaving = this.visiblePanel;
+      this.visiblePanel = null;
+      if (leaving) this.pendingDeactivate = leaving;
+
+      const shouldAnimate = Boolean(animate && this.shellVisible);
+      const transitionDir = shouldAnimate ? (index > from ? 'forward' : 'backward') : '';
+      const transitionPhase = shouldAnimate ? (this._transitionPhase = this._transitionPhase === 'a' ? 'b' : 'a') : '';
+      const token = this._transitionToken = (this._transitionToken || 0) + 1;
       const paint = this.pendingPaint = {};
-      this.setData({ active: index, ['visited[' + index + ']']: true }, () => {
-        if (this.pendingPaint !== paint) return;
-        this.pendingPaint = null;
-        this.activatePanel();
+
+      // 原页与新页在单次 setData 中同步启动 25vw 方向性渐消/渐显过渡；
+      // 过渡期间保留原页视频不提前卸载，待 220ms 彻底隐去后再触发原页 onHide 清理视频，避免切走黑闪。
+      this.setData({
+        active: index,
+        ['visited[' + index + ']']: true,
+        exiting: shouldAnimate ? from : -1,
+        transitionDir,
+        transitionPhase,
+      }, () => {
+        if (this.pendingPaint === paint) {
+          this.pendingPaint = null;
+          this.activatePanel();
+        }
+        if (this._transitionToken !== token) return;
+        if (!shouldAnimate) {
+          if (leaving && this.pendingDeactivate === leaving) this.flushPendingDeactivate();
+          return;
+        }
+        this._transitionTimer = setTimeout(() => {
+          this._transitionTimer = null;
+          if (this._transitionToken !== token) return;
+          this.setData({
+            active: this.data.active,
+            exiting: -1,
+            transitionDir: '',
+            transitionPhase: '',
+          }, () => {
+            if (this._transitionToken !== token) return;
+            if (leaving && this.pendingDeactivate === leaving) this.flushPendingDeactivate();
+          });
+        }, TAB_TRANSITION_SETTLE_MS);
       });
     },
     compose() {

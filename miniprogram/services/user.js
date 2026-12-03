@@ -1,3 +1,4 @@
+const display = require('./display-cache');
 // 小程序只通过云函数访问 users，不直接读写用户集合。
 const SESSION_KEY = 'campus.session.v1';
 let pendingLogin = null;
@@ -30,11 +31,19 @@ function consumeSearchEntry() {
 }
 
 function clearPublicProfiles() { publicAccountInfos.clear(); publicAccountInfoReads.clear(); publicProfiles.clear(); publicProfileReads.clear(); medalsCache.clear(); medalReads.clear(); medalsRevision++; unavailablePublicProfiles.clear(); publicProfileRevision++; }
-function invalidatePublicProfile(accountId, { unavailable = false } = {}) { publicAccountInfos.delete(accountId); publicAccountInfoReads.delete(accountId); publicProfiles.delete(accountId); publicProfileReads.delete(accountId); if (unavailable) unavailablePublicProfiles.add(accountId); publicProfileRevision++; }
-function getCachedPublicProfile(accountId) { return getCachedUser() && !unavailablePublicProfiles.has(accountId) && publicProfiles.get(accountId)?.value || null; }
+function invalidatePublicProfile(accountId, { unavailable = false } = {}) {
+  display.invalidateKeys('profile', key => ['user:', 'info:', 'medals:'].some(prefix => key === prefix + accountId));
+  if (unavailable) { display.clear(undefined, 'square'); unavailablePublicProfiles.add(accountId); }
+  publicAccountInfos.delete(accountId); publicAccountInfoReads.delete(accountId);
+  publicProfiles.delete(accountId); publicProfileReads.delete(accountId);
+  medalsCache.delete(accountId); medalReads.delete(accountId);
+  publicProfileRevision++; medalsRevision++;
+}
+function getCachedPublicProfile(accountId) { return getCachedUser() && !unavailablePublicProfiles.has(accountId) && (publicProfiles.get(accountId)?.value || display.read(getCachedUser()._id, 'profile', 'user:' + accountId)) || null; }
 function seedPublicProfile(author) {
   if (!getCachedUser() || !author || !/^[1-9][0-9]{7}$/.test(author.accountId || '') || publicProfiles.has(author.accountId) || unavailablePublicProfiles.has(author.accountId)) return;
-  publicProfiles.set(author.accountId, { time: 0, value: { accountId: author.accountId, nickname: author.nickname || '', avatarFileID: author.avatarFileID || '', isVerified: Boolean(author.verified),
+  const saved = display.read(getCachedUser()._id, 'profile', 'user:' + author.accountId);
+  publicProfiles.set(author.accountId, { time: 0, value: { ...saved, accountId: author.accountId, nickname: author.nickname || '', avatarFileID: author.avatarFileID || '', isVerified: Boolean(author.verified),
     ...(author.officialVerified === true ? { officialVerified: true } : {}) } });
   if (publicProfiles.size > 64) publicProfiles.delete(publicProfiles.keys().next().value);
 }
@@ -53,6 +62,7 @@ function getPublicProfile(accountId, { force = false } = {}) {
     unavailablePublicProfiles.delete(accountId);
     publicProfiles.delete(accountId); publicProfiles.set(accountId, { time: Date.now(), value: profile });
     if (publicProfiles.size > 64) publicProfiles.delete(publicProfiles.keys().next().value);
+    display.write(owner, 'profile', 'user:' + accountId, profile);
     return profile;
   }).catch(error => {
     if (version === sessionVersion && error.code === 'PROFILE_NOT_FOUND') invalidatePublicProfile(accountId, { unavailable: true });
@@ -63,7 +73,7 @@ function getPublicProfile(accountId, { force = false } = {}) {
 }
 
 function getCachedPublicAccountInfo(accountId) {
-  return getCachedUser() && !unavailablePublicProfiles.has(accountId) && publicAccountInfos.get(accountId)?.value || null;
+  return getCachedUser() && !unavailablePublicProfiles.has(accountId) && (publicAccountInfos.get(accountId)?.value || display.read(getCachedUser()._id, 'profile', 'info:' + accountId)) || null;
 }
 function getPublicAccountInfo(accountId, { force = false } = {}) {
   const viewer = getCachedUser();
@@ -82,6 +92,7 @@ function getPublicAccountInfo(accountId, { force = false } = {}) {
     unavailablePublicProfiles.delete(accountId);
     publicAccountInfos.delete(accountId); publicAccountInfos.set(accountId, { value: info, time: Date.now() });
     if (publicAccountInfos.size > 64) publicAccountInfos.delete(publicAccountInfos.keys().next().value);
+    display.write(viewer._id, 'profile', 'info:' + accountId, info);
     return info;
   }).catch(error => {
     if (version === sessionVersion && error.code === 'PROFILE_NOT_FOUND') invalidatePublicProfile(accountId, { unavailable: true });
@@ -118,12 +129,20 @@ async function getAIUsage({ force = false } = {}) {
   return promise;
 }
 
-// 只在本次运行内复用云端返回的数据，不把本地缓存当作操作权限。
+// 本地资料仅用于展示，受保护操作由云端校验实际身份。
 function getCachedUser() {
-  return wx.getStorageSync(SESSION_KEY) ? getApp().globalData.currentUser || null : null;
+  const marker = wx.getStorageSync(SESSION_KEY);
+  if (!marker) return null;
+  const app = getApp().globalData;
+  if (typeof marker === 'string' && app.currentUser?._id !== marker) {
+    const previous = display.read(marker, 'account', 'profile');
+    app.currentUser = previous?._id === marker ? previous : null;
+  }
+  return app.currentUser || null;
 }
 function getCachedAccountInfo() {
   const user = getCachedUser();
+  if (user && !accountInfoCache) { const value = display.read(user._id, 'profile', 'account'); if (value) accountInfoCache = { value, time: 0 }; }
   return user && accountInfoCache && accountInfoCache.value.user._id === user._id
     ? { ...accountInfoCache.value, user } : null;
 }
@@ -132,7 +151,7 @@ function getCachedCertification() {
   return user && certificationCache && certificationCache.value.user._id === user._id
     ? { ...certificationCache.value, user } : null;
 }
-function fresh(time) { return Date.now() - time < CACHE_MAX_AGE; }
+function fresh(time) { return time > 0 && Date.now() - time < CACHE_MAX_AGE; }
 
 async function request(action, extra, resultKey = 'user') {
   const version = sessionVersion;
@@ -154,16 +173,29 @@ async function request(action, extra, resultKey = 'user') {
 }
 
 function remember(user) {
+  const previous = getCachedUser();
+  if (previous && user && (previous._id !== user._id || previous.role !== user.role ||
+      previous.schoolId !== user.schoolId || previous.certificationStatus !== user.certificationStatus)) {
+    display.clear();
+    require('./image-cache').clear();
+    sessionVersion++;
+    clearPublicProfiles();
+  }
   if ((getApp().globalData.currentUser || {})._id !== (user || {})._id) { aiUsageCache = null; invalidateAIUsage(); }
   if (JSON.stringify(getApp().globalData.currentUser) !== JSON.stringify(user)) {
     clearPublicProfiles();
     dataVersion += 1;
     accountInfoCache = null;
     certificationCache = null;
+    if (previous) display.clear(previous._id, 'profile');
+    if (previous) display.clear(undefined, 'square');
   }
   profileCheckedAt = user ? Date.now() : 0;
   getApp().globalData.currentUser = user;
-  if (user) wx.setStorageSync(SESSION_KEY, true);
+  if (user) {
+    wx.setStorageSync(SESSION_KEY, user._id);
+    display.write(user._id, 'account', 'profile', user, 7 * display.DAY);
+  }
   else wx.removeStorageSync(SESSION_KEY);
   return user;
 }
@@ -205,6 +237,8 @@ async function updateProfile(profile) {
 }
 
 function logout() {
+  require('./image-cache').clear();
+  display.clear();
   sessionVersion += 1;
   dataVersion += 1;
   pendingLogin = null;
@@ -251,6 +285,7 @@ async function getAccountInfo({ force = true } = {}) {
     if (revision !== dataVersion) throw new Error('账号资料已更新，请重新读取');
     remember(info.user);
     accountInfoCache = { value: info, time: Date.now() };
+    display.write(info.user._id, 'profile', 'account', info);
     return info;
   }).finally(() => { if (pendingAccountInfo === promise) pendingAccountInfo = null; });
   pendingAccountInfo = promise;
@@ -323,10 +358,10 @@ function reviewCertification(applicationId, revision, review) {
 
 function getCachedMedals(accountId = '') {
   const viewer = getCachedUser();
-  if (!viewer) return null;
+  if (!viewer || unavailablePublicProfiles.has(accountId)) return null;
   const key = accountId && accountId !== viewer.accountId ? accountId : 'self';
   const entry = medalsCache.get(key);
-  return entry && entry.owner === viewer._id ? entry.value : null;
+  return entry && entry.owner === viewer._id ? entry.value : display.read(viewer._id, 'profile', 'medals:' + key);
 }
 
 function getMedals(accountId = '', { force = false } = {}) {
@@ -340,8 +375,13 @@ function getMedals(accountId = '', { force = false } = {}) {
   const version = sessionVersion, revision = medalsRevision, owner = viewer._id;
   const promise = request('getMedals', targetId ? { accountId: targetId } : {}, 'medals').then(result => {
     if (version !== sessionVersion || !getCachedUser() || getCachedUser()._id !== owner) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
-    if (revision !== medalsRevision) return getMedals(accountId, { force: false });
+    if (revision !== medalsRevision) {
+      if (targetId && unavailablePublicProfiles.has(targetId)) throw Object.assign(new Error('勋章暂不可查看'), { code: 'PROFILE_NOT_FOUND' });
+      if (medalReads.get(key) === promise) medalReads.delete(key);
+      return getMedals(accountId, { force: false });
+    }
     if (!result || !Array.isArray(result.unlockedIds) || !Array.isArray(result.equippedIds)) throw new Error('勋章数据读取失败，请更新 userService 云函数');
+    display.write(owner, 'profile', 'medals:' + key, result);
     medalsCache.set(key, { owner, value: result, time: Date.now() });
     if (!targetId) {
       const current = getCachedUser();
@@ -350,6 +390,9 @@ function getMedals(accountId = '', { force = false } = {}) {
       }
     }
     return result;
+  }).catch(error => {
+    if (targetId && version === sessionVersion && error.code === 'PROFILE_NOT_FOUND') invalidatePublicProfile(targetId, { unavailable: true });
+    throw error;
   }).finally(() => { if (medalReads.get(key) === promise) medalReads.delete(key); });
   medalReads.set(key, promise);
   return promise;
@@ -364,6 +407,7 @@ async function setEquippedMedals(medalIds) {
   if (!result || !Array.isArray(result.equippedIds)) throw new Error('佩戴状态保存失败，请重试');
   medalsRevision++;
   if (result.user) remember(result.user);
+  display.write(owner, 'profile', 'medals:self', result);
   medalsCache.set('self', { owner, value: { accountId: result.accountId || viewer.accountId || '', unlockedIds: result.unlockedIds || [], equippedIds: result.equippedIds }, time: Date.now() });
   return result;
 }
