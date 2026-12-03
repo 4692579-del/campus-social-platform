@@ -450,7 +450,6 @@ test('已缓存底栏在原生切换前预填同一帧，目标页绘制前不�
   source.bar.switchTab({ currentTarget: { dataset: { index: 3 } } });
   assert.deepEqual(source.routes, ['/pages/search/index']);
   assert.equal(target.bar.data.selected, 3);
-  assert.deepEqual({ ...target.bar.data.litIcons }, { 0: true });
   assert.equal(target.bar.data.indicatorPosition, source.bar.data.indicatorPosition);
   assert.equal(target.bar.data.dockScaleFrom, .8);
   assert.equal(source.bar.data.dockScaleFrom, .8);
@@ -469,8 +468,7 @@ test('已缓存底栏在原生切换前预填同一帧，目标页绘制前不�
   assert.equal(target.bar.data.indicatorDelay, 0);
   assert.equal(target.bar.data.indicatorAnimating, true);
   assert.equal(target.bar.data.dockHandoff, true);
-  assert.deepEqual({ ...target.bar.data.litIcons }, { 0: true });
-  assert.ok(target.bar.data.iconContact > 0);
+  assert.equal(target.bar.data.selected, 3);
   assert.equal([...target.timers.values()][0].delay, 660);
   now += 660;
   [...target.timers.values()][0].callback();
@@ -544,35 +542,21 @@ test('成功切离缩小的首页后清除隐藏页的滚动缩小状态，目�
   }
 });
 
-test('胶囊双向经过原图标和目标图标的边缘时分别切换颜色，快速反向保留当时的颜色', () => {
+test('选中态在切换与回退时立即更新，胶囊仍从当前坐标继续滑动', () => {
   for (const [from, to] of [[0, 3], [3, 0], [1, 2], [2, 1]]) {
     let now = 1000;
     const selection = createTabSelection(() => now);
-    const id = selection.begin(from, to);
-    assert.deepEqual(selection.read(to).litIcons, [from]);
-    selection.start(to, id);
-    const { iconContact, iconLeaves } = selection.read(to);
-    const edgeContact = frame => 50 * frame.scaleX + 22 / 130 * 100;
-    now = 1000 + iconLeaves[from] - 1;
-    const stillOverlapping = selection.read(to);
-    assert.ok(stillOverlapping.litIcons.includes(from));
-    assert.ok(Math.abs(stillOverlapping.position - tabPosition(from)) < edgeContact(stillOverlapping));
-    now++;
-    const left = selection.read(to);
-    assert.ok(!left.litIcons.includes(from));
-    assert.ok(Math.abs(left.position - tabPosition(from)) >= edgeContact(left));
-    now = 1000 + iconContact - 1;
-    const before = selection.read(to);
-    assert.ok(!before.litIcons.includes(to));
-    assert.ok(Math.abs(before.to - before.position) > edgeContact(before));
-    now++;
-    const reached = selection.read(to);
-    assert.ok(reached.litIcons.includes(to));
-    assert.equal(reached.litIcons.includes(from), iconContact < iconLeaves[from]);
-    assert.ok(Math.abs(reached.to - reached.position) <= edgeContact(reached));
-    selection.begin(to, from);
-    assert.equal(selection.read(from).from, reached.position);
-    assert.deepEqual(selection.read(from).litIcons, reached.litIcons);
+    const f = fixture({ selection, switchTab() {} });
+    f.pages.push({ route: f.bar.data.items[from].path.slice(1), data: {} });
+    f.attach();
+    f.bar.switchTab({ currentTarget: { dataset: { index: to } } });
+    assert.equal(f.bar.data.selected, to);
+    assert.equal(f.bar.data.indicatorPosition, tabPosition(from));
+    now += 90;
+    const position = selection.read(to).position;
+    f.navigation[0].fail();
+    assert.equal(f.bar.data.selected, from);
+    assert.equal(f.bar.data.indicatorPosition, position);
   }
 });
 

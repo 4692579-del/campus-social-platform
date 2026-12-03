@@ -16,14 +16,14 @@
             </view>
           </view>
         </view>
-        <view class="tab-items {{indicatorAnimating ? (indicatorVariant ? 'icons-slide-a' : 'icons-slide-b') : ''}}" style="--icon-delay: {{indicatorDelay}}ms;">
+        <view class="tab-items">
           <block wx:for="{{items}}" wx:key="path">
             <button wx:if="{{index === publishSlot}}" class="tab-item tab-compose-button {{glassPress === 'compose' ? 'is-compose-pressed' : ''}}" data-glass="compose" bindtap="openComposer" hover-class="none" aria-label="发布广场动态"
               bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="clearGlassPress">
               <image class="tab-icon compose-icon" src="/images/tab-bar/plus.svg" mode="aspectFit" />
             </button>
-            <button class="tab-item {{selected === index ? 'is-selected' : ''}} {{litIcons[index] ? 'is-lit' : ''}} {{selected === index && iconContact ? 'icon-entering' : litIcons[index] && iconLeaves[index] ? 'icon-leaving' : ''}}"
-              style="--icon-switch-at: {{(selected === index ? iconContact : iconLeaves[index]) || 0}}ms;" data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
+            <button class="tab-item {{selected === index ? 'is-selected' : ''}}"
+              data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
               bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="clearGlassPress">
               <view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view>
             </button>

@@ -32,6 +32,13 @@
       "pages": [
         "pages/index/index"
       ]
+    },
+    {
+      "root": "packages/liquid-glass-lab",
+      "name": "liquidGlassLab",
+      "pages": [
+        "pages/index/index"
+      ]
     }
   ],
   "window": {

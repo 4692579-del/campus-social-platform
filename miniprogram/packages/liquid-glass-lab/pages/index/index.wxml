@@ -1,0 +1,76 @@
+<scroll-view class="lab-background" scroll-y enhanced show-scrollbar="{{false}}" aria-label="磨砂背景样张"
+  bindscroll="onBackgroundScroll" capture-bind:touchstart="beginBackgroundScroll" binddragstart="beginBackgroundDrag">
+  <view class="lab-samples">
+    <view class="lab-gl-panel">
+      <view class="lab-gl-actions">
+        <button size="mini" data-mode="webgl2" bindtap="selectProbe" class="{{probeMode === 'webgl2' ? 'lab-gl-active' : ''}}">动态折射</button>
+        <button size="mini" data-mode="reference" bindtap="selectProbe" class="{{probeMode === 'reference' ? 'lab-gl-active' : ''}}">原纹理</button>
+        <button size="mini" data-mode="webgl" bindtap="selectProbe" class="{{probeMode === 'webgl' ? 'lab-gl-active' : ''}}">WebGL1</button>
+        <button size="mini" bindtap="checkIconCoverage">像素检查</button>
+        <button size="mini" bindtap="copyProbeReport">复制诊断</button>
+      </view>
+      <view wx:if="{{probeMode === 'webgl2'}}" class="lab-gl-controls">
+        <view class="lab-gl-actions">
+          <button size="mini" bindtap="resetGlassSettings">恢复当前版本默认值</button>
+          <button size="mini" bindtap="copyGlassSettings">复制参数</button>
+        </view>
+        <view wx:for="{{glassGroups}}" wx:for-item="group" wx:key="label" class="lab-gl-group">
+          <text class="lab-gl-group-title">{{group.label}}</text>
+          <view wx:for="{{group.sliders}}" wx:for-item="control" wx:key="key" class="lab-gl-control">
+            <view class="lab-gl-control-label">
+              <text>{{control.title}}</text>
+              <text>{{glassSettings[control.key]}}{{control.unit}}</text>
+            </view>
+            <slider aria-label="{{control.title}}" data-parameter="{{control.key}}" min="{{0}}" max="{{control.max}}"
+              step="{{1}}" value="{{glassTicks[control.key]}}" activeColor="#4775FA" block-size="{{18}}"
+              bindchanging="changeGlassSetting" bindchange="changeGlassSetting" />
+          </view>
+        </view>
+      </view>
+      <text class="lab-gl-line" wx:for="{{probeLines}}" wx:key="*this">{{item}}</text>
+    </view>
+    <image wx:for="{{photos}}" wx:key="*this" class="lab-photo" src="/images/dock-preview/{{item}}.jpg" mode="aspectFill" />
+  </view>
+</scroll-view>
+
+<view wx:if="{{!authBlocked && !commentsOpen && !composerOpen}}" class="tab-bar-viewport {{previewBlur >= 0 ? 'is-preview' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}" aria-hidden="{{previewBlur >= 0}}">
+  <view class="tab-dock {{probeMode !== 'webgl' ? 'lab-texture-mode' : ''}}">
+    <view class="tab-dock-scale {{compact ? 'is-compact' : ''}} {{dockScrollMotion ? 'dock-scroll-motion' : ''}} {{dockHandoff ? (indicatorAnimating ? (indicatorVariant ? 'dock-grow-a' : 'dock-grow-b') : 'dock-handoff') : ''}}"
+      style="--tab-dock-from: {{dockScaleFrom}}; --tab-dock-delay: {{indicatorDelay}}ms; {{dockGlassStyle}} {{labBackdropStyle}}">
+      <view class="tab-bar nav-glass {{dockPressExpanded ? 'lab-dock-pressed' : ''}} {{dockTracksLens ? 'lab-dock-lift' : ''}}"
+        style="--lab-press-scale:{{dockLiftScale}}; --lab-press-rise:{{dockPressRiseMs}}ms; --lab-press-release:{{dockPressReleaseMs}}ms;">
+        <view class="nav-glass-surface dock-glass-surface dock-glass-outline" style="{{backdropClipStyle}}" aria-hidden="true"></view>
+        <canvas id="lab-webgl2" type="webgl" aria-hidden="true"
+          class="lab-gl-canvas {{probeMode !== 'webgl' ? 'lab-gl-visible' : ''}}" />
+        <canvas id="lab-webgl" type="webgl" aria-hidden="true"
+          class="lab-gl-canvas {{probeMode === 'webgl' ? 'lab-gl-visible' : ''}}" />
+        <view wx:if="{{probeMode === 'webgl'}}" class="tab-indicator-layer" aria-hidden="true">
+          <view class="tab-indicator-track">
+            <view class="tab-indicator {{indicatorAnimating ? (indicatorVariant ? 'slide-a' : 'slide-b') : ''}}" style="opacity: {{selected >= 0 ? 1 : 0}}; width: {{100 / dockSlotCount}}%; --tab-slide-position: {{indicatorPosition}}%; --tab-slide-scale: {{indicatorScale}}; --tab-slide-to: {{indicatorTo}}%; --tab-slide-duration: {{indicatorDuration}}ms; --tab-slide-delay: {{indicatorDelay}}ms; {{indicatorMotionStyle}}">
+              <view class="tab-indicator-glass {{dockLensExpanded ? 'lab-lens-expanded' : ''}} {{glassPress === 'tabs' && glassPressedIndex === selected ? 'is-lens-pressed' : ''}}">
+                <view class="tab-indicator-refraction"></view>
+                <view class="tab-indicator-tint"></view>
+                <view class="tab-indicator-shine"></view>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="tab-items">
+          <block wx:for="{{items}}" wx:key="path">
+            <button wx:if="{{index === publishSlot}}" class="tab-item tab-compose-button {{glassPress === 'compose' ? 'is-compose-pressed' : ''}}" data-glass="compose" bindtap="openComposer" hover-class="none" aria-label="发布广场动态"
+              bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="cancelGlassPress">
+              <image class="tab-icon compose-icon" src="/images/tab-bar/plus.svg" mode="aspectFit" />
+            </button>
+            <button class="tab-item {{selected === index ? 'is-selected' : ''}}"
+              data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
+              bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="cancelGlassPress">
+              <view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view>
+            </button>
+          </block>
+        </view>
+        <view class="tab-menu-shade" bindtap="closeProfileMenu" catchtouchmove="stopMenuTouch" aria-hidden="{{!menuOpen}}" aria-role="button" aria-label="收起侧面菜单"></view>
+      </view>
+    </view>
+  </view>
+</view>
+

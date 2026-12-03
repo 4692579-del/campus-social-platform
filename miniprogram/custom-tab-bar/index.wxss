@@ -188,27 +188,5 @@
 .tab-icon-capsule { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 100%; height: 100%; border-radius: 999rpx; background: transparent; }
 .tab-icon { display: block; width: 44rpx; height: 44rpx; }
 .tab-icon-active { position: absolute; visibility: hidden; }
-.is-lit .tab-icon-idle { visibility: hidden; }
-.is-lit .tab-icon-active { visibility: visible; }
-
-/* Each icon switches at its own edge crossing, with no color crossfade. */
-.icon-entering .tab-icon-active, .icon-leaving .tab-icon-idle { --icon-before: hidden; --icon-after: visible; }
-.icon-entering .tab-icon-idle, .icon-leaving .tab-icon-active { --icon-before: visible; --icon-after: hidden; }
-.icons-slide-a .icon-entering .tab-icon, .icons-slide-a .icon-leaving .tab-icon,
-.icons-slide-b .icon-entering .tab-icon, .icons-slide-b .icon-leaving .tab-icon {
-  animation-duration: var(--icon-switch-at);
-  animation-delay: var(--icon-delay);
-  animation-timing-function: steps(1, end);
-  animation-fill-mode: both;
-}
-.icons-slide-a .icon-entering .tab-icon, .icons-slide-a .icon-leaving .tab-icon { animation-name: tab-icon-contact-a; }
-.icons-slide-b .icon-entering .tab-icon, .icons-slide-b .icon-leaving .tab-icon { animation-name: tab-icon-contact-b; }
-@keyframes tab-icon-contact-a { from { visibility: var(--icon-before); } to { visibility: var(--icon-after); } }
-@keyframes tab-icon-contact-b { from { visibility: var(--icon-before); } to { visibility: var(--icon-after); } }
-@media (prefers-reduced-motion: reduce) {
-  .icons-slide-a .tab-icon, .icons-slide-b .tab-icon { animation-name: none !important; }
-  .icons-slide-a .tab-icon-idle, .icons-slide-b .tab-icon-idle { visibility: visible; }
-  .icons-slide-a .tab-icon-active, .icons-slide-b .tab-icon-active { visibility: hidden; }
-  .icons-slide-a .is-selected .tab-icon-idle, .icons-slide-b .is-selected .tab-icon-idle { visibility: hidden; }
-  .icons-slide-a .is-selected .tab-icon-active, .icons-slide-b .is-selected .tab-icon-active { visibility: visible; }
-}
+.is-selected .tab-icon-idle { visibility: hidden; }
+.is-selected .tab-icon-active { visibility: visible; }

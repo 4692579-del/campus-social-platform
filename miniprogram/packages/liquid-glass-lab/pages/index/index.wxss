@@ -1,0 +1,94 @@
+@import "../../../../custom-tab-bar/index.wxss";
+
+page { background: #fff; }
+.lab-background { display: block; height: 100vh; }
+.lab-samples {
+  padding: 24rpx 32rpx 128rpx;
+  padding-bottom: calc(128rpx + env(safe-area-inset-bottom));
+}
+.lab-photo {
+  display: block;
+  width: 100%;
+  height: 420rpx;
+  margin-bottom: 24rpx;
+  border-radius: 24rpx;
+  background: #eef0f3;
+}
+.lab-gl-panel { margin-bottom: 24rpx; padding: 20rpx; border-radius: 20rpx; background: #f1f4f8; }
+.lab-gl-actions { display: flex; flex-wrap: wrap; gap: 10rpx; margin-bottom: 10rpx; }
+.lab-gl-actions button { margin: 0; padding: 0 14rpx; background: #fff; color: #263245; }
+.lab-gl-actions .lab-gl-active { background: #e1e9ff; color: #214cad; }
+.lab-gl-line { display: block; font-size: 22rpx; line-height: 1.45; color: #263245; overflow-wrap: anywhere; }
+.lab-gl-controls { margin-top: 24rpx; color: #263245; }
+.lab-gl-group { padding: 14rpx 18rpx; margin-top: 12rpx; border-radius: 14rpx; background: #fff; }
+.lab-gl-group-title { display: block; font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx; }
+.lab-gl-control-label { display: flex; justify-content: space-between; gap: 16rpx; font-size: 24rpx; }
+.lab-gl-control slider { margin: 0 0 8rpx; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .lab-texture-mode .tab-bar > .dock-glass-surface {
+    background-color: rgba(255, 255, 255, var(--lab-backdrop-opacity));
+    -webkit-backdrop-filter: blur(var(--lab-backdrop-blur)) saturate(var(--lab-backdrop-saturation));
+    backdrop-filter: blur(var(--lab-backdrop-blur)) saturate(var(--lab-backdrop-saturation));
+  }
+}
+
+/* One fixed layout box inside the shared transform. The GL backing store uses its unscaled size. */
+.lab-gl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  background: transparent;
+  opacity: 0;
+}
+.lab-gl-visible { opacity: 1; }
+/* Fixed room for the spring and lifted lens outside the dock edges. */
+#lab-webgl2 {
+  inset: -32rpx;
+  width: calc(100% + 64rpx);
+  height: calc(100% + 64rpx);
+}
+/* The existing native controls remain above the test overlay. */
+.lab-gl-canvas ~ .tab-items { z-index: 3; }
+.lab-texture-mode .tab-icon { opacity: 0; }
+.lab-texture-mode .tab-item { touch-action: none; }
+/* Scale the backdrop and the WebGL outline around the same center. */
+.tab-dock .tab-bar, .tab-dock .tab-indicator-glass {
+  transform-origin: center;
+  transition: transform var(--lab-press-release) cubic-bezier(.35, 0, .35, 1);
+}
+.tab-dock .tab-bar.lab-dock-pressed {
+  transform: scale(1.035);
+  transition-duration: var(--lab-press-rise);
+}
+.tab-dock .tab-bar.lab-dock-lift {
+  transform: scale(var(--lab-press-scale));
+  transition: none;
+}
+.tab-dock .tab-indicator-glass.lab-lens-expanded {
+  transform: scaleX(1.42) scaleY(1.32);
+  transition-duration: var(--lab-press-rise);
+}
+.lab-texture-mode .tab-bar > .dock-glass-surface {
+  border: 0;
+  /* The outline texture supplies the thin border and inner white highlight. */
+  box-shadow:
+    inset 0 8px 12px -4px rgba(18, 28, 48, .034),
+    inset 0 -3px 6px -2px rgba(18, 28, 48, .016),
+    inset 6px 0 10px -4px rgba(18, 28, 48, .024),
+    inset -6px 0 10px -4px rgba(18, 28, 48, .024),
+    0 2px 8px rgba(0, 0, 0, .026),
+    0 8px 24px rgba(0, 0, 0, .038);
+}
+.lab-texture-mode .tab-bar > .dock-glass-surface::before { display: none; }
+.lab-texture-mode .tab-bar .dock-glass-surface {
+  -webkit-clip-path: var(--lab-glass-clip, none);
+  clip-path: var(--lab-glass-clip, none);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-dock .tab-bar, .tab-dock .tab-indicator-glass { transition: none; }
+  .tab-dock .tab-bar.lab-dock-pressed, .tab-dock .tab-bar.lab-dock-lift,
+  .tab-dock .tab-indicator-glass.lab-lens-expanded { transform: none; }
+}

@@ -22,9 +22,6 @@ Component({
     dockSlotCount: tabSelection.DOCK_SLOT_COUNT,
     publishSlot: tabSelection.PUBLISH_SLOT,
     selected: -1,
-    litIcons: {},
-    iconLeaves: {},
-    iconContact: 0,
     indicatorPosition: 0,
     indicatorTo: 0,
     indicatorScale: 'scale(1,1)',
@@ -52,7 +49,7 @@ Component({
   lifetimes: {
     attached() {
       if (this.data.previewBlur >= 0) {
-        this.setData({ selected: 0, litIcons: { 0: true } });
+        this.setData({ selected: 0 });
         this.updatePreviewBlur(this.data.previewBlur);
         return;
       }
@@ -165,23 +162,21 @@ Component({
       const epoch = this._indicatorEpoch;
       const dockScaleFrom = state.scaleFrom ?? 1;
       const dockHandoff = dockScaleFrom < 1;
-      const litIcons = Object.fromEntries(state.litIcons.map(icon => [icon, true]));
       if (!state.active) {
-        this.setData({ ...patch, dockHandoff, dockScaleFrom, selected: index, litIcons,
+        this.setData({ ...patch, dockHandoff, dockScaleFrom, selected: index,
           indicatorScale: state.waiting ? `scale(${state.scaleX},${state.scaleY})` : 'scale(1,1)',
           indicatorMotionStyle: state.waiting ? state.motionStyle : '',
-          iconContact: 0, iconLeaves: {}, indicatorAnimating: false, indicatorPosition: state.position }, onPaint);
+          indicatorAnimating: false, indicatorPosition: state.position }, onPaint);
         return;
       }
       this._indicatorTimer = setTimeout(() => {
         if (epoch !== this._indicatorEpoch || this._indicatorDetached || this._indicatorVisible === false) return;
         this._indicatorTimer = null;
-        this.setData({ litIcons: { [index]: true }, iconContact: 0, iconLeaves: {}, indicatorAnimating: false,
+        this.setData({ indicatorAnimating: false,
           indicatorPosition: state.to, indicatorScale: 'scale(1,1)', indicatorMotionStyle: '', dockHandoff: false });
         this._indicatorFlight = `${index}:0`;
       }, state.duration - state.elapsed);
-      this.setData({ ...patch, dockHandoff, dockScaleFrom, selected: index, litIcons,
-        iconContact: litIcons[index] ? 0 : state.iconContact, iconLeaves: state.iconLeaves,
+      this.setData({ ...patch, dockHandoff, dockScaleFrom, selected: index,
         indicatorAnimating: true, indicatorPosition: state.position, indicatorScale: 'scale(1,1)', indicatorMotionStyle: state.motionStyle,
         indicatorTo: state.to, indicatorDuration: state.duration, indicatorDelay: -state.elapsed || 0, indicatorVariant: !this.data.indicatorVariant }, onPaint);
     },

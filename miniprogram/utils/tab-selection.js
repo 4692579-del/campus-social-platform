@@ -21,11 +21,10 @@ const PUBLISH_SLOT = 2;
 const DOCK_SLOT_COUNT = 5;
 // 底栏有五个等宽格，原生标签索引跳过中间的发布格。
 const tabPosition = index => (index < PUBLISH_SLOT ? index : index + 1) * 100;
-// 与 index.wxss 的 40rpx 外边距、10rpx 内边距和 44rpx 图标对应。
+// 与 index.wxss 的 40rpx 外边距和 10rpx 内边距对应。
 const CELL_WIDTH = (750 - 2 * (40 + 10)) / DOCK_SLOT_COUNT;
 // 两端的滑块前缘穿过 10rpx 内边距，再越过大胶囊外缘 6rpx。
 const OUTER_EDGE_REACH = (10 + 6) / CELL_WIDTH * 100;
-const ICON_HALF_WIDTH = 22 / CELL_WIDTH * 100;
 const LAST_TAB_CENTER = (DOCK_SLOT_COUNT - 1) * 100;
 
 // 与 WXSS 的 cubic-bezier(.22, .75, .3, 1) 保持一致。
@@ -137,24 +136,6 @@ function sampleFrames(frames, elapsed) {
   };
 }
 
-function crossingTime(frames, clearance) {
-  let previous = clearance(frames[0]);
-  if (previous <= 0) return 0;
-  for (let step = 1; step < frames.length; step++) {
-    const next = clearance(frames[step]);
-    if (next <= 0) {
-      const start = FRAME_TIMES[step - 1];
-      return Math.ceil(start + (FRAME_TIMES[step] - start) * previous / (previous - next));
-    }
-    previous = next;
-  }
-  return DURATION;
-}
-
-function iconEdge(frame) {
-  return HALF_CELL * frame.scaleX + ICON_HALF_WIDTH;
-}
-
 function frameStyles(frames) {
   const number = value => Number(value.toFixed(6));
   return frames.map(({ position, scaleX, scaleY }, index) =>
@@ -168,25 +149,17 @@ function createTabSelection(now = () => Date.now()) {
     const to = tabPosition(index);
     const from = current.position;
     const frames = makeFrames(from, to, current);
-    const iconLeaves = {};
-    for (const icon of current.litIcons) {
-      if (icon === index) continue;
-      iconLeaves[icon] = crossingTime(frames, frame => iconEdge(frame) - Math.abs(frame.position - tabPosition(icon)));
-    }
-    return { id: ++sequence, index, from, to, startedAt, iconLeaves, iconFrom: current.litIcons, frames, motionStyle: frameStyles(frames),
-      iconContact: crossingTime(frames, frame => Math.abs(to - frame.position) - iconEdge(frame)) };
+    return { id: ++sequence, index, from, to, startedAt, frames, motionStyle: frameStyles(frames) };
   }
   function read(index) {
-    const settled = { id: 0, position: tabPosition(index), litIcons: [index], active: false };
+    const settled = { id: 0, position: tabPosition(index), active: false };
     if (!flight || flight.index !== index) return settled;
     if (flight.startedAt === null && pendingIndex() === index) {
-      return { ...flight, ...flight.frames[0], litIcons: flight.iconFrom, waiting: true, active: false };
+      return { ...flight, ...flight.frames[0], waiting: true, active: false };
     }
     const elapsed = flight.startedAt === null ? DURATION : Math.max(0, now() - flight.startedAt);
     if (elapsed >= DURATION) return settled;
-    const litIcons = flight.iconFrom.filter(icon => icon === index || elapsed < flight.iconLeaves[icon]);
-    if (elapsed >= flight.iconContact && !litIcons.includes(index)) litIcons.push(index);
-    return { ...flight, ...sampleFrames(flight.frames, elapsed), elapsed, duration: DURATION, active: true, litIcons };
+    return { ...flight, ...sampleFrames(flight.frames, elapsed), elapsed, duration: DURATION, active: true };
   }
   function begin(fromIndex, index, compact = false) {
     const current = read(fromIndex < 0 ? index : fromIndex);
