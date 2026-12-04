@@ -21,11 +21,35 @@ function fixture(options = {}) {
     if (name === 'previewImage') previews.push(args);
     args.success(results[name] || {});
   };
-  const context = { module: { exports: {} }, wx, require: name => name === './user' ? users : { token: () => `photo_${++serial}` } };
+  const context = { module: { exports: {} }, wx, require: name => name === './user' ? users :
+    name.endsWith('/post-media') ? require('../miniprogram/utils/post-media') : { token: () => `photo_${++serial}` } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/post-images.js'), 'utf8'), context);
   return { service: context.module.exports, calls, uploads, previews, wx, setUser(value) { user = value; version++; } };
 }
 const image = (key = 'one') => ({ key, path: '/tmp/' + key + '.jpg', type: 'jpg', fileID: '' });
+
+test('发布复用影音时下载公开成品并上传到本人目录，原附件不能进入普通图片上传', async () => {
+  const f = fixture();
+  const source = 'cloud://test.bucket/square-media/bob/post/sample.mp4';
+  const reads = [];
+  f.wx.cloud.downloadFile = async ({ fileID }) => { reads.push(fileID); return { tempFilePath: '/tmp/reused.mp4' }; };
+  const borrowed = { key: 'borrowed', fileID: '', type: 'mp4', sourceFileID: source };
+  await assert.rejects(f.service.uploadImages([borrowed], undefined, undefined, true), /失效/);
+  await assert.rejects(f.service.uploadPostMedia([{ ...borrowed, sourceFileID: source.replace('square-media', 'square-uploads') }]), /失效/);
+  assert.deepEqual(reads, []);
+  const [fileID] = await f.service.uploadPostMedia([borrowed]);
+  assert.equal(fileID, 'cloud://test.bucket/square-uploads/alice/borrowed.video');
+  assert.deepEqual(reads, [source]);
+  assert.equal(f.uploads[0].filePath, '/tmp/reused.mp4');
+
+  let finish;
+  f.wx.cloud.downloadFile = () => new Promise(resolve => { finish = resolve; });
+  const pending = f.service.uploadPostMedia([borrowed]);
+  f.setUser({ _id: 'bob' });
+  finish({ tempFilePath: '/tmp/late.mp4' });
+  await assert.rejects(pending, error => error.code === 'SESSION_CHANGED');
+  assert.equal(f.uploads.length, 1);
+});
 
 test('原生选图明确支持相册和拍照，数量只使用剩余位置，大图先压缩', async () => {
   for (const camera of [false, true]) {

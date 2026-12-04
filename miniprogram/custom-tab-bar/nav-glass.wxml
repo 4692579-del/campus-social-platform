@@ -11,5 +11,5 @@
     <view class="nav-glass-surface dock-glass-fill" aria-hidden="true"></view>
     <view class="nav-glass-surface dock-glass-outline" aria-hidden="true"></view>
   </block>
-  <view wx:else class="nav-glass-surface dock-glass-surface dock-glass-outline" aria-hidden="true"></view>
+  <view wx:else class="nav-glass-surface dock-glass-surface dock-glass-outline {{rim ? 'dock-glass-rim' : ''}}" aria-hidden="true"></view>
 </template>

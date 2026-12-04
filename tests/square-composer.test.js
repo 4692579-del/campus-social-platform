@@ -4,8 +4,45 @@ const { composerFixture, user } = require('./helpers/square-composer-fixture');
 const { glassStyle } = require('../miniprogram/utils/dock-transparency');
 const input = value => ({ detail: { value } });
 const option = key => ({ currentTarget: { dataset: { key } } });
+const firstDraft = fixture => fixture.drafts.list('alice')[0];
+const drainPublish = () => new Promise(resolve => setImmediate(resolve));
 const panel = name => ({ currentTarget: { dataset: { panel: name } } });
 const quote = { _id: 'p_' + 'b'.repeat(40), content: '原动态正文不会放进我的输入框', images: ['cloud://test.bucket/square-media/bob/source/image.jpg'], author: { nickname: '原作者' } };
+test('发布面板保留所选影音顺序和视频封面，保存后以本人上传文件恢复草稿', async () => {
+  const root = 'cloud://test.bucket/square-media/bob/source/';
+  const items = [{ type: 'image', fileID: root + 'one.png' }, { type: 'video', fileID: root + 'two.mp4', poster: root + 'cover.jpg' }];
+  const initialMedia = { items, ownerId: 'alice', sessionVersion: 0 };
+  const f = composerFixture({ initialMedia });
+  await f.attach();
+  assert.equal(f.component.data.content, '');
+  assert.equal(f.component.data.quotePostId, '');
+  assert.equal(f.component.data.canPublish, true);
+  assert.equal(f.component.data.canOptimize, false);
+  assert.deepEqual(Array.from(f.component.data.images, image => image.sourceFileID), items.map(item => item.fileID));
+  assert.equal(f.component.data.images[1].poster.sourceFileID, items[1].poster);
+  assert.equal(f.storage.size, 0);
+  await f.component.saveAndClose();
+  const saved = firstDraft(f);
+  assert.equal(saved.images.length, 2);
+  assert.ok(saved.images.every(image => image.fileID.includes('/square-uploads/alice/') && !image.sourceFileID));
+  assert.ok(saved.images[1].poster.fileID.includes('/square-uploads/alice/'));
+  const restored = composerFixture({ storage: f.storage, draftId: saved.id });
+  await restored.attach();
+  assert.deepEqual(Array.from(restored.component.data.images, image => image.type), ['png', 'mp4']);
+  const stale = composerFixture({ initialMedia: { ...initialMedia, sessionVersion: 9 } });
+  await stale.attach();
+  assert.equal(stale.component.data.images.length, 0);
+
+  const publishing = composerFixture({ initialMedia });
+  await publishing.attach();
+  publishing.component.publish();
+  await drainPublish();
+  const submitted = publishing.calls[0].media;
+  assert.deepEqual(Array.from(submitted, item => item.type), ['image', 'video']);
+  assert.ok(submitted.every(item => item.fileID.includes('/square-uploads/alice/')));
+  assert.ok(submitted[1].poster.includes('/square-uploads/alice/'));
+});
+
 test('发布表情保留原生选区并插入标准字符，允许连续点选且提交原字符', async () => {
   const f = composerFixture({ getSelectedTextRange: ({ success }) => success({ start: 1, end: 3 }) });
   await f.attach(); const c = f.component;
@@ -43,7 +80,7 @@ test('引用入口预填原卡片，支持仅引用发布，原帖文字和图�
   assert.equal(c.data.quote.content, quote.content); assert.equal(c.data.canPublish, true); assert.equal(c.data.canOptimize, false);
   assert.equal(f.storage.size, 0); await c.publish();
   assert.equal(f.calls[0].quotePostId, quote._id); assert.equal(f.calls[0].content, ''); assert.equal(f.calls[0].images, undefined);
-  assert.equal(f.events.length, 0); f.flushClose(); assert.equal(f.events[0].detail.published, true); f.detach();
+  assert.equal(f.events.length, 0); f.flushClose(); assert.equal(f.events[0].name, 'close'); f.detach();
 });
 test('移除引用保留自己的文案图片与焦点，取消和草稿保存真实记录引用ID，不存原帖快照', async () => {
   const f = composerFixture({ initialQuote: quote, detail: async () => quote });
@@ -54,8 +91,8 @@ test('移除引用保留自己的文案图片与焦点，取消和草稿保存�
   c.removeQuote(); assert.equal(c.data.content, '自己的文案'); assert.equal(c.data.images.length, 1);
   assert.equal(c.data.quotePostId, ''); assert.equal(c.data.editorFocusRequested, true);
   await c.attachQuote(quote._id); await c.saveAndClose();
-  const saved = f.storage.get('square.draft.alice'); assert.equal(saved.quotePostId, quote._id); assert.equal(saved.quote, undefined);
-  const g = composerFixture({ storage: f.storage, detail: async () => quote }); await g.attach();
+  const saved = firstDraft(f); assert.equal(saved.quotePostId, quote._id); assert.equal(saved.quote, undefined);
+  const g = composerFixture({ storage: f.storage, draftId: saved.id, detail: async () => quote }); await g.attach();
   assert.equal(g.component.data.quotePostId, quote._id); assert.equal(g.component.data.content, '自己的文案');
   g.component.cancel(); assert.equal(g.component.data.exitConfirmVisible, false); f.detach(); g.detach();
 });
@@ -188,7 +225,7 @@ test('恢复原文入口出现及消失保留按钮顺序，切换账号重置�
   assert.deepEqual(Array.from(c.data.noticeOrder), []);
   c.selectDeclaration(option('opinion')); c.onInput(input('新账号正文'));
   assert.deepEqual(Array.from(c.data.noticeOrder), ['declaration', 'optimize']);
-  const restored = composerFixture({ storage: new Map([['square.draft.alice', { content: '草稿正文', declaration: 'ai' }]]) });
+  const restored = composerFixture({ draftId: 'legacy', storage: new Map([['square.draft.alice', { content: '草稿正文', declaration: 'ai' }]]) });
   await restored.attach();
   assert.deepEqual(Array.from(restored.component.data.noticeOrder), ['declaration', 'optimize']);
   restored.component.setContent('草稿正文');
@@ -230,7 +267,7 @@ test('优化期间继续修改、退出、切换账号或卸载后，迟到结�
     finish('不应覆盖的旧结果'); await task;
     assert.notEqual(c.data.content, '不应覆盖的旧结果', mode);
     assert.equal(c.data.limitHintVisible, false);
-    if (mode === 'save') assert.equal(f.storage.get('square.draft.alice').content, '原始正文');
+    if (mode === 'save') assert.equal(firstDraft(f).content, '原始正文');
     if (mode === 'publish') assert.equal(f.calls[0].content, '原始正文');
   }
 });
@@ -238,7 +275,7 @@ test('优化期间继续修改、退出、切换账号或卸载后，迟到结�
 test('优化失败保留原文和已保存草稿；恢复后继续编辑使旧的撤销入口失效', async () => {
   let failed = true;
   const storage = new Map([['square.draft.alice', { content: '已保存原文', requestId: 'old-draft-id' }]]);
-  const f = composerFixture({ storage, optimize: async () => { if (failed) throw new Error('优化连接失败'); return '优化结果'; } }); await f.attach(); const c = f.component;
+  const f = composerFixture({ storage, draftId: 'legacy', optimize: async () => { if (failed) throw new Error('优化连接失败'); return '优化结果'; } }); await f.attach(); const c = f.component;
   await c.optimizeContent(); assert.equal(c.data.content, '已保存原文'); assert.equal(c.data.optimizeError, '优化连接失败');
   assert.equal(c.data.optimizing, false); assert.equal(c._requestId, 'old-draft-id');
   failed = false; await c.optimizeContent();
@@ -249,7 +286,7 @@ test('优化失败保留原文和已保存草稿；恢复后继续编辑使旧�
 
 test('150字包含空格标点，剩余20字进入圆环警示，删除恢复，旧超长草稿保留但不能发布', async () => {
   const storage = new Map([['square.draft.alice', { content: '字'.repeat(50), requestId: 'ring-draft' }]]);
-  const f = composerFixture({ storage }); await f.attach(); const c = f.component;
+  const f = composerFixture({ storage, draftId: 'legacy' }); await f.attach(); const c = f.component;
   assert.equal(c.data.countProgress, 120); assert.equal(c.data.remainingCount, 100); assert.equal(c.data.countWarning, false);
   c.onInput(input('你 好，！')); assert.equal(c.data.count, 5); assert.equal(c.data.remainingCount, 145);
   c.onInput(input('😊'.repeat(75))); assert.equal(c.data.count, 75); assert.equal(c.data.countProgress, 180);
@@ -259,7 +296,7 @@ test('150字包含空格标点，剩余20字进入圆环警示，删除恢复，
   c.onInput(input('字'.repeat(151))); assert.equal(c.data.remainingCount, 0); assert.equal(c.data.countProgress, 360); assert.equal(c.data.count, 150); assert.equal(c.data.canPublish, true);
   c.onInput(input('')); assert.equal(c.data.countProgress, 0); assert.equal(c.data.canPublish, false); assert.equal(c.data.remainingCount, 150); assert.equal(c.data.countWarning, false);
   assert.equal(f.calls.length, 0);
-  const legacy = composerFixture({ storage: new Map([['square.draft.alice', { content: '旧'.repeat(250) }]]) }); await legacy.attach();
+  const legacy = composerFixture({ draftId: 'legacy', storage: new Map([['square.draft.alice', { content: '旧'.repeat(250) }]]) }); await legacy.attach();
   assert.equal(legacy.component.data.content.length, 250); assert.equal(legacy.component.data.canPublish, false);
   assert.equal(legacy.component.data.remainingCount, 0);
   await legacy.component.publish(); assert.equal(legacy.calls.length, 0);
@@ -286,16 +323,52 @@ test('输入或粘贴最多录入150个字符并返回原生输入修正值，�
 
 test('面板首帧复用真实头像昵称与草稿，不请求登录；关闭动画结束后才通知来源页', async () => {
   const storage = new Map([['square.draft.alice', { content: '已存正文', requestId: 'draft-original' }]]);
-  const f = composerFixture({ storage }); const opening = f.attach();
+  const f = composerFixture({ storage, draftId: 'legacy' }); const opening = f.attach();
   assert.equal(f.component.data.user.nickname, user.nickname);
   assert.equal(f.component.data.user.avatarFileID, user.avatarFileID);
   assert.equal(f.component.data.content, '已存正文'); assert.equal(f.requests.length, 0);
   await opening; f.component.saveAndClose();
-  assert.equal(f.storage.get('square.draft.alice').requestId, 'draft-original');
+  assert.equal(firstDraft(f).requestId, 'draft-original');
   assert.equal(f.component.data.closing, true); assert.equal(f.events.length, 0);
   assert.equal(f.toasts.at(-1), '已保存为草稿');
   f.component.saveAndClose(); assert.equal(f.timers.size, 1);
   f.flushClose(); assert.equal(f.events[0].name, 'close'); assert.equal(f.events[0].detail.published, false);
+});
+
+test('普通发布从空白开始，多个草稿独立保存，成功发布只移除正在编辑的草稿', async () => {
+  const original = { content: '旧草稿', requestId: 'original-legacy' };
+  const storage = new Map([['square.draft.alice', original]]);
+  const f = composerFixture({ storage });
+  await f.attach();
+  assert.equal(f.component.data.content, '');
+  f.component.onInput(input('另存的草稿'));
+  await f.component.saveAndClose();
+  const saved = firstDraft(f);
+  assert.notEqual(saved.id, 'legacy');
+
+  const normal = composerFixture({ storage });
+  await normal.attach();
+  normal.component.onInput(input('普通发布'));
+  normal.component.publish();
+  await drainPublish();
+  assert.deepEqual(Array.from(normal.drafts.list('alice'), draft => draft.content), ['另存的草稿', '旧草稿']);
+
+  let fail = true;
+  const resumed = composerFixture({ storage, draftId: saved.id, publish() {
+    if (fail) throw new Error('暂时无法发布');
+    return { _id: 'p_' + 'c'.repeat(40) };
+  } });
+  await resumed.attach();
+  assert.equal(resumed.component.data.content, saved.content);
+  resumed.component.publish();
+  await drainPublish();
+  assert.equal(firstDraft(resumed).id, saved.id);
+  assert.equal(resumed.queue.snapshot().status, 'error');
+  fail = false;
+  resumed.queue.retryCurrent();
+  await drainPublish();
+  assert.equal(resumed.drafts.get('alice', saved.id), undefined);
+  assert.equal(firstDraft(resumed).id, 'legacy');
 });
 
 test('键盘抬升仅缩短面板底部，顶部安全留白稳定，关闭后迟到的键盘事件不抖动', async () => {
@@ -376,7 +449,7 @@ test('动态设置的回复与查看范围独立选择且不传给云端，内�
   assert.equal(c.data.settingsCustomized, true);
   await c.publish();
   assert.deepEqual(Object.keys(f.calls[0]).sort(), ['content', 'declaration', 'id']); assert.equal(f.calls[0].content, '普通用户发布'); assert.equal(f.calls[0].declaration, 'ai');
-  assert.equal(f.events.length, 0); f.flushClose(); assert.equal(f.events[0].detail.published, true);
+  assert.equal(f.events.length, 0); f.flushClose(); assert.equal(f.events[0].name, 'close');
 });
 
 test('发布去向菜单收起键盘并保留正文，关闭或隐藏时退出菜单，不改变发布参数', async () => {
@@ -418,16 +491,16 @@ test('发布去向菜单收起键盘并保留正文，关闭或隐藏时退出�
 test('内容声明随文字和图片草稿恢复，修改声明会提示未保存并使用新的提交标识', async () => {
   const fileID = 'cloud://test.bucket/square-uploads/alice/one.jpg';
   const storage = new Map([['square.draft.alice', { content: '已有正文', declaration: 'opinion', requestId: 'saved-declaration-001', images: [{ key: 'one', fileID, type: 'jpg' }] }]]);
-  const f = composerFixture({ storage }); await f.attach(); const c = f.component;
+  const f = composerFixture({ storage, draftId: 'legacy' }); await f.attach(); const c = f.component;
   assert.equal(c.data.declaration, 'opinion'); assert.equal(c.data.settingsCustomized, true);
   c.selectDeclaration(option('ai')); assert.notEqual(c._requestId, 'saved-declaration-001');
   c.cancel(); assert.equal(c.data.exitConfirmVisible, true); await c.saveAndClose();
-  assert.equal(storage.get('square.draft.alice').declaration, 'ai');
-  const reopened = composerFixture({ storage }); await reopened.attach();
+  assert.equal(firstDraft(f).declaration, 'ai');
+  const reopened = composerFixture({ storage, draftId: 'legacy' }); await reopened.attach();
   assert.equal(reopened.component.data.declaration, 'ai'); assert.equal(reopened.component.data.images.length, 1);
-  await reopened.component.publish(); assert.equal(reopened.calls[0].declaration, 'ai');
+  reopened.component.publish(); await drainPublish(); assert.equal(reopened.calls[0].declaration, 'ai');
   assert.equal(reopened.calls[0].content, '已有正文'); assert.equal(reopened.calls[0].images[0], fileID);
-  const legacy = composerFixture({ storage: new Map([['square.draft.alice', { content: '旧草稿' }]]) }); await legacy.attach();
+  const legacy = composerFixture({ draftId: 'legacy', storage: new Map([['square.draft.alice', { content: '旧草稿' }]]) }); await legacy.attach();
   assert.equal(legacy.component.data.declaration, 'none');
   legacy.component.selectDeclaration(option('invalid')); assert.equal(legacy.component.data.declaration, 'none');
 });
@@ -451,8 +524,9 @@ test('后台恢复不覆盖输入也不自动保存，新账号不继承未保�
   const pending = c.publish();
   f.setUser({ ...user, _id: 'bob', nickname: '账号乙' }); f.show();
   assert.equal(c.data.user._id, 'bob'); assert.equal(c.data.content, ''); assert.equal(c.data.replyAudience, 'anyone'); assert.equal(c.data.viewAudience, 'anyone');
-  finish({}); await pending; assert.equal(c.data.closing, false); assert.equal(f.toasts.length, 0);
-  assert.equal(f.storage.has('square.draft.alice'), false); assert.equal(f.timers.size, 0);
+  finish({}); await pending;
+  assert.equal(f.toasts.length, 0); assert.equal(f.storage.has('square.draft.alice'), false);
+  f.flushClose(); assert.equal(f.events[0].detail.published, false);
 });
 
 test('组件卸载后取消关闭定时器和迟到请求，不自动保存未确认内容', async () => {
@@ -483,14 +557,14 @@ test('反复取消不重复创建弹窗，选择保存为草稿后保存并关�
   c.onInput(input('需要保存')); c.cancel(); c.cancel();
   assert.equal(f.timers.size, 0); assert.equal(c.data.closing, false);
   c.saveAndClose(); assert.equal(c.data.exitConfirmVisible, false);
-  assert.equal(f.storage.get('square.draft.alice').content, '需要保存');
+  assert.equal(firstDraft(f).content, '需要保存');
   assert.deepEqual([...f.delays.values()], [260]); f.flushClose(); assert.equal(f.events.length, 1);
 });
 
 test('清空内容后取消同时删除本账号草稿，关闭与卸载后再打开仍为空', async () => {
   const original = { content: '之前明确保存的版本', requestId: 'saved-before' };
   const storage = new Map([['square.draft.alice', original]]);
-  const f = composerFixture({ storage }); await f.attach(); const c = f.component;
+  const f = composerFixture({ storage, draftId: 'legacy' }); await f.attach(); const c = f.component;
   c.onInput(input('未保存的新版本')); c.cancel(); assert.equal(c.data.exitConfirmVisible, true);
   c.continueEditing(); c.onInput(input('')); c.cancel(); assert.equal(c.data.closing, true); assert.equal(c.data.exitConfirmVisible, false);
   f.flushClose(); f.detach(); assert.equal(storage.has('square.draft.alice'), false);
@@ -505,12 +579,12 @@ test('未修改的已存草稿可以保留，清空退出不会删除其他账�
   const alice = { content: '甲的草稿', requestId: 'alice-draft' };
   const bob = { content: '乙的草稿', requestId: 'bob-draft' };
   const storage = new Map([['square.draft.alice', alice], ['square.draft.bob', bob]]);
-  const saved = composerFixture({ storage }); await saved.attach(); saved.component.cancel(); saved.flushClose(); saved.detach();
+  const saved = composerFixture({ storage, draftId: 'legacy' }); await saved.attach(); saved.component.cancel(); saved.flushClose(); saved.detach();
   assert.equal(storage.get('square.draft.alice'), alice);
-  const f = composerFixture({ storage }); await f.attach(); f.component.onInput(input('')); f.component.cancel();
+  const f = composerFixture({ storage, draftId: 'legacy' }); await f.attach(); f.component.onInput(input('')); f.component.cancel();
   f.flushClose(); f.detach(); assert.equal(storage.has('square.draft.alice'), false);
   assert.equal(storage.get('square.draft.bob'), bob);
-  const switched = composerFixture({ storage: new Map([['square.draft.alice', alice], ['square.draft.bob', bob]]) }); await switched.attach();
+  const switched = composerFixture({ draftId: 'legacy', storage: new Map([['square.draft.alice', alice], ['square.draft.bob', bob]]) }); await switched.attach();
   switched.component.onInput(input('')); switched.setUser({ ...user, _id: 'bob' }); switched.component.cancel();
   assert.equal(switched.storage.get('square.draft.bob'), bob);
   assert.equal(switched.storage.get('square.draft.alice'), alice);
@@ -518,7 +592,7 @@ test('未修改的已存草稿可以保留，清空退出不会删除其他账�
 
 test('清除草稿失败时保留发布面板并提示错误，不能假装已经清空退出', async () => {
   const storage = new Map([['square.draft.alice', { content: '旧内容', requestId: 'old-draft' }]]);
-  const f = composerFixture({ storage, failRemoveStorage: true }); await f.attach();
+  const f = composerFixture({ storage, draftId: 'legacy', failRemoveStorage: true }); await f.attach();
   f.component.onInput(input('')); f.component.cancel();
   assert.equal(f.component.data.closing, false);
   assert.equal(f.component.data.error, '草稿清除失败，请稍后重试');
@@ -538,7 +612,7 @@ test('选择不保存删除当前文字和图片草稿，重新打开为空，�
     ['square.draft.alice', { content: '已存版本', images: [{ key: 'one', fileID, type: 'jpg' }] }],
     ['square.draft.bob', { content: '乙的草稿' }],
   ]);
-  const f = composerFixture({ storage }); await f.attach(); const c = f.component;
+  const f = composerFixture({ storage, draftId: 'legacy' }); await f.attach(); const c = f.component;
   c.onInput(input('未保存的新版本')); c.cancel(); c.discardAndClose();
   assert.equal(storage.has('square.draft.alice'), false); assert.equal(storage.get('square.draft.bob').content, '乙的草稿');
   assert.equal(c.data.content, ''); assert.equal(c.data.images.length, 0); assert.equal(c.data.closing, true);
@@ -551,7 +625,8 @@ test('选择不保存删除当前文字和图片草稿，重新打开为空，�
 
 test('弹窗保存或丢弃失败保留内容并可继续编辑，不能假装退出成功', async () => {
   for (const failure of ['save', 'discard']) {
-    const f = composerFixture({ failStorage: failure === 'save', failRemoveStorage: failure === 'discard' }); await f.attach();
+    const storage = new Map([['square.draft.alice', { content: '之前保存的正文' }]]);
+    const f = composerFixture({ storage, draftId: 'legacy', failStorage: failure === 'save', failRemoveStorage: failure === 'discard' }); await f.attach();
     const c = f.component; c.onInput(input('保留的正文')); c.cancel();
     if (failure === 'save') await c.saveAndClose(); else c.discardAndClose();
     assert.equal(c.data.exitConfirmVisible, true); assert.equal(c.data.closing, false);
@@ -587,19 +662,21 @@ test('同一账号登录失效后重新登录，保留当前未保存正文且�
 
 test('游客入口按需提示登录，未认证账号登录后可输入，附件与预览均不调用业务接口', async () => {
   const f = composerFixture({ guest: true }); await f.attach();
-  assert.equal(f.component.data.loginSheetOpen, true); assert.equal(f.component.data.user, null);
+  assert.equal(f.component.data.loginSheetOpen, false); assert.equal(f.component.data.user, null);
+  assert.ok(f.requests.includes('/pages/login/index'));
   await f.component.login(); assert.equal(f.component.data.user.certificationStatus, 'unverified');
   f.component.onInput(input('无需学校认证的内容')); assert.equal(f.component.data.canPublish, true);
   assert.equal(f.calls.length, 0); assert.equal(f.component.data.loginSheetOpen, false);
 });
 
-test('账号已变更时点击发布，只切换到新账号草稿，不把旧账号正文带入新账号', async () => {
+test('账号已变更时点击发布，打开空白编辑器且保留双方草稿', async () => {
   const storage = new Map([['square.draft.bob', { content: '乙的草稿', requestId: 'bob-draft' }]]);
   const f = composerFixture({ storage }); await f.attach();
   f.component.onInput(input('甲的正文'));
   f.setUser({ ...user, _id: 'bob' }); await f.component.publish();
   assert.equal(f.calls.length, 0); assert.equal(f.component.data.user._id, 'bob');
-  assert.equal(f.component.data.content, '乙的草稿'); assert.equal(f.component.data.loginSheetOpen, false);
+  assert.equal(f.component.data.content, ''); assert.equal(f.component.data.loginSheetOpen, false);
+  assert.equal(storage.get('square.draft.bob').content, '乙的草稿');
 });
 
 const chosenImage = key => ({ key, path: `/tmp/${key}.jpg`, fileID: '', type: 'jpg' });
@@ -609,10 +686,10 @@ test('纯视频草稿重开后可与图片混排发布，封面不占用媒体�
   await draft.attach(); await draft.component.choosePostImages();
   assert.equal(draft.component.data.canPublish, true); assert.equal(draft.component.data.canOptimize, false);
   await draft.component.saveAndClose();
-  const reopened = composerFixture({ storage: draft.storage, chooseImages: async count => {
+  const reopened = composerFixture({ storage: draft.storage, draftId: firstDraft(draft).id, chooseImages: async count => {
     assert.equal(count, 2); return [chosenImage('one'), chosenImage('two')];
   } });
-  await reopened.attach(); await reopened.component.choosePostImages(); await reopened.component.publish();
+  await reopened.attach(); await reopened.component.choosePostImages(); reopened.component.publish(); await drainPublish();
   const published = reopened.calls[0];
   assert.equal(published.images, undefined); assert.equal(published.media.length, 3);
   assert.equal(published.media[0].type, 'video'); assert.match(published.media[0].fileID, /\/clip\.mp4$/);
@@ -624,7 +701,7 @@ test('图片可以独立发布、限制三张；取消原生选图不丢文字�
   await f.attach(); await f.component.choosePostImages();
   assert.equal(f.component.data.images.length, 3); assert.equal(f.component.data.canPublish, true); assert.equal(remaining[0], 3);
   await f.component.choosePostImages(); assert.equal(remaining.length, 1);
-  await f.component.publish(); assert.equal(f.calls[0].content, ''); assert.equal(f.calls[0].images.length, 3);
+  f.component.publish(); await drainPublish(); assert.equal(f.calls[0].content, ''); assert.equal(f.calls[0].images.length, 3);
   assert.equal(f.component.data.closing, true); assert.equal(f.storage.size, 0);
   const empty = composerFixture({ chooseImages: async () => [chosenImage('one')] }); await empty.attach(); await empty.component.choosePostImages();
   empty.component.removeImage({ currentTarget: { dataset: { index: 0 } } }); assert.equal(empty.component.data.canPublish, false);
@@ -637,9 +714,9 @@ test('图片草稿只在明确保存后持久化云文件，重新打开可恢�
   const f = composerFixture({ chooseImages: async () => [chosenImage('one')] }); await f.attach(); await f.component.choosePostImages();
   assert.equal(f.storage.size, 0); f.component.cancel(); assert.equal(f.component.data.exitConfirmVisible, true);
   await f.component.saveAndClose();
-  const draft = f.storage.get('square.draft.alice'); assert.equal(draft.images.length, 1);
+  const draft = firstDraft(f); assert.equal(draft.images.length, 1);
   assert.match(draft.images[0].fileID, /square-uploads\/alice\/one.jpg$/); assert.equal(draft.images[0].path, undefined);
-  const reopened = composerFixture({ storage: f.storage }); await reopened.attach();
+  const reopened = composerFixture({ storage: f.storage, draftId: draft.id }); await reopened.attach();
   assert.equal(reopened.component.data.images[0].fileID, draft.images[0].fileID); assert.equal(reopened.component.data.canPublish, true);
   reopened.component.removeImage({ currentTarget: { dataset: { index: 0 } } }); reopened.component.cancel();
   assert.equal(f.storage.size, 0);
@@ -649,15 +726,20 @@ test('图片草稿只在明确保存后持久化云文件，重新打开可恢�
 test('图片上传失败保留文字及完成的上传，重试沿用提交标识；账号切换不恢复旧图', async () => {
   let first = true;
   const f = composerFixture({ chooseImages: async () => [chosenImage('one'), chosenImage('two')], uploadImages: async (images, uploaded) => {
-    uploaded(0, 'cloud://test.bucket/square-uploads/alice/one.jpg');
-    if (first) { first = false; throw new Error('图片上传失败'); }
-    assert.match(images[0].fileID, /one.jpg$/);
-    return [images[0].fileID, 'cloud://test.bucket/square-uploads/alice/two.jpg'];
+    if (first) {
+      uploaded(0, 'cloud://test.bucket/square-uploads/alice/one.jpg');
+      first = false;
+      throw new Error('图片上传失败');
+    }
+    assert.deepEqual(Array.from(images, image => image.key), ['two']);
+    const second = 'cloud://test.bucket/square-uploads/alice/two.jpg';
+    uploaded(0, second);
+    return [second];
   } });
   await f.attach(); f.component.onInput(input('保留图文')); await f.component.choosePostImages();
-  await f.component.publish(); const id = f.component._requestId;
+  f.component.publish(); const id = f.component._requestId; await drainPublish();
   assert.equal(f.calls.length, 0); assert.equal(f.component.data.content, '保留图文'); assert.equal(f.component.data.images.length, 2);
-  assert.equal(f.component.data.closing, false); await f.component.publish(); assert.equal(f.calls[0].id, id);
+  assert.equal(f.queue.snapshot().status, 'error'); f.queue.retryCurrent(); await drainPublish(); assert.equal(f.calls[0].id, id);
   const changed = composerFixture({ storage: f.storage }); await changed.attach();
   changed.component.setData({ images: [chosenImage('private')] }); changed.setUser({ ...user, _id: 'bob' }); changed.show();
   assert.equal(changed.component.data.images.length, 0);

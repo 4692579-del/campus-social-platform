@@ -1,4 +1,4 @@
-<import src="../../custom-tab-bar/nav-glass.wxml" />
+<import src="../../../../custom-tab-bar/nav-glass.wxml" />
 <view class="settings-page">
   <view class="settings-header" style="height: {{navHeight}}px;">
     <view class="settings-nav" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
@@ -11,7 +11,7 @@
       scroll-top="{{previewScrollTop}}" scroll-into-view="{{previewScrollTarget}}" bindtouchstart="cancelPreviewHint">
       <view id="dock-preview-start" class="dock-preview-cities">
         <view wx:for="{{previewCities}}" wx:key="id" class="dock-preview-city">
-          <image class="dock-preview-photo" src="/images/dock-preview/{{item.id}}.jpg" mode="aspectFit"
+          <image class="dock-preview-photo" src="/packages/liquid-glass-lab/images/dock-preview/{{item.id}}.jpg" mode="aspectFit"
             lazy-load="{{index > 0}}" aria-label="{{item.name}}风景" />
           <view class="dock-preview-caption">
             <text class="dock-preview-city-name">{{item.name}}</text>

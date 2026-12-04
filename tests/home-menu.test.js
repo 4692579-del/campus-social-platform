@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { describeUser } = require('../miniprogram/utils/user-role');
 const menuConfig = require('../miniprogram/utils/account-menu');
+const dockMaterial = require('../miniprogram/utils/dock-transparency');
 const { createSandFrame, paintSand, SWEEP_MS, GRAIN_LIFE_MS } = require('../miniprogram/utils/post-removal-sand');
 
 const user = { _id: 'alice', nickname: '真实昵称', avatarFileID: 'cloud://real/avatar.png', accountId: '12345678', role: 'user', certificationStatus: 'unverified', schoolId: '' };
@@ -362,13 +363,13 @@ function fixture(options = {}) {
     listFollowing: async args => options.following ? options.following(args) : {items:[],hasMore:false,nextCursor:''},
     cachedOwnStats: () => options.cachedOwnStats || null,
     getOwnStats: () => options.getOwnStats ? options.getOwnStats() : Promise.resolve({ receivedLikes: 0 }),
-    cachedFeed: () => options.cachedFeed || null, consumePublication: () => false, list: async args => {
+    cachedPost: () => null, cachedFeed: () => options.cachedFeed || null, consumePublication: () => false, list: async args => {
     feedRequests.push(args); return options.list ? options.list(args) : { items: [], hasMore: false, nextOffset: 0 };
   } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/panel.js'), 'utf8'), {
     Page: value => { definition = value; },
     setTimeout: setTimer, clearTimeout: clearTimer,
-    require: name => name.endsWith('/services/stories') ? { cached: () => null } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
+    require: name => name.endsWith('/services/stories') ? { cached: () => null } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { getStorageSync: key => options[key], showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
     wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: key => options[key],
       ...(options.nextTick ? { nextTick: options.nextTick } : {}),
       navigateTo: value => { routes.push(value.url); navigation.push(value); }, switchTab: value => routes.push(value.url),
@@ -381,6 +382,107 @@ function fixture(options = {}) {
     runTimer(delay) { const entry = [...delays].find(([, ms]) => ms === delay); assert.ok(entry, '缺少指定时长计时器：' + delay); const fn = timers.get(entry[0]); clearTimer(entry[0]); fn(); },
   };
 }
+
+test('首页引用按钮打开使用底栏玻璃参数的转发选项，关闭后恢复底栏并保留动态', async () => {
+  const f = fixture({ cachedUser: user, dockBlur: 11, manualRefreshTimers: true });
+  const post = { _id: 'p_' + 'a'.repeat(40), quoteCount: 2 };
+  const posts = [post];
+  const home = f.page;
+  home.data.user = user;
+  home.data.posts = posts;
+  const target = { dataset: { feed: 'square' } };
+  const scroll = scrollTop => home.onHomeFeedScroll({ currentTarget: target, detail: { scrollTop, scrollHeight: 2000 } });
+  home.onHomeFeedTouchStart({ currentTarget: target });
+  scroll(300);
+  assert.equal(home.data.chromeCompact, true);
+  assert.equal(f.bar.compact, true);
+  home.quotePost({ detail: { id: 'missing' } });
+  assert.equal(home.data.quoteOptions, null);
+
+  const event = { detail: { id: post._id } };
+  home.quotePost(event);
+  assert.equal(home.data.quoteOptions.glassStyle, dockMaterial.glassMaterialStyle(11));
+  assert.equal(f.bar.authBlocked, true);
+  assert.equal(f.bar.sheetCoversDock, true);
+  scroll(280);
+  assert.equal(home.data.chromeCompact, true);
+  assert.equal(f.bar.compact, true);
+  assert.equal(home.data.composerOpen, false);
+  assert.equal(post.quoteCount, 2);
+  assert.equal(f.feedRequests.length, 0);
+
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/templates/quote-options.wxml'), 'utf8');
+  assert.match(markup, /template is="dock-glass-surface" data="{{rim: true}}"/);
+  assert.match(markup, /catchtap="selectQuoteOption"[^>]*><text>引用<\/text>/);
+  assert.match(markup, /catchtap="selectRepostOption"[^>]*><text>仅转发<\/text>/);
+  assert.match(markup, /disabled="{{quoteOptions.closing \|\| !quoteOptions.canUseMedia}}" catchtap="selectMediaOption"[^>]*><text>使用影音内容<\/text>/);
+
+  home.closeQuoteOptions();
+  assert.equal(home.data.quoteOptions.closing, true);
+  assert.equal(f.bar.sheetCoversDock, true);
+  scroll(260);
+  home.quotePost(event);
+  assert.equal(home.data.quoteOptions.closing, true);
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.equal(home.data.quoteOptions, null);
+  assert.equal(f.bar.authBlocked, false);
+  assert.equal(f.bar.sheetCoversDock, false);
+  assert.equal(home.data.chromeCompact, true);
+  assert.equal(f.bar.compact, true);
+  assert.equal(home.data.posts, posts);
+
+  home.quotePost(event);
+  const handoff = [];
+  home.getShellDock = () => ({ data: f.bar, setData(values) { handoff.push(values); Object.assign(f.bar, values); } });
+  home.selectQuoteOption();
+  assert.equal(home.data.quoteOptions, null);
+  assert.equal(home.data.composerOpen, true);
+  assert.equal(home.data.composerQuote._id, post._id);
+  assert.equal(f.bar.composerOpen, true);
+  assert.equal(f.bar.sheetCoversDock, true);
+  assert.ok(handoff.every(patch => patch.sheetCoversDock !== false));
+  home.closeComposer({ detail: { published: false } });
+  assert.equal(f.bar.sheetCoversDock, false);
+
+  home.quotePost(event);
+  home.closeQuoteOptions();
+  home.onHide();
+  assert.equal(home.data.quoteOptions, null);
+  assert.equal(home._quoteOptionsTimer, null);
+  assert.equal(f.bar.sheetCoversDock, false);
+});
+
+test('首页评论与发布的根层面板遮住同一个底栏，切换状态时仍阻止导航触摸', () => {
+  const { page, bar } = fixture({ cachedUser: user });
+  page.data.user = user;
+  const dockWrites = [];
+  page.getShellDock = () => ({ data: bar, setData(values) { dockWrites.push(values); Object.assign(bar, values); } });
+
+  page.openComments({ detail: { id: 'post' } });
+  assert.equal(bar.commentsOpen, true);
+  assert.equal(bar.sheetCoversDock, true);
+  assert.ok(dockWrites.some(patch => patch.commentsOpen && patch.sheetCoversDock));
+  page.closeComments();
+  assert.equal(bar.commentsOpen, false);
+  assert.equal(bar.sheetCoversDock, false);
+
+  page.openComposer();
+  assert.equal(bar.composerOpen, true);
+  assert.equal(bar.sheetCoversDock, true);
+  page.closeComposer({ detail: { published: false } });
+  assert.equal(bar.composerOpen, false);
+  assert.equal(bar.sheetCoversDock, false);
+
+  page.data.authChecking = true;
+  page.syncNavigation();
+  assert.equal(bar.authBlocked, true);
+  assert.equal(bar.sheetCoversDock, false);
+
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/panel.wxml'), 'utf8');
+  const portal = markup.match(/<root-portal\b[\s\S]*?<\/root-portal>/)[0];
+  for (const sheet of ['<comments-sheet', 'is="quote-options"', '<square-composer']) assert.ok(portal.includes(sheet));
+  assert.match(portal, /hidden="{{!shellActive}}"/);
+});
 
 test('首页滚动同步收起标题栏和缩小底栏，返回及打开发布恢复，图文列表保持原节点数据', async () => {
   const result = { items: [{ _id: 'p_' + 'a'.repeat(40), content: '真实动态', images: ['cloud://real/photo.jpg'], author: { nickname: '同学' } }], hasMore: false, nextOffset: 1 };

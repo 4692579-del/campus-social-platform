@@ -637,12 +637,14 @@ test('页面滚动 80% 缩放与底栏拖拽共存：缓冲不重传纹理、拖
   dockTexture.clearDockTextureCache();
 });
 
-test('评论、发布与登录遮挡仅隐藏视口而不销毁 WebGL 画布；侧栏展开时遮罩层高于按钮层；上下文丢失可无闪白恢复', async () => {
+test('面板覆盖与登录隐藏均保留 WebGL 画布；侧栏遮罩层高于按钮层；上下文丢失可无闪白恢复', async () => {
   dockTexture.clearDockTextureCache();
   const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/custom-tab-bar/index.wxml'), 'utf8');
   const wxss = fs.readFileSync(path.join(__dirname, '../miniprogram/custom-tab-bar/index.wxss'), 'utf8');
   assert.doesNotMatch(wxml, /<view\s+wx:if="\{\{!authBlocked/, '视口根节点不能用 wx:if 反复卸载 WebGL 画布');
   assert.match(wxss, /\.tab-bar-viewport\.is-dock-hidden\s*\{\s*visibility:\s*hidden;\s*opacity:\s*0;/);
+  assert.match(wxml, /sheetCoversDock \? 'is-dock-covered' : authBlocked \|\| commentsOpen \|\| composerOpen \? 'is-dock-hidden'/);
+  assert.match(wxss, /\.is-dock-covered \.tab-menu-shade\s*\{\s*pointer-events:\s*none\s*;/);
   assert.match(wxss, /\.tab-menu-shade\s*\{[^}]*z-index:\s*4;/, '侧栏遮罩层级必须高于 WebGL 画布(2)与按钮(3)');
 
   const h = createDockHarness();
@@ -655,10 +657,12 @@ test('评论、发布与登录遮挡仅隐藏视口而不销毁 WebGL 画布；�
   assert.equal(home.glMock.texUploadCount, 3);
 
   // 打开再关闭评论、发布面板：不重新上传纹理、不丢失 webglActive
-  home.bar.setData({ commentsOpen: true });
-  home.bar.setData({ commentsOpen: false });
-  home.bar.setData({ composerOpen: true });
-  home.bar.setData({ composerOpen: false });
+  home.bar.setData({ commentsOpen: true, sheetCoversDock: true });
+  home.bar.setData({ commentsOpen: false, sheetCoversDock: false });
+  home.bar.setData({ composerOpen: true, sheetCoversDock: true });
+  home.bar.setData({ composerOpen: false, sheetCoversDock: false });
+  home.bar.setData({ authBlocked: true, sheetCoversDock: true });
+  home.bar.setData({ authBlocked: false, sheetCoversDock: false });
   assert.equal(home.bar.data.webglActive, true);
   assert.equal(home.glMock.texUploadCount, 3);
 

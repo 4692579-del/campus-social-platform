@@ -3,12 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createRequire } = require('node:module');
 
 const tabPageLayout = require('../miniprogram/utils/tab-page-layout');
 const tabsSettings = require('../miniprogram/components/home-glass-tabs/tabs-settings');
-const sliderSettings = require('../miniprogram/components/liquid-glass-slider/slider-settings');
-const sliderMotion = require('../miniprogram/components/liquid-glass-slider/slider-motion');
-const sliderRenderer = require('../miniprogram/components/liquid-glass-slider/slider-renderer');
+const sliderSettings = require('../miniprogram/packages/liquid-glass-lab/components/liquid-glass-slider/slider-settings');
+const sliderMotion = require('../miniprogram/packages/liquid-glass-lab/components/liquid-glass-slider/slider-motion');
+const sliderRenderer = require('../miniprogram/packages/liquid-glass-lab/components/liquid-glass-slider/slider-renderer');
+const miniprogram = path.resolve(__dirname, '../miniprogram');
+const settingsPage = path.join(miniprogram, 'packages/liquid-glass-lab/pages/settings/index');
 
 function createMockWebgl2Canvas(options = {}) {
   let lost = false;
@@ -161,11 +164,11 @@ function createSliderComponentFixture(options = {}) {
   };
 
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../miniprogram/components/liquid-glass-slider/index.js'), 'utf8'),
+    fs.readFileSync(path.join(miniprogram, 'packages/liquid-glass-lab/components/liquid-glass-slider/index.js'), 'utf8'),
     {
       Component: value => { definition = value; },
       require: name => {
-        if (name === '../../utils/tab-page-layout') return tabPageLayout;
+        if (name === '../../../../utils/tab-page-layout') return tabPageLayout;
         if (name === './slider-settings') return sliderSettings;
         if (name === './slider-renderer') return sliderRenderer;
         if (name === './slider-motion') return customMotion;
@@ -495,11 +498,32 @@ test('不支持 WebGL2 时安全退回原 DOM 滑块；上下文丢失可自动�
   assert.equal(freshCanvas.loseContextCount, 1);
 });
 
+test('玻璃预览及帮助中心按需分包，城市图片只在预览分包保留一份', () => {
+  const app = require('../miniprogram/app.json');
+  const { sections } = require('../miniprogram/pages/settings/content');
+  const glass = app.subpackages.find(entry => entry.name === 'liquidGlassLab');
+  const help = app.subpackages.find(entry => entry.name === 'helpCenter');
+  const glassPages = glass.pages.map(page => `/${glass.root}/${page}`);
+  const helpPages = help.pages.map(page => `/${help.root}/${page}`);
+  assert.ok(glassPages.includes(sections.appearance.groups[0].items[0].url));
+  assert.ok(helpPages.includes('/pages/help-center/index'));
+  assert.ok(!app.pages.includes('pages/liquid-glass/index') && !app.pages.includes('pages/help-center/index'));
+  for (const page of glassPages) {
+    const markup = fs.readFileSync(path.join(miniprogram, page + '.wxml'), 'utf8');
+    assert.ok(markup.includes(`/${glass.root}/images/dock-preview/`));
+  }
+  for (const id of ['tokyo', 'sydney', 'hong-kong', 'new-york']) {
+    assert.ok(fs.existsSync(path.join(miniprogram, glass.root, 'images/dock-preview', `${id}.jpg`)));
+    assert.ok(!fs.existsSync(path.join(miniprogram, 'images/dock-preview', `${id}.jpg`)));
+  }
+  assert.ok(!fs.existsSync(path.join(miniprogram, 'components/liquid-glass-slider/index.js')));
+});
+
 test('液态玻璃设置页集成滑块组件：端点点击飞行、拖拽传未截断坐标、失败不假飞行', () => {
-  const pageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.json'), 'utf8'));
-  const pageWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.wxml'), 'utf8');
-  const pageWxss = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.wxss'), 'utf8');
-  assert.equal(pageJson.usingComponents['liquid-glass-slider'], '/components/liquid-glass-slider/index');
+  const pageJson = JSON.parse(fs.readFileSync(settingsPage + '.json', 'utf8'));
+  const pageWxml = fs.readFileSync(settingsPage + '.wxml', 'utf8');
+  const pageWxss = fs.readFileSync(settingsPage + '.wxss', 'utf8');
+  assert.equal(pageJson.usingComponents['liquid-glass-slider'], '../../components/liquid-glass-slider/index');
   assert.match(pageWxml, /<liquid-glass-slider\s+id="dock-slider-glass"/);
   assert.match(pageWxml, /bind:webglchange="onSliderWebglChange"/);
   assert.match(pageWxss, /\.dock-slider-control\.is-webgl-active\s+\.dock-slider-thumb\s*\{\s*opacity:\s*0;\s*\}/);
@@ -516,7 +540,7 @@ test('液态玻璃设置页集成滑块组件：端点点击飞行、拖拽传�
     onTapJump: arg => calls.push(['jump', arg]),
   };
 
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(settingsPage + '.js', 'utf8'), {
     Page: value => { definition = value; },
     wx: {
       getStorageSync: key => storage.get(key),
@@ -528,7 +552,7 @@ test('液态玻璃设置页集成滑块组件：端点点击飞行、拖拽传�
       vibrateShort() {},
     },
     getCurrentPages: () => [],
-    require: name => require(name.replace('../../', '../miniprogram/')),
+    require: createRequire(settingsPage + '.js'),
   });
 
   const page = {

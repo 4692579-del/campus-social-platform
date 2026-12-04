@@ -1,0 +1,62 @@
+const { token } = require('../utils/post-view');
+
+const storageKey = owner => `square.draft.${owner}`;
+
+function ownsUpload(owner, fileID) {
+  return typeof fileID === 'string' && fileID.startsWith('cloud://') && fileID.includes(`/square-uploads/${owner}/`);
+}
+
+function normalize(owner, draft) {
+  const images = Array.isArray(draft.images) ? draft.images
+    .filter(image => image && ownsUpload(owner, image.fileID)).slice(0, 9)
+    .map(({ key, fileID, type, width, height, poster }) => ({ key: key || fileID, fileID, type: type || 'jpg',
+      ...(width > 0 && height > 0 ? { width, height } : {}),
+      ...(type === 'mp4' && ownsUpload(owner, poster?.fileID) ? { poster: { fileID: poster.fileID } } : {}),
+    })) : [];
+  return { ...draft, images };
+}
+
+function list(owner) {
+  if (!owner) return [];
+  const stored = wx.getStorageSync(storageKey(owner));
+  const rows = Array.isArray(stored?.items) ? stored.items : typeof stored?.content === 'string'
+    ? [{ ...stored, id: 'legacy', revision: 'legacy' }] : [];
+  return rows.filter(row => row?.id && row.revision && typeof row.content === 'string').map(row => normalize(owner, row));
+}
+
+function get(owner, id) {
+  return list(owner).find(draft => draft.id === id);
+}
+
+function save(owner, id, revision, snapshot) {
+  const rows = list(owner);
+  if (id && !rows.some(draft => draft.id === id && draft.revision === revision)) return null;
+  const draft = normalize(owner, { ...snapshot, id: id || token(), revision: token() });
+  wx.setStorageSync(storageKey(owner), { items: [draft, ...rows.filter(row => row.id !== draft.id)] });
+  return draft;
+}
+
+function remove(owner, id, revision) {
+  if (!id) return true;
+  const rows = list(owner);
+  const draft = rows.find(row => row.id === id);
+  if (!draft) return true;
+  if (draft.revision !== revision) return false;
+  const items = rows.filter(row => row.id !== id);
+  if (items.length) wx.setStorageSync(storageKey(owner), { items });
+  else wx.removeStorageSync(storageKey(owner));
+  return true;
+}
+
+function unusedUploads(owner, files) {
+  const referenced = new Set();
+  for (const draft of list(owner)) {
+    for (const image of draft.images) {
+      referenced.add(image.fileID);
+      if (image.poster) referenced.add(image.poster.fileID);
+    }
+  }
+  return [...files].filter(fileID => ownsUpload(owner, fileID) && !referenced.has(fileID));
+}
+
+module.exports = { list, get, save, remove, unusedUploads };

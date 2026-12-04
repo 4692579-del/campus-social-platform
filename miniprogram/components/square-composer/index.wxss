@@ -5,11 +5,13 @@
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/post-popover.wxss";
 @import "../../styles/glass-dialog.wxss";
+@import "../../styles/bottom-sheet-corners.wxss";
 :host { display: block; }
 button::after { border: 0; }
 .composer-layer { position: fixed; z-index: 2700; top: 0; right: 0; bottom: 0; left: 0; color: #171b20; }
 .composer-backdrop, .settings-backdrop { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 37, .32); animation: compose-fade .26s ease both; }
-.compose-sheet { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; min-height: 0; border-radius: 38rpx 38rpx 0 0; background: #fff; overflow: hidden; box-shadow: 0 -8rpx 40rpx rgba(15, 23, 37, .06); animation: compose-rise .26s cubic-bezier(.22, .68, .2, 1) backwards; --keyboard-motion-ease: cubic-bezier(.25, .1, .25, 1); transition: height var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
+.compose-sheet { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; min-height: 0; background: #fff; overflow: hidden; box-shadow: 0 -8rpx 40rpx rgba(15, 23, 37, .06); animation: compose-rise .26s cubic-bezier(.22, .68, .2, 1) backwards; --keyboard-motion-ease: cubic-bezier(.25, .1, .25, 1); transition: height var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
+.compose-sheet:not(.sheet-large-top-corners) { border-radius: 38rpx 38rpx 0 0; }
 .is-closing .compose-sheet { animation: compose-fall .26s cubic-bezier(.4, 0, .78, .32) both; }
 .is-closing .composer-backdrop { animation: compose-fade-out .26s ease both; }
 .compose-header { position: relative; display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; height: 112rpx; padding: 8rpx 28rpx 0; border-bottom: 1rpx solid #edf0f3; box-sizing: border-box; }

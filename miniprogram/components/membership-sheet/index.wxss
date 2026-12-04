@@ -1,3 +1,4 @@
+@import "../../styles/bottom-sheet-corners.wxss";
 :host { display: block; }
 .membership-layer { position: fixed; z-index: 2600; inset: 0; }
 .membership-backdrop { position: absolute; inset: 0; background: rgba(20, 26, 38, .4); animation: membership-fade .24s ease both; }
@@ -6,7 +7,7 @@
   --membership-heading-size: 42rpx;
   --membership-plan-motion: 320ms cubic-bezier(.22,.75,.3,1);
   position: absolute; inset: auto 0 0; display: flex; flex-direction: column;
-  min-height: 0; overflow: hidden; border-radius: 36rpx 36rpx 0 0;
+  min-height: 0; overflow: hidden;
   background: #f4f5f7; color: #171b20; animation: membership-rise .32s cubic-bezier(.22,.75,.3,1) both;
 }
 .membership-sheet, .membership-sheet button { font-weight: 400; }

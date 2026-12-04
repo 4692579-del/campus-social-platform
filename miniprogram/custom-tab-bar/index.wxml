@@ -1,12 +1,12 @@
 <import src="./nav-glass.wxml" />
-<view class="tab-bar-viewport {{previewBlur >= 0 ? 'is-preview' : ''}} {{authBlocked || commentsOpen || composerOpen ? 'is-dock-hidden' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}"
-  aria-hidden="{{previewBlur >= 0 || authBlocked || commentsOpen || composerOpen}}">
+<view class="tab-bar-viewport {{previewBlur >= 0 ? 'is-preview' : ''}} {{sheetCoversDock ? 'is-dock-covered' : authBlocked || commentsOpen || composerOpen ? 'is-dock-hidden' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}"
+  aria-hidden="{{previewBlur >= 0 || sheetCoversDock || authBlocked || commentsOpen || composerOpen}}">
   <view class="tab-dock {{webglActive ? 'lab-texture-mode' : ''}}">
     <view class="tab-dock-scale {{compact ? 'is-compact' : ''}} {{dockScrollMotion ? 'dock-scroll-motion' : ''}} {{dockHandoff ? (indicatorAnimating ? (indicatorVariant ? 'dock-grow-a' : 'dock-grow-b') : 'dock-handoff') : ''}}"
       style="--tab-dock-from: {{dockScaleFrom}}; --tab-dock-delay: {{indicatorDelay}}ms; {{dockGlassStyle}} {{labBackdropStyle}}">
       <view class="tab-bar nav-glass {{!webglActive && glassPress === 'tabs' ? 'is-glass-pressed' : ''}} {{dockPressExpanded ? 'lab-dock-pressed' : ''}} {{dockTracksLens ? 'lab-dock-lift' : ''}}"
         style="--lab-press-scale:{{dockLiftScale}}; --lab-press-rise:{{dockPressRiseMs}}ms; --lab-press-release:{{dockPressReleaseMs}}ms;">
-        <view class="nav-glass-surface dock-glass-surface dock-glass-outline" style="{{backdropClipStyle}}" aria-hidden="true"></view>
+        <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" style="{{backdropClipStyle}}" aria-hidden="true"></view>
         <canvas wx:if="{{canvasMounted}}" id="dock-webgl" type="webgl" aria-hidden="true"
           class="lab-gl-canvas {{webglActive ? 'lab-gl-visible' : ''}}" />
         <view wx:if="{{!webglActive}}" class="tab-indicator-layer" aria-hidden="true">

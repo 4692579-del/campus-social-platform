@@ -89,7 +89,43 @@ test('首页视频在视野内单条循环，滑出暂停，返回后从本轮�
   assert.deepEqual(f.requests, ['a', 'b', 'a', 'a']);
 });
 
-test('混排动态只播当前视频，关闭面板或返回后重新判断视野，旧回调无效', async () => {
+test('首页评论、转发与发布面板开合时保留播放器、进度和列表滚动拦截', async () => {
+  const markup = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
+  const playback = new vm.Script(markup.match(/\bvideoEnabled:\s*([^}]+)\s*}}/)[1]);
+  const scrolling = new vm.Script(markup.match(/\bscroll-y="{{([^}]+)}}"/)[1]);
+  const state = { homeActive: true, activeTab: 'square', tab: { key: 'square' }, menuOpen: false,
+    authorMenu: null, postPopover: null, unfollowTarget: null, commentPostId: '', composerOpen: false,
+    quoteOptions: null, storyViewerMode: '', loginSheetOpen: false, authChecking: false };
+  const f = fixture();
+  const card = f.card([video('a')], playback.runInNewContext(state));
+  card.see(.8);
+  await flush();
+  card.c.feedVideoTime(card.event({ currentTime: 3, duration: 30 }));
+  const player = card.c.data.feedVideo;
+  assert.equal(player.ready, true);
+
+  let time = 3;
+  for (const overlay of [{ quoteOptions: { postId: 'a' } }, { commentPostId: 'a' }, { composerOpen: true }]) {
+    for (const next of [{ ...state, ...overlay }, state]) {
+      card.enable(playback.runInNewContext(next));
+      await flush();
+      assert.equal(scrolling.runInNewContext(next), next === state);
+      assert.equal(card.c.data.feedVideo, player);
+      card.c.feedVideoTime(card.event({ currentTime: ++time, duration: 30 }));
+      assert.equal(card.c._feedVideoHistory.get('a'), time);
+    }
+  }
+  assert.deepEqual(f.requests, ['a']);
+  assert.deepEqual(f.paused, []);
+  assert.equal(card.observers.length, 1);
+  assert.equal(playback.runInNewContext({ ...state, menuOpen: true }), false);
+  assert.equal(playback.runInNewContext({ ...state, activeTab: 'following' }), false);
+  card.enable(playback.runInNewContext({ ...state, homeActive: false }));
+  assert.equal(card.c.data.feedVideo, null);
+  assert.equal(f.paused.length, 1);
+});
+
+test('混排动态只播当前视频，停用自动播放或返回后重新判断视野，旧回调无效', async () => {
   const pending = [];
   const f = fixture(file => new Promise(resolve => pending.push(() => resolve('https://example.test/' + file))));
   const a = f.card([{ fileID: 'image', type: 'image' }, video('video')]);

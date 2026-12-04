@@ -3,7 +3,7 @@
 <import src="../../custom-tab-bar/nav-glass.wxml" />
 <view class="composer-layer {{closing ? 'is-closing' : ''}}">
   <view class="composer-backdrop" bindtap="cancel" catchtouchmove="stopMenuEvent"></view>
-  <view class="compose-sheet" style="top: {{sheetTop}}px; height: {{viewportHeight - sheetTop - keyboardHeight}}px; --keyboard-motion-duration: {{keyboardMotionMs}}ms;" aria-role="dialog" aria-modal="true" aria-label="发布动态">
+  <view class="compose-sheet {{largeTopCorners ? 'sheet-large-top-corners' : ''}}" style="top: {{sheetTop}}px; height: {{viewportHeight - sheetTop - keyboardHeight}}px; --keyboard-motion-duration: {{keyboardMotionMs}}ms;" aria-role="dialog" aria-modal="true" aria-label="发布动态">
     <view class="compose-header" catchtouchmove="stopMenuEvent">
       <button class="compose-cancel" bindtap="cancel" disabled="{{publishing || savingDraft || choosingImages}}">取消</button>
       <text class="compose-title">{{editingPostId ? '编辑动态' : '发布动态'}}</text>
@@ -39,15 +39,15 @@
         <view class="selected-image-strip">
           <view wx:for="{{images}}" wx:key="key" class="selected-image">
             <view wx:if="{{item.type === 'mp4'}}" class="selected-video" data-index="{{index}}" bindtap="previewSelectedImage" aria-role="button" aria-label="预览视频">
-              <image wx:if="{{item.poster}}" src="{{item.poster.fileID || item.poster.path}}" mode="aspectFill" />
+              <image wx:if="{{item.poster}}" src="{{item.poster.sourceFileID || item.poster.fileID || item.poster.path}}" mode="aspectFill" />
               <view class="post-play-badge"></view>
             </view>
-            <image wx:else src="{{item.fileID || item.path}}" mode="aspectFill" data-index="{{index}}" bindtap="previewSelectedImage" />
+            <image wx:else src="{{item.sourceFileID || item.fileID || item.path}}" mode="aspectFill" data-index="{{index}}" bindtap="previewSelectedImage" />
             <button class="remove-image" data-index="{{index}}" bindtap="removeImage" disabled="{{publishing || savingDraft || choosingImages}}" aria-label="移除第{{index + 1}}项媒体"><image src="/images/interface/x.svg" /></button>
           </view>
         </view>
       </scroll-view>
-      <view wx:if="{{images.length > 3}}" class="media-limit-hint">旧草稿含超过 3 个媒体，请移除多余项后发布。</view>
+      <view wx:if="{{images.length > 3}}" class="media-limit-hint">发布最多可附 3 个图片或视频，请移除多余附件。</view>
       </scroll-view>
     </view></view>
     <view class="compose-footer">

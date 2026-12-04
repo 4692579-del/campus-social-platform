@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createRequire } = require('node:module');
 const { createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT } = require('../miniprogram/utils/tab-selection');
 const dockTransparency = require('../miniprogram/utils/dock-transparency');
 const dockBlur = require('../miniprogram/utils/dock-blur');
 const { createDockSession } = require('../miniprogram/custom-tab-bar/dock-session');
+const settingsPage = path.resolve(__dirname, '../miniprogram/packages/liquid-glass-lab/pages/settings/index.js');
 const tabPosition = index => [0, 100, 300, 400][index];
 
 function fixture(options = {}) {
@@ -111,9 +113,9 @@ test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且�
     getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value),
     vibrateShort: options => vibrations.push(options.type),
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(settingsPage, 'utf8'), {
     Page: value => { definition = value; }, wx, getCurrentPages: () => [],
-    require: name => require(name.replace('../../', '../miniprogram/')),
+    require: createRequire(settingsPage),
   });
   const settings = { ...definition, data: structuredClone(definition.data), setData(values) { Object.assign(this.data, values); } };
   settings.onLoad();
@@ -161,9 +163,9 @@ test('设置页连续联动玻璃效果，每次滑入中心只轻震一次且�
 test('设置页预览滑到目标后回到顶部，触碰可以取消回位', () => {
   let definition, now = 0;
   const timers = new Map();
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/liquid-glass/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(settingsPage, 'utf8'), {
     Page: value => { definition = value; },
-    require: name => require(name.replace('../../', '../miniprogram/')),
+    require: createRequire(settingsPage),
     Date: { now: () => now },
     setTimeout(callback, delay) { timers.set(callback, now + delay); return callback; },
     clearTimeout(callback) { timers.delete(callback); },

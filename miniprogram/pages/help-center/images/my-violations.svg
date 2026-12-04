@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- 主体珊瑚粉红渐变 -->
+    <linearGradient id="bgPink" x1="18" y1="16" x2="96" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF83A4"/>
+      <stop offset="55%" stop-color="#FF4F7B"/>
+      <stop offset="100%" stop-color="#F2295B"/>
+    </linearGradient>
+    <!-- 主体左上高光 -->
+    <linearGradient id="topGlowPink" x1="20" y1="18" x2="66" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 前景磨砂玻璃警示圆徽章渐变 -->
+    <linearGradient id="glassPink" x1="65" y1="60" x2="112" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE5EC" stop-opacity="0.94"/>
+      <stop offset="52%" stop-color="#FFA8C0" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FF6B94" stop-opacity="0.74"/>
+    </linearGradient>
+    <!-- 磨砂玻璃边缘描边 -->
+    <linearGradient id="glassBorderPink" x1="65" y1="60" x2="112" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="55%" stop-color="#FFC7D6" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#FF5C8A" stop-opacity="0.65"/>
+    </linearGradient>
+    <!-- 玻璃内光泽 -->
+    <linearGradient id="glassSheenPink" x1="70" y1="64" x2="96" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 前景投影 -->
+    <filter id="glassShadowPink" x="50" y="48" width="76" height="76" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="-2" dy="4" stdDeviation="4.5" flood-color="#A80E38" flood-opacity="0.26"/>
+    </filter>
+  </defs>
+
+  <!-- 底层：圆润珊瑚粉违规记录卡 -->
+  <rect x="16" y="18" width="78" height="86" rx="20" fill="url(#bgPink)"/>
+  <!-- 顶部柔和光泽 -->
+  <rect x="18" y="20" width="74" height="44" rx="18" fill="url(#topGlowPink)"/>
+
+  <!-- 卡片内白色简洁记录条 -->
+  <rect x="30" y="38.5" width="46" height="9" rx="4.5" fill="#FFFFFF"/>
+  <rect x="30" y="56.5" width="36" height="9" rx="4.5" fill="#FFFFFF"/>
+  <rect x="30" y="74.5" width="24" height="9" rx="4.5" fill="#FFFFFF" fill-opacity="0.9"/>
+
+  <!-- 前景：磨砂玻璃警示圆徽章（右下角叠层） -->
+  <g filter="url(#glassShadowPink)">
+    <circle cx="88" cy="85" r="24.5" fill="url(#glassPink)" stroke="url(#glassBorderPink)" stroke-width="2"/>
+    <!-- 玻璃斜向高光 -->
+    <path d="M68 78 C71 68 80 62.5 91 63 C95 63.2 99 64.5 102 66.8 C94 76 80 83 68 84 Z"
+          fill="url(#glassSheenPink)"/>
+    <!-- 徽章内白色圆润感叹号 -->
+    <rect x="84.5" y="71.5" width="7" height="16.5" rx="3.5" fill="#FFFFFF"/>
+    <circle cx="88" cy="96" r="3.8" fill="#FFFFFF"/>
+  </g>
+</svg>

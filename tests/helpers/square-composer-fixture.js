@@ -29,6 +29,7 @@ function composerFixture(options = {}) {
     previewImages: async (...args) => options.previewImages && options.previewImages(...args),
     discardUploads: async files => { requests.push({ discard: files }); },
   };
+  media.uploadPostMedia = media.uploadImages;
   const wx = {
     getWindowInfo: () => options.window || { windowHeight: 812, windowWidth: 375, statusBarHeight: 44 },
     getMenuButtonBoundingClientRect: () => options.capsule || { top: 52, height: 32 },
@@ -36,19 +37,29 @@ function composerFixture(options = {}) {
     setStorageSync(key, value) { if (options.failStorage) throw new Error('storage full'); storage.set(key, value); },
     removeStorageSync(key) { if (options.failRemoveStorage) throw new Error('storage unavailable'); storage.delete(key); }, hideKeyboard() { requests.push('hideKeyboard'); },
     showToast: args => toasts.push(args.title),
+    navigateTo(args) { requests.push(args.url); args.complete?.(); },
     getSelectedTextRange: options.getSelectedTextRange,
   };
   const gate = { module: { exports: {} }, require: () => users, wx };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/utils/login-gate.js'), 'utf8'), gate);
+  const drafts = { module: { exports: {} }, require: () => require('../../miniprogram/utils/post-view'), wx };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/services/post-drafts.js'), 'utf8'), drafts);
+  const queue = { module: { exports: {} }, wx, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    require: name => ({ './user': users, './square': square, './post-images': media, './post-drafts': drafts.module.exports,
+      '../utils/cui-refresh-drawing': require('../../miniprogram/utils/cui-refresh-drawing') }[name]) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/services/publish-queue.js'), 'utf8'), queue);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/components/square-composer/index.js'), 'utf8'), {
     Component: value => { definition = value; }, wx,
     setTimeout(fn, delay) { if (delay > 2500 && !options.manualOptimizationDelay) { queueMicrotask(fn); return ++timerId; } const id = ++timerId; timers.set(id, fn); delays.set(id, delay); return id; }, clearTimeout(id) { timers.delete(id); delays.delete(id); },
     require: name => name.includes('services/user') ? users : name.includes('services/square') ? square :
-      name.includes('services/post-images') ? media : name.includes('login-gate') ? gate.module.exports : require(name.replace('../../utils/', '../../miniprogram/utils/')),
+      name.includes('services/post-images') ? media : name.includes('login-gate') ? gate.module.exports :
+        name.includes('services/post-drafts') ? drafts.module.exports : name.includes('services/publish-queue') ? queue.module.exports :
+          require(name.replace('../../utils/', '../../miniprogram/utils/')),
   });
-  const component = { ...definition.methods, data: { ...structuredClone(definition.data), initialQuote: options.initialQuote || null, quoteOwnerId: options.quoteOwnerId || 'alice' },
+  const component = { ...definition.methods, data: { ...structuredClone(definition.data), initialQuote: options.initialQuote || null, quoteOwnerId: options.quoteOwnerId || 'alice',
+      draftId: options.draftId || '', draftOwnerId: options.draftOwnerId || 'alice', initialMedia: options.initialMedia || null },
     setData(values, done) { applyPageData(this.data, values); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
-  return { component, page: component, calls, storage, events, toasts, requests, timers, delays,
+  return { component, page: component, calls, storage, events, toasts, requests, timers, delays, queue: queue.module.exports, drafts: drafts.module.exports,
     attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),
     hide: () => definition.pageLifetimes.hide.call(component), show: () => definition.pageLifetimes.show.call(component),
     setUser(value) { current = value; version++; },

@@ -38,6 +38,7 @@ Page({
     searchGlassStyle: '',
     commentPostId: '',
     composerOpen: false,
+    quoteOptions: null,
     postPopover: null,
     loginSheetOpen: false,
     loginLoading: false,
@@ -99,6 +100,7 @@ Page({
     const session = users.searchSessionKey();
     const user = users.getCachedUser();
     if (this._session !== session) {
+      this.clearQuoteOptions();
       this._session = session;
       this._request = null;
       this._page = {};
@@ -113,6 +115,7 @@ Page({
         bookmarks: [],
         status: emptyStatus(),
         composerOpen: false,
+        composerMedia: null,
         searchOpen: false,
         searchFocus: false,
         searchKeyword: '',
@@ -133,7 +136,7 @@ Page({
   },
   refreshFollowPresentation() {},
   interactionBlocked() {
-    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget);
+    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions);
   },
   setStatus(changes) {
     const patch = {};
@@ -294,7 +297,7 @@ Page({
     }
   },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' });
     if (event?.detail?.edited) {
       this._rows = (this._rows || []).map(row => square.cachedPost(row._id) || row);
       this.renderRows();

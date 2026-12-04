@@ -77,6 +77,10 @@ module.exports = {
       positions[key] = top;
       const trackers = this._chromeTrackers || (this._chromeTrackers = {});
       const tracker = trackers[key] || (trackers[key] = createDirectionTracker(previous));
+      if (this.data.quoteOptions) {
+        tracker.reset(top);
+        return;
+      }
       if (this._chromeRestoreUntil) {
         if (Date.now() < this._chromeRestoreUntil) {
           this._chromeNeedsBaseline = false;

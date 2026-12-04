@@ -1,7 +1,7 @@
 const sections = {
   account: {
     title: '账号与安全',
-    icon: 'user',
+    icon: '01_account_security',
     groups: [
       { title: '账号保护', items: [
         { title: '登录设备' },
@@ -17,7 +17,7 @@ const sections = {
   },
   privacy: {
     title: '隐私与互动',
-    icon: 'shield-check',
+    icon: '02_privacy_interaction',
     groups: [
       { title: '个人主页', items: [
         { title: '主页可见范围' },
@@ -38,7 +38,7 @@ const sections = {
   },
   notifications: {
     title: '消息通知',
-    icon: 'bell',
+    icon: '03_notifications',
     groups: [
       { title: '站内提醒', items: [
         { title: '回复与提及' },
@@ -59,7 +59,7 @@ const sections = {
   },
   content: {
     title: '内容偏好',
-    icon: 'sliders',
+    icon: '05_content_preferences',
     groups: [
       { title: '动态广场', items: [
         { title: '个性化推荐' },
@@ -76,7 +76,7 @@ const sections = {
   },
   playback: {
     title: '播放设置',
-    icon: 'video-play',
+    icon: '06_playback_settings',
     groups: [
       { title: '视频播放', items: [
         { title: '视频自动播放' },
@@ -86,10 +86,10 @@ const sections = {
   },
   appearance: {
     title: '外观与显示',
-    icon: 'album',
+    icon: '07_appearance_display',
     groups: [
       { title: '界面材质', items: [
-        { title: '液态玻璃', url: '/pages/liquid-glass/index' },
+        { title: '液态玻璃', url: '/packages/liquid-glass-lab/pages/settings/index' },
       ] },
       { title: '显示', items: [
         { title: '颜色模式' },
@@ -100,7 +100,7 @@ const sections = {
   },
   language: {
     title: '语言设置',
-    icon: 'globe',
+    icon: '08_language_settings',
     groups: [
       { title: '语言偏好', items: [
         { title: '界面语言' },
@@ -110,7 +110,7 @@ const sections = {
   },
   accessibility: {
     title: '无障碍',
-    icon: 'accessibility',
+    icon: '09_accessibility',
     groups: [
       { title: '阅读辅助', items: [
         { title: '文字大小' },
@@ -125,7 +125,7 @@ const sections = {
   },
   permissions: {
     title: '设备权限',
-    icon: 'id-card',
+    icon: '04_device_permissions',
     groups: [
       { title: '设备访问', items: [
         { title: '相机权限' },
@@ -139,7 +139,7 @@ const sections = {
   },
   'post-trash': {
     title: '回收站',
-    icon: 'trash',
+    icon: '10_recycle_bin',
     groups: [
       { title: '已删除的动态', hideTitle: true, items: [
         { title: '已删除的动态' },
@@ -148,7 +148,7 @@ const sections = {
   },
   data: {
     title: '数据与存储',
-    icon: 'storage',
+    icon: '11_data_storage',
     groups: [
       { title: '本机存储', items: [
         { title: '媒体缓存' },
@@ -167,7 +167,7 @@ const sections = {
   },
   agreements: {
     title: '协议与隐私指引',
-    icon: 'agreements',
+    icon: '12_agreements_privacy',
     groups: [
       { title: '平台文件', items: [
         { title: '服务协议' },
@@ -177,7 +177,7 @@ const sections = {
   },
   about: {
     title: '关于Cui（萃）',
-    icon: 'info',
+    icon: '13_about_cui',
     groups: [
       { title: '应用信息', items: [
         { title: '版本信息' },

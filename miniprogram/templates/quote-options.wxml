@@ -1,0 +1,20 @@
+<import src="../custom-tab-bar/nav-glass.wxml" />
+<template name="quote-options">
+  <view wx:if="{{quoteOptions}}" class="quote-options-layer {{quoteOptions.closing ? 'is-closing' : ''}}">
+    <view class="quote-options-backdrop" catchtap="closeQuoteOptions" catchtouchmove="swallowPostPopover" aria-hidden="true"></view>
+    <view class="quote-options-sheet" style="{{quoteOptions.glassStyle}}" role="dialog" aria-modal="true" aria-label="转发选项" catchtap="swallowPostPopover">
+      <template is="dock-glass-surface" data="{{rim: true}}" />
+      <view class="quote-options-body">
+        <button class="quote-options-grip" catchtap="closeQuoteOptions" aria-label="关闭转发选项" hover-class="none"><view aria-hidden="true"></view></button>
+        <view class="quote-options-title">转发选项</view>
+        <view class="quote-options-group">
+          <button class="quote-option" disabled="{{quoteOptions.closing}}" catchtap="selectQuoteOption" hover-class="quote-option-pressed"><text>引用</text><image src="/images/interface/quote-options-quote.svg" mode="aspectFit" aria-hidden="true" /></button>
+          <button class="quote-option" disabled="{{quoteOptions.closing || !quoteOptions.canUseMedia}}" catchtap="selectMediaOption" hover-class="quote-option-pressed"><text>使用影音内容</text><image src="/images/interface/quote-options-media.svg" mode="aspectFit" aria-hidden="true" /></button>
+        </view>
+        <view class="quote-options-group is-single">
+          <button class="quote-option" disabled="{{quoteOptions.closing}}" catchtap="selectRepostOption" hover-class="quote-option-pressed"><text>仅转发</text><image src="/images/post-actions/quote.svg" mode="aspectFit" aria-hidden="true" /></button>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>

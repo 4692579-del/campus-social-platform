@@ -5,7 +5,8 @@ const history = require('../../services/browsing-history');
 const postActions = require('../../utils/post-actions');
 const gate = require('../../utils/login-gate');
 const { postPreview } = require('../../utils/post-view');
-const { cachedSize, rememberSize } = require('../../utils/post-image-layout');
+const { rememberSize } = require('../../utils/post-image-layout');
+const { emptyColumns, cardFor, columnsFor, pressMotionStyle, pressPeakDelay, RENDER_GRACE_MS } = require('../../utils/history-card');
 const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 
@@ -19,13 +20,10 @@ const tabIconSpace = 32 + 10;
 const tabIndicator = (page, index, previous) => labelIndicator(page, index, previous, tabs.length, tabs[index].label.length * 32, 0, tabIconSpace);
 const listKeys = { visited: 'visitedColumns', people: 'people', bookmarks: 'bookmarks', likes: 'posts' };
 const pageSize = 12;
-const PRESS_MS = 230;
 const EXIT_MS = 260;
 const REFLOW_MS = 300;
-const RENDER_GRACE_MS = 24;
 const SEARCH_DELAY_MS = 220;
 const hiddenCodes = new Set(['POST_NOT_FOUND', 'PROFILE_NOT_FOUND', 'USER_BLOCKED']);
-const emptyColumns = () => [{ key: 'left', cards: [] }, { key: 'right', cards: [] }];
 const emptyState = () => Object.fromEntries(tabs.map(({ key }) => [key, { ready: false, loading: false, more: false, error: '' }]));
 const profileVisible = row => row && !row.blocked && !square.isBlocked(row.accountId);
 const clearVisitSelection = () => ({ managingVisits: false, selectedVisits: {}, selectedVisitCount: 0, allVisitsSelected: false });
@@ -41,29 +39,6 @@ function matchesHistory(kind, row, keyword) {
     (keyword.length > 1 && keyword[0] === '@' && typeof accountId === 'string' && accountId.includes(keyword.slice(1)));
 }
 
-function cardFor(post) {
-  const first = post.media?.[0];
-  const video = first?.type === 'video';
-  const cover = video ? first.poster || '' : first?.fileID || post.images?.[0] || '';
-  const size = first?.width && first?.height ? first : cover && cachedSize(cover);
-  const title = (post.title || post.content || post.quote?.content || '').trim().replace(/\s+/g, ' ');
-  const aspect = size ? Math.max(.75, Math.min(1.6, size.height / size.width)) : video ? .85 : cover ? 1.12 : .72;
-  return { _id: post._id, cover, video, title, height: Math.round(355 * aspect), author: post.author || {},
-    liked: Boolean(post.liked), likeCount: post.likeCount || 0 };
-}
-
-function columnsFor(posts, existing) {
-  const columns = emptyColumns(), heights = [0, 0], sides = new Map();
-  existing.forEach((column, index) => column.cards.forEach(card => sides.set(card._id, index)));
-  for (const post of posts) {
-    const card = cardFor(post);
-    const index = sides.get(card._id) ?? (heights[0] <= heights[1] ? 0 : 1);
-    columns[index].cards.push(card);
-    heights[index] += card.height + (card.cover || card.video ? 140 : 70);
-  }
-  return columns;
-}
-
 Page({
   ...gate, ...postActions,
   data: { tabs, tabIndex: 0, ...tabIndicator({}, 0, 0), labelIndicatorDirection: '', user: null, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [],
@@ -72,8 +47,8 @@ Page({
     searchOpen: false, searchFocus: false, searchKeyword: '', searchingKind: '',
     ...clearVisitSelection(), ...clearPeopleSelection(), personSwipeCloseSeq: 0, personRemovalHeights: {},
     visitMenuId: '', visitActionDialog: null, visitPressId: '', visitRemovalHeights: {},
-    visitMotionStyle: `--visit-press-ms:${PRESS_MS}ms;--visit-exit-ms:${EXIT_MS}ms;--visit-reflow-ms:${REFLOW_MS}ms;`,
-    commentPostId: '', composerOpen: false, postPopover: null, loginSheetOpen: false, loginLoading: false, loginError: '' },
+    visitMotionStyle: `${pressMotionStyle}--visit-exit-ms:${EXIT_MS}ms;--visit-reflow-ms:${REFLOW_MS}ms;`,
+    commentPostId: '', composerOpen: false, postPopover: null, quoteOptions: null, loginSheetOpen: false, loginLoading: false, loginError: '' },
   onLoad() {
     const pages = getCurrentPages();
     const previousPage = pages[pages.length - 2];
@@ -137,6 +112,7 @@ Page({
     const session = users.searchSessionKey();
     const user = users.getCachedUser();
     if (this._session !== session) {
+      this.clearQuoteOptions();
       this.clearVisitPress();
       this.finishVisitRemoval(this._visitRemoval);
       this._session = session;
@@ -158,7 +134,7 @@ Page({
       this.closeComments();
       this.closePostPopover(true);
       this.closeUnfollowPrompt(true);
-      this.setData({ user, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [], composerOpen: false,
+      this.setData({ user, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [], composerOpen: false, composerMedia: null,
         bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
     folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
         searchOpen: false, searchFocus: false, searchKeyword: '',
@@ -170,7 +146,7 @@ Page({
   cancelLogin() { gate.cancelLogin.call(this); this.applyUser(); },
   refreshFollowPresentation() {},
   interactionBlocked() {
-    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.folderDialog || this.data.visitActionDialog);
+    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.folderDialog || this.data.visitActionDialog || this.data.quoteOptions);
   },
   selectTab(event) {
     const tabIndex = Number(event.currentTarget.dataset.index);
@@ -457,13 +433,12 @@ Page({
     const open = this._visitOpen = {};
     this.setData({ visitPressId: id }, () => {
       if (this._visitOpen !== open) return;
-      const elapsed = touch?.id === id ? Date.now() - touch.at : 0;
       // 原生 hover 与锁定态共用同一变换。留下一个渲染帧，让详情页覆盖前看到下压峰值。
       open.timer = setTimeout(() => {
         if (this._visitOpen !== open) return;
         this.clearVisitPress();
         if (this.canManageVisits()) this.openPost({ detail: { id } });
-      }, Math.max(0, PRESS_MS - elapsed) + RENDER_GRACE_MS);
+      }, pressPeakDelay(touch, id, Date.now()));
     });
   },
   openVisited(event) {
@@ -779,7 +754,7 @@ Page({
     if (post && this._visitedRows.some(row => row._id === id)) this.showRows('visited', this._visitedRows.map(row => row._id === id ? post : row));
   },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' });
     if (event?.detail?.edited) {
       this._likedRows = this._likedRows.map(row => { const latest = square.cachedPost(row._id); return latest ? { ...latest, likedAt: row.likedAt } : row; });
       this._visitedRows = this._visitedRows.map(row => square.cachedPost(row._id) || row);

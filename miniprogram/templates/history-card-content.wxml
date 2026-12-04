@@ -1,0 +1,20 @@
+<wxs module="actionCount" src="../components/square-post/action-count.wxs" />
+<template name="history-card-content">
+  <view class="history-cover {{card.cover || card.video ? 'has-media' : 'is-text'}}" style="height:{{card.height}}rpx;">
+    <cached-photo wx:if="{{card.cover}}" class="history-cover-image" news="{{card.contentType === 'news'}}" src="{{card.cover}}" lazy-load mode="aspectFill" data-src="{{card.cover}}" data-id="{{card._id}}" bindload="sizeCover" />
+    <view wx:elif="{{!card.video}}" class="history-text-cover"><text>{{card.title || '引用动态'}}</text></view>
+    <view wx:if="{{card.video}}" class="history-video-badge" aria-label="视频"><view class="history-video-icon"></view></view>
+  </view>
+  <view class="history-card-body">
+    <text wx:if="{{card.title && (card.cover || card.video)}}" class="history-card-title">{{card.title}}</text>
+    <view class="history-card-meta">
+      <cached-photo class="history-card-avatar avatar-outline" src="{{card.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+      <text class="history-card-author">{{card.author.nickname}}</text>
+      <button wx:if="{{draft}}" class="history-card-continue" data-id="{{card._id}}" catchtap="continueDraft" hover-class="none">继续编辑</button>
+      <block wx:else>
+        <image class="history-card-heart" src="/images/interface/heart-{{card.liked ? 'active' : 'muted'}}.svg" mode="aspectFit" />
+        <text>{{actionCount.format(card.likeCount)}}</text>
+      </block>
+    </view>
+  </view>
+</template>

@@ -39,12 +39,16 @@ function clearPublicAccount(accountId) {
   for (const [key, cached] of searchFeeds) if (cached.value.accountId === accountId) searchFeeds.delete(key);
 }
 function isBlocked(accountId) { session(); return blockedAccounts.has(accountId); }
+function visiblePostSources(row) {
+  if (row.repostPostId && (deleted.has(row.repostPostId) || blockedAccounts.has(row.repostAuthorAccountId))) {
+    return row.repostUnavailable ? row : { ...row, repostUnavailable: true, content: '', fullContent: '', images: [], media: [], quote: null, truncated: false };
+  }
+  const quote = removedQuote(row.quote);
+  return quote === row.quote ? row : { ...row, quote };
+}
 function visiblePosts(rows) {
   session();
-  return rows.filter(row => !deleted.has(row._id) && !blockedAccounts.has(row.author?.accountId)).map(row => {
-    const quote = removedQuote(row.quote);
-    return quote === row.quote ? row : { ...row, quote };
-  });
+  return rows.filter(row => !deleted.has(row._id) && !blockedAccounts.has(row.author?.accountId)).map(visiblePostSources);
 }
 function rememberBlock(accountId, blocked) {
   session();
@@ -62,7 +66,11 @@ function rememberBlock(accountId, blocked) {
   }
   for (const [id, post] of posts) {
     if (post.author?.accountId === accountId) { postTimes.delete(id); replies.delete(id); }
-    else if (post.quote) postTimes.delete(id);
+    else if (post.quote || post.repostAuthorAccountId === accountId) {
+      const visible = visiblePostSources(post);
+      if (visible !== post) updatePost(visible);
+      postTimes.delete(id);
+    }
   }
 }
 function setBlock(accountId, blocked) {
@@ -286,7 +294,7 @@ function getOwnStats({ force = false } = {}) {
 function cachedFeed() { session(); feed ||= savedEntry('feed'); return feed && feed.value; }
 function cachedAlbum() { session(); albumFeed ||= savedEntry('album'); return albumFeed && albumFeed.value; }
 function ownCache(postType) { return postType === 'all' ? ownFeed : profileFeeds.get(postType); }
-function ownMatches(post, postType) { return postType === 'all' || Boolean(post.quotePostId) === (postType === 'quotes'); }
+function ownMatches(post, postType) { return postType === 'all' || postType === (post.repostPostId ? 'reposts' : post.quotePostId ? 'quotes' : 'posts'); }
 function cachedOwnFeed(postType = 'all') {
   session();
   let cached = ownCache(postType) || savedEntry('own:' + postType);
@@ -428,8 +436,7 @@ function pendingReactions(post) {
   if (bookmark) value = bookmarkedPost(value, bookmark.desired);
   const current = posts.get(post._id);
   if (current && (current.quoteVersion || 0) > (value.quoteVersion || 0)) value = { ...value, quoteCount: current.quoteCount, quoteVersion: current.quoteVersion, quoted: current.quoted };
-  const quote = removedQuote(value.quote);
-  return quote !== value.quote ? { ...value, quote } : value;
+  return visiblePostSources(value);
 }
 function subscribePost(listener) { postListeners.add(listener); return () => postListeners.delete(listener); }
 function updatePost(post, prepend = false) {
@@ -463,7 +470,7 @@ function updatePost(post, prepend = false) {
     feed.value.items = feed.value.items.map(item => item._id === post._id ? previewPost(post) : item);
     if (prepend && !found) feed.value.items.unshift(previewPost(post));
   } else if (prepend) feed = { time: 0, value: { items: [previewPost(post)], hasMore: true, nextOffset: 0 } };
-  for (const postType of ['all', 'posts', 'quotes']) {
+  for (const postType of ['all', 'posts', 'quotes', 'reposts']) {
     const cached = ownCache(postType), matches = ownMatches(post, postType);
     if (cached) {
       const found = cached.value.items.some(item => item._id === post._id);
@@ -488,10 +495,10 @@ function unavailable(id) {
   if (deleted.has(id)) throw Object.assign(new Error('动态不存在或已不可见'), { code: 'POST_NOT_FOUND' });
   if (blockedAccounts.has(posts.get(id)?.author?.accountId)) throw Object.assign(new Error('对方已被你拉黑'), { code: 'USER_BLOCKED' });
 }
-function removedQuote(quote, id) {
+function removedQuote(quote) {
   if (!quote) return quote;
-  if (quote._id === id || deleted.has(quote._id) || blockedAccounts.has(quote.author?.accountId)) return quote.unavailable ? quote : { _id: quote._id, unavailable: true };
-  const nested = removedQuote(quote.quote, id);
+  if (deleted.has(quote._id) || deleted.has(quote.repostPostId) || blockedAccounts.has(quote.author?.accountId) || blockedAccounts.has(quote.repostAuthorAccountId)) return quote.unavailable ? quote : { _id: quote._id, unavailable: true };
+  const nested = removedQuote(quote.quote);
   return nested === quote.quote ? quote : { ...quote, quote: nested };
 }
 function removePost(id, knownOwn = false) {
@@ -529,8 +536,8 @@ function removePost(id, knownOwn = false) {
     cached.time = 0;
   }
   for (const post of [...posts.values()]) {
-    const quote = removedQuote(post.quote, id);
-    if (quote !== post.quote) updatePost({ ...post, quote });
+    const visible = visiblePostSources(post);
+    if (visible !== post) updatePost(visible);
   }
 }
 function publishConnectionError(error, preparing) {
@@ -897,19 +904,19 @@ function cachedPublicContent(accountId, kind) {
   if (!users.getCachedUser() || unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId)) return null;
   const key = `${accountId}:${kind}`;
   let cached = restoreEntry(publicContent, key, 'public:' + key);
-  if (!cached && ['posts', 'quotes', 'album'].includes(kind)) {
+  if (!cached && ['posts', 'quotes', 'reposts', 'album'].includes(kind)) {
     const known = [...posts.values()].filter(row => row.author && row.author.accountId === accountId && !deleted.has(row._id));
-    const items = kind === 'album' ? known.flatMap(row => (row.images || []).map((fileID, index) => ({ _id: `${row._id}_${index}`, postId: row._id, fileID, createdAt: row.createdAt, index }))) :
+    const items = kind === 'album' ? known.filter(row => !row.repostPostId).flatMap(row => (row.images || []).map((fileID, index) => ({ _id: `${row._id}_${index}`, postId: row._id, fileID, createdAt: row.createdAt, index }))) :
       orderProfileItems(known.filter(row => ownMatches(row, kind)).map(previewPost), '');
     if (items.length) { cached = { time: 0, value: { profileAccountId: accountId, items, hasMore: true, nextOffset: 0 } }; publicContent.set(key, cached); }
   }
   if (!cached) return null;
-  if (kind !== 'album') cached.value.items = orderProfileItems(cached.value.items.filter(row => !deleted.has(row._id)).map(row => posts.has(row._id) ? previewPost(posts.get(row._id)) : row), kind === 'posts' ? cached.value.pinnedPostId : '');
+  if (kind !== 'album') cached.value.items = orderProfileItems(visiblePosts(cached.value.items.map(row => posts.has(row._id) ? previewPost(posts.get(row._id)) : row)), kind === 'posts' ? cached.value.pinnedPostId : '');
   return cached.value;
 }
 function listPublicContent(accountId, kind, { force = false, offset = 0 } = {}) {
   session();
-  if (!/^[1-9][0-9]{7}$/.test(accountId || '') || !['posts', 'quotes', 'album'].includes(kind)) return Promise.reject(new Error('个人主页参数不正确'));
+  if (!/^[1-9][0-9]{7}$/.test(accountId || '') || !['posts', 'quotes', 'reposts', 'album'].includes(kind)) return Promise.reject(new Error('个人主页参数不正确'));
   const key = `${accountId}:${kind}`, cached = publicContent.get(key);
   if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedPublicContent(accountId, kind));
   return readDisplay('public:' + key, `public:${key}:${offset}:${publicEpoch.get(accountId) || 0}`, async () => {
@@ -1022,30 +1029,32 @@ async function prepareVideos(requestId, media, story = false) {
     }
   }
 }
-async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media) {
+async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media, repostPostId = '') {
   if (quotePostId && !/^p_[a-f0-9]{40}$/.test(quotePostId)) throw new Error('引用的动态无效');
+  if (repostPostId && !/^p_[a-f0-9]{40}$/.test(repostPostId)) throw new Error('转发的动态无效');
   let result;
   try {
     const preparedVideos = (media || []).some(item => item.type === 'video');
     if (preparedVideos) await prepareVideos(requestId, media);
     result = await call('publishSquarePost', { ...(preparedVideos ? { preparedVideos } : {}), post: { content, requestId, scope: 'square', ...(images.length ? { images } : {}), ...(media ? { media } : {}),
-      ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}) } }, true);
+      ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(repostPostId ? { repostPostId } : {}) } }, true);
   } catch (error) {
     if (error.code !== 'VIDEO_PUBLICATION_UNCONFIRMED') throw error;
     try { result = await call('getSquarePublication', { requestId }, true); }
     catch (statusError) { if (statusError.code === 'SESSION_CHANGED') throw statusError; }
     if (!result?.post) throw error;
   }
+  if (repostPostId && (!result?.post?.repostPostId || result.post.declaration !== 'repost')) throw new Error('转发未确认，请重试');
   revisions.set(result.post._id, ++mutation);
   updatePost(result.post, true);
   if (result.quotedPost) updatePost(result.quotedPost);
-  const added = (result.post.images || []).map((fileID, index) => ({ _id: `${result.post._id}_${index}`, postId: result.post._id, fileID, createdAt: result.post.createdAt, index }));
+  const added = result.post.repostPostId ? [] : (result.post.images || []).map((fileID, index) => ({ _id: `${result.post._id}_${index}`, postId: result.post._id, fileID, createdAt: result.post.createdAt, index }));
   if (added.length) {
     const previous = albumFeed && albumFeed.value;
     albumFeed = { time: 0, value: { items: [...added, ...(previous ? previous.items.filter(item => item.postId !== result.post._id) : [])],
       hasMore: previous ? previous.hasMore : true, nextOffset: previous ? previous.nextOffset + (previous.items.some(item => item.postId === result.post._id) ? 0 : 1) : 0 } };
   }
-  if (result.post.media?.some(item => item.type === 'video')) {
+  if (!result.post.repostPostId && result.post.media?.some(item => item.type === 'video')) {
     videosRevision++;
     const cached = profileVideos.get('');
     if (cached) cached.time = 0;

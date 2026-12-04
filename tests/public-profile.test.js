@@ -133,7 +133,8 @@ function pageFixture(options = {}) {
   vm.runInNewContext(fs.readFileSync('miniprogram/utils/public-profile.js', 'utf8'), context);
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/profile/index.js', 'utf8'), { wx, Page: value => { definition = value; },
     require: name => name.includes('utils/public-profile') ? context.module.exports : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('post-actions') ? loadPostActions(users, square, wx) :
-      name.includes('services/post-images') ? {} : require('../miniprogram/utils/' + name.split('/').pop()), getCurrentPages: () => options.pages || [] });
+      name.includes('shell/navigation') ? require('../miniprogram/shell/navigation') : name.includes('publish-queue') ? { onPublished: () => () => {} } :
+      name.includes('services/post-images') || name.includes('services/post-drafts') ? {} : require('../miniprogram/utils/' + name.split('/').pop()), getCurrentPages: () => options.pages || [] });
   const page = { ...definition, route: 'pages/profile/index', data: structuredClone(definition.data), setData(patch, callback) { applyPageData(this.data, patch); callback?.(); } };
   return { page, calls, routes, contents, users, switchUser(value) { current = value; version++; cache.clear(); contents.clear(); page.applyUser(value); } };
 }

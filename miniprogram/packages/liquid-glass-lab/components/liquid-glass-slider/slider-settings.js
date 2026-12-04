@@ -47,7 +47,7 @@ const SLIDER_GLASS_DEFAULTS = Object.freeze({
   glassWhiteOpacity: 16,
 });
 
-// 滑杆几何与配色常量（与 miniprogram/pages/liquid-glass/index.wxss 保持像素一致）
+// 滑杆几何与配色常量，与液态玻璃设置页样式保持一致。
 const SLIDER_STYLE = Object.freeze({
   trackStart: 6,
   trackEnd: 94,

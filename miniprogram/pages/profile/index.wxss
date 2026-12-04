@@ -1,5 +1,7 @@
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/tab-reveal.wxss";
+@import "../../styles/history-card.wxss";
+.history-card-meta .history-card-continue { flex: 0 0 auto; margin: -8rpx -6rpx -8rpx 0; padding: 8rpx 6rpx; background: transparent; color: #4775fa; font-size: 22rpx; font-weight: 500; line-height: 32rpx; }
 page { height: 100%; overflow: hidden; background: #fff; }
 page .post-popover-layer { z-index: 310; }
 .profile-shell { position: relative; width: 100%; height: 100vh; overflow: hidden; }
@@ -80,14 +82,15 @@ page .post-popover-layer { z-index: 310; }
   height: 40rpx;
 }
 .content-tab-reveal.with-post-arrow { --content-tab-arrow-space: 36rpx; }
-.content-tab-reveal.with-media-arrow { --content-tab-arrow-space: 48rpx; }
+.content-tab-reveal.with-dropdown-trigger { --content-tab-arrow-space: 48rpx; }
 .content-tab-caption { display: flex; align-items: center; gap: 12rpx; height: 100%; }
 .content-tab-label { display: block; flex: 0 0 var(--content-tab-text-width); font-size: 26rpx; font-weight: 700; color: #171b20; white-space: nowrap; }
-.profile-panels-viewport { position: relative; width: 100%; overflow: hidden; }
+.profile-panels-viewport { position: relative; width: 100%; min-height: var(--profile-panel-min-height); overflow: hidden; }
+.profile-draft-panel { min-height: var(--profile-panel-min-height); }
 .profile-panels { position: relative; width: 400%; transition: left .26s ease; }
 .profile-panel { position: absolute; top: 0; width: 25%; pointer-events: none; }
 .profile-panel.is-active { position: relative; pointer-events: auto; }
-.media-menu-trigger { display: flex; flex: 0 0 36rpx; height: 40rpx; align-items: center; justify-content: center; }
+.profile-dropdown-trigger { display: flex; flex: 0 0 36rpx; height: 40rpx; align-items: center; justify-content: center; }
 .content-tab::after, .profile-post-error button::after { border: 0; }
 .profile-post-error { display: flex; align-items: center; gap: 20rpx; margin: 24rpx 28rpx; padding: 20rpx 24rpx; border-radius: 16rpx; background: #fff4f1; color: #a44130; font-size: 25rpx; line-height: 1.6; }
 .profile-post-error text { flex: 1; }

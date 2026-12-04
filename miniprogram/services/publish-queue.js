@@ -1,6 +1,7 @@
 const users = require('./user');
 const square = require('./square');
 const media = require('./post-images');
+const drafts = require('./post-drafts');
 const { CYCLE, REFILL } = require('../utils/cui-refresh-drawing');
 
 const listeners = new Set();
@@ -152,7 +153,7 @@ async function uploadMediaList(images, knownUploads, sessionVersion, jobId, onPr
   const finalize = ids => ids.filter((_, idx) => !allFiles[idx].isPoster);
   if (!toUpload.length) return finalize(resolved);
 
-  const uploaded = await media.uploadImages(toUpload, (index, fileID) => {
+  const uploaded = await media.uploadPostMedia(toUpload, (index, fileID) => {
     if (users.getSessionVersion() !== sessionVersion) return;
     knownUploads.add(fileID);
     const target = toUpload[index];
@@ -172,18 +173,20 @@ async function uploadMediaList(images, knownUploads, sessionVersion, jobId, onPr
 }
 
 async function runPostJob(job) {
-  const { id, userId, sessionVersion, editingId, requestId, content, images, declaration, quotePostId, knownUploads } = job;
+  const { id, userId, sessionVersion, editingId, requestId, content, images, declaration, quotePostId, repostPostId, draftId, draftRevision, knownUploads } = job;
   const hasMedia = Array.isArray(images) && images.length > 0;
   const mixed = hasMedia && images.some(item => item.type === 'mp4');
   const capRef = { value: hasMedia ? 68 : 88 };
   const startedAt = Date.now();
+  const publishLabel = editingId ? '正在保存修改…' : repostPostId ? '正在转发动态…' : '正在发布动态…';
+  const failureLabel = editingId ? '修改未确认，请重试' : repostPostId ? '转发未确认，请重试' : '发布未确认，请重试';
 
   clearTimers();
   setState({
     visible: true,
     closing: false,
     status: 'running',
-    label: editingId ? '正在保存修改…' : (hasMedia ? '正在上传素材…' : '正在发布动态…'),
+    label: hasMedia && !editingId ? '正在上传素材…' : publishLabel,
     percent: 10,
     error: '',
     canRetry: false,
@@ -203,7 +206,7 @@ async function runPostJob(job) {
 
     capRef.value = 94;
     setState({
-      label: editingId ? '正在保存修改…' : '正在发布动态…',
+      label: publishLabel,
       percent: Math.max(state.percent, hasMedia ? 74 : 42),
     });
 
@@ -217,28 +220,30 @@ async function runPostJob(job) {
 
     const savedPost = editingId
       ? await square.editPost(editingId, content, mixed ? [] : fileIDs, declaration, attachments)
-      : await square.publish(content, requestId, mixed ? [] : fileIDs, declaration, quotePostId, attachments);
+      : await square.publish(content, requestId, mixed ? [] : fileIDs, declaration, quotePostId, attachments, repostPostId);
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
 
-    if (!editingId) {
-      try { wx.removeStorageSync(`square.draft.${userId}`); } catch (_) {}
-    }
-    Promise.resolve().then(() => media.discardUploads([...knownUploads])).catch(() => {});
+    try { if (draftId) drafts.remove(userId, draftId, draftRevision); } catch (_) { /* 本地清理失败不影响已完成的发布。 */ }
+    if (knownUploads.size) Promise.resolve().then(() => {
+      const uploads = drafts.unusedUploads(userId, knownUploads);
+      if (uploads.length) return media.discardUploads(uploads);
+    }).catch(() => {});
 
-    finishWithRefill(id, sessionVersion, editingId ? '修改已发布' : '发布成功', {
+    finishWithRefill(id, sessionVersion, editingId ? '修改已发布' : repostPostId ? '转发成功' : '发布成功', {
       type: 'post',
       published: true,
       edited: Boolean(editingId),
       postId: savedPost?._id || '',
+      ...(repostPostId ? { reposted: true } : {}),
     });
   } catch (error) {
-    clearTimers();
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
+    clearTimers();
     setState({
       status: 'error',
-      label: error?.message || (editingId ? '修改未确认，请重试' : '发布未确认，请重试'),
-      error: error?.message || (editingId ? '修改未确认，请重试' : '发布未确认，请重试'),
-      canRetry: true,
+      label: error?.message || failureLabel,
+      error: error?.message || failureLabel,
+      canRetry: !repostPostId || !['REPOST_UNAVAILABLE', 'INVALID_POST', 'REQUEST_CONFLICT'].includes(error?.code),
     });
   }
 }
@@ -299,8 +304,8 @@ async function runProfileJob(job) {
 
     finishWithRefill(id, sessionVersion, '资料已保存', { type: 'profile', user: updated });
   } catch (error) {
-    clearTimers();
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
+    clearTimers();
     setState({
       status: 'error',
       label: error?.message || '资料保存失败，请重试',
@@ -310,7 +315,16 @@ async function runProfileJob(job) {
   }
 }
 
+function publishing() {
+  return currentJob?.sessionVersion === users.getSessionVersion() && ['running', 'refilling'].includes(state.status);
+}
+
+function isDraftPublishing(userId, draftId) {
+  return currentJob?.userId === userId && currentJob.draftId === draftId && publishing();
+}
+
 function enqueuePostPublish(payload) {
+  if ((payload.repostPostId || payload.draftId || currentJob?.repostPostId || currentJob?.draftId) && publishing()) return '';
   const job = {
     kind: 'post',
     id: `post-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -327,6 +341,7 @@ function enqueuePostPublish(payload) {
 }
 
 function enqueueProfileSave(payload) {
+  if ((currentJob?.repostPostId || currentJob?.draftId) && publishing()) return '';
   const job = {
     kind: 'profile',
     id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -338,10 +353,21 @@ function enqueueProfileSave(payload) {
 }
 
 function retryCurrent() {
-  if (!currentJob || state.status !== 'error') return;
+  if (!currentJob || state.status !== 'error' || !state.canRetry) return;
   if (users.getSessionVersion() !== currentJob.sessionVersion) {
     dismiss(true);
     return;
+  }
+  if (currentJob.draftId) {
+    try {
+      if (drafts.get(currentJob.userId, currentJob.draftId)?.revision !== currentJob.draftRevision) {
+        setState({ label: '草稿已更改，请从草稿列表重新打开', error: '草稿已更改，请从草稿列表重新打开', canRetry: false });
+        return;
+      }
+    } catch (_) {
+      setState({ label: '草稿读取失败，请重试', error: '草稿读取失败，请重试' });
+      return;
+    }
   }
   if (currentJob.kind === 'post') runPostJob(currentJob);
   else if (currentJob.kind === 'profile') runProfileJob(currentJob);
@@ -366,6 +392,7 @@ function onPublished(fn) {
 }
 
 module.exports = {
+  isDraftPublishing,
   enqueuePostPublish,
   enqueueProfileSave,
   retryCurrent,

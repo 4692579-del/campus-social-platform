@@ -1045,6 +1045,25 @@ test('获赞缓存到期后台重查，失败和异常数值不覆盖已有真�
 });
 
 
+test('仅转发把真实回包写入独立转发缓存，原帖图片不进入相册，已知删除清除内容', async () => {
+  const source = post({ _id: 'p_' + 'b'.repeat(40), images: ['cloud://test.bucket/square-media/bob/photo.jpg'] });
+  const repost = post({ _id: 'p_' + 'c'.repeat(40), repostPostId: source._id, declaration: 'repost', images: source.images, isOwn: true });
+  const f = client(data => ({ result: { success: true, square: data.action === 'publishSquarePost' ? { post: repost } : { deletedId: source._id } } }));
+  f.login({ ...user, accountId: '12345678' });
+  await f.service.publish('', 'client-repost-000001', [], 'none', '', undefined, source._id);
+  assert.deepEqual({ ...f.calls[0].post }, { scope: 'square', content: '', requestId: 'client-repost-000001', repostPostId: source._id });
+  assert.equal(f.service.cachedOwnFeed('reposts').items[0]._id, repost._id);
+  assert.ok(!f.service.cachedOwnFeed('posts')?.items.some(row => row._id === repost._id));
+  assert.ok(!f.service.cachedOwnFeed('quotes')?.items.some(row => row._id === repost._id));
+  assert.equal(f.service.cachedAlbum(), null);
+  assert.ok(!f.service.cachedPublicContent('12345678', 'album')?.items.some(row => row.postId === repost._id));
+  await f.service.deletePost(source._id);
+  const hidden = f.service.cachedOwnFeed('reposts').items[0];
+  assert.equal(hidden.repostUnavailable, true);
+  assert.equal(hidden.content, '');
+  assert.equal(hidden.images.length, 0);
+});
+
 test('动态和引用缓存独立分页，发布依最终关系归类，重复确认及删除不重复扣数', async () => {
   const normal = post({ isOwn: true }), sourceId = 'p_' + 'b'.repeat(40);
   const quote = post({ _id: 'p_' + 'c'.repeat(40), quotePostId: sourceId, isOwn: true });

@@ -24,7 +24,7 @@ Page({
     posts: [], userRows: [], squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false,
     squareError: '', usersError: '', squareCursor: '', usersCursor: '', squareHasMore: false, usersHasMore: false,
     queryReady: false, queryError: '', needsLogin: false, loginSheetOpen: false, loginLoading: false, loginError: '',
-    commentPostId: '', composerOpen: false, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
+    commentPostId: '', composerOpen: false, quoteOptions: null, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
   },
   onLoad(options) {
     nav(this); this._session = this.sessionKey(); this.setData({ user: users.getCachedUser() });
@@ -52,10 +52,11 @@ Page({
   syncViewer() {
     const key = this.sessionKey();
     if (key !== this._session) {
+      this.clearQuoteOptions();
       this.closePostPopover(true);
       this._session = key; this._requests = {}; this._viewVersion = (this._viewVersion || 0) + 1;
       this.closeComments(); this.closeUnfollowPrompt(true);
-      this.setData({ user: users.getCachedUser(), posts: [], userRows: [], composerOpen: false, needsLogin: false });
+      this.setData({ user: users.getCachedUser(), posts: [], userRows: [], composerOpen: false, composerMedia: null, needsLogin: false });
     } else patchDisplay(this, { user: users.getCachedUser() });
     const visible = square.visiblePosts?.(this.data.posts);
     if (visible && (visible.length !== this.data.posts.length || visible.some((row, index) => row !== this.data.posts[index]))) this.setData({ posts: visible });
@@ -63,7 +64,7 @@ Page({
   },
   // 搜索页没有个人统计展示，不额外请求当前账号的关注总数。
   refreshFollowPresentation() {},
-  interactionBlocked() { return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget); },
+  interactionBlocked() { return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions); },
   onInput(event) { this.setData({ keyword: event.detail.value }); },
   removeAuthor() {
     this.setData({ accountId: '' });
@@ -148,7 +149,7 @@ Page({
   onLoggedIn() { this.syncViewer(); return this.loadActive(true); },
   applyUser() { this.syncViewer(); },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' });
     if (event.detail.published && !event.detail.edited) { square.consumePublication(); this.loadActive(true); }
   },
   back() {

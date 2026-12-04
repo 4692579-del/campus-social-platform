@@ -1,5 +1,6 @@
 @import "./styles/avatar.wxss";
 @import "./styles/post-popover.wxss";
+@import "./styles/quote-options.wxss";
 @import "./styles/glass-dialog.wxss";
 @import "./styles/post-removal.wxss";
 @import "./styles/label-indicator.wxss";

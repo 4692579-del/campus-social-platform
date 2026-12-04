@@ -29,7 +29,7 @@
       </view>
       <text class="lab-gl-line" wx:for="{{probeLines}}" wx:key="*this">{{item}}</text>
     </view>
-    <image wx:for="{{photos}}" wx:key="*this" class="lab-photo" src="/images/dock-preview/{{item}}.jpg" mode="aspectFill" />
+    <image wx:for="{{photos}}" wx:key="*this" class="lab-photo" src="/packages/liquid-glass-lab/images/dock-preview/{{item}}.jpg" mode="aspectFill" />
   </view>
 </scroll-view>
 

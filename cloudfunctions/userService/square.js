@@ -37,7 +37,7 @@ SQUARE_ACTIONS.push('listSquareLikedPosts', 'listSquareBookmarkedPosts', 'editSq
 const DECLARATIONS = ['none', 'ai', 'opinion', 'repost', 'fiction', 'marketing'];
 const SQUARE_CODES = ['INVALID_POST', 'POST_NOT_FOUND', 'CONTENT_REJECTED', 'CONTENT_CHECK_UNAVAILABLE', 'REQUEST_CONFLICT', 'INVALID_IMAGES', 'IMAGE_UPLOAD_UNAVAILABLE', ...POLISH_CODES];
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
-SQUARE_CODES.push('QUOTE_UNAVAILABLE');
+SQUARE_CODES.push('QUOTE_UNAVAILABLE', 'REPOST_UNAVAILABLE');
 SQUARE_CODES.push('INVALID_MEDIA', 'VIDEO_UPLOAD_UNAVAILABLE', ...Object.keys(VIDEO_ERRORS));
 SQUARE_ACTIONS.push('setSquareProfilePin');
 SQUARE_ACTIONS.push('getSquarePublicProfile', 'getSquarePublicAccountInfo', 'reportSquareUser');
@@ -223,16 +223,23 @@ function createSquareService(db, options = {}) {
       viewer ? posts.aggregate().match({ scope: 'square', status: 'published', authorId: viewer._id,
         quotePostId: db.command.in(rows.map(row => row._id)) }).group({ _id: '$quotePostId' }).end().then(result => new Set(result.list.map(row => row._id))) : Promise.resolve(new Set())]);
     const bookmarks = new Map(states.filter(state => state.kind === 'bookmark').map(state => [state.postId, state.bookmarkSortKey || '']));
-    return rows.map(row => ({ _id: row._id, content: preview ? Array.from(row.content).slice(0, 280).join('') : row.content,
-      ...(preview ? { fullContent: row.content } : {}), images: row.images || [], ...(row.media && row.media.length ? { media: row.media } : {}), declaration: DECLARATIONS.includes(row.declaration) ? row.declaration : 'none',
-      truncated: preview && Array.from(row.content).length > 280, author: authors.get(row.authorId), createdAt: row.createdAt,
-      ...(row.editedAt ? { editedAt: row.editedAt } : {}),
-      ...(row.quotePostId ? { quotePostId: row.quotePostId, quote: quotes.get(row._id) } : {}), quoteCount: Math.max(0, row.quoteCount || 0), quoteVersion: row.quoteVersion || 0,
-      likeCount: row.likeCount || 0, bookmarkCount: Math.max(bookmarks.has(row._id) ? 1 : 0, row.bookmarkCount || 0), replyCount: row.replyCount || 0, repostCount: 0,
-      isOwn: Boolean(viewer && viewer._id === row.authorId),
-      liked: states.some(state => state.postId === row._id && state.kind === 'like'),
-      bookmarked: bookmarks.has(row._id), bookmarkSortKey: bookmarks.get(row._id) || '',
-      quoted: quoted.has(row._id), reposted: false }));
+    return rows.map(row => {
+      const source = row.repostPostId ? quotes.get(row._id) : row;
+      const content = source?.content || '';
+      return { _id: row._id, content: preview ? Array.from(content).slice(0, 280).join('') : content,
+        ...(preview ? { fullContent: content } : {}), images: source?.images || [], ...(source?.media?.length ? { media: source.media } : {}),
+        declaration: row.repostPostId ? 'repost' : DECLARATIONS.includes(row.declaration) ? row.declaration : 'none',
+        truncated: preview && Array.from(content).length > 280, author: authors.get(row.authorId), createdAt: row.createdAt,
+        ...(row.editedAt ? { editedAt: row.editedAt } : {}),
+        ...(row.quotePostId ? { quotePostId: row.quotePostId, quote: quotes.get(row._id) } : {}), quoteCount: Math.max(0, row.quoteCount || 0), quoteVersion: row.quoteVersion || 0,
+        ...(row.repostPostId ? { repostPostId: row.repostPostId, repostUnavailable: !source || Boolean(source.unavailable || source.collapsed),
+          ...(source?.author?.accountId ? { repostAuthorAccountId: source.author.accountId } : {}), ...(source?.quote ? { quote: source.quote } : {}) } : {}),
+        likeCount: row.likeCount || 0, bookmarkCount: Math.max(bookmarks.has(row._id) ? 1 : 0, row.bookmarkCount || 0), replyCount: row.replyCount || 0, repostCount: 0,
+        isOwn: Boolean(viewer && viewer._id === row.authorId),
+        liked: states.some(state => state.postId === row._id && state.kind === 'like'),
+        bookmarked: bookmarks.has(row._id), bookmarkSortKey: bookmarks.get(row._id) || '',
+        quoted: quoted.has(row._id), reposted: false };
+    });
   }
   function pagination(event) {
     const offset = event.offset === undefined ? 0 : event.offset;
@@ -357,11 +364,11 @@ function createSquareService(db, options = {}) {
       if (profile) await requireVisibleProfile(user, profile.accountId);
       if (mine && profile) fail('INVALID_POST', '动态来源参数不正确');
       const postType = event.postType === undefined ? 'all' : event.postType;
-      if (!['all', 'posts', 'quotes'].includes(postType) || !mine && !profile && postType !== 'all') fail('INVALID_POST', '动态分类参数不正确');
+      if (!['all', 'posts', 'quotes', 'reposts'].includes(postType) || !mine && !profile && postType !== 'all') fail('INVALID_POST', '动态分类参数不正确');
       if (mine) active(user);
       const base = { scope: 'square', status: 'published', ...(mine || profile ? { authorId: profile ? profile._id : user._id } : {}) };
       // 普通发布不写 quotePostId；引用归属只看最终保存的关系，来源失效也不改变分类。
-      const filter = { ...base, ...(postType !== 'all' ? { quotePostId: db.command.exists(postType === 'quotes') } : {}) };
+      const filter = postType === 'all' ? base : { ...base, quotePostId: db.command.exists(postType === 'quotes'), repostPostId: db.command.exists(postType === 'reposts') };
       const [result, count, allCount] = await Promise.all([
         posts.where(filter).orderBy('sortKey', 'desc').skip(offset).limit(21).get(),
         // 总数是导航展示附加信息，读取失败不阻断原有帖子列表。
@@ -374,7 +381,7 @@ function createSquareService(db, options = {}) {
         const owner = profile || (await db.collection('users').doc(user._id).get()).data;
         active(owner);
         const pinned = owner.squarePinnedPostId ? (await posts.doc(owner.squarePinnedPostId).get()).data : null;
-        const valid = pinned && pinned.authorId === owner._id && pinned.scope === 'square' && pinned.status === 'published' && !pinned.quotePostId;
+        const valid = pinned && pinned.authorId === owner._id && pinned.scope === 'square' && pinned.status === 'published' && !pinned.quotePostId && !pinned.repostPostId;
         const pinnedPostId = valid ? pinned._id : '';
         profilePin = { pinnedPostId, pinVersion: owner.squarePinVersion || 0 };
         // 自然时间分页的游标不含额外置顶行，旧动态置顶也不会跳过或重复普通动态。
@@ -525,10 +532,10 @@ function createSquareService(db, options = {}) {
         active(owner);
         const row = visible((await transaction.collection('square_posts').doc(id).get()).data);
         if (row.authorId !== user._id) fail('FORBIDDEN', '只能置顶自己的动态');
-        if (row.quotePostId) fail('INVALID_POST', '只能置顶动态标签下的普通动态');
+        if (row.quotePostId || row.repostPostId) fail('INVALID_POST', '只能置顶动态标签下的普通动态');
         const previous = owner.squarePinnedPostId || '';
         const old = previous && previous !== id ? (await transaction.collection('square_posts').doc(previous).get()).data : row;
-        const validOld = previous && old && old.authorId === user._id && old.scope === 'square' && old.status === 'published' && !old.quotePostId;
+        const validOld = previous && old && old.authorId === user._id && old.scope === 'square' && old.status === 'published' && !old.quotePostId && !old.repostPostId;
         if (event.pinned && validOld && previous !== id) fail('PIN_EXISTS', '请先取消当前动态的置顶');
         if (!event.pinned && validOld && previous !== id) fail('PIN_CHANGED', '置顶状态已变化，请刷新后重试');
         const pinnedPostId = event.pinned ? id : '';
@@ -691,6 +698,7 @@ function createSquareService(db, options = {}) {
       if (isNewsId(id)) fail('INVALID_POST', '该动态不支持编辑');
       const existing = visible((await posts.doc(id).get()).data, id);
       if (existing.authorId !== user._id) fail('FORBIDDEN', '只能编辑自己发布的动态');
+      if (existing.repostPostId) fail('INVALID_POST', '仅转发的动态不支持编辑');
       const declaration = input.declaration !== undefined ? input.declaration : (DECLARATIONS.includes(existing.declaration) ? existing.declaration : 'none');
       if (!DECLARATIONS.includes(declaration)) fail('INVALID_POST', '请选择有效的内容声明');
       if (input.media !== undefined && input.images !== undefined) fail('INVALID_MEDIA', '请使用同一组媒体文件发布');
@@ -788,19 +796,33 @@ function createSquareService(db, options = {}) {
       // 顶层 event 还会带有云平台的调用元数据，只校验独立的业务对象。
       const input = event.post;
       if (!input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_POST', '发布页面需要更新，请重新编译后重试');
-      if (Object.keys(input).some(key => !['content', 'requestId', 'scope', 'images', ...(isReply ? ['postId', 'replyToId', 'askAI'] : ['declaration', 'quotePostId', 'media'])].includes(key))) fail('INVALID_POST', '发布参数不正确，请重新打开发布页');
+      if (Object.keys(input).some(key => !['content', 'requestId', 'scope', 'images', ...(isReply ? ['postId', 'replyToId', 'askAI'] : ['declaration', 'quotePostId', 'repostPostId', 'media'])].includes(key))) fail('INVALID_POST', '发布参数不正确，请重新打开发布页');
       if (isReply && input.askAI !== undefined && typeof input.askAI !== 'boolean') fail('INVALID_POST', 'AI 唤起参数不正确');
       const askAI = isReply && input.askAI === true;
       if (newsTarget && askAI) fail('INVALID_POST', '新闻评论暂不支持问问小萃');
       if (input.scope !== 'square') fail('INVALID_POST', '该发布入口仅支持动态广场');
-      const declaration = !isReply && input.declaration !== undefined ? input.declaration : 'none';
+      const repostId = !isReply && input.repostPostId !== undefined ? postId(input.repostPostId) : '';
+      if (repostId && (input.content !== '' || input.quotePostId !== undefined || input.images !== undefined || input.media !== undefined ||
+          input.declaration !== undefined && input.declaration !== 'repost')) fail('INVALID_POST', '仅转发只能携带原动态');
+      const declaration = repostId ? 'repost' : !isReply && input.declaration !== undefined ? input.declaration : 'none';
       if (!DECLARATIONS.includes(declaration)) fail('INVALID_POST', '请选择有效的内容声明');
       const quoteId = !isReply && input.quotePostId !== undefined ? postId(input.quotePostId) : '';
-      async function quoted(source = db) {
-        if (!quoteId) return null;
-        const row = (await source.collection('square_posts').doc(quoteId).get()).data;
-        if (!row || row.scope !== 'square' || row.status !== 'published' || await postAuthorBlocked(row, user, source)) fail('QUOTE_UNAVAILABLE', '被引用的动态已删除或不可见，请移除引用后重试');
-        return row;
+      async function referenced(source = db) {
+        const targetId = repostId || quoteId;
+        if (!targetId) return null;
+        const read = async id => {
+          const row = (await source.collection('square_posts').doc(id).get()).data;
+          if (!row || row.scope !== 'square' || row.status !== 'published' || await postAuthorBlocked(row, user, source)) {
+            if (repostId) fail('REPOST_UNAVAILABLE', '原动态已删除或不可见，无法转发');
+            fail('QUOTE_UNAVAILABLE', '被引用的动态已删除或不可见，请移除引用后重试');
+          }
+          return row;
+        };
+        const row = await read(targetId);
+        if (!repostId || !row.repostPostId) return row;
+        const original = await read(row.repostPostId);
+        if (original.repostPostId) fail('REPOST_UNAVAILABLE', '原动态已不可见，无法转发');
+        return original;
       }
       if (input.media !== undefined && input.images !== undefined) fail('INVALID_MEDIA', '请使用同一组媒体文件发布');
       const mediaSources = postMedia(input.media, user, identity);
@@ -808,13 +830,13 @@ function createSquareService(db, options = {}) {
       // 动态与回复都按原始 Unicode 码点计数，空格、换行和标点也占额度。
       const maximum = isReply ? 300 : 150;
       if (typeof input.content === 'string' && Array.from(input.content).length > maximum) fail('INVALID_POST', `最多输入${maximum}字（含空格和标点）`);
-      const content = (sources.length || mediaSources.length || quoteId) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, maximum);
+      const content = (sources.length || mediaSources.length || quoteId || repostId) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, maximum);
       const token = requestId(input.requestId);
       const parentId = isReply ? postId(input.postId) : '';
       if (isReply && input.replyToId !== undefined) commentId(input.replyToId);
       const child = isReply && Boolean(input.replyToId);
       const id = isReply ? `${child ? 'c' : 'r'}_${hash(`${user._id}:${parentId}:${token}`).slice(0, 40)}` : squarePostId(user._id, token);
-      if (quoteId === id) fail('INVALID_POST', '不能引用本次发布的动态');
+      if (quoteId === id || repostId === id) fail('INVALID_POST', '不能使用本次发布的动态作为来源');
       const collectionName = tableFor(parentId, child ? 'square_reply_children' : isReply ? 'square_replies' : 'square_posts');
       const [parent, target, previous] = await Promise.all([isReply ? getPost(parentId, user) : Promise.resolve(null),
         child ? getComment(input.replyToId, parentId) : Promise.resolve(null), db.collection(collectionName).doc(id).get()]);
@@ -824,10 +846,11 @@ function createSquareService(db, options = {}) {
       const conflicts = saved => saved.content !== content || (saved.replyToId || '') !== (target ? target._id : '') ||
         isReply && Boolean(saved.askAI) !== askAI ||
         JSON.stringify(saved.imageSources || []) !== JSON.stringify(sources) || !isReply && (
-          JSON.stringify(saved.mediaSources || []) !== JSON.stringify(mediaSources) || (saved.declaration || 'none') !== declaration || (saved.quotePostId || '') !== quoteId);
+          JSON.stringify(saved.mediaSources || []) !== JSON.stringify(mediaSources) || (saved.declaration || 'none') !== declaration || (saved.quotePostId || '') !== quoteId ||
+          (saved.repostRequestPostId || saved.repostPostId || '') !== repostId);
       if (existing && conflicts(existing)) fail('REQUEST_CONFLICT', '相同提交标识的内容或回复对象已变更，请重新提交');
       if (!existing && parent) await requireOpenComments(db, parent);
-      if (!existing) await quoted();
+      if (!existing) await referenced();
       if (!existing && content) await checked(content, identity);
       let images = existing && existing.images || [];
       if (!existing && sources.length) {
@@ -872,7 +895,7 @@ function createSquareService(db, options = {}) {
         const latestParent = parentRef ? visible((await parentRef.get()).data, parent._id) : null;
         const latestTarget = target ? await getComment(target._id, parent._id, transaction) : null;
         const root = target && (rootId === target._id ? latestTarget : await getComment(rootId, parent._id, transaction));
-        const latestQuote = saved ? null : await quoted(transaction);
+        const latestSource = saved ? null : await referenced(transaction);
         if (saved) {
           if (conflicts(saved)) fail('REQUEST_CONFLICT', '本次内容已提交，请勿重复修改请求');
           return;
@@ -888,7 +911,8 @@ function createSquareService(db, options = {}) {
           ...(isReply ? { postId: parent._id, likeCount: 0, replyCount: 0, askAI, images, imageSources: sources,
             ...(target ? { rootId, replyToId: target._id, replyToAuthorId: latestTarget.authorId, ancestorIds: [...(latestTarget.ancestorIds || []), latestTarget._id] } : {}) }
             : { likeCount: 0, bookmarkCount: 0, replyCount: 0, repostCount: 0, quoteCount: 0, quoteVersion: 0, images, imageSources: sources, hasImages: images.length > 0, declaration,
-              ...(media.length ? { media, mediaSources } : {}), ...(quoteId ? { quotePostId: quoteId } : {}) }) } });
+              ...(media.length ? { media, mediaSources } : {}), ...(quoteId ? { quotePostId: quoteId } : {}),
+              ...(repostId ? { repostPostId: latestSource._id, ...(latestSource._id !== repostId ? { repostRequestPostId: repostId } : {}) } : {}) }) } });
         if (event.preparedVideos === true) {
           for (const [index, item] of mediaSources.entries()) {
             if (item.type === 'video') await videoReceipt(id, index, item.fileID, transaction.collection('square_posts')).remove();
@@ -896,7 +920,7 @@ function createSquareService(db, options = {}) {
         }
         if (parentRef) await parentRef.update({ data: { replyCount: (latestParent.replyCount || 0) + 1 } });
         if (root) await transaction.collection(tableFor(parentId, 'square_replies')).doc(rootId).update({ data: { replyCount: (root.replyCount || 0) + 1 } });
-        if (latestQuote) await transaction.collection('square_posts').doc(quoteId).update({ data: { quoteCount: (latestQuote.quoteCount || 0) + 1, quoteVersion: (latestQuote.quoteVersion || 0) + 1 } });
+        if (quoteId) await transaction.collection('square_posts').doc(quoteId).update({ data: { quoteCount: (latestSource.quoteCount || 0) + 1, quoteVersion: (latestSource.quoteVersion || 0) + 1 } });
       });
       if (isReply) {
         const [saved, root, post] = await Promise.all([db.collection(collectionName).doc(id).get(),

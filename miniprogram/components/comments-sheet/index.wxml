@@ -31,7 +31,7 @@
 <view class="comments-layer {{embedded ? 'is-embedded' : ''}} {{nativeTextareaMetrics ? 'has-native-textarea-metrics' : ''}} {{closing ? 'is-closing' : ''}}"
   style="top: {{embedded ? topOffset : 0}}px; height: {{embedded ? 'auto' : viewportHeight + 'px'}}; --keyboard-motion-duration: {{keyboardMotionMs}}ms;">
   <view wx:if="{{!embedded}}" class="comments-mask" bindtap="close" catchtouchmove="stopEvent"></view>
-  <view class="comments-panel {{dragging ? 'is-dragging' : ''}} {{embedded ? 'is-embedded' : ''}}"
+  <view class="comments-panel {{dragging ? 'is-dragging' : ''}} {{embedded ? 'is-embedded' : ''}} {{largeTopCorners && !embedded ? 'sheet-large-top-corners' : ''}}"
     style="top: {{embedded ? 0 : (keyboardHeight ? keyboardTop : sheetTop) + dismissOffset}}px; bottom: {{keyboardHeight - dismissOffset}}px; --comments-exit-distance: {{viewportHeight - (keyboardHeight ? keyboardTop : sheetTop) - dismissOffset}}px;"
     bindanimationend="finishSheetClose" aria-role="{{embedded ? 'region' : 'dialog'}}" aria-label="动态评论" aria-hidden="{{closing}}">
     <view wx:if="{{!embedded}}" class="comments-grabber" catchtouchstart="dragStart" catchtouchmove="dragMove" catchtouchend="dragEnd" catchtouchcancel="dragCancel" aria-label="{{swipeDismiss ? '上下拖动可切换评论区高度，下拉可收起评论区' : '上下拖动可切换评论区高度'}}"><view class="comments-grabber-bar"></view></view>

@@ -13,7 +13,7 @@ Page({
   data: {
     unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
     followByAccount: {}, followKnown: false, profileFollowing: false, followBusy: false, followError: '',
-    user: null, postId: '', isNews: false, posts: [], commentMounts: [], focusReplyId: '', loading: false, error: '', unavailable: false, composerOpen: false,
+    user: null, postId: '', isNews: false, posts: [], commentMounts: [], focusReplyId: '', loading: false, error: '', unavailable: false, composerOpen: false, quoteOptions: null,
     navTop: 28, navButtonHeight: 32, navHeight: 72,
     loginSheetOpen: false, loginLoading: false, loginError: '',
     translatingNews: false, newsTranslation: null,
@@ -57,10 +57,11 @@ Page({
     const version = users.getSessionVersion();
     const changed = this._sessionVersion !== version;
     if (changed) {
+      this.clearQuoteOptions();
       this.closePostPopover(true);
       this._translationRequest = null;
       this.closeUnfollowPrompt(true);
-      this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+      this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' });
       this._sessionVersion = version;
       this._request = null;
       this._loadSequence = (this._loadSequence || 0) + 1;
@@ -146,8 +147,8 @@ Page({
   },
   retry() { return this.loadPost(true); },
   followDetailAuthor() { return this.followPostAuthor({ detail: { id: this.data.postId } }); },
-  interactionBlocked() { return this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || Boolean(this.data.unfollowTarget); },
-  closeComposer() { this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' }); square.consumePublication(); },
+  interactionBlocked() { return this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || Boolean(this.data.unfollowTarget || this.data.quoteOptions); },
+  closeComposer() { this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' }); square.consumePublication(); },
   requestLogin() { this.syncViewer(); gate.requestLogin.call(this); },
   onLoggedIn() { this.syncViewer(); return this.loadPost(); },
   cancelLogin() { gate.cancelLogin.call(this); this.syncViewer(); return this.loadPost(); },

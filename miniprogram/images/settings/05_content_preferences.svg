@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_content_preferences" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B27DFF"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_content_preferences)"/>
+
+  <!-- Three crisp horizontal preference sliders -->
+  <rect x="14" y="19.5" width="36" height="3.6" rx="1.8" fill="#FFFFFF" opacity="0.55"/>
+  <rect x="14" y="19.5" width="14" height="3.6" rx="1.8" fill="#FFFFFF"/>
+  <circle cx="26" cy="21.3" r="4.5" fill="#FFFFFF"/>
+
+  <rect x="14" y="30.2" width="36" height="3.6" rx="1.8" fill="#FFFFFF" opacity="0.55"/>
+  <rect x="14" y="30.2" width="26" height="3.6" rx="1.8" fill="#FFFFFF"/>
+  <circle cx="40" cy="32" r="4.5" fill="#FFFFFF"/>
+
+  <rect x="14" y="40.9" width="36" height="3.6" rx="1.8" fill="#FFFFFF" opacity="0.55"/>
+  <rect x="14" y="40.9" width="18" height="3.6" rx="1.8" fill="#FFFFFF"/>
+  <circle cx="30" cy="42.7" r="4.5" fill="#FFFFFF"/>
+</svg>

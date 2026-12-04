@@ -10,6 +10,8 @@ const postRemovalMotion = require('../../utils/post-removal-motion');
 const { labelIndicator } = require('../../utils/label-indicator');
 const { showGlassModal } = require('../../utils/glass-dialog');
 const publishQueue = require('../../services/publish-queue');
+const drafts = require('../../services/post-drafts');
+const { columnsFor, coverHeight, pressMotionStyle, pressPeakDelay } = require('../../utils/history-card');
 const postImages = require('../../services/post-images');
 const publicProfile = require('../../utils/public-profile');
 const { navigationLayout, defaultGeometry, navigationState, navigationOpacity, pullState } = require('../../utils/profile-navigation');
@@ -17,6 +19,7 @@ const { CYCLE, REFILL, clamp } = require('../../utils/cui-refresh-drawing');
 const PROFILE_PULL_MOTION_MS = 220;
 const PROFILE_NAV_FADE_MS = 192;
 const PROFILE_NAV_FRAME_MS = 16;
+const PROFILE_POST_ROWS = { posts: 'ownPosts', quotes: 'quotePosts', reposts: 'repostPosts' };
 
 const userReportReasons = [
   { key: 'spam', label: '垃圾广告' },
@@ -26,10 +29,13 @@ const userReportReasons = [
   { key: 'other', label: '其他问题' },
 ];
 const profileTabMenus = {
-  posts: { tab: 'posts', label: '动态来源', field: 'postScope', options: [
-    { key: 'square', label: '动态广场' }, { key: 'campus', label: '校园圈' },
+  posts: { tab: 'posts', label: '动态来源', field: 'postScope', select: 'selectPostScope', options: [
+    { key: 'square', label: '动态广场' }, { key: 'campus', label: '校园圈' }, { key: 'drafts', label: '草稿' },
   ] },
-  media: { tab: 'album', label: '切换相册或视频', field: 'mediaTab', options: [
+  reposts: { tab: 'reposts', label: '切换引用或转发', field: 'repostTab', select: 'selectRepostTab', options: [
+    { key: 'quotes', label: '引用' }, { key: 'reposts', label: '转发' },
+  ] },
+  media: { tab: 'album', label: '切换相册或视频', field: 'mediaTab', select: 'selectMediaTab', options: [
     { key: 'album', label: '相册' }, { key: 'videos', label: '视频' },
   ] },
 };
@@ -52,7 +58,7 @@ Page({
     coverHeight: 202, navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0, navActionsOpacity: 1, postCountText: '动态',
     coverArtHeight: 250, pullMax: 48, pullThreshold: 30,
     profilePullOffset: 0, pullDragging: false, profileRefreshing: false, profileRefreshPhase: 'idle',
-    menuOpen: false, confirmingLogout: false, composerOpen: false,
+    menuOpen: false, confirmingLogout: false, composerOpen: false, quoteOptions: null,
     authChecking: true, loginSheetOpen: false,
     menuItems, utilityMenuItems,
     likeCount: '—', followingCount: '—', followerCount: '—', selectedContent: 'posts', contentIndex: 0,
@@ -60,13 +66,15 @@ Page({
     contentTabs: [
       { key: 'posts', label: '动态', icon: 'posts', empty: '还没有发布动态' },
       { key: 'replies', label: '回复', icon: 'replies', iconSource: '/images/profile-tabs/replies', iconExtension: 'svg', empty: '还没有回复' },
-      { key: 'reposts', label: '引用', icon: 'reposts', iconSource: '/images/profile-tabs/quotes', iconExtension: 'svg', empty: '还没有发布引用' },
-      { key: 'album', label: '相册', icon: 'album', iconSource: '/images/interface/album', iconExtension: 'svg', empty: '还没有上传照片' },
+      { key: 'reposts', label: '引用', icon: 'reposts', iconSource: '/images/profile-tabs/quotes', iconExtension: 'svg', empty: '还没有发布引用', menuKind: 'reposts', menuLabel: profileTabMenus.reposts.label },
+      { key: 'album', label: '相册', icon: 'album', iconSource: '/images/interface/album', iconExtension: 'svg', empty: '还没有上传照片', menuKind: 'media', menuLabel: profileTabMenus.media.label },
     ],
     emptyText: '还没有发布动态', commentPostId: '', historyCommentPostId: '', historyReplyId: '', historyReplyInput: false,
-    postPopover: null, mediaTab: 'album', postScope: 'square', postRemoval: null, enteringPostId: '', pinnedPostId: '', ownPosts: [], postsLoading: false, postsMoreLoading: false,
+    postPopover: null, repostTab: 'quotes', mediaTab: 'album', postScope: 'square', postRemoval: null, enteringPostId: '', pinnedPostId: '', ownPosts: [], postsLoading: false, postsMoreLoading: false,
+    draftColumns: [], draftError: '', draftPressId: '', draftPressStyle: pressMotionStyle, composerDraftId: '', composerDraftOwnerId: '',
     postsError: '', postsHasMore: false, postsOffset: 0,
     quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0,
+    repostPosts: [], repostsLoading: false, repostsMoreLoading: false, repostsError: '', repostsHasMore: false, repostsOffset: 0,
     albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '',
     videos: [], videosLoading: false, videosMoreLoading: false, videosHasMore: false, videosCursor: '', videosError: '', videoPlayback: null,
   },
@@ -81,6 +89,7 @@ Page({
         return;
       }
       if (detail?.type === 'post' && !this.data.isVisitor) {
+        if (this.data.postScope === 'drafts') this.loadDrafts();
         if (!detail.edited && detail.postId) {
           clearTimeout(this._enterPostTimer);
           this.setData({ enteringPostId: detail.postId });
@@ -93,11 +102,15 @@ Page({
         if (cached) this.showOwnPosts(cached);
         const quotes = square.cachedOwnFeed('quotes');
         if (quotes) this.showOwnQuotes(quotes);
-        if (this.data.selectedContent === 'reposts') this.loadOwnQuotes(false);
+        const reposts = square.cachedOwnFeed('reposts');
+        if (reposts) this.showProfilePosts(reposts, 'reposts');
+        if (this.data.selectedContent === 'reposts') this.loadProfilePosts(this.data.repostTab);
         else this.loadOwnPosts(false);
-        const album = square.cachedAlbum();
-        if (album) this.showAlbum(album);
-        if (this.data.selectedContent === 'album') this.loadProfileMedia();
+        if (!detail.reposted) {
+          const album = square.cachedAlbum();
+          if (album) this.showAlbum(album);
+          if (this.data.selectedContent === 'album') this.loadProfileMedia();
+        }
       }
     });
     const cached = userService.getCachedUser();
@@ -109,6 +122,7 @@ Page({
     if (cached) this.applyUser(cached);
   },
   onUnload() {
+    this.clearDraftPress();
     if (this._unsubPublishQueue) { this._unsubPublishQueue(); this._unsubPublishQueue = null; }
     this.finishPostRemoval();
     this._profileTabMenuMeasure = null;
@@ -138,6 +152,7 @@ Page({
     this._accountVersion = (this._accountVersion || 0) + 1;
   },
   onHide() {
+    this.clearDraftPress();
     this.finishPostRemoval();
     this._profileTabMenuMeasure = null;
     this.resetProfileUserMenu();
@@ -163,6 +178,7 @@ Page({
     this._logoutVersion = (this._logoutVersion || 0) + 1;
     this._postsRequest = null;
     this._quotesRequest = null;
+    this._repostsRequest = null;
     this.setData({ confirmingLogout: false, loading: false, authChecking: false, loginSheetOpen: false, videosLoading: false, videosMoreLoading: false });
     this.setAuthBlocked(false);
   },
@@ -189,11 +205,10 @@ Page({
   contentIndicatorState(index = this.data.contentIndex) {
     const tab = this.data.contentTabs[index];
     const hasPostsArrow = tab.key === 'posts' && !this.data.isVisitor;
-    const hasMediaArrow = tab.key === 'album' && !this.data.profileBlocked;
-    const textLength = tab.key === 'album' && this.data.mediaTab === 'videos' ? 2 : tab.label.length;
+    const hasDropdownTrigger = tab.menuKind && !this.data.profileBlocked;
     // 与标签展开后的文字槽和可见箭头等宽，不读取过渡中的中间尺寸。
-    const width = 40 + 12 + 26 * textLength + (hasPostsArrow ? 36 : hasMediaArrow ? 42 : 0);
-    return labelIndicator(this, index, this.data.contentIndex, this.data.contentTabs.length, width, hasMediaArrow ? -3 : 0);
+    const width = 40 + 12 + 26 * tab.label.length + (hasPostsArrow ? 36 : hasDropdownTrigger ? 42 : 0);
+    return labelIndicator(this, index, this.data.contentIndex, this.data.contentTabs.length, width, hasDropdownTrigger ? -3 : 0);
   },
   syncContentIndicator() {
     if (this._unloaded || this._visible === false) return;
@@ -468,7 +483,14 @@ Page({
       });
     });
     this.refreshOwnLikes(true);
-    try { if (this.data.selectedContent === 'replies') { const history = this.selectComponent('#profile-replies'); if (history) await history.load(true); } else if (this.data.selectedContent === 'album') await this.loadProfileMedia(true); else if (this.data.selectedContent === 'reposts') await this.loadOwnQuotes(true); else await this.loadOwnPosts(true); }
+    try {
+      const { selectedContent, postScope, repostTab } = this.data;
+      if (selectedContent === 'replies') await this.selectComponent('#profile-replies')?.load(true);
+      else if (selectedContent === 'album') await this.loadProfileMedia(true);
+      else if (selectedContent === 'reposts') await this.loadProfilePosts(repostTab, true);
+      else if (postScope === 'drafts') this.loadDrafts();
+      else await this.loadOwnPosts(true);
+    }
     finally {
       request.done = true;
       if (this._profilePullRequest === request) {
@@ -490,7 +512,7 @@ Page({
     const tabBar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (tabBar) tabBar.setData({ authBlocked: Boolean(blocked), composerOpen: Boolean(this.data.composerOpen && this._visible !== false && !this._unloaded) });
   },
-  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget); },
+  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions); },
   currentView(version) {
     return !this._unloaded && this._visible !== false && version === (this._viewVersion || 0);
   },
@@ -534,7 +556,9 @@ Page({
   applyUser(user) {
     if (this.data.isVisitor) return this.applyPublicViewer(user);
     if ((this.data.user && this.data.user._id) !== (user && user._id)) {
+      this.clearDraftPress();
         this._profileTabMenuMeasure = null;
+      this.clearQuoteOptions();
       this.closePostPopover(true);
       this.closeUnfollowPrompt(true);
       this.resetProfilePull();
@@ -544,11 +568,16 @@ Page({
       this._pendingCover = null;
       this._postsRequest = null;
       this._quotesRequest = null;
+      this._repostsRequest = null;
       this._albumRequest = null;
+      this._draftCoverSizes = null;
       this.resetProfileVideos();
       this.setData({ albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '', mediaTab: 'album' });
-      this.setData({ quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0 });
+      this.setData({ quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0, repostTab: 'quotes' });
+      this.setData({ repostPosts: [], repostsLoading: false, repostsMoreLoading: false, repostsError: '', repostsHasMore: false, repostsOffset: 0 });
       this.setData({ pinnedPostId: '', ownPosts: [], postCountText: '动态', postsError: '', postsHasMore: false, postsOffset: 0, postsLoading: false, postsMoreLoading: false, composerOpen: false });
+      this.setData({ draftColumns: [], draftError: '', composerDraftId: '', composerDraftOwnerId: '', composerMedia: null,
+        ...(this.data.postScope === 'drafts' ? { postScope: 'square' } : {}) });
     }
     if (user && this._pendingCover && user.coverFileID === this._pendingCover.fileID) this._pendingCover = null;
     const isVerified = Boolean(user && user.role === 'student' && user.certificationStatus === 'approved' && user.schoolId);
@@ -579,8 +608,11 @@ Page({
       if (cachedPosts) this.showOwnPosts(cachedPosts);
       const cachedQuotes = square.cachedOwnFeed('quotes');
       if (cachedQuotes) this.showOwnQuotes(cachedQuotes);
-      if (this._visible === true && this.data.selectedContent === 'reposts') this.loadOwnQuotes();
+      const cachedReposts = square.cachedOwnFeed('reposts');
+      if (cachedReposts) this.showProfilePosts(cachedReposts, 'reposts');
+      if (this._visible === true && this.data.selectedContent === 'reposts') this.loadProfilePosts(this.data.repostTab);
       if (this._visible === true && this.data.selectedContent === 'posts' && this.data.postScope === 'square') this.loadOwnPosts();
+      if (this.data.selectedContent === 'posts' && this.data.postScope === 'drafts') this.loadDrafts();
       if (this._visible === true && this.data.selectedContent === 'album') this.loadProfileMedia();
     }
   },
@@ -669,6 +701,7 @@ Page({
   openMenu() {
     if (this.data.isVisitor) return;
     if (this.interactionBlocked() || this._unloaded || this.data.menuOpen) return;
+    this.clearDraftPress();
     this.resetProfilePull();
     this.stopProfileVideo();
     this._profileTabMenuMeasure = null;
@@ -751,7 +784,8 @@ Page({
     if (this.interactionBlocked()) return;
     const tab = this.data.contentTabs.find(item => item.key === event.currentTarget.dataset.key);
     if (!tab) return;
-    if (tab.key === 'album' && this.data.selectedContent === 'album') return this.toggleMediaMenu();
+    this.clearDraftPress();
+    if (tab.menuKind && this.data.selectedContent === tab.key) return this.openProfileTabMenu(tab.menuKind);
     this.resetProfilePull();
     this.stopProfileVideo();
     if (!this.data.isVisitor && tab.key === 'posts' && this.data.selectedContent === 'posts') {
@@ -763,10 +797,13 @@ Page({
     this.setData({ selectedContent: tab.key, contentIndex, ...this.contentIndicatorState(contentIndex), emptyText: tab.empty });
     if (this.data.profileBlocked) return;
     if (tab.key === 'posts' && this.data.postScope === 'square') this.loadOwnPosts();
-    if (tab.key === 'reposts') return this.loadOwnQuotes();
+    if (tab.key === 'posts' && this.data.postScope === 'drafts') this.loadDrafts();
+    if (tab.key === 'reposts') return this.loadProfilePosts(this.data.repostTab);
     if (tab.key === 'album') return this.loadProfileMedia();
   },
-  toggleMediaMenu() { return this.openProfileTabMenu('media'); },
+  toggleProfileDropdown(event) {
+    return this.openProfileTabMenu(event.currentTarget.dataset.kind);
+  },
   async openProfileTabMenu(kind) {
     const menu = profileTabMenus[kind];
     if (!menu || typeof this.createSelectorQuery !== 'function') return;
@@ -778,6 +815,7 @@ Page({
     if (!current() || this._postMenuBusy || this._profileUserMenu) return;
     if (this.data.postPopover?.kind === kind) { this.closePostPopover(); return; }
     if (this.data.postPopover || this._profileTabMenuMeasure) return;
+    this.clearDraftPress();
     const ticket = this._profileTabMenuMeasure = {};
     this.resetProfilePull();
     this.stopProfileVideo();
@@ -800,7 +838,11 @@ Page({
       placement: { center, bottom: indicator.bottom, originY: (anchor.top + anchor.bottom) / 2, widthScale: 2 / 3 },
     });
     if (!choice || !current()) return;
-    return kind === 'posts' ? this.selectPostScope(choice) : this.selectMediaTab(choice);
+    return this[menu.select](choice);
+  },
+  selectRepostTab(repostTab) {
+    this.setData({ repostTab });
+    return this.loadProfilePosts(repostTab);
   },
   selectMediaTab(mediaTab) {
     if (this.interactionBlocked() || this._unloaded || this._visible === false || !['album', 'videos'].includes(mediaTab)) return;
@@ -838,11 +880,88 @@ Page({
     this.setData({ historyCommentPostId: '', historyReplyId: '', historyReplyInput: false });
   },
   selectPostScope(scope) {
-    if (this.interactionBlocked()) return;
-    if (!['square', 'campus'].includes(scope)) return;
+    if (this.data.isVisitor || this.interactionBlocked()) return;
+    if (!profileTabMenus.posts.options.some(option => option.key === scope)) return;
+    this.clearDraftPress();
     this.resetProfilePull();
+    if (scope === 'drafts') this.loadDrafts();
     this.setData({ postScope: scope });
     if (scope === 'square') this.loadOwnPosts();
+  },
+  loadDrafts() {
+    const user = userService.getCachedUser();
+    if (this.data.isVisitor || !user || user._id !== this.data.user?._id) return;
+    try {
+      const author = { nickname: user.nickname, avatarFileID: user.avatarFileID };
+      const rows = drafts.list(user._id).map(draft => ({
+        _id: draft.id, author, content: draft.content,
+        title: !draft.content.trim() && draft.quotePostId ? '引用动态' : '',
+        media: draft.images.slice(0, 1).map(image => ({ ...image, type: image.type === 'mp4' ? 'video' : 'image', poster: image.poster?.fileID })),
+      }));
+      const draftColumns = rows.length ? columnsFor(rows, this.data.draftColumns, fileID => this._draftCoverSizes?.get(fileID)) : [];
+      patchDisplay(this, { draftColumns, draftError: '' });
+    } catch (_) {
+      this.setData({ draftError: '草稿读取失败，请重试' });
+    }
+  },
+  sizeCover(event) {
+    const { id, src } = event.currentTarget.dataset;
+    const { width, height } = event.detail;
+    if (this.data.isVisitor || userService.getCachedUser()?._id !== this.data.user?._id || !src || !width || !height) return;
+    const column = this.data.draftColumns.findIndex(group => group.cards.some(card => card._id === id && card.cover === src));
+    if (column < 0) return;
+    const index = this.data.draftColumns[column].cards.findIndex(card => card._id === id);
+    const card = this.data.draftColumns[column].cards[index];
+    const size = { width, height };
+    this._draftCoverSizes = this._draftCoverSizes || new Map();
+    this._draftCoverSizes.set(src, size);
+    const next = coverHeight(size, card.video, src);
+    if (next !== card.height) this.setData({ [`draftColumns[${column}].cards[${index}].height`]: next });
+  },
+  currentDraftOwner() {
+    if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.menuOpen || this.data.postPopover ||
+      this.data.commentPostId || this.data.isVisitor || this.data.selectedContent !== 'posts' || this.data.postScope !== 'drafts') return '';
+    const user = userService.getCachedUser();
+    return user && user._id === this.data.user?._id ? user._id : '';
+  },
+  startDraftPress(event) {
+    if (event.touches?.length === 1 && !this._draftOpen && this.currentDraftOwner()) {
+      this._draftTouch = { id: event.currentTarget.dataset.id, at: Date.now() };
+    }
+  },
+  cancelDraftTouch() { this._draftTouch = null; },
+  clearDraftPress() {
+    this.cancelDraftTouch();
+    if (this._draftOpen?.timer) clearTimeout(this._draftOpen.timer);
+    this._draftOpen = null;
+    if (this.data.draftPressId && !this._unloaded) this.setData({ draftPressId: '' });
+  },
+  continueDraft(event) {
+    const owner = this.currentDraftOwner();
+    const id = event.currentTarget.dataset.id;
+    if (!owner || !id || this._draftOpen) return;
+    const session = userService.getSessionVersion();
+    const touch = this._draftTouch;
+    this.cancelDraftTouch();
+    const open = this._draftOpen = {};
+    this.setData({ draftPressId: id }, () => {
+      if (this._draftOpen !== open) return;
+      open.timer = setTimeout(() => {
+        if (this._draftOpen !== open) return;
+        this.clearDraftPress();
+        if (this.currentDraftOwner() === owner && userService.getSessionVersion() === session) this.openDraft(owner, id);
+      }, pressPeakDelay(touch, id, Date.now()));
+    });
+  },
+  openDraft(owner, id) {
+    if (publishQueue.isDraftPublishing(owner, id)) {
+      wx.showToast({ title: '这条草稿正在发布', icon: 'none' });
+      return;
+    }
+    try {
+      if (drafts.get(owner, id)) return this.publishPost({ draftId: id });
+    } catch (_) { /* 由草稿列表展示读取失败。 */ }
+    this.loadDrafts();
   },
   showOwnPosts(result) { this.showProfilePosts(result, 'posts'); },
   showOwnQuotes(result) { this.showProfilePosts(result, 'quotes'); },
@@ -850,10 +969,11 @@ Page({
     if (this.data.isVisitor || this.data.profileUnavailable || this.data.profileBlocked) return;
     if (this.data.selectedContent === 'posts' && this.data.postScope === 'square' &&
         this.data.ownPosts.some(post => post._id === id)) return 'profile-posts';
-    if (this.data.selectedContent === 'reposts' && this.data.quotePosts.some(post => post._id === id)) return 'profile-quotes';
+    const type = this.data.repostTab;
+    if (this.data.selectedContent === 'reposts' && this.data[PROFILE_POST_ROWS[type]].some(post => post._id === id)) return 'profile-' + type;
   },
   restorePostRemovalFeed(motion) {
-    const postType = motion.target === 'profile-quotes' ? 'quotes' : 'posts';
+    const postType = motion.target.slice('profile-'.length);
     const cached = square.cachedOwnFeed(postType);
     if (cached) this.showProfilePosts(cached, postType);
   },
@@ -862,9 +982,9 @@ Page({
       this._postRemoval.feedUpdated = true;
       return;
     }
-    const quote = postType === 'quotes', prefix = quote ? 'quotes' : 'posts';
-    patchDisplay(this, { [quote ? 'quotePosts' : 'ownPosts']: result.items.filter(post => Boolean(post.quotePostId) === quote).map(postPreview),
-      ...(!quote ? { pinnedPostId: result.pinnedPostId || '' } : {}), [prefix + 'HasMore']: result.hasMore, [prefix + 'Offset']: result.nextOffset });
+    patchDisplay(this, { [PROFILE_POST_ROWS[postType]]: result.items.filter(post =>
+      (post.repostPostId ? 'reposts' : post.quotePostId ? 'quotes' : 'posts') === postType).map(postPreview),
+      ...(postType === 'posts' ? { pinnedPostId: result.pinnedPostId || '' } : {}), [postType + 'HasMore']: result.hasMore, [postType + 'Offset']: result.nextOffset });
     this.updatePostCount(result);
   },
   updatePostCount(result = square.cachedOwnFeed('posts') || square.cachedOwnFeed('quotes') || square.cachedOwnFeed()) {
@@ -876,11 +996,13 @@ Page({
     if (total !== null) patchDisplay(this, { postCountText: `${total} 条动态` });
   },
   loadOwnPosts(force = false, append = false) { return this.loadProfilePosts('posts', force, append); },
-  loadOwnQuotes(force = false, append = false) { return this.loadProfilePosts('quotes', force, append); },
+  loadOwnQuotes(force = false, append = false) {
+    if (this.data.repostTab === 'quotes') return this.loadProfilePosts('quotes', force, append);
+  },
   async loadProfilePosts(postType, force = false, append = false) {
     if (this.data.isVisitor) return this.loadPublicContent(postType, force, append);
     if (!this.data.user || this.interactionBlocked() || this._unloaded || this._visible === false) return;
-    const prefix = postType === 'quotes' ? 'quotes' : 'posts', requestKey = '_' + prefix + 'Request';
+    const prefix = postType, requestKey = '_' + postType + 'Request';
     if (this[requestKey]) return this[requestKey].promise;
     const cached = square.cachedOwnFeed(postType);
     if (cached) this.showProfilePosts(cached, postType);
@@ -888,7 +1010,7 @@ Page({
     this[requestKey] = request;
     const current = () => this[requestKey] === request && this.currentView(request.version) &&
       this.data.user && this.data.user._id === request.account;
-    this.setData({ [prefix + 'Loading']: !cached && !this.data[postType === 'quotes' ? 'quotePosts' : 'ownPosts'].length,
+    this.setData({ [prefix + 'Loading']: !cached && !this.data[PROFILE_POST_ROWS[postType]].length,
       [prefix + 'MoreLoading']: append, [prefix + 'Error']: '' });
     request.promise = (async () => {
       try {
@@ -908,6 +1030,7 @@ Page({
   },
   retryOwnPosts() { return this.loadOwnPosts(true); },
   retryOwnQuotes() { return this.loadOwnQuotes(true); },
+  retryOwnReposts() { return this.loadProfilePosts('reposts', true); },
   showAlbum(result) { patchDisplay(this, { albumImages: result.items, albumHasMore: result.hasMore, albumOffset: result.nextOffset }); },
   async loadAlbum(force = false, append = false) {
     if (this.data.isVisitor) return this.loadPublicContent('album', force, append);
@@ -1024,7 +1147,10 @@ Page({
   loadMoreOwnPosts() {
     if (this.data.selectedContent === 'replies') { const history = this.selectComponent('#profile-replies'); if (history && !this.data.commentPostId) return history.loadMore(); return; }
     if (this.data.profileRefreshing || this.data.pullDragging || this.interactionBlocked() || this.data.commentPostId || this.data.postPopover) return;
-    if (this.data.selectedContent === 'reposts') { if (this.data.quotesHasMore) return this.loadOwnQuotes(false, true); return; }
+    if (this.data.selectedContent === 'reposts') {
+      if (this.data[this.data.repostTab + 'HasMore']) return this.loadProfilePosts(this.data.repostTab, false, true);
+      return;
+    }
     if (this.data.selectedContent === 'album') {
       if (this.data.mediaTab === 'videos' ? this.data.videosHasMore : this.data.albumHasMore) return this.loadProfileMedia(false, true);
       return;
@@ -1106,19 +1232,21 @@ Page({
     this._profileTabMenuMeasure = null;
     this.closePostPopover(true);
     this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
-      composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '' });
+      composerMedia: event?.mediaImport || null, composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '',
+      composerDraftId: event?.draftId || '', composerDraftOwnerId: event?.draftId ? this.data.user._id : '' });
     this.syncNavigation();
   },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '', composerDraftId: '', composerDraftOwnerId: '' });
     const user = userService.getCachedUser();
     if ((user && user._id) !== (this.data.user && this.data.user._id)) this.applyUser(user);
+    if (this.data.postScope === 'drafts') this.loadDrafts();
     if (event.detail.published) {
       const cached = square.cachedOwnFeed('posts');
       if (cached) this.showOwnPosts(cached);
       const quotes = square.cachedOwnFeed('quotes');
       if (quotes) this.showOwnQuotes(quotes);
-      if (this.data.selectedContent === 'reposts') this.loadOwnQuotes(false);
+      if (this.data.selectedContent === 'reposts') this.loadProfilePosts(this.data.repostTab);
       else this.loadOwnPosts(false);
       const album = square.cachedAlbum();
       if (album) this.showAlbum(album);

@@ -42,7 +42,7 @@
 
 <view class="membership-layer {{closing ? 'is-closing' : ''}}">
   <view class="membership-backdrop" bindtap="close" catchtouchmove="stopMove"></view>
-  <view class="membership-sheet {{plans[selected].free ? 'is-free' : ''}} {{layout ? 'has-layout' : ''}}" style="top: {{top}}px; --membership-paid-height: {{layout ? layout.paidHeight : 0}}px; --membership-free-height: {{layout ? layout.freeHeight + (aiDetailsExpanded[0] ? layout.freeDetailsHeight : 0) : 0}}px;" aria-role="dialog" aria-modal="true" aria-label="荟萃计划">
+  <view class="membership-sheet sheet-large-top-corners {{plans[selected].free ? 'is-free' : ''}} {{layout ? 'has-layout' : ''}}" style="top: {{top}}px; --membership-paid-height: {{layout ? layout.paidHeight : 0}}px; --membership-free-height: {{layout ? layout.freeHeight + (aiDetailsExpanded[0] ? layout.freeDetailsHeight : 0) : 0}}px;" aria-role="dialog" aria-modal="true" aria-label="荟萃计划">
     <view class="membership-header" style="min-height: {{capsuleHeight}}px;">
       <button class="membership-close" style="width: {{capsuleHeight}}px; height: {{capsuleHeight}}px;" bindtap="close" aria-label="关闭荟萃计划"><image src="/images/interface/x.svg" mode="aspectFit" /></button>
     </view>

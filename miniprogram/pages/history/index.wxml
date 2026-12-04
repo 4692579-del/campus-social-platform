@@ -1,6 +1,7 @@
 <import src="../../custom-tab-bar/nav-glass.wxml" />
 <import src="../../templates/post-popover.wxml" />
-<wxs module="actionCount" src="../../components/square-post/action-count.wxs" />
+<import src="../../templates/quote-options.wxml" />
+<import src="../../templates/history-card-content.wxml" />
 <wxs module="personSwipe" src="./person-swipe.wxs" />
 
 <template name="history-status">
@@ -19,7 +20,7 @@
   <template is="history-status" data="{{status, empty:!items.length, kind, message, query, searching}}" />
 </template>
 
-<view class="history-page">
+<view class="history-page" aria-hidden="{{!!quoteOptions}}">
   <navigation-header title="历史" title-hidden="{{searchOpen}}" has-accessory bind:back="back">
     <view slot="accessory" class="history-search nav-glass {{searchOpen ? 'is-open' : ''}}" style="{{searchGlassStyle}}">
       <template is="dock-glass-surface" />
@@ -53,7 +54,7 @@
   </view>
   <view wx:else class="history-viewport">
     <view class="history-panels" style="left:{{-tabIndex * 100}}%;">
-      <view class="history-panel history-feed {{managingVisits ? 'is-managing' : ''}}" style="{{visitMotionStyle}}" aria-hidden="{{tabIndex !== 0}}">
+      <view class="history-panel history-feed history-card-feed {{managingVisits ? 'is-managing' : ''}}" style="{{visitMotionStyle}}" aria-hidden="{{tabIndex !== 0}}">
         <view class="history-selection-bar" aria-hidden="{{!managingVisits}}">
           <view class="history-selection-actions">
             <button size="mini" class="history-selection-action" hover-class="none" disabled="{{!managingVisits}}" bindtap="selectAllVisits">{{allVisitsSelected ? '取消全选' : '全选'}}</button>
@@ -72,20 +73,7 @@
                   bindtouchstart="startVisitPress" bindtouchcancel="cancelVisitTouch"
                   hover-class="{{managingVisits || visitMenuId || visitPressId ? 'none' : 'history-card-pressed'}}" hover-start-time="0" hover-stay-time="55"
                   aria-role="{{managingVisits ? 'checkbox' : 'button'}}" aria-checked="{{managingVisits && !!selectedVisits[card._id]}}" aria-label="{{card.title || '动态'}}">
-                  <view class="history-cover {{card.cover || card.video ? 'has-media' : 'is-text'}}" style="height:{{card.height}}rpx;">
-                    <cached-photo wx:if="{{card.cover}}" class="history-cover-image" news="{{card.contentType === 'news'}}" src="{{card.cover}}" lazy-load mode="aspectFill" data-src="{{card.cover}}" data-id="{{card._id}}" bindload="sizeCover" />
-                    <view wx:elif="{{!card.video}}" class="history-text-cover"><text>{{card.title || '引用动态'}}</text></view>
-                    <view wx:if="{{card.video}}" class="history-video-badge" aria-label="视频"><view class="history-video-icon"></view></view>
-                  </view>
-                  <view class="history-card-body">
-                    <text wx:if="{{card.title && (card.cover || card.video)}}" class="history-card-title">{{card.title}}</text>
-                    <view class="history-card-meta">
-                      <cached-photo class="history-card-avatar avatar-outline" src="{{card.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
-                      <text class="history-card-author">{{card.author.nickname}}</text>
-                      <image class="history-card-heart" src="/images/interface/heart-{{card.liked ? 'active' : 'muted'}}.svg" mode="aspectFit" />
-                      <text>{{actionCount.format(card.likeCount)}}</text>
-                    </view>
-                  </view>
+                  <template is="history-card-content" data="{{card}}" />
                   <view class="history-selection-circle" aria-hidden="true"></view>
                 </view>
               </view>
@@ -168,7 +156,7 @@
           <template is="history-status" data="{{status:state.people, empty:!people.length, kind:'people', message:'还没有访问过其他用户的主页', query:searchKeyword, searching:searchingKind === 'people'}}" />
         </scroll-view>
       </view>
-      <scroll-view class="history-panel {{!searchKeyword ? 'history-bookmarks-home' : ''}}" scroll-y="{{tabIndex === 2 && !postPopover && !folderDialog && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="bookmarks" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 2}}">
+      <scroll-view class="history-panel {{!searchKeyword ? 'history-bookmarks-home' : ''}}" scroll-y="{{tabIndex === 2 && !postPopover && !quoteOptions && !folderDialog && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="bookmarks" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 2}}">
         <block wx:if="{{!searchKeyword}}">
           <view wx:if="{{folderError && !bookmarkFolders.length}}" class="history-state">
             <text>{{folderError}}</text>
@@ -244,14 +232,14 @@
           <template is="history-reaction-posts" data="{{items:bookmarks, user, status:state.bookmarks, kind:'bookmarks', message:'还没有添加书签的动态', query:searchKeyword, searching:searchingKind === 'bookmarks'}}" />
         </block>
       </scroll-view>
-      <scroll-view class="history-panel" scroll-y="{{tabIndex === 3 && !postPopover && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 3}}">
+      <scroll-view class="history-panel" scroll-y="{{tabIndex === 3 && !postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 3}}">
         <template is="history-reaction-posts" data="{{items:posts, user, status:state.likes, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
       </scroll-view>
     </view>
   </view>
 </view>
 <comments-sheet wx:if="{{commentPostId}}" id="active-comments" post-id="{{commentPostId}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
-<square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" bind:close="closeComposer" />
+<square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" initial-media="{{composerMedia}}" bind:close="closeComposer" />
 <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />
 <view wx:if="{{folderDialog}}" class="glass-dialog-layer folder-dialog-layer {{folderDialog.closing ? 'is-closing' : ''}}" catchtouchmove="swallowPostPopover">
   <view class="glass-dialog-backdrop" bindtap="closeFolderDialog"></view>
@@ -309,3 +297,5 @@
 </view>
 <glass-dialog id="glass-dialog" />
 <template is="post-popover" data="{{menu:postPopover, closing:postPopover.closing, label:postPopover.label, options:postPopover.options, kind:postPopover.kind || 'post', selectedKey:postPopover.selectedKey || ''}}" />
+<template is="quote-options" data="{{quoteOptions: quoteOptions}}" />
+<publish-progress-bar />

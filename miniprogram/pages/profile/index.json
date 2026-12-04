@@ -13,6 +13,7 @@
     "comments-sheet": "../../components/comments-sheet/index",
     "square-composer": "/components/square-composer/index",
     "media-image": "/components/media-image/index",
+    "cached-photo": "/components/cached-photo/index",
     "unfollow-confirm": "/components/unfollow-confirm/index"
   }
 }

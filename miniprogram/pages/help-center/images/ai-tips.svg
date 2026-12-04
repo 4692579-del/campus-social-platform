@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- 主体紫色渐变 -->
+    <linearGradient id="bgPurple" x1="20" y1="14" x2="96" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E77BFF"/>
+      <stop offset="55%" stop-color="#CA47FF"/>
+      <stop offset="100%" stop-color="#A62BFF"/>
+    </linearGradient>
+    <!-- 灯泡顶部高光 -->
+    <linearGradient id="topGlowPurple" x1="26" y1="18" x2="66" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 灯泡底部灯头柔光渐变 -->
+    <linearGradient id="bulbBasePurple" x1="42" y1="90" x2="72" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EAB3FF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#C86BFF" stop-opacity="0.88"/>
+    </linearGradient>
+    <!-- 前景磨砂玻璃星芒渐变 -->
+    <linearGradient id="glassPurple" x1="68" y1="58" x2="114" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F9E3FF" stop-opacity="0.94"/>
+      <stop offset="52%" stop-color="#E2A4FF" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#C76BFF" stop-opacity="0.74"/>
+    </linearGradient>
+    <!-- 磨砂玻璃边缘描边 -->
+    <linearGradient id="glassBorderPurple" x1="68" y1="58" x2="112" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="55%" stop-color="#F0C7FF" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#BC5EFF" stop-opacity="0.65"/>
+    </linearGradient>
+    <!-- 前景投影 -->
+    <filter id="glassShadowPurple" x="54" y="46" width="74" height="74" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="-2" dy="4" stdDeviation="4.5" flood-color="#6B0FB5" flood-opacity="0.26"/>
+    </filter>
+  </defs>
+
+  <!-- 灯泡底座（柔和圆润） -->
+  <rect x="43" y="92" width="28" height="17" rx="8.5" fill="url(#bulbBasePurple)"/>
+  <line x1="48" y1="99" x2="66" y2="99" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- 底层：圆润创意灯泡主体 -->
+  <path d="M57 16 C35.5 16 18 33.2 18 54.5 C18 68.4 25.4 80.5 36.5 87.2 C39.5 89 41.2 91.2 42 94 L72 94 C72.8 91.2 74.5 89 77.5 87.2 C88.6 80.5 96 68.4 96 54.5 C96 33.2 78.5 16 57 16 Z"
+        fill="url(#bgPurple)"/>
+  <!-- 左上柔和光泽 -->
+  <ellipse cx="44" cy="36" rx="22" ry="15" transform="rotate(-22 44 36)" fill="url(#topGlowPurple)"/>
+
+  <!-- 灯泡内部纯白圆润矢量“AI”字样 -->
+  <g stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- A -->
+    <path d="M38.5 68.5 L48.5 40.5 L58.5 68.5"/>
+    <line x1="42" y1="60" x2="55" y2="60"/>
+    <!-- I -->
+    <line x1="71.5" y1="40.5" x2="71.5" y2="68.5"/>
+  </g>
+
+  <!-- 前景：磨砂玻璃圆润四角星芒（右下角叠层） -->
+  <g filter="url(#glassShadowPurple)">
+    <path d="M90 59 C92.2 59 94.2 61.5 95.8 67.5 C97.2 72.8 99.7 75.3 105 76.7 C111 78.3 113.5 80.3 113.5 82.5 C113.5 84.7 111 86.7 105 88.3 C99.7 89.7 97.2 92.2 95.8 97.5 C94.2 103.5 92.2 106 90 106 C87.8 106 85.8 103.5 84.2 97.5 C82.8 92.2 80.3 89.7 75 88.3 C69 86.7 66.5 84.7 66.5 82.5 C66.5 80.3 69 78.3 75 76.7 C80.3 75.3 82.8 72.8 84.2 67.5 C85.8 61.5 87.8 59 90 59 Z"
+          fill="url(#glassPurple)" stroke="url(#glassBorderPurple)" stroke-width="2" stroke-linejoin="round"/>
+    <!-- 星芒中心微亮光点 -->
+    <circle cx="90" cy="82.5" r="4.2" fill="#FFFFFF" fill-opacity="0.88"/>
+  </g>
+</svg>

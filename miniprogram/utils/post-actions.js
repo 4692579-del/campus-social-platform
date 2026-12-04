@@ -1,15 +1,20 @@
 const users = require('../services/user');
 const square = require('../services/square');
-const { postPreview } = require('./post-view');
+const { postPreview, token } = require('./post-view');
+const publishQueue = require('../services/publish-queue');
 const { CLOSE_DURATION, popoverLayout } = require('./post-popover');
 const { showGlassModal } = require('./glass-dialog');
+const { readGlassMaterial } = require('./dock-transparency');
+const { reusablePostMedia } = require('./post-media');
+
+const QUOTE_OPTIONS_CLOSE_MS = 220;
 
 const reasons = [
   { key: 'spam', label: '垃圾广告' }, { key: 'illegal', label: '违法违规' },
   { key: 'sexual', label: '色情低俗' }, { key: 'abuse', label: '辱骂骚扰' }, { key: 'other', label: '其他问题' },
 ];
-const postLists = ['posts', 'followingPosts', 'ownPosts', 'quotePosts', 'bookmarks'];
-const postListOffsets = { posts: 'feedOffset', ownPosts: 'postsOffset', quotePosts: 'quotesOffset' };
+const postLists = ['posts', 'followingPosts', 'ownPosts', 'quotePosts', 'repostPosts', 'bookmarks'];
+const postListOffsets = { posts: 'feedOffset', ownPosts: 'postsOffset', quotePosts: 'quotesOffset', repostPosts: 'repostsOffset' };
 const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
 function snapshot() { const user = users.getCachedUser(); return { id: user && user._id, version: users.getSessionVersion() }; }
 function current(page, account) {
@@ -42,6 +47,7 @@ function login(page) {
   return false;
 }
 function syncCommentsTabBar(page) {
+  if (page.getShellDock && typeof page.syncNavigation === 'function') { page.syncNavigation(); return; }
   const bar = page.getShellDock ? page.getShellDock() : page.getTabBar?.();
   if (bar) bar.setData({ commentsOpen: Boolean(page.data.commentPostId) });
 }
@@ -75,7 +81,9 @@ function postEditedOnPage(page, post) {
     if (!row) continue;
     if ((row.fullContent || row.content || '') !== nextContent || (row.declaration || 'none') !== nextDecl ||
         (row.editedAt ? JSON.stringify(row.editedAt) : '') !== nextEdited ||
-        JSON.stringify(row.images || []) !== nextImages || JSON.stringify(row.media || []) !== nextMedia) return true;
+        JSON.stringify(row.images || []) !== nextImages || JSON.stringify(row.media || []) !== nextMedia ||
+        Boolean(row.repostUnavailable) !== Boolean(post.repostUnavailable) ||
+        JSON.stringify(row.quote || null) !== JSON.stringify(post.quote || null)) return true;
   }
   return false;
 }
@@ -253,13 +261,71 @@ module.exports = {
     wx.navigateTo({ url: '/pages/profile/index' + (own ? '' : '?accountId=' + encodeURIComponent(accountId)), fail });
   },
   quotePost(event) {
-    if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.postsMenuOpen || this.data.commentPostId || this.interactionBlocked && this.interactionBlocked() || !login(this)) return;
-    const post = find(this, event.detail.id);
-    if (!post) return;
-    if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+    const { menuOpen, postsMenuOpen, authorMenu, postPopover, commentPostId, quoteOptions } = this.data;
+    if (this._unloaded || this._visible === false || menuOpen || postsMenuOpen || authorMenu || postPopover || commentPostId || quoteOptions || this.interactionBlocked?.()) return;
+    const id = event?.detail?.id;
+    if (!id) return;
+    const post = typeof this.activeFeedPosts === 'function' ? this.activeFeedPosts().find(row => row._id === id) : findListed(this, id);
+    if (!post || post.contentType === 'news') return;
+    this.stopBrandBounce?.();
+    this.stopHomeRefresh?.();
+    this.resetProfilePull?.();
+    try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 桌面或旧客户端仍可打开面板。 */ }
+    this.setData({ quoteOptions: { postId: id, sessionVersion: users.getSessionVersion(), glassStyle: readGlassMaterial(wx),
+      canUseMedia: reusablePostMedia(post).length > 0, closing: false } });
+    this.syncNavigation?.();
+  },
+  selectQuoteOption() {
+    const options = this.data.quoteOptions;
+    if (!options || options.closing || this._unloaded || this._visible === false) return;
+    this.clearQuoteOptions();
+    const sameSession = options.sessionVersion === users.getSessionVersion();
+    const post = sameSession && find(this, options.postId);
+    if (!post || post.contentType === 'news' || square.visiblePosts?.([post]).length === 0 || this.interactionBlocked?.() || !login(this)) {
+      this.syncNavigation?.();
+      return;
+    }
     if (typeof this.openComposer === 'function') this.openComposer({ quotePost: post });
     else if (typeof this.publishPost === 'function') this.publishPost({ quotePost: post });
-    else this.setData({ composerOpen: true, composerQuote: post, composerQuoteOwnerId: users.getCachedUser()._id });
+    else this.setData({ composerOpen: true, composerQuote: post, composerQuoteOwnerId: users.getCachedUser()._id, composerMedia: null });
+  },
+  selectMediaOption() {
+    const options = this.data.quoteOptions;
+    if (!options?.canUseMedia || options.closing || this._unloaded || this._visible === false) return;
+    this.clearQuoteOptions();
+    const post = options.sessionVersion === users.getSessionVersion() && find(this, options.postId);
+    const items = reusablePostMedia(post);
+    if (!items.length || square.visiblePosts?.([post]).length === 0 || this.interactionBlocked?.() || !login(this)) {
+      this.syncNavigation?.();
+      return;
+    }
+    const mediaImport = { ownerId: users.getCachedUser()._id, sessionVersion: options.sessionVersion, items };
+    if (typeof this.openComposer === 'function') this.openComposer({ mediaImport });
+    else if (typeof this.publishPost === 'function') this.publishPost({ mediaImport });
+    else this.setData({ composerOpen: true, composerMedia: mediaImport, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+  },
+  selectRepostOption() {
+    const options = this.data.quoteOptions;
+    if (!options || options.closing || this._unloaded || this._visible === false) return;
+    this.clearQuoteOptions();
+    this.syncNavigation?.();
+    if (options.sessionVersion !== users.getSessionVersion() || this.interactionBlocked?.() || !login(this)) return;
+    const job = publishQueue.enqueuePostPublish({ userId: users.getCachedUser()._id, sessionVersion: options.sessionVersion,
+      requestId: token(), content: '', repostPostId: options.postId });
+    if (!job) wx.showToast({ title: '有内容正在发布，请稍后再试', icon: 'none' });
+  },
+  closeQuoteOptions() {
+    if (!this.data.quoteOptions || this.data.quoteOptions.closing) return;
+    this.setData({ 'quoteOptions.closing': true });
+    this._quoteOptionsTimer = setTimeout(() => {
+      this.clearQuoteOptions();
+      this.syncNavigation?.();
+    }, QUOTE_OPTIONS_CLOSE_MS);
+  },
+  clearQuoteOptions() {
+    clearTimeout(this._quoteOptionsTimer);
+    this._quoteOptionsTimer = null;
+    if (!this._unloaded && this.data.quoteOptions) this.setData({ quoteOptions: null });
   },
   openPost(event) {
     if (this._openingPost || this._unloaded || this._visible === false || this.data.menuOpen || this.data.postsMenuOpen || this.interactionBlocked && this.interactionBlocked()) return;
@@ -291,7 +357,7 @@ module.exports = {
       if (Object.keys(values).length) this.setData(values);
     });
   },
-  stopPostUpdates() { this.closePostPopover(true); this.closeUnfollowPrompt(true); if (this._stopFollowUpdates) this._stopFollowUpdates(); this._stopFollowUpdates = null; if (this._stopPostUpdates) this._stopPostUpdates(); if (this._stopAIUpdates) this._stopAIUpdates(); this._stopPostUpdates = null; this._stopAIUpdates = null; },
+  stopPostUpdates() { this.clearQuoteOptions(); this.closePostPopover(true); this.closeUnfollowPrompt(true); if (this._stopFollowUpdates) this._stopFollowUpdates(); this._stopFollowUpdates = null; if (this._stopPostUpdates) this._stopPostUpdates(); if (this._stopAIUpdates) this._stopAIUpdates(); this._stopPostUpdates = null; this._stopAIUpdates = null; },
   async reactPost(event) {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.postsMenuOpen || this.interactionBlocked && this.interactionBlocked()) return;
     const { id, kind } = event.detail;
@@ -386,11 +452,11 @@ module.exports = {
     this._postMenuBusy = true;
     try {
       const pinContext = () => own && this.route === 'pages/profile/index' && this.data.selectedContent === 'posts' && this.data.postScope === 'square' &&
-        event.detail.profilePosts === true && !post.quotePostId && (this.data.ownPosts || []).some(row => row._id === id);
+        event.detail.profilePosts === true && !post.quotePostId && !post.repostPostId && (this.data.ownPosts || []).some(row => row._id === id);
       const pinnedId = square.cachedProfilePin?.()?.pinnedPostId ?? this.data.pinnedPostId ?? '';
       const canManagePin = pinContext() && (!pinnedId || pinnedId === id);
       const choices = own ? [
-        { key: 'edit', label: '编辑动态', icon: 'pen-square' },
+        ...(!post.repostPostId ? [{ key: 'edit', label: '编辑动态', icon: 'pen-square' }] : []),
         { key: 'analytics', label: '查看数据分析', icon: 'post-analytics' },
         { key: 'delete', label: '删除动态', icon: 'trash-red', danger: true },
       ] : [
@@ -404,7 +470,7 @@ module.exports = {
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
         if (typeof this.openComposer === 'function') this.openComposer({ editPost: post });
         else if (typeof this.publishPost === 'function') this.publishPost({ editPost: post });
-        else this.setData({ composerOpen: true, composerEdit: post, composerEditOwnerId: user._id });
+        else this.setData({ composerOpen: true, composerEdit: post, composerEditOwnerId: user._id, composerMedia: null });
         return;
       }
       if (choice === 'pin' && canManagePin) {

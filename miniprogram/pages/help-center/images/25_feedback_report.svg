@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_feedback_report" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8A5B"/>
+      <stop offset="100%" stop-color="#FF4769"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_feedback_report)"/>
+
+  <!-- Rounded feedback square frame (open at top-right for pencil) -->
+  <path d="M35.5 16.5 L21.0 16.5 C17.7 16.5 15.0 19.2 15.0 22.5 L15.0 43.0 C15.0 46.3 17.7 49.0 21.0 49.0 L41.5 49.0 C44.8 49.0 47.5 46.3 47.5 43.0 L47.5 28.5" fill="none" stroke="#FFFFFF" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bold diagonal pencil -->
+  <path fill="#FFFFFF" d="
+    M45.0 14.3 C46.1 13.2 47.9 13.2 49.0 14.3 L50.7 16.0 C51.8 17.1 51.8 18.9 50.7 20.0
+    L34.2 36.5 L26.6 38.4 L28.5 30.8 Z
+  "/>
+</svg>

@@ -36,7 +36,7 @@ const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...
 
 Component({
   options: { multipleSlots: true },
-  properties: { postId: String, viewer: Object, embedded: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean },
+  properties: { postId: String, viewer: Object, embedded: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean, largeTopCorners: Boolean },
   observers: { topOffset() { if (this._sheetStops && this.data.embedded) this.measureSheet(); },
     focusReplyId() { if (this._roots) this.locateReply(); },
     'commentsDisabled, commentsClosed, newsComments': function () { if (this.commentsAreClosed()) this.closeEmoji(); },

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- 主体海洋蓝渐变 -->
+    <linearGradient id="bgBlueSec" x1="20" y1="14" x2="94" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#58CBFF"/>
+      <stop offset="55%" stop-color="#279DFF"/>
+      <stop offset="100%" stop-color="#147BFF"/>
+    </linearGradient>
+    <!-- 盾牌顶部高光 -->
+    <linearGradient id="topGlowBlueSec" x1="26" y1="18" x2="66" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 前景磨砂玻璃小盾牌渐变 -->
+    <linearGradient id="glassBlueSec" x1="66" y1="60" x2="112" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6F7FF" stop-opacity="0.93"/>
+      <stop offset="52%" stop-color="#9BE0FF" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#62C4FF" stop-opacity="0.72"/>
+    </linearGradient>
+    <!-- 磨砂玻璃边缘描边 -->
+    <linearGradient id="glassBorderBlueSec" x1="66" y1="60" x2="112" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="55%" stop-color="#C8EEFF" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#55BFFF" stop-opacity="0.65"/>
+    </linearGradient>
+    <!-- 玻璃内光泽 -->
+    <linearGradient id="glassSheenBlueSec" x1="70" y1="64" x2="96" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 前景投影 -->
+    <filter id="glassShadowBlueSec" x="50" y="48" width="76" height="76" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="-2" dy="4" stdDeviation="4.5" flood-color="#0C52B5" flood-opacity="0.26"/>
+    </filter>
+  </defs>
+
+  <!-- 底层：圆润蓝色安全盾牌 -->
+  <path d="M54 16 C67 16 83 21.5 88 25.2 C90.8 27.3 92 30.2 92 34 L92 59.5 C92 81.8 73.2 97.6 58.2 104.2 C55.5 105.4 52.5 105.4 49.8 104.2 C34.8 97.6 16 81.8 16 59.5 L16 34 C16 30.2 17.2 27.3 20 25.2 C25 21.5 41 16 54 16 Z"
+        fill="url(#bgBlueSec)"/>
+  <!-- 盾牌上部微高光 -->
+  <path d="M54 20 C65 20 79 24.8 83.5 28 C85.5 29.5 86.5 31.8 86.5 34.5 V48 C72 56 44 58 21.5 52 V34.5 C21.5 31.8 22.5 29.5 24.5 28 C29 24.8 43 20 54 20 Z"
+        fill="url(#topGlowBlueSec)"/>
+
+  <!-- 盾牌内部白色圆润对勾 -->
+  <path d="M38.5 58.5 L49.5 69.5 L70.5 47.5"
+        stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 前景：磨砂玻璃副盾牌（右下角叠层） -->
+  <g filter="url(#glassShadowBlueSec)">
+    <path d="M88 60 C96 60 105.5 63.2 108.5 65.5 C110.2 66.8 111 68.7 111 71 L111 85.5 C111 98.5 99.8 107.6 90.6 111.5 C88.9 112.2 87.1 112.2 85.4 111.5 C76.2 107.6 65 98.5 65 85.5 L65 71 C65 68.7 65.8 66.8 67.5 65.5 C70.5 63.2 80 60 88 60 Z"
+          fill="url(#glassBlueSec)" stroke="url(#glassBorderBlueSec)" stroke-width="2"/>
+    <!-- 玻璃斜向高光 -->
+    <path d="M70 70.5 C74 68 81.5 65.5 88 65.5 C93.5 65.5 99 67.2 103 69 C96 78 82 86 70 88 Z"
+          fill="url(#glassSheenBlueSec)"/>
+  </g>
+</svg>

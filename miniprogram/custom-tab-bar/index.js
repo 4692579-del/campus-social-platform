@@ -21,6 +21,7 @@ Component({
     authBlocked: false,
     commentsOpen: false,
     composerOpen: false,
+    sheetCoversDock: false,
     menuOpen: false,
     menuInstant: false,
     compact: false,
@@ -725,7 +726,7 @@ Component({
       this.stopLensFrames();
       const values = {
         compact: false, dockScrollMotion: wasCompact, authBlocked: false, commentsOpen: false,
-        composerOpen: false, menuOpen: false, menuInstant: true,
+        composerOpen: false, sheetCoversDock: false, menuOpen: false, menuInstant: true,
       };
       if (optical) {
         this.stopIndicator(false);

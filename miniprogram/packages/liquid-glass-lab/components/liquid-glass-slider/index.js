@@ -1,4 +1,4 @@
-const { patchState } = require('../../utils/tab-page-layout');
+const { patchState } = require('../../../../utils/tab-page-layout');
 const { SLIDER_GLASS_DEFAULTS } = require('./slider-settings');
 const { createSliderWebgl } = require('./slider-renderer');
 const {
@@ -319,7 +319,7 @@ Component({
       this._lensRevision = (this._lensRevision || 0) + 1;
       if (this._pageVisible !== false) this.startLensFrames();
     },
-    // ── 页面交互桥接方法（由 pages/liquid-glass/index.js 调用） ──
+    // ── 页面交互桥接方法 ──
     onPressStart({ position, targetPosition, grabbedThumb } = {}) {
       if (this._detached) return;
       this.clearPressTimer();

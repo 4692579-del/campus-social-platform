@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_playback_settings" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF66A8"/>
+      <stop offset="100%" stop-color="#F02E78"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_playback_settings)"/>
+
+  <!-- Rounded video frame with bold play triangle cutout (evenodd) -->
+  <path fill="#FFFFFF" fill-rule="evenodd" d="
+    M18.5 17.5 L45.5 17.5 C49.1 17.5 52 20.4 52 24 L52 40 C52 43.6 49.1 46.5 45.5 46.5 L18.5 46.5 C14.9 46.5 12 43.6 12 40 L12 24 C12 20.4 14.9 17.5 18.5 17.5 Z
+    M27.2 25.1 C27.2 24.0 28.4 23.3 29.4 23.9 L40.6 30.8 C41.5 31.3 41.5 32.7 40.6 33.2 L29.4 40.1 C28.4 40.7 27.2 40.0 27.2 38.9 Z
+  "/>
+</svg>

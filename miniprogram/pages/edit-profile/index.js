@@ -199,7 +199,7 @@ Page({
         profile.coverFileID = cover;
       }
     }
-    publishQueue.enqueueProfileSave({
+    const job = publishQueue.enqueueProfileSave({
       userId: this.data.user._id,
       sessionVersion: userService.getSessionVersion(),
       profile,
@@ -208,6 +208,7 @@ Page({
       tempCoverPath,
       coverExt,
     });
+    if (job === '') { wx.showToast({ title: '有内容正在发布，请稍后再试', icon: 'none' }); return; }
     wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
   },
   cancel() {

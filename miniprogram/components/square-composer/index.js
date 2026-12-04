@@ -3,7 +3,9 @@ const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
 const { token } = require('../../utils/post-view');
 const media = require('../../services/post-images');
+const drafts = require('../../services/post-drafts');
 const { declarations, declarationKey } = require('../../utils/content-declaration');
+const { publishedMediaType } = require('../../utils/post-media');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 const publishQueue = require('../../services/publish-queue');
@@ -13,7 +15,7 @@ const KEYBOARD_MOTION_MS = 250;
 const KEYBOARD_RESIZE_GRACE_MS = 400;
 
 Component({
-  properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String },
+  properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
   data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
     viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 92, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
@@ -55,7 +57,7 @@ Component({
       if ((current && current._id) !== (this.data.user && this.data.user._id)) {
         if (!current && this.data.panel) this.finishPanelClose();
         this._quoteSequence = (this._quoteSequence || 0) + 1;
-        if (!current) { this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
+        if (!current) { this._activeDraft = null; this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
         else { this.cancelOptimization(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this.setData({ editorReady: false, user: null, content: '', images: [], declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
@@ -104,6 +106,7 @@ Component({
         if (this.data.panel) this.finishPanelClose();
         this.closeEmoji(); this._editorSelection = null;
         this._quoteSequence = (this._quoteSequence || 0) + 1;
+        this._activeDraft = null;
         this._savedQuoteId = '';
         this.setData({ editorReady: false, editingPostId: '', quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' });
         this.cancelOptimization(); this._optimizedOriginal = null;
@@ -148,13 +151,13 @@ Component({
         this.setContent(editContent);
         return;
       }
-      try {
-        const draft = wx.getStorageSync(`square.draft.${user._id}`);
-        if (draft && typeof draft.content === 'string') {
-          const owned = fileID => typeof fileID === 'string' && fileID.startsWith('cloud://') && fileID.includes(`/square-uploads/${user._id}/`);
-          const images = Array.isArray(draft.images) ? draft.images.filter(image => image && owned(image.fileID)).slice(0, 9)
-            .map(image => ({ key: image.key || token(), path: '', fileID: image.fileID, type: image.type || 'jpg',
-              ...(image.type === 'mp4' && owned(image.poster?.fileID) ? { poster: { fileID: image.poster.fileID } } : {}) })) : [];
+      if (!this._initialDraftUsed && this.data.draftId && this.data.draftOwnerId === user._id) {
+        this._initialDraftUsed = true;
+        try {
+          const draft = drafts.get(user._id, this.data.draftId);
+          if (!draft) throw new Error('草稿已不存在');
+          const images = draft.images.map(image => ({ ...image, path: '' }));
+          this._activeDraft = { id: draft.id, revision: draft.revision };
           this._savedImages = images.map(image => image.fileID);
           this._knownUploads = new Set(images.flatMap(image => [image.fileID, ...(image.poster ? [image.poster.fileID] : [])]));
           this._savedDeclaration = declarationKey(draft.declaration);
@@ -163,8 +166,19 @@ Component({
           this._savedContent = draft.content;
           this._requestId = draft.requestId || token();
           this.setContent(draft.content);
-        }
-      } catch (error) { /* 无草稿时直接开始输入。 */ }
+        } catch (error) { this.setData({ error: '草稿读取失败，请返回后重试' }); }
+      }
+      const initialMedia = this.data.initialMedia;
+      if (!this._initialMediaUsed && initialMedia?.ownerId === user._id && initialMedia.sessionVersion === users.getSessionVersion() && Array.isArray(initialMedia.items)) {
+        this._initialMediaUsed = true;
+        const images = initialMedia.items.map(item => {
+          const key = token(), posterType = publishedMediaType(item.poster);
+          return { key, sourceFileID: item.fileID, fileID: '', type: publishedMediaType(item.fileID),
+            ...(item.type === 'video' && posterType && posterType !== 'mp4' ? { poster: { key: `${key}-poster`, sourceFileID: item.poster, type: posterType } } : {}) };
+        });
+        this.setData({ images });
+        this.setContent(this.data.content);
+      }
       let id = this._savedQuoteId, preview;
       if (!this._initialQuoteUsed && this.data.quoteOwnerId === user._id && /^p_[a-f0-9]{40}$/.test(this.data.initialQuote?._id || '')) {
         this._initialQuoteUsed = true; preview = this.data.initialQuote; id = preview._id;
@@ -227,7 +241,7 @@ Component({
       if (changed) { this._editRevision = (this._editRevision || 0) + 1; this._optimizedOriginal = null; this._editorSelection = selectionOf(content, { cursor }); }
       const count = Array.from(content).length;
       const remainingCount = Math.max(0, 150 - count);
-      const canOptimize = Boolean(content.trim() || this.data.images.some(image => image.type !== 'mp4' && !image.existing)) && count <= 150;
+      const canOptimize = Boolean(content.trim() || this.data.images.some(image => image.type !== 'mp4' && !image.existing && !image.sourceFileID)) && count <= 150;
       this.setData({ content, ...(cursor !== this.data.editorCursor ? { editorCursor: cursor } : {}), count, remainingCount, countWarning: remainingCount <= 20,
         ...(!canOptimize ? { optimizeHelpVisible: false } : {}),
         canOptimize, ...this.noticeState(canOptimize), ...(changed ? { canUndoOptimization: false, optimizeError: '' } : {}),
@@ -307,7 +321,7 @@ Component({
       try {
         let result, failure;
         try {
-          const images = this.data.images.some(image => image.type !== 'mp4' && !image.existing) ? await this.uploadSelectedImages(true) : [];
+          const images = this.data.images.some(image => image.type !== 'mp4' && !image.existing && !image.sourceFileID) ? await this.uploadSelectedImages(true) : [];
           if (!current() || revision !== this._editRevision) return;
           result = await square.optimizeContent(original, images);
         } catch (error) { failure = error; }
@@ -350,17 +364,19 @@ Component({
     },
     saveDraft() {
       const user = users.getCachedUser();
-      if (!user || !this.data.user || user._id !== this.data.user._id) return false;
+      if (!user || user._id !== this.data.user?._id || user._id !== this._editorOwnerId) return false;
+      const { content, declaration, images, quotePostId } = this.data;
       try {
-        const key = `square.draft.${user._id}`;
-        if (this.data.content.trim() || this.data.images.length || this.data.quotePostId) wx.setStorageSync(key, { content: this.data.content, declaration: this.data.declaration, requestId: this._requestId || (this._requestId = token()), ...(this.data.quotePostId ? { quotePostId: this.data.quotePostId } : {}),
-          ...(this.data.images.length ? { images: this.data.images.map(image => ({ key: image.key, fileID: image.fileID, type: image.type,
-            ...(image.poster?.fileID ? { poster: { fileID: image.poster.fileID } } : {}) })) } : {}) });
-        else wx.removeStorageSync(key);
-        this._savedContent = this.data.content;
-        this._savedImages = this.data.images.map(image => image.fileID);
-        this._savedDeclaration = this.data.declaration;
-        this._savedQuoteId = this.data.quotePostId;
+        const saved = drafts.save(user._id, this._activeDraft?.id, this._activeDraft?.revision, {
+          content, declaration, images, quotePostId, requestId: this._requestId || (this._requestId = token()),
+        });
+        if (!saved) return false;
+        this._activeDraft = { id: saved.id, revision: saved.revision };
+        this._savedContent = content;
+        this._savedImages = images.map(image => image.fileID);
+        this._savedDeclaration = declaration;
+        this._savedQuoteId = quotePostId;
+        this.discardUnusedUploads(user._id);
         return true;
       } catch (error) { return false; }
     },
@@ -414,11 +430,11 @@ Component({
     },
     async previewSelectedImage(event) {
       const index = Number(event.currentTarget.dataset.index);
-      const files = this.data.images.map(image => image.fileID || image.path), current = files[index];
+      const files = this.data.images.map(image => image.sourceFileID || image.fileID || image.path), current = files[index];
       if (!current) return;
       try {
         if (this.data.images.some(image => image.type === 'mp4')) {
-          await media.previewMedia(this.data.images.map((item, at) => ({ fileID: files[at], type: item.type === 'mp4' ? 'video' : 'image', poster: item.poster?.fileID || item.poster?.path })), index);
+          await media.previewMedia(this.data.images.map((item, at) => ({ fileID: files[at], type: item.type === 'mp4' ? 'video' : 'image', poster: item.poster?.sourceFileID || item.poster?.fileID || item.poster?.path })), index);
         } else await media.previewImages(files, current);
       }
       catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') wx.showToast({ title: error.message || '媒体预览失败', icon: 'none' }); }
@@ -432,7 +448,7 @@ Component({
     },
     uploadSelectedImages(imagesOnly = false) {
       const version = users.getSessionVersion();
-      const images = this.data.images.filter(image => !imagesOnly || (image.type !== 'mp4' && !image.existing));
+      const images = this.data.images.filter(image => !imagesOnly || (image.type !== 'mp4' && !image.existing && !image.sourceFileID));
       const allFiles = images.flatMap(image => [
         { ...image, ownerKey: image.key },
         ...(image.poster && !imagesOnly ? [{ ...image.poster, ownerKey: image.key, isPoster: true }] : []),
@@ -450,7 +466,8 @@ Component({
       const finalize = ids => allFiles.some(file => file.isPoster) ? ids.filter((fileID, index) => !allFiles[index].isPoster) : ids;
       if (!toUpload.length) return Promise.resolve(finalize(resolved));
       this.setData({ uploadDone: 0, uploadTotal: toUpload.length });
-      const uploaded = media.uploadImages(toUpload, (index, fileID) => {
+      const upload = imagesOnly ? media.uploadImages : media.uploadPostMedia;
+      const uploaded = upload(toUpload, (index, fileID) => {
         if (this._unloaded || version !== users.getSessionVersion()) return;
         this._knownUploads = this._knownUploads || new Set(); this._knownUploads.add(fileID);
         // 上传期间允许继续编辑或删除图片，迟到结果不能写到已换位的下一张图。
@@ -609,8 +626,7 @@ Component({
       this.cancelOptimization();
       this.closeEmoji();
       const editingId = this.data.editingPostId;
-      this._published = true;
-      publishQueue.enqueuePostPublish({
+      const job = publishQueue.enqueuePostPublish({
         userId: user._id,
         sessionVersion: version,
         editingId,
@@ -619,26 +635,38 @@ Component({
         images: this.data.images,
         declaration: this.data.declaration,
         quotePostId: this.data.quotePostId,
+        draftId: this._activeDraft?.id,
+        draftRevision: this._activeDraft?.revision,
         knownUploads: this._knownUploads || [],
       });
+      if (job === '') { wx.showToast({ title: '有内容正在发布，请稍后再试', icon: 'none' }); return; }
+      this._published = true;
       this.finishClose(false, false);
     },
     continueEditing() {
       if (this.busy() || !this.data.exitConfirmVisible) return;
       this.setData({ exitConfirmVisible: false, editorFocused: true, editorFocusRequested: true });
     },
+    discardUnusedUploads(owner) {
+      if (!this._knownUploads?.size) return;
+      const files = [...this._knownUploads];
+      Promise.resolve().then(() => {
+        const uploads = drafts.unusedUploads(owner, files);
+        if (uploads.length) return media.discardUploads(uploads);
+      }).catch(() => {});
+    },
     clearDraft() {
       const user = users.getCachedUser();
       if (!user || !this.data.user || user._id !== this.data.user._id || user._id !== this._editorOwnerId) return true;
       try {
-        if (!this.data.editingPostId) wx.removeStorageSync(`square.draft.${user._id}`);
+        if (!drafts.remove(user._id, this._activeDraft?.id, this._activeDraft?.revision)) throw new Error();
+        this._activeDraft = null;
         this._savedContent = '';
         this._requestId = null;
         this._savedImages = [];
         this._savedDeclaration = 'none';
         this._savedQuoteId = '';
-        const uploads = [...(this._knownUploads || [])];
-        Promise.resolve().then(() => media.discardUploads(uploads)).catch(() => {});
+        this.discardUnusedUploads(user._id);
         return true;
       } catch (error) {
         this.setData({ error: '草稿清除失败，请稍后重试' });

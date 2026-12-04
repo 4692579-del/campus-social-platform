@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_data_storage" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD84D"/>
+      <stop offset="100%" stop-color="#F59F00"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_data_storage)"/>
+
+  <!-- Stacked database cylinders -->
+  <ellipse cx="32" cy="19.5" rx="15.5" ry="5.5" fill="#FFFFFF"/>
+  <path fill="#FFFFFF" d="M16.5 23.2 L16.5 29.5 C16.5 32.5 23.4 35.0 32 35.0 C40.6 35.0 47.5 32.5 47.5 29.5 L47.5 23.2 C44.2 25.6 38.5 26.8 32 26.8 C25.5 26.8 19.8 25.6 16.5 23.2 Z"/>
+  <path fill="#FFFFFF" d="M16.5 33.4 L16.5 39.5 C16.5 42.5 23.4 45.0 32 45.0 C40.6 45.0 47.5 42.5 47.5 39.5 L47.5 33.4 C44.2 35.8 38.5 37.0 32 37.0 C25.5 37.0 19.8 35.8 16.5 33.4 Z"/>
+  <path fill="#FFFFFF" d="M16.5 43.4 L16.5 46.2 C16.5 49.2 23.4 51.5 32 51.5 C40.6 51.5 47.5 49.2 47.5 46.2 L47.5 43.4 C44.2 45.7 38.5 46.9 32 46.9 C25.5 46.9 19.8 45.7 16.5 43.4 Z"/>
+</svg>

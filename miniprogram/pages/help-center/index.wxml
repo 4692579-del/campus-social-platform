@@ -1,46 +1,269 @@
-<navigation-header theme="settings" title="{{entryTitle || '帮助中心'}}" bind:back="back" />
-<view class="settings-layout" wx:if="{{entryTitle}}">
-  <view class="settings-group">
-    <view class="settings-entry"><text class="settings-entry-title">功能待开放</text></view>
+<import src="../../templates/xiaocui-icon.wxml" />
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+
+<view class="hc-page">
+  <!-- 顶部柔和空间氛围光（自然铺满首屏，无生硬色块边框） -->
+  <view class="hc-ambient" aria-hidden="true">
+    <!-- 多层雾团：不同周期缓慢漂移、聚散与明暗呼吸，叠加出不重复的流动雾感 -->
+    <view class="hc-fog hc-fog-deep"></view>
+    <view class="hc-fog hc-fog-indigo"></view>
+    <view class="hc-fog hc-fog-bank"></view>
+    <view class="hc-fog hc-fog-cyan"></view>
+    <view class="hc-fog hc-fog-veil"></view>
+    <view class="hc-fog hc-fog-shine"></view>
+    <!-- 随风横向流过的雾絮：持续同向漂移，一眼可见流动 -->
+    <view class="hc-fog hc-wisp hc-wisp-1"></view>
+    <view class="hc-fog hc-wisp hc-wisp-2"></view>
+    <view class="hc-fog hc-wisp hc-wisp-3"></view>
+    <view class="hc-fog hc-wisp hc-wisp-4"></view>
+    <view class="hc-fog hc-wisp hc-wisp-5"></view>
+  </view>
+
+  <!-- 固定自适应毛玻璃顶栏：严格复用公共 Liquid Glass 返回键 -->
+  <view class="hc-nav {{navFrosted ? 'is-frosted' : ''}}" style="height: {{navHeight}}px;">
+    <view class="hc-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <navigation-back class="navigation-back-anchor" bind:back="back" />
+      <text class="hc-nav-title {{navFrosted ? 'is-visible' : ''}}">帮助中心</text>
+    </view>
+  </view>
+  <view style="height: {{navHeight}}px;" aria-hidden="true"></view>
+
+  <view class="hc-body">
+    <!-- 1. 居中式小萃主场：开放光晕 + 个性化问候 + 对话式引导气泡 -->
+    <view class="hc-stage">
+      <view class="hc-orb-wrap" aria-hidden="true">
+        <view class="hc-orb-ring hc-orb-ring-outer"></view>
+        <view class="hc-orb-ring hc-orb-ring-inner"></view>
+        <view class="hc-orb-core">
+          <template is="xiaocui-icon" />
+        </view>
+      </view>
+
+      <text wx:if="{{user && user.nickname}}" class="hc-greeting-sub">Hi，{{user.nickname}}</text>
+      <text wx:else class="hc-greeting-sub">小萃智能支持</text>
+      <text class="hc-greeting-title">有什么可以帮到你？</text>
+
+      <!-- 3 条立体景深预设问题轮播：中间原大小聚焦，上下微缩，自动平滑向上翻动 -->
+      <view
+        class="hc-starter-wheel"
+        bindtouchstart="onPromptTouchStart"
+        catchtouchmove="onPromptTouchMove"
+        bindtouchend="onPromptTouchEnd"
+        bindtouchcancel="onPromptTouchCancel"
+      >
+        <view
+          wx:for="{{starterPrompts}}"
+          wx:key="id"
+          class="hc-starter-slot is-{{item.slot}}"
+          data-text="{{item.text}}"
+          bindtap="onTapStarterPrompt"
+          hover-class="hc-starter-pressed"
+          hover-stay-time="70"
+          aria-role="button"
+          aria-hidden="{{item.slot === 'exit' || item.slot === 'enter' || item.slot === 'parked'}}"
+        >
+          <view class="hc-starter-pill">
+            <image class="hc-starter-spark" src="/images/interface/xiaocui-spark.svg" mode="aspectFit" aria-hidden="true" />
+            <text class="hc-starter-text">{{item.text}}</text>
+            <image class="hc-starter-arrow" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="hc-section hc-shortcuts" aria-label="帮助入口">
+      <button
+        wx:for="{{helpShortcuts}}"
+        wx:key="icon"
+        class="hc-shortcut"
+        data-id="{{item.guideId}}"
+        bindtap="onOpenGuide"
+        disabled="{{!item.guideId}}"
+        hover-class="hc-shortcut-pressed"
+      >
+        <image class="hc-shortcut-icon" src="./images/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" />
+        <text class="hc-shortcut-label">{{item.label}}</text>
+      </button>
+    </view>
+
+
+    <!-- 5. 原生下划线标签「猜你想问」 -->
+    <view class="hc-section">
+      <view class="hc-section-head">
+        <text class="hc-section-title">猜你想问</text>
+      </view>
+
+      <view class="hc-faq-panel">
+        <scroll-view class="hc-faq-tabs-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+          <view class="hc-faq-tabs">
+            <view
+              wx:for="{{faqTabs}}"
+              wx:key="id"
+              class="hc-faq-tab {{activeFaqTab === item.id ? 'is-active' : ''}}"
+              data-id="{{item.id}}"
+              bindtap="onSelectFaqTab"
+              aria-role="tab"
+              aria-selected="{{activeFaqTab === item.id}}"
+            >
+              <text class="hc-faq-tab-label">{{item.label}}</text>
+            </view>
+            <view
+              wx:if="{{faqIndicatorWidth > 0}}"
+              class="hc-faq-tab-indicator {{faqIndicatorReady ? 'is-animated' : ''}}"
+              style="width: {{faqIndicatorWidth}}px; transform: translate3d({{faqIndicatorLeft}}px, 0, 0);"
+              aria-hidden="true"
+            ></view>
+          </view>
+        </scroll-view>
+
+        <view class="hc-faq-list {{faqSwitching ? 'is-switching' : ''}}">
+          <view
+            wx:for="{{visibleFaqs}}"
+            wx:key="id"
+            class="hc-faq-item {{expandedFaqId === item.id ? 'is-expanded' : ''}}"
+          >
+            <view
+              class="hc-faq-trigger"
+              data-id="{{item.id}}"
+              bindtap="onToggleFaq"
+              hover-class="hc-faq-pressed"
+              hover-start-time="0"
+              hover-stay-time="90"
+              aria-role="button"
+              aria-expanded="{{expandedFaqId === item.id}}"
+            >
+              <text class="hc-faq-q">{{item.question}}</text>
+              <image
+                class="hc-faq-chevron {{expandedFaqId === item.id ? 'is-expanded' : ''}}"
+                src="/images/interface/chevron-down-muted.svg"
+                mode="aspectFit"
+                aria-hidden="true"
+              />
+            </view>
+            <view class="hc-faq-collapse {{expandedFaqId === item.id ? 'is-expanded' : ''}}" aria-hidden="{{expandedFaqId !== item.id}}">
+              <view class="hc-faq-collapse-inner">
+                <view class="hc-faq-a-box">
+                  <text class="hc-faq-a">{{item.answer}}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 6. 极简人工协助入口与克制脚注 -->
+    <view class="hc-section">
+      <view class="hc-section-head">
+        <text class="hc-section-title">更多协助</text>
+      </view>
+      <view class="hc-assist-card">
+        <view
+          class="hc-assist-row"
+          data-label="在线客服"
+          bindtap="onComingSoon"
+          hover-class="hc-assist-pressed"
+          aria-role="button"
+        >
+          <image class="hc-assist-svg" src="./images/24_online_support.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="hc-assist-title">联系在线客服</text>
+          <image class="hc-assist-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+
+        <view
+          class="hc-assist-row"
+          data-label="意见反馈与问题报告"
+          bindtap="onComingSoon"
+          hover-class="hc-assist-pressed"
+          aria-role="button"
+        >
+          <image class="hc-assist-svg" src="./images/25_feedback_report.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="hc-assist-title">意见反馈与问题报告</text>
+          <image class="hc-assist-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+      </view>
+
+      <view class="hc-footnote">
+        <text>支持邮箱 CuiSocial@gmail.com · Cui（萃）</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 7. Cui 标志性底部悬浮 Liquid Glass「问问小萃」提问胶囊（单手拇指区随时触达） -->
+  <view
+    class="hc-dock-layer {{keyboardHeight > 0 ? 'has-keyboard' : ''}}"
+    style="transform: translate3d(0, -{{keyboardHeight}}px, 0); transition-duration: {{motionMs}}ms;"
+  >
+    <view class="hc-dock-pill nav-glass" style="{{glassStyle}} {{labBackdropStyle}}">
+      <template is="dock-glass-surface" data="{{rim: true}}" />
+      <view class="hc-dock-inner">
+        <view class="hc-dock-mascot" aria-hidden="true">
+          <template is="xiaocui-icon" />
+        </view>
+        <input
+          class="hc-dock-input"
+          value="{{promptInput}}"
+          placeholder="问问小萃，例如“如何认证学校”"
+          placeholder-class="hc-dock-placeholder"
+          maxlength="80"
+          confirm-type="send"
+          adjust-position="{{false}}"
+          bindinput="onPromptInput"
+          bindfocus="onDockFocus"
+          bindblur="onDockBlur"
+          bindconfirm="onSubmitPrompt"
+          bindkeyboardheightchange="onDockKeyboardHeightChange"
+        />
+        <view
+          class="hc-dock-clear {{promptInput ? 'is-visible' : ''}}"
+          catchtap="clearPrompt"
+          hover-class="hc-tap-fade"
+          hover-start-time="0"
+          hover-stay-time="80"
+          aria-role="button"
+          aria-label="清空输入"
+          aria-hidden="{{!promptInput}}"
+        >
+          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+        <button
+          class="hc-dock-send {{promptInput ? 'is-active' : ''}}"
+          catchtap="onSubmitPrompt"
+          hover-class="hc-dock-send-pressed"
+          aria-label="向小萃提问"
+        >
+          <image src="/images/interface/arrow-up-white.svg" mode="aspectFit" aria-hidden="true" />
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 精选指南原地半屏阅读弹层（平滑滑入与淡出） -->
+  <view
+    wx:if="{{activeGuide}}"
+    class="hc-sheet-layer {{guideSheetOpen ? 'is-open' : ''}}"
+    bindtap="closeGuide"
+    catchtouchmove="stopPropagation"
+    aria-role="dialog"
+    aria-modal="true"
+  >
+    <view class="hc-sheet-backdrop"></view>
+    <view class="hc-sheet-panel" catchtap="stopPropagation">
+      <view class="hc-sheet-head">
+        <text class="hc-sheet-kicker is-{{activeGuide.tone}}">{{activeGuide.kicker}}</text>
+        <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南">
+          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+      </view>
+      <text class="hc-sheet-title">{{activeGuide.title}}</text>
+      <text class="hc-sheet-summary">{{activeGuide.summary}}</text>
+      <view class="hc-sheet-steps">
+        <view wx:for="{{activeGuide.steps}}" wx:key="*this" class="hc-sheet-step">
+          <view class="hc-sheet-step-num">{{index + 1}}</view>
+          <text class="hc-sheet-step-text">{{item}}</text>
+        </view>
+      </view>
+      <button class="hc-sheet-done" bindtap="closeGuide" hover-class="hc-tap-fade">我知道了</button>
+    </view>
   </view>
 </view>
-<block wx:else>
-  <view class="settings-layout help-center-list has-bottom-search">
-    <block wx:if="{{searchKeyword}}">
-      <view wx:if="{{searchResults.length}}" class="settings-group">
-        <navigator
-          class="settings-entry settings-entry-with-icon"
-          wx:for="{{searchResults}}"
-          wx:key="id"
-          url="/pages/help-center/index?id={{item.id}}"
-          hover-class="settings-entry-pressed"
-        >
-          <image class="settings-icon settings-entry-icon" src="/images/help-center/{{item.id}}.svg" mode="aspectFit" aria-hidden="true" />
-          <view class="settings-entry-main">
-            <text class="settings-entry-title">{{item.title}}</text>
-            <text wx:if="{{item.groupTitle}}" class="settings-description">{{item.groupTitle}}</text>
-          </view>
-          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
-        </navigator>
-      </view>
-      <view wx:else class="settings-search-empty">未找到与“{{searchKeyword}}”相关的帮助</view>
-    </block>
-    <block wx:else>
-      <view class="settings-section settings-group" wx:for="{{groups}}" wx:key="title" wx:for-item="group" aria-label="{{group.title}}">
-        <navigator class="settings-entry settings-entry-with-icon" wx:for="{{group.items}}" wx:key="id"
-          url="/pages/help-center/index?id={{item.id}}" hover-class="settings-entry-pressed">
-          <image class="settings-icon settings-entry-icon" src="/images/help-center/{{item.id}}.svg" mode="aspectFit" aria-hidden="true" />
-          <text class="settings-entry-title">{{item.title}}</text>
-          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
-        </navigator>
-      </view>
-    </block>
-  </view>
-  <bottom-glass-search
-    value="{{searchQuery}}"
-    placeholder="搜索帮助"
-    bind:input="onSearchInput"
-    bind:confirm="onSearchConfirm"
-    bind:clear="clearSearch"
-  />
-</block>

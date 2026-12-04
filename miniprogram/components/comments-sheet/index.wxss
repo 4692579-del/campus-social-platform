@@ -1,10 +1,12 @@
 @import "../../styles/avatar.wxss";
 @import "../../styles/xiaocui-icon.wxss";
 @import "../../styles/emoji-picker.wxss";
+@import "../../styles/bottom-sheet-corners.wxss";
 :host { display: block; }
 .comments-layer { position: fixed; z-index: 2400; top: 0; right: 0; left: 0; color: #171b20; --keyboard-motion-ease: cubic-bezier(.25, .1, .25, 1); }
 .comments-mask { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 37, .35); animation: comments-fade .18s ease-out; }
-.comments-panel { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; border-radius: 28rpx 28rpx 0 0; overflow: hidden; animation: comments-rise .22s ease-out; transition: top var(--keyboard-motion-duration) var(--keyboard-motion-ease), bottom var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
+.comments-panel { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; overflow: hidden; animation: comments-rise .22s ease-out; transition: top var(--keyboard-motion-duration) var(--keyboard-motion-ease), bottom var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
+.comments-panel:not(.sheet-large-top-corners):not(.is-embedded) { border-radius: 28rpx 28rpx 0 0; }
 .comments-panel.is-dragging { transition: none; }
 .comments-layer.is-closing .comments-panel { animation: comments-slide-out 280ms cubic-bezier(.45, .05, .65, 1) both; transition: none; pointer-events: none; }
 .comments-layer.is-closing .comments-mask { animation: comments-fade-out 280ms ease-out both; }

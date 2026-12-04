@@ -6,7 +6,7 @@ const {
   makeHermiteTrack,
   createLensLift: createBaseLensLift,
   createLensReflection: createBaseLensReflection,
-} = require('../../utils/liquid-glass-lens');
+} = require('../../../../utils/liquid-glass-lens');
 
 const PRESS_RISE_MS = 240;
 const PRESS_RELEASE_MS = 320;

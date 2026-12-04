@@ -9,6 +9,58 @@ async function setup(options = {}) {
   assert.equal(source.success, true, source.message);
   return { f, alice, bob, source: source.square.post, send };
 }
+test('仅转发自动声明并展示原帖正文和媒体，真实记录只进入转发分类', async () => {
+  const { f, alice, source, send, bob } = await setup();
+  const image = `cloud://test.bucket/square-media/${bob._id}/${source._id}/photo.jpg`;
+  const video = { type: 'video', fileID: `cloud://test.bucket/square-media/${bob._id}/${source._id}/video.mp4`, width: 1280, height: 720 };
+  Object.assign(f.squarePosts.get(source._id), { images: [image], media: [{ type: 'image', fileID: image }, video], imageSources: ['private'] });
+  const submit = () => send('', '', 'repost-source-00000001', { repostPostId: source._id });
+  const response = await submit();
+  assert.equal(response.success, true, response.message);
+  const repost = response.square.post;
+  assert.equal(repost.declaration, 'repost');
+  assert.equal(repost.content, source.content);
+  assert.deepEqual(repost.media, [{ type: 'image', fileID: image }, video]);
+  assert.equal(repost.repostPostId, source._id);
+  assert.equal(repost.quotePostId, undefined);
+  assert.equal(repost.repostAuthorAccountId, bob.accountId);
+  assert.ok(!JSON.stringify(response).includes('private'));
+  assert.equal((await submit()).square.post._id, repost._id);
+  assert.equal(f.squarePosts.size, 2);
+  assert.equal(f.squarePosts.get(repost._id).content, '');
+  assert.deepEqual(f.squarePosts.get(repost._id).images, []);
+  assert.equal(f.squarePosts.get(source._id).quoteCount, 0);
+  for (const postType of ['posts', 'quotes', 'reposts']) {
+    const result = await f.handle({ action: 'listSquarePosts', mine: true, postType }, f.alice);
+    assert.equal(result.success, true, result.message);
+    assert.deepEqual(result.square.items.map(row => row._id), postType === 'reposts' ? [repost._id] : []);
+  }
+  const visitor = await f.handle({ action: 'listSquarePosts', profileAccountId: alice.accountId, postType: 'reposts' }, f.bob);
+  assert.deepEqual(visitor.square.items.map(row => row._id), [repost._id]);
+  assert.deepEqual((await f.handle({ action: 'listSquareAlbum' }, f.alice)).square.items, []);
+
+  const forwardedAgain = await send('', '', 'repost-again-000000001', { repostPostId: repost._id }, f.bob);
+  assert.equal(forwardedAgain.square.post.repostPostId, source._id);
+  assert.equal((await f.handle({ action: 'editSquarePost', post: { postId: repost._id, content: '改写' } }, f.alice)).code, 'INVALID_POST');
+  assert.equal((await f.handle({ action: 'setSquareProfilePin', postId: repost._id, active: true }, f.alice)).success, false);
+
+  await f.handle({ action: 'deleteSquarePost', postId: source._id }, f.bob);
+  const unavailable = await f.handle({ action: 'getSquarePost', postId: repost._id }, f.alice);
+  assert.equal(unavailable.square.post.repostUnavailable, true);
+  assert.equal(unavailable.square.post.content, '');
+  assert.deepEqual(unavailable.square.post.images, []);
+  assert.equal((await submit()).square.post._id, repost._id);
+});
+
+test('仅转发拒绝客户端正文和媒体，并在事务里重查来源', async () => {
+  const { f, source, send } = await setup();
+  assert.equal((await send('伪造正文', '', 'repost-unsafe-00000001', { repostPostId: source._id })).code, 'INVALID_POST');
+  assert.equal((await send('', '', 'repost-unsafe-00000002', { repostPostId: source._id, images: [] })).code, 'INVALID_POST');
+  f.hooks.beforeTransaction = tables => { tables.get('square_posts').get(source._id).scope = 'campus'; };
+  assert.equal((await send('', '', 'repost-unsafe-00000003', { repostPostId: source._id })).code, 'REPOST_UNAVAILABLE');
+  assert.equal(f.squarePosts.size, 1);
+});
+
 test('普通未认证账号可仅引用发布；只保存真实ID、云端读取全文与公开图，去重计数原子提交', async () => {
   const { f, source, send, bob } = await setup();
   const image = `cloud://test.bucket/square-media/${bob._id}/${source._id}/0-public.jpg`;

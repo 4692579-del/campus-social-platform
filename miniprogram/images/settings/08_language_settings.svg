@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_language_settings" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C8EFF"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_language_settings)"/>
+
+  <!-- Clean crisp Globe icon -->
+  <circle cx="32" cy="32" r="17.5" fill="none" stroke="#FFFFFF" stroke-width="3.2"/>
+  <ellipse cx="32" cy="32" rx="8.6" ry="17.5" fill="none" stroke="#FFFFFF" stroke-width="2.8"/>
+  <line x1="14.8" y1="32" x2="49.2" y2="32" stroke="#FFFFFF" stroke-width="2.8"/>
+  <path d="M17.2 22.8 C21.8 24.4 26.8 25.2 32 25.2 C37.2 25.2 42.2 24.4 46.8 22.8" fill="none" stroke="#FFFFFF" stroke-width="2.6"/>
+  <path d="M17.2 41.2 C21.8 39.6 26.8 38.8 32 38.8 C37.2 38.8 42.2 39.6 46.8 41.2" fill="none" stroke="#FFFFFF" stroke-width="2.6"/>
+</svg>

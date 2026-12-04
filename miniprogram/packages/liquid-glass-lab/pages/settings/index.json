@@ -4,6 +4,6 @@
   "backgroundColor": "#F2F2F6",
   "usingComponents": {
     "dock-preview": "/custom-tab-bar/index",
-    "liquid-glass-slider": "/components/liquid-glass-slider/index"
+    "liquid-glass-slider": "../../components/liquid-glass-slider/index"
   }
 }

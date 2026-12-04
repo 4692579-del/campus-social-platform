@@ -2,7 +2,7 @@
 function paint(owner) {
   var state = owner.getState();
   var config = state.config;
-  if (!config) return;
+  if (!config || config.frozen) return;
   var positions = state.positions || {};
   var top = Math.max(0, positions[config.active] || 0);
   var gap = Math.max(0, config.header - config.safe);
@@ -29,7 +29,7 @@ function scroll(event, owner) {
   var key = dataset.feed;
   if (key !== 'square' && key !== 'campus' && key !== 'following') return;
   var positions = state.positions || (state.positions = {});
-  positions[key] = event.detail.scrollTop || 0;
+  if (!state.config || !state.config.frozen) positions[key] = event.detail.scrollTop || 0;
   if (state.config && key !== state.config.active) return;
   paint(owner);
   // 沿用已有逻辑层的方向、防回弹与底栏两档切换；不上传标题栏逐帧位移。

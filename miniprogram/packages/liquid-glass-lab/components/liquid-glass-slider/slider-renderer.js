@@ -1,4 +1,4 @@
-const { GLASS_FRAG } = require('../../custom-tab-bar/liquid-glass-shader');
+const { GLASS_FRAG } = require('../../../../custom-tab-bar/liquid-glass-shader');
 const { SLIDER_GLASS_DEFAULTS, SLIDER_STYLE } = require('./slider-settings');
 const {
   rgbGlsl,
@@ -12,7 +12,7 @@ const {
   computeLensOptics,
   applyCommonLensUniforms,
   createWebglHost,
-} = require('../../utils/liquid-glass-lens');
+} = require('../../../../utils/liquid-glass-lens');
 
 const SLIDER_FRAG = GLASS_FRAG
   .replace(/^uniform sampler2D uBg;.*\r?\n/m, '')

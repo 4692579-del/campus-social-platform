@@ -1,7 +1,7 @@
-const { openTab } = require('../../shell/navigation');
-const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../utils/tab-page-layout');
-const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../utils/dock-transparency');
-const { MIN_BLUR, MAX_BLUR, DEFAULT_BLUR, clampBlur, readBlur, saveBlur } = require('../../utils/dock-blur');
+const { openTab } = require('../../../../shell/navigation');
+const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../../../utils/tab-page-layout');
+const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../../../utils/dock-transparency');
+const { MIN_BLUR, MAX_BLUR, DEFAULT_BLUR, clampBlur, readBlur, saveBlur } = require('../../../../utils/dock-blur');
 
 const TRACK_START = 6;
 const TRACK_END = 94;

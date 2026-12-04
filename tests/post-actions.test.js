@@ -29,7 +29,7 @@ function fixture(options = {}) {
   };
   const wx = { showActionSheet: args => sheets.push(args), showModal: args => modals.push(args), showToast: args => toasts.push(args.title),
     navigateBack: () => routes.push('back'), switchTab: args => routes.push(args.url) };
-  const page = { ...loadPostActions(users, square, wx), _visible: true, data: { user: account, posts: [{ ...stored }], ownPosts: [{ ...stored }], feedOffset: 1, postsOffset: 1 },
+  const page = { ...loadPostActions(users, square, wx, undefined, options.publishQueue), _visible: true, data: { user: account, posts: [{ ...stored }], ownPosts: [{ ...stored }], feedOffset: 1, postsOffset: 1 },
     setData(values, callback) { updates.push(values); applyPageData(this.data, values); callback?.(); }, requestLogin() { logins.push(true); } };
   return { page, sheets, modals, toasts, deleted, reports, routes, logins, reactionCalls, updates, listeners,
     emitPost(row) { stored = row; for (const listener of listeners) listener(row); },
@@ -37,14 +37,110 @@ function fixture(options = {}) {
   };
 }
 const event = { detail: { id: post._id, anchor: postMenuAnchor } };
-test('引用图标拉起现有发布面板，游客先登录，实时引用数量只更新对应字段', () => {
-  const f = fixture(); let source;
-  f.page.openComposer = event => { source = event.quotePost; };
-  f.page.quotePost(event); assert.equal(source._id, post._id);
-  const guest = fixture({ guest: true }); guest.page.quotePost(event); assert.equal(guest.logins.length, 1);
+test('普通动态的双箭头打开转发选项，新闻不打开，实时引用数量只更新对应字段', () => {
+  const guest = fixture({ guest: true });
+  guest.page.quotePost(event);
+  assert.equal(guest.page.data.quoteOptions.closing, false);
+  assert.equal(guest.logins.length, 0);
+  assert.equal(guest.page.data.composerOpen, undefined);
+  const news = fixture({ post: { contentType: 'news' } });
+  news.page.quotePost(event);
+  assert.equal(news.page.data.quoteOptions, undefined);
+
+  const f = fixture();
   f.page.startPostUpdates(); f.emitPost({ ...post, liked: false, likeCount: 0, quoteCount: 2 });
   assert.equal(f.page.data.posts[0].quoteCount, 2); assert.equal(f.page.data.ownPosts[0].quoteCount, 2);
   assert.ok(f.updates.every(update => Object.keys(update).every(key => /quoteCount$/.test(key))));
+});
+
+test('带双箭头的普通动态页面共用一个转发面板，全球新闻没有接入', () => {
+  const readPage = name => fs.readFileSync(path.join(__dirname, '../miniprogram/pages', name), 'utf8');
+  for (const page of ['home/panel', 'profile/index', 'square-detail/index', 'history/index', 'bookmark-folder/index', 'search-results/index']) {
+    const markup = readPage(page + '.wxml');
+    assert.match(markup, /bind:quote="quotePost"/, page);
+    assert.equal(Array.from(markup.matchAll(/<template is="quote-options"/g)).length, 1, page);
+  }
+  assert.doesNotMatch(readPage('global-news/index.wxml'), /bind:quote|quote-options/);
+  const card = fs.readFileSync(path.join(__dirname, '../miniprogram/components/square-post/index.wxml'), 'utf8');
+  assert.match(card, /post.contentType === 'news'.*catchtap="stopEvent".*\/images\/post-actions\/quote.svg/);
+});
+
+test('点选引用带原帖进入现有发布面板，游客走登录，旧会话不能打开编辑器', () => {
+  for (const method of ['openComposer', 'publishPost']) {
+    const { page } = fixture();
+    const launched = [];
+    page[method] = ({ quotePost }) => {
+      assert.equal(page.data.quoteOptions, null);
+      launched.push(quotePost._id);
+    };
+    page.quotePost(event);
+    page.selectQuoteOption();
+    page.selectQuoteOption();
+    assert.deepEqual(launched, [post._id]);
+  }
+
+  const { page } = fixture();
+  page.quotePost(event);
+  page.selectQuoteOption();
+  assert.equal(page.data.composerOpen, true);
+  assert.equal(page.data.composerQuote._id, post._id);
+  assert.equal(page.data.composerQuoteOwnerId, user._id);
+  assert.equal(page.data.posts[0].quoted, undefined);
+
+  const guest = fixture({ guest: true });
+  guest.page.quotePost(event);
+  guest.page.selectQuoteOption();
+  assert.equal(guest.logins.length, 1);
+  assert.equal(guest.page.data.composerOpen, undefined);
+
+  const stale = fixture();
+  stale.page.quotePost(event);
+  stale.switchUser();
+  stale.page.selectQuoteOption();
+  assert.equal(stale.page.data.quoteOptions, null);
+  assert.equal(stale.page.data.composerOpen, undefined);
+});
+
+test('使用影音内容只带入该动态的公开附件，纯文字和失效会话无法打开编辑器', () => {
+  const file = 'cloud://test.bucket/square-media/bob/post/';
+  const source = { media: [{ fileID: file + 'image.png', type: 'image' }, { fileID: file + 'video.mp4', type: 'video', poster: file + 'poster.jpg' }] };
+  for (const method of ['openComposer', 'publishPost', 'fallback']) {
+    const { page } = fixture({ post: source });
+    if (method !== 'fallback') page[method] = ({ mediaImport }) => { page.data.composerMedia = mediaImport; };
+    page.quotePost(event);
+    assert.equal(page.data.quoteOptions.canUseMedia, true);
+    page.selectMediaOption();
+    assert.equal(page.data.quoteOptions, null);
+    assert.equal(page.data.composerMedia.ownerId, user._id);
+    assert.deepEqual(page.data.composerMedia.items.map(item => item.fileID), [file + 'image.png', file + 'video.mp4']);
+    assert.equal(page.data.composerMedia.items[1].poster, file + 'poster.jpg');
+    assert.equal(page.data.composerQuote || null, null);
+  }
+  const plain = fixture();
+  plain.page.quotePost(event);
+  assert.equal(plain.page.data.quoteOptions.canUseMedia, false);
+  plain.page.selectMediaOption();
+  assert.equal(plain.page.data.composerOpen, undefined);
+  const stale = fixture({ post: source });
+  stale.page.quotePost(event);
+  stale.switchUser();
+  stale.page.selectMediaOption();
+  assert.equal(stale.page.data.composerOpen, undefined);
+});
+
+test('仅转发一次点击即加入现有发布队列，跳过编辑器和确认', () => {
+  const submitted = [];
+  const { page, logins, modals } = fixture({ publishQueue: { enqueuePostPublish(job) { submitted.push(job); return 'job'; } } });
+  page.quotePost(event);
+  page.selectRepostOption();
+  page.selectRepostOption();
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].repostPostId, post._id);
+  assert.equal(submitted[0].content, '');
+  assert.equal(page.data.quoteOptions, null);
+  assert.equal(page.data.composerOpen, undefined);
+  assert.equal(logins.length, 0);
+  assert.equal(modals.length, 0);
 });
 
 test('爱心与数量先于云端响应更新，快速取消可立即操作，只更新卡片两个字段', async () => {
@@ -286,9 +382,9 @@ test('未登录管理动态时打开登录，保留删除和举报入口的身�
 
 test('引用蓝色状态只更新对应字段，三类列表同步且未确认操作不改变颜色', () => {
   const f = fixture(); f.page.data.quotePosts = [{ ...post }];
-  f.page.openComposer = () => {};
   f.page.quotePost(event); assert.equal(f.page.data.posts[0].quoted, undefined);
   f.page.startPostUpdates();
+  f.updates.length = 0;
   f.emitPost({ ...post, liked: false, likeCount: 0, quoted: true });
   for (const key of ['posts', 'ownPosts', 'quotePosts']) assert.equal(f.page.data[key][0].quoted, true);
   assert.ok(f.updates.every(update => Object.keys(update).every(key => /\.quoted$/.test(key))));

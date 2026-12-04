@@ -1,0 +1,88 @@
+.quote-options-layer { position: fixed; z-index: 2400; inset: 0; }
+.quote-options-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, .20);
+  animation: quote-options-fade-in 260ms ease both;
+}
+.quote-options-sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 54rpx 54rpx 0 0;
+  animation: quote-options-slide-in 300ms cubic-bezier(.22, .75, .3, 1) backwards;
+}
+.quote-options-body {
+  position: relative;
+  box-sizing: border-box;
+  max-height: calc(100vh - 28rpx);
+  overflow-y: auto;
+  padding: 4rpx 28rpx 28rpx;
+  padding-bottom: max(28rpx, calc(16rpx + env(safe-area-inset-bottom)));
+  color: #171b20;
+}
+.quote-options-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 140rpx;
+  min-width: 0;
+  height: 46rpx;
+  margin: 0 auto;
+  padding: 0;
+  background: transparent;
+}
+.quote-options-grip > view { width: 58rpx; height: 5rpx; border-radius: 999rpx; background: rgba(53, 61, 72, .62); }
+.quote-options-title { margin: 0 0 28rpx; font-size: 32rpx; font-weight: 700; line-height: 1.25; text-align: center; }
+.quote-options-group {
+  overflow: hidden;
+  border-radius: 46rpx;
+  background: #fff;
+}
+.quote-options-group.is-single { border-radius: 999rpx; }
+.quote-options-group + .quote-options-group { margin-top: 20rpx; }
+.quote-options-group .quote-option,
+.quote-options-group .quote-option[disabled] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 89rpx;
+  margin: 0;
+  padding: 12rpx 34rpx 12rpx 30rpx;
+  box-sizing: border-box;
+  border-radius: 0;
+  background: transparent;
+  color: #171b20;
+  opacity: 1;
+  font-size: 28rpx;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.quote-options-group .quote-option.quote-option-pressed { background: #eeeef2; }
+.quote-options-group .quote-option[disabled] { color: #8c929b; }
+.quote-option[disabled] > image { opacity: .45; }
+.quote-options-group .quote-option + .quote-option::before {
+  position: absolute;
+  top: 0;
+  right: 34rpx;
+  left: 30rpx;
+  height: 1px;
+  background: #e7e7e8;
+  content: '';
+}
+.quote-option > image { flex: none; width: 38rpx; height: 38rpx; }
+.quote-options-grip::after, .quote-option::after { border: 0; }
+.quote-options-layer.is-closing .quote-options-backdrop { animation: quote-options-fade-out 220ms ease both; }
+.quote-options-layer.is-closing .quote-options-sheet { animation: quote-options-slide-out 220ms cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes quote-options-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes quote-options-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes quote-options-slide-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes quote-options-slide-out { from { transform: none; } to { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .quote-options-backdrop, .quote-options-sheet { animation-duration: 1ms; }
+  .quote-options-layer.is-closing .quote-options-backdrop,
+  .quote-options-layer.is-closing .quote-options-sheet { animation-duration: 1ms; }
+}

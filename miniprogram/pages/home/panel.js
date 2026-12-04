@@ -42,7 +42,7 @@ require('../../shell/panel')(0, {
     brandBouncing: false, topTargets: { square: '', campus: '', following: '' },
     menuLikeCount: '—', followerCount: '—', followingCount: '—', menuItems, utilityMenuItems,
     activeTab: 'square', activeTabIndex: 0, authorMenu: null, followPreviews: {}, defaultFollowPreview: { followed: false }, followingPreview: { followed: true, phase: 'followed' }, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false, commentPostId: '',
-    authorMenuExpanded: false, postRemoval: null, enteringPostId: '',
+    authorMenuExpanded: false, postRemoval: null, enteringPostId: '', quoteOptions: null,
     storyGroups: [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null,
     storyPublishPulse: 0, storyTargetRect: null,
     posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: false, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
@@ -191,6 +191,10 @@ require('../../shell/panel')(0, {
     if (key === this.data.activeTab) return;
     const activeTabIndex = HOME_TABS.findIndex(tab => tab.key === key);
     if (activeTabIndex < 0) return;
+    if (this.data.quoteOptions) {
+      this.clearQuoteOptions();
+      this.syncNavigation();
+    }
     this.setData({ activeTab: key, activeTabIndex });
   },
   syncNavigation(preparingReturn = false) {
@@ -199,8 +203,10 @@ require('../../shell/panel')(0, {
     const values = {
       menuOpen: this.data.menuOpen, menuInstant: this.data.menuInstant, authBlocked: this.interactionBlocked(),
       commentsOpen: Boolean(this.data.commentPostId), composerOpen: Boolean(this.data.composerOpen || this.data.storyViewerMode),
+      sheetCoversDock: this.sheetCoversDock(),
     };
-    const compact = Boolean(this.data.chromeCompact && !values.menuOpen && !values.commentsOpen && !values.authBlocked);
+    const compact = Boolean(this.data.chromeCompact && !values.menuOpen && !values.commentsOpen &&
+      (!values.authBlocked || this.data.quoteOptions));
     if (typeof bar.syncFromPage === 'function' && !preparingReturn) bar.syncFromPage(0, { ...values, compact });
     else if (typeof bar.syncFromPage === 'function') patchState(bar, { ...values, compact });
     else patchState(bar, bar._switching ? values : { ...values, selected: 0, compact });
@@ -209,10 +215,16 @@ require('../../shell/panel')(0, {
     const tabBar = typeof this.getShellDock === 'function' && this.getShellDock();
     if (tabBar) patchState(tabBar, { menuOpen: open, menuInstant: this.data.menuInstant });
   },
-  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.membershipOpen || this.data.storyViewerMode); },
+  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.membershipOpen || this.data.storyViewerMode || this.data.quoteOptions); },
+  sheetCoversDock() {
+    const { commentPostId, composerOpen, quoteOptions, authChecking, loginSheetOpen, menuOpen, unfollowTarget, membershipOpen, storyViewerMode } = this.data;
+    return !this._unloaded && this._visible !== false && Boolean((commentPostId || composerOpen || quoteOptions) &&
+      !authChecking && !loginSheetOpen && !menuOpen && !unfollowTarget && !membershipOpen && !storyViewerMode);
+  },
   setAuthBlocked(blocked) {
     const bar = typeof this.getShellDock === 'function' && this.getShellDock();
-    if (bar) patchState(bar, { authBlocked: Boolean(blocked), composerOpen: Boolean((this.data.composerOpen || this.data.storyViewerMode) && this._visible !== false && !this._unloaded) });
+    if (bar) patchState(bar, { authBlocked: Boolean(blocked), sheetCoversDock: this.sheetCoversDock(),
+      composerOpen: Boolean((this.data.composerOpen || this.data.storyViewerMode) && this._visible !== false && !this._unloaded) });
   },
   currentView(version) {
     return !this._unloaded && this._visible !== false && version === (this._viewVersion || 0);
@@ -245,7 +257,7 @@ require('../../shell/panel')(0, {
     this._feedOwner = followOwner;
     if (this._followPreviewOwner && this._followPreviewOwner !== followOwner) this.resetFollowAnimations();
     this._followPreviewOwner = followOwner;
-    if (feedOwnerChanged) { this.finishPostRemoval(); this.closeAuthorMenu(); this.closePostPopover(true); }
+    if (feedOwnerChanged) { this.finishPostRemoval(); this.closeAuthorMenu(); this.closePostPopover(true); this.clearQuoteOptions(); }
     const accountChanged = Boolean(previousId && previousId !== (user && user._id));
     const avatarChanged = previousId !== (user && user._id) ||
       (this.data.user && this.data.user.avatarFileID || '') !== (user && user.avatarFileID || '');
@@ -254,7 +266,7 @@ require('../../shell/panel')(0, {
     if (accountChanged) { this.closeComments(); this._followAction = null; }
     patchState(this, { user, identity: describeUser(user), error,
       ...(avatarChanged ? { homeAvatarSource: avatarSource, homeAvatarReady: avatarSource === DEFAULT_AVATAR, avatarFailed: false } : {}),
-      ...(accountChanged ? { menuOpen: false, composerOpen: false, storyGroups: stories.cached() || [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
+      ...(accountChanged ? { menuOpen: false, composerOpen: false, composerMedia: null, storyGroups: stories.cached() || [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
       authChecking: false, loginSheetOpen: user ? false : this.data.loginSheetOpen,
       accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—', followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
@@ -621,16 +633,16 @@ require('../../shell/panel')(0, {
   },
   openComposer(event) {
     if (this.interactionBlocked() || this.data.menuOpen || this.data.commentPostId) return;
-    this.revealHomeChrome();
-    if (!this.data.user) { this.openMenu(); return; }
+    if (!this.data.user) { this.revealHomeChrome(); this.openMenu(); return; }
     this.closeAuthorMenu();
     this.stopHomeRefresh();
     this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
-      composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '' });
+      composerMedia: event?.mediaImport || null, composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '' });
+    this.revealHomeChrome();
     this.syncNavigation();
   },
   closeComposer(event) {
-    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
+    this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' });
     const user = userService.getCachedUser();
     if ((user && user._id) !== (this.data.user && this.data.user._id)) this.applyUser(user);
     if (event.detail.published && !event.detail.edited) {

@@ -46,6 +46,20 @@ test('向上恢复标题栏、回到顶部或打开遮挡面板，都只修改�
   assert.equal(f.styles.at(-1).transform, 'translateY(-0px)');
 });
 
+test('转发选项打开及关闭期间，迟到的滚动事件不移动已经收起的标题栏', () => {
+  const f = fixture(); f.scroll(400); f.sync({ compact: true });
+  const count = f.styles.length;
+  f.sync({ frozen: true });
+  f.scroll(390); f.scroll(20);
+  assert.equal(f.styles.length, count);
+  assert.equal(f.styles.at(-1).transform, 'translateY(-92.5px)');
+  assert.equal(f.forwarded.at(-1).detail.scrollTop, 20);
+  f.sync({ frozen: false });
+  assert.equal(f.styles.length, count);
+  f.sync({ compact: false });
+  assert.equal(f.styles.at(-1).transform, 'translateY(-0px)');
+});
+
 test('列表独立保留位置，隐藏列表的事件不改当前头部，仍转交原方向和防回弹逻辑', () => {
   const f = fixture(); f.scroll(300); f.sync({ compact: true });
   const count = f.styles.length, calls = f.forwarded.length;

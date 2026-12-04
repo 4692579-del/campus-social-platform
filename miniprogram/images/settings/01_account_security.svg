@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_account_security" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38B6FF"/>
+      <stop offset="100%" stop-color="#007AFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_account_security)"/>
+
+  <!-- User head -->
+  <circle cx="32" cy="23.5" r="8.2" fill="#FFFFFF"/>
+  <!-- User shoulders -->
+  <path d="M16.5 47.2 C16.5 39.2 22.8 34.5 32 34.5 C41.2 34.5 47.5 39.2 47.5 47.2 C47.5 48.8 46.2 50 44.6 50 L19.4 50 C17.8 50 16.5 48.8 16.5 47.2 Z" fill="#FFFFFF"/>
+</svg>

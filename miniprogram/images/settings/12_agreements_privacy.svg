@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad_agreements_privacy" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3CE0B1"/>
+      <stop offset="100%" stop-color="#0CA678"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#grad_agreements_privacy)"/>
+
+  <!-- Document page with folded corner & 3 text-line cutouts (evenodd) -->
+  <path fill="#FFFFFF" fill-rule="evenodd" d="
+    M21.5 13.5 L36.8 13.5 L47.5 24.2 L47.5 46.5 C47.5 49.0 45.5 51.0 43.0 51.0 L21.5 51.0 C19.0 51.0 17.0 49.0 17.0 46.5 L17.0 18.0 C17.0 15.5 19.0 13.5 21.5 13.5 Z
+    M36.5 16.2 L36.5 24.5 L44.8 24.5 Z
+    M23.5 29.0 L40.5 29.0 C41.4 29.0 42.1 29.7 42.1 30.6 C42.1 31.5 41.4 32.2 40.5 32.2 L23.5 32.2 C22.6 32.2 21.9 31.5 21.9 30.6 C21.9 29.7 22.6 29.0 23.5 29.0 Z
+    M23.5 35.8 L40.5 35.8 C41.4 35.8 42.1 36.5 42.1 37.4 C42.1 38.3 41.4 39.0 40.5 39.0 L23.5 39.0 C22.6 39.0 21.9 38.3 21.9 37.4 C21.9 36.5 22.6 35.8 23.5 35.8 Z
+    M23.5 42.6 L34.5 42.6 C35.4 42.6 36.1 43.3 36.1 44.2 C36.1 45.1 35.4 45.8 34.5 45.8 L23.5 45.8 C22.6 45.8 21.9 45.1 21.9 44.2 C21.9 43.3 22.6 42.6 23.5 42.6 Z
+  "/>
+</svg>

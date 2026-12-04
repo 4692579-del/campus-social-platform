@@ -1,4 +1,4 @@
-@import "../../custom-tab-bar/nav-glass.wxss";
+@import "../../../../custom-tab-bar/nav-glass.wxss";
 
 page { background: #f2f2f6; }
 .settings-page { min-height: 100vh; box-sizing: border-box; padding-bottom: calc(32rpx + env(safe-area-inset-bottom)); color: #171b20; }

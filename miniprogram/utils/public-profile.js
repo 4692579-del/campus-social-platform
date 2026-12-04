@@ -20,15 +20,17 @@ module.exports = { methods: {
     if (changed) {
       this._profileTabMenuMeasure = null;
       this.resetProfileUserMenu();
+      this.clearQuoteOptions();
       this.closePostPopover(true);
       this.resetProfilePull();
       this.resetProfileVideos();
       this.closeUnfollowPrompt(true);
       if (keepRefresh) this._publicContentRequests = {}; else this.cancelPublicReads();
       this.closeComments();
-      this.setData({ profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], albumImages: [], pinnedPostId: '',
+      this.setData({ profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], repostPosts: [], albumImages: [], pinnedPostId: '',
+        repostsLoading: false, repostsMoreLoading: false, repostsHasMore: false, repostsOffset: 0, repostsError: '',
         postsHasMore: false, quotesHasMore: false, albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postCountText: '动态',
-        likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album' },
+        likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album', repostTab: 'quotes' },
       () => this.syncContentIndicator?.());
     }
     const useLoginPage = !viewer && !checking && this._visible !== false && typeof wx.navigateTo === 'function';
@@ -65,23 +67,28 @@ module.exports = { methods: {
     this._publicContentRequests = {};
     if (blocked) {
       this._profileTabMenuMeasure = null;
-      if (this.data.postPopover?.kind === 'media') this.closePostPopover(true);
+      if (this.data.quoteOptions) {
+        this.clearQuoteOptions();
+        this.syncNavigation();
+      }
+      if (['media', 'reposts'].includes(this.data.postPopover?.kind)) this.closePostPopover(true);
       this.resetProfileVideos();
       this.closeComments();
       this.closeUnfollowPrompt(true);
-      this.setData({ ownPosts: [], quotePosts: [], albumImages: [], pinnedPostId: '', profileFollowing: false,
+      this.setData({ ownPosts: [], quotePosts: [], repostPosts: [], albumImages: [], pinnedPostId: '', profileFollowing: false,
+        repostsLoading: false, repostsMoreLoading: false, repostsHasMore: false, repostsOffset: 0, repostsError: '',
         postsLoading: false, quotesLoading: false, albumLoading: false, postsMoreLoading: false,
         quotesMoreLoading: false, albumMoreLoading: false, postsHasMore: false, quotesHasMore: false,
         albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postsError: '', quotesError: '',
         albumError: '' });
     }
     this.setData({ profileBlocked: blocked }, () => {
-      if (this.data.selectedContent === 'album') this.syncContentIndicator?.();
+      if (['album', 'reposts'].includes(this.data.selectedContent)) this.syncContentIndicator?.();
     });
   },
   prefillPublicContent() {
     if (!this.data.user || this.data.profileBlocked || square.isBlocked?.(this.data.profileAccountId)) return;
-    for (const kind of ['posts', 'quotes', 'album']) {
+    for (const kind of ['posts', 'quotes', 'reposts', 'album']) {
       const cached = square.cachedPublicContent(this.data.profileAccountId, kind);
       if (cached) this.showPublicContent(kind, cached);
     }
@@ -118,7 +125,7 @@ module.exports = { methods: {
             browsingHistory.record(viewer._id, 'people', request.accountId, wx)) this._browsingSession = request.session;
         const tab = this.data.selectedContent;
         if (tab === 'album' && this.data.mediaTab === 'videos') { await this.loadProfileVideos(force); return; }
-        const kind = tab === 'reposts' ? 'quotes' : tab === 'replies' ? null : tab;
+        const kind = tab === 'reposts' ? this.data.repostTab : tab === 'replies' ? null : tab;
         if (kind) await this.loadPublicContent(kind, force !== false);
       } catch (error) {
         if (!this._unloaded && this._visible !== false && this._publicRefresh === request) {
@@ -135,12 +142,17 @@ module.exports = { methods: {
   markPublicUnavailable(message) {
     this._profileTabMenuMeasure = null;
     this.resetProfileUserMenu();
+    if (this.data.quoteOptions) {
+      this.clearQuoteOptions();
+      this.syncNavigation();
+    }
     this.closePostPopover(true);
     this.cancelPublicReads();
     this.resetProfileVideos();
     if (typeof users.invalidatePublicProfile === 'function') users.invalidatePublicProfile(this.data.profileAccountId, { unavailable: true });
     if (typeof square.clearPublicAccount === 'function') square.clearPublicAccount(this.data.profileAccountId);
-    this.setData({ profileUnavailable: true, profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], albumImages: [], pinnedPostId: '', isVerified: false, joinedText: '', loading: false,
+    this.setData({ profileUnavailable: true, profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], repostPosts: [], albumImages: [], pinnedPostId: '', isVerified: false, joinedText: '', loading: false,
+      repostsLoading: false, repostsMoreLoading: false, repostsHasMore: false, repostsOffset: 0, repostsError: '',
       postsLoading: false, quotesLoading: false, albumLoading: false, postsMoreLoading: false, quotesMoreLoading: false, albumMoreLoading: false, error: message || '该用户暂不可查看' });
     this.closeComments();
   },
@@ -159,8 +171,8 @@ module.exports = { methods: {
     if (this._unloaded || this._visible === false || !this.data.user || this.interactionBlocked() || this.data.profileUnavailable || this.data.profileBlocked) return Promise.resolve();
     const requests = this._publicContentRequests || (this._publicContentRequests = {});
     if (requests[kind]) return requests[kind].promise;
-    const prefix = kind === 'quotes' ? 'quotes' : kind === 'album' ? 'album' : 'posts';
-    const rows = kind === 'quotes' ? 'quotePosts' : kind === 'album' ? 'albumImages' : 'ownPosts';
+    const prefix = kind;
+    const rows = { posts: 'ownPosts', quotes: 'quotePosts', reposts: 'repostPosts', album: 'albumImages' }[kind];
     const cached = square.cachedPublicContent(this.data.profileAccountId, kind);
     if (cached) this.showPublicContent(kind, cached);
     const request = { view: this._viewVersion, session: users.getSessionVersion() }; requests[kind] = request;

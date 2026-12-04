@@ -1,5 +1,6 @@
 const users = require('./user');
 const { token } = require('../utils/post-view');
+const { publishedMediaType } = require('../utils/post-media');
 const MAX_IMAGES = 9, MAX_BYTES = 5 * 1024 * 1024;
 const MAX_POST_MEDIA = 3;
 const MiB = 1024 * 1024, VIDEO_COMPRESSION_TARGET = 20 * MiB, MAX_VIDEO_UPLOAD = 256 * MiB;
@@ -95,7 +96,7 @@ async function chooseImages(remaining, mixed = false) {
   }
   return selected;
 }
-async function uploadImages(images, onUploaded = () => {}, onProgress = () => {}, allowVideo = false) {
+async function uploadImages(images, onUploaded = () => {}, onProgress = () => {}, allowVideo = false, allowPublished = false) {
   const user = users.getCachedUser(), owner = account();
   if (!user) throw new Error('请先登录后上传图片');
   if (images.length > MAX_IMAGES) throw new Error('一次最多发布 9 张图片');
@@ -106,6 +107,13 @@ async function uploadImages(images, onUploaded = () => {}, onProgress = () => {}
       const index = next++, image = files[index];
       unchanged(owner);
       if (!ownedSource(image.fileID, user)) {
+        if (allowPublished && image.sourceFileID) {
+          const type = publishedMediaType(image.sourceFileID);
+          if (!type || type !== image.type) throw new Error('影音内容已失效，请重新选择');
+          try { image.path = (await wx.cloud.downloadFile({ fileID: image.sourceFileID })).tempFilePath; }
+          catch (_) { throw new Error('影音内容读取失败，请稍后重试'); }
+          unchanged(owner);
+        }
         if (!image.path || !/^[A-Za-z0-9_-]+$/.test(image.key) || !(['jpg', 'png', 'webp'].includes(image.type) || allowVideo && image.type === 'mp4')) throw new Error('媒体已失效，请重新选择');
         // 草稿继续用 mp4 标记视频项，私有原件不承诺容器格式。
         const suffix = image.type === 'mp4' ? 'video' : image.type;
@@ -122,6 +130,9 @@ async function uploadImages(images, onUploaded = () => {}, onProgress = () => {}
   const failure = results.find(result => result.status === 'rejected');
   if (failure) throw failure.reason;
   return files.map(image => image.fileID);
+}
+function uploadPostMedia(images, onUploaded, onProgress, allowVideo = true) {
+  return uploadImages(images, onUploaded, onProgress, allowVideo, true);
 }
 async function resolveFiles(files) {
   const owner = account();
@@ -162,4 +173,4 @@ function discardUploads(files) {
   if (owned.length) return wx.cloud.deleteFile({ fileList: owned }).catch(() => {});
   return Promise.resolve();
 }
-module.exports = { chooseImages, uploadImages, previewImages, previewMedia, resolveFiles, resolveVideoPlayback, discardUploads, MAX_IMAGES, MAX_POST_MEDIA };
+module.exports = { chooseImages, uploadImages, uploadPostMedia, previewImages, previewMedia, resolveFiles, resolveVideoPlayback, discardUploads, MAX_IMAGES, MAX_POST_MEDIA };

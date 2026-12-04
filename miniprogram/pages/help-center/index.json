@@ -2,7 +2,7 @@
   "navigationStyle": "custom",
   "navigationBarTitleText": "帮助中心",
   "backgroundColor": "#F2F2F6",
-  "usingComponents": {
-    "bottom-glass-search": "/components/bottom-glass-search/index"
-  }
+  "backgroundColorTop": "#EEF3FF",
+  "backgroundColorBottom": "#F2F2F6",
+  "usingComponents": {}
 }

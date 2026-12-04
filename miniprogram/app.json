@@ -17,8 +17,6 @@
     "pages/login/index",
     "pages/settings/index",
     "pages/settings/section",
-    "pages/help-center/index",
-    "pages/liquid-glass/index",
     "pages/edit-profile/index",
     "pages/certification/index",
     "pages/admin/index",
@@ -37,8 +35,14 @@
       "root": "packages/liquid-glass-lab",
       "name": "liquidGlassLab",
       "pages": [
-        "pages/index/index"
+        "pages/index/index",
+        "pages/settings/index"
       ]
+    },
+    {
+      "root": "pages/help-center",
+      "name": "helpCenter",
+      "pages": ["index"]
     }
   ],
   "window": {
