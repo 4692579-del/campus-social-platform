@@ -115,7 +115,7 @@
         <view class="post-removal-card">
           <square-post id="{{'profile-posts-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" profile-posts="{{!isVisitor && selectedContent === 'posts' && postScope === 'square'}}"
             compact-actions="{{true}}" seven-line-preview="{{profileUser.officialVerified || item.author.officialVerified}}"
-            feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && selectedContent === 'posts' && postScope === 'square' && !profileUnavailable && !menuOpen && !authChecking && !loginSheetOpen && !commentPostId && !postPopover && !quoteOptions && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
+            feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && selectedContent === 'posts' && postScope === 'square' && !profileUnavailable && !menuOpen && !authChecking && !loginSheetOpen && !commentPostId && (!postPopover || postPopover.kind === 'post-actions') && !quoteOptions && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
             pinned="{{item._id === pinnedPostId}}" show-pin="{{isVisitor}}" like-motion="{{true}}" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-posts' ? postRemoval : null, id: item._id}}" />

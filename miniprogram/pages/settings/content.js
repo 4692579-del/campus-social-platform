@@ -30,6 +30,9 @@ const sections = {
         { title: '陌生人互动限制' },
         { title: '黑名单' },
       ] },
+      { title: '荟萃时刻', items: [
+        { title: '荟萃时刻可见范围' },
+      ] },
       { title: '账号发现', items: [
         { title: '允许通过昵称找到我' },
         { title: '允许推荐我的账号' },

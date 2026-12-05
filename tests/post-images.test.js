@@ -28,6 +28,31 @@ function fixture(options = {}) {
 }
 const image = (key = 'one') => ({ key, path: '/tmp/' + key + '.jpg', type: 'jpg', fileID: '' });
 
+test('混选超过剩余视频名额时提前提示，满三条视频后相册仍可补图', async () => {
+  const f = fixture({ files: [0, 1].map(i => ({ tempFilePath: `/tmp/clip${i}.mp4`, fileType: 'video' })) });
+  await assert.rejects(f.service.chooseImages(7, true, 1), /最多发布 3 条视频/);
+  assert.equal(f.calls.find(([name]) => name === 'chooseMedia')[1].count, 7);
+  assert.equal(f.calls.some(([name]) => name === 'getFileInfo'), false);
+
+  const photos = fixture();
+  await photos.service.chooseImages(6, true, 0);
+  const picker = photos.calls.find(([name]) => name === 'chooseMedia')[1];
+  assert.equal(picker.mediaType[0], 'image');
+  assert.equal(picker.count, 6);
+});
+
+test('九个发布附件可另外上传三张视频封面，超出附件或视频上限不上传', async () => {
+  const f = fixture();
+  const photos = Array.from({ length: 6 }, (_, i) => image(`photo${i}`));
+  const clips = Array.from({ length: 3 }, (_, i) => ({ key: `clip${i}`, path: `/tmp/clip${i}.mp4`, type: 'mp4' }));
+  const covers = clips.map(({ key }) => ({ ...image(`${key}-cover`), isPoster: true }));
+  await assert.rejects(f.service.uploadPostMedia([...photos, ...clips, image('extra')]), /合计最多 9 个/);
+  await assert.rejects(f.service.uploadPostMedia([...photos.slice(0, 5), ...clips, { ...clips[0], key: 'extra-clip' }]), /最多发布 3 条视频/);
+  assert.equal(f.uploads.length, 0);
+  assert.equal((await f.service.uploadPostMedia([...photos, ...clips, ...covers])).length, 12);
+  assert.equal(f.uploads.length, 12);
+});
+
 test('发布复用影音时下载公开成品并上传到本人目录，原附件不能进入普通图片上传', async () => {
   const f = fixture();
   const source = 'cloud://test.bucket/square-media/bob/post/sample.mp4';

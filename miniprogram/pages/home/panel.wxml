@@ -60,13 +60,13 @@
           refresher-triggered="{{activeTab === tab.key && nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}" refresher-default-style="none" refresher-background="#FFFFFF"
           bindrefresherpulling="pullHomeFeed" bindrefresherrefresh="refreshFeed" bindrefresherrestore="restoreHomePull" bindrefresherabort="cancelHomePull" bindtouchend="releaseHomePull" bindtouchcancel="cancelHomePull" bindscrolltolower="loadMoreFeed" lower-threshold="160">
           <view id="home-{{tab.key}}-top" class="home-feed-top" aria-hidden="true"></view>
-          <story-tray wx:if="{{tab.key === 'square'}}" id="home-story-tray" user="{{user}}" groups="{{storyGroups}}" publish-pulse="{{storyPublishPulse}}" bind:open="openStoryViewer" bind:create="createStory" />
+          <story-tray wx:if="{{tab.key === 'square'}}" id="home-story-tray" user="{{user}}" groups="{{user ? storyGroups : []}}" publish-pulse="{{storyPublishPulse}}" bind:open="openStoryViewer" bind:create="createStory" />
           <view wx:if="{{tab.key === 'campus'}}" class="feed-empty">
             <view class="empty-heading">你的校园，你的圈子</view>
             <view class="empty-caption">{{identity.isStudent ? '校园圈将在后续开放' : '完成学校认证后，即可加入校园圈'}}</view>
             <button wx:if="{{!identity.isStudent}}" size="mini" class="empty-publish" bindtap="openCampusCertification">去认证</button>
           </view>
-          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !unfollowTarget && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
+          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && !menuOpen && !authorMenu && (!postPopover || postPopover.kind === 'post-actions') && !unfollowTarget && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
           <view slot="refresher" class="home-refresh-space" aria-hidden="true"></view>
         </scroll-view>
@@ -88,7 +88,7 @@
 </root-portal>
 
 <story-viewer
-  wx:if="{{storyViewerMode}}"
+  wx:if="{{user && storyViewerMode}}"
   mode="{{storyViewerMode}}"
   groups="{{storyGroups}}"
   initial-author-id="{{storyInitialAuthorId}}"

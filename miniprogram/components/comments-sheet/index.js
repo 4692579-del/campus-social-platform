@@ -6,7 +6,7 @@ const { commentGroups } = require('../../utils/comment-threads');
 const { reactComment: optimisticReaction } = require('../../utils/comment-state');
 const commentPress = require('../../utils/comment-press');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
-const { showGlassModal } = require('../../utils/glass-dialog');
+const { findDialog, showGlassModal } = require('../../utils/glass-dialog');
 // 原生首行保留98rpx给84rpx胶囊和14rpx间隔，后续行自然回到左边界。
 // 占位仅用于布局和捕获退格，解码后才计数/发送；不能作为真实空格提交。
 const COMMENT_MAX = 300;
@@ -45,6 +45,7 @@ Component({
       if (owner === this._commentMotionOwner) return;
       this._commentMotionOwner = owner;
       this.cancelCommentPress();
+      this.dismissCommentMenu();
       this.clearCommentMotions();
       this.closeEmoji(); this._commentSelection = null;
     } },
@@ -87,6 +88,7 @@ Component({
   },
   pageLifetimes: { resize() { this.measureSheet(); }, hide() {
     this.hideLimitHint(); this._pageHidden = true; this.cancelCommentPress(); this.closeEmoji(); this.clearCommentMotions(); this.clearAITimers();
+    this.dismissCommentMenu();
     if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.resetKeyboard();
   }, show() {
     this._pageHidden = false;
@@ -309,6 +311,7 @@ Component({
     close() {
       if (this._dead || this.data.closing || this.data.sending || this.data.choosingImages) return;
       this.cancelCommentPress();
+      this.dismissCommentMenu();
       if (this.data.swipeDismiss && !this.data.embedded) {
         this._drag = null;
         this.setData({ closing: true, dragging: false, inputFocusRequested: false }, () => {
@@ -412,15 +415,26 @@ Component({
       const row = this.findComment(id);
       return row && !row.pending && !row.hiddenByAncestor ? row : null;
     },
+    dismissCommentMenu() {
+      if (!this._commentMenuBusy) return;
+      this._commentMenuBusy.cancelled = true;
+      this._commentMenuBusy.dialog?.finish(false);
+    },
+    async confirmCommentAction(menu, options) {
+      const dialog = menu.dialog = findDialog(this);
+      try {
+        return await (dialog ? dialog.open(options) : showGlassModal(this, options));
+      } finally { menu.dialog = null; }
+    },
     async manageComment(event) {
       const id = event.currentTarget.dataset.id, row = this.commentForMenu(id);
       if (!row) return;
       const user = users.getCachedUser();
       if (!user) { this.login(); return; }
       const epoch = this._epoch, version = users.getSessionVersion();
-      const valid = () => this.valid(epoch, version) && !this._pageHidden && Boolean(this.findComment(id));
       const own = !row.author.isAI && (row.isOwn === true || Boolean(user.accountId && row.author.accountId === user.accountId));
-      this._commentMenuBusy = true;
+      const menu = this._commentMenuBusy = { cancelled: false };
+      const valid = () => !menu.cancelled && this.valid(epoch, version) && !this._pageHidden && Boolean(this.findComment(id));
       try {
         try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 收键盘失败时继续打开菜单。 */ }
         const choice = await popup('showActionSheet', { itemList: [own ? '删除' : '举报', '分享', '复制'], itemColor: '#171b20' });
@@ -437,7 +451,7 @@ Component({
           return;
         }
         if (action === 'delete' && own) {
-          const confirm = await showGlassModal(this, { title: '删除评论', content: row.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
+          const confirm = await this.confirmCommentAction(menu, { title: '删除评论', content: row.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
           if (!confirm.confirm || !valid()) return;
           const postId = this.data.postId;
           const rootId = row.rootId || '';
@@ -454,7 +468,7 @@ Component({
           const selection = await popup('showActionSheet', { itemList: reportReasons.map(reason => reason.label) });
           const reason = reportReasons[selection.tapIndex];
           if (!reason || !valid()) return;
-          const confirm = await showGlassModal(this, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
+          const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
           if (!confirm.confirm || !valid()) return;
           wx.showToast({ title: '举报已提交', icon: 'none' });
           square.reportReply(this.data.postId, id, reason.key).then(result => {

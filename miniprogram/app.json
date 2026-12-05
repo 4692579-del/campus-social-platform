@@ -14,7 +14,6 @@
     "pages/profile/index",
     "pages/account-about/index",
     "pages/xiaocui-about/index",
-    "pages/login/index",
     "pages/settings/index",
     "pages/settings/section",
     "pages/edit-profile/index",
@@ -24,6 +23,11 @@
     "pages/admin-certification-detail/index"
   ],
   "subpackages": [
+    {
+      "root": "pages/login",
+      "name": "login",
+      "pages": ["index"]
+    },
     {
       "root": "packages/medal-wall",
       "name": "medalWall",

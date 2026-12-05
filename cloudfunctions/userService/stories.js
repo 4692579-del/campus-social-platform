@@ -19,17 +19,17 @@ function fail(code, message) {
 
 function validateStoryId(value) {
   if (typeof value !== 'string' || !/^st_[a-f0-9]{40}$/.test(value)) {
-    fail('STORY_NOT_FOUND', '快拍不存在或已过期');
+    fail('STORY_NOT_FOUND', '时刻不存在或已过期');
   }
   return value;
 }
 
 function validateCaption(value) {
   if (value === undefined || value === null || value === '') return '';
-  if (typeof value !== 'string') fail('INVALID_STORY', '快拍文案格式不正确');
+  if (typeof value !== 'string') fail('INVALID_STORY', '时刻文案格式不正确');
   const trimmed = value.replace(/\r\n?/g, '\n').trim();
   if (Array.from(trimmed).length > 80 || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(trimmed)) {
-    fail('INVALID_STORY', '快拍配文最多 80 个字');
+    fail('INVALID_STORY', '时刻配文最多 80 个字');
   }
   return trimmed;
 }
@@ -57,7 +57,7 @@ function createStories(db, deps) {
     const res = await posts.doc(id).get().catch(() => ({ data: null }));
     const row = res && res.data;
     if (!row || row.scope !== 'story' || row.status !== 'published' || !(row.expiresAt > Date.now())) {
-      fail('STORY_NOT_FOUND', '快拍不存在或已过期');
+      fail('STORY_NOT_FOUND', '时刻不存在或已过期');
     }
     return row;
   }
@@ -76,7 +76,7 @@ function createStories(db, deps) {
     const allAuthorIds = [...new Set(rows.map(r => r.authorId).filter(Boolean))];
     const profileMap = await profilesFor(allAuthorIds);
 
-    // 仅展示本人与已关注（且未拉黑）用户的快拍，符合 Instagram 规则。
+    // 仅展示本人与已关注（且未拉黑）用户的时刻，符合 Instagram 规则。
     const otherAccountIds = [...new Set(
       allAuthorIds
         .filter(aId => aId !== user._id)
@@ -146,10 +146,10 @@ function createStories(db, deps) {
 
     const groups = [...byAuthor.values()];
     for (const group of groups) {
-      // 同一用户的多条快拍按发布时间倒序播放（越新的快拍优先显示）。
+      // 同一用户的多条时刻按发布时间倒序播放（越新的时刻优先显示）。
       group.items.sort((a, b) => b.createdAt - a.createdAt);
     }
-    // 排序规则与 Instagram 一致：自己首位 -> 有未看快拍的用户（按最新倒序） -> 全部已看用户（按最新倒序）。
+    // 排序规则与 Instagram 一致：自己首位 -> 有未看时刻的用户（按最新倒序） -> 全部已看用户（按最新倒序）。
     groups.sort((a, b) => {
       if (a.isOwn !== b.isOwn) return a.isOwn ? -1 : 1;
       if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
@@ -163,7 +163,7 @@ function createStories(db, deps) {
     active(user);
     const caption = validateCaption(event.caption);
     const video = event.media === undefined ? null : deps.postMedia([event.media], user, identity)[0];
-    if (video && (video.type !== 'video' || event.imageFileID !== undefined)) fail('INVALID_STORY', '一次只能发布一段快拍视频');
+    if (video && (video.type !== 'video' || event.imageFileID !== undefined)) fail('INVALID_STORY', '一次只能发布一段时刻视频');
     const rawImages = video ? (video.poster ? [video.poster] : []) : imageFiles([event.imageFileID], user, identity, 1);
     if (caption) {
       await checkText(caption, user, identity);
@@ -175,7 +175,7 @@ function createStories(db, deps) {
     const storyId = `st_${hash(`${user._id}:story:${token}`).slice(0, 40)}`;
     const previous = (await posts.doc(storyId).get()).data;
     function result(row) {
-      if (row.authorId !== user._id || row.scope !== 'story' || row.status !== 'published' || row.expiresAt <= Date.now()) fail('INVALID_STORY', '快拍已失效');
+      if (row.authorId !== user._id || row.scope !== 'story' || row.status !== 'published' || row.expiresAt <= Date.now()) fail('INVALID_STORY', '时刻已失效');
       if (row.caption !== caption || (row.videoSource || '') !== (video?.fileID || '')) fail('INVALID_STORY', '该发布请求已被使用');
       const { _id, imageFileID, videoFileID, width, height, createdAt, expiresAt, viewCount, likeCount } = row;
       return { story: { _id, imageFileID, ...(videoFileID ? { videoFileID, width, height } : {}), caption, createdAt, expiresAt, viewCount, likeCount, viewed: true, liked: false, isOwn: true } };
@@ -208,7 +208,7 @@ function createStories(db, deps) {
     active(user);
     const row = await getActiveStory(event.storyId);
     if (row.authorId === user._id) return { viewed: true, viewCount: Math.max(0, Number(row.viewCount) || 0) };
-    if (!(await canViewStory(row, user))) fail('STORY_NOT_FOUND', '快拍不存在或已过期');
+    if (!(await canViewStory(row, user))) fail('STORY_NOT_FOUND', '时刻不存在或已过期');
     const interactionId = `sv_${hash(`${row._id}:${user._id}`).slice(0, 40)}`;
     const existing = await interactions.doc(interactionId).get().catch(() => ({ data: null }));
     if (existing && existing.data) {
@@ -235,7 +235,7 @@ function createStories(db, deps) {
   async function toggleStoryLike(event, user) {
     active(user);
     const row = await getActiveStory(event.storyId);
-    if (!(await canViewStory(row, user))) fail('STORY_NOT_FOUND', '快拍不存在或已过期');
+    if (!(await canViewStory(row, user))) fail('STORY_NOT_FOUND', '时刻不存在或已过期');
     const desired = Boolean(event.active);
     const interactionId = `sl_${hash(`${row._id}:${user._id}`).slice(0, 40)}`;
     const existing = await interactions.doc(interactionId).get().catch(() => ({ data: null }));
@@ -271,7 +271,7 @@ function createStories(db, deps) {
       return { deleted: true, storyId: id };
     }
     if (row.authorId !== user._id) {
-      fail('FORBIDDEN', '只能删除自己的快拍');
+      fail('FORBIDDEN', '只能删除自己的时刻');
     }
     await posts.doc(id).update({ data: { status: 'deleted', deletedAt: Date.now() } });
     return { deleted: true, storyId: id };
@@ -280,7 +280,7 @@ function createStories(db, deps) {
   async function listStoryViewers(event, user) {
     active(user);
     const row = await getActiveStory(event.storyId);
-    if (row.authorId !== user._id) fail('FORBIDDEN', '仅快拍作者可查看浏览记录');
+    if (row.authorId !== user._id) fail('FORBIDDEN', '仅时刻作者可查看浏览记录');
     const [viewRes, likeRes] = await Promise.all([
       interactions.where({ postId: row._id, kind: 'story_view' }).orderBy('createdAt', 'desc').limit(100).get(),
       interactions.where({ postId: row._id, kind: 'story_like' }).limit(100).get(),
@@ -305,7 +305,7 @@ function createStories(db, deps) {
     if (action === 'toggleStoryLike') return toggleStoryLike(event, user);
     if (action === 'deleteStory') return deleteStory(event, user);
     if (action === 'listStoryViewers') return listStoryViewers(event, user);
-    fail('INVALID_ACTION', '未知的快拍操作');
+    fail('INVALID_ACTION', '未知的时刻操作');
   };
 }
 

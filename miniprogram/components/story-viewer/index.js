@@ -102,6 +102,7 @@ Component({
       });
     },
     detached() {
+      this._storySession = null;
       this._stopObservingBlur?.();
       this.stopTimer();
       clearTimeout(this._holdTimer);
@@ -157,6 +158,11 @@ Component({
       this._enterTimer = setTimeout(enter, 20);
     },
     openViewer(authorId) {
+      if (!users.getCachedUser()) {
+        this.triggerEvent('close');
+        return;
+      }
+      this._storySession = users.searchSessionKey();
       const list = this.data.groups || [];
       const slides = flattenSlides(list);
       if (!slides.length) {
@@ -268,7 +274,7 @@ Component({
     onVideoEnded(event) {
       if (!this.data.closing && !this.data.paused && event.currentTarget.dataset.id === this.data.currentItem?._id) this.nextStory();
     },
-    onVideoError() { wx.showToast({ title: '快拍视频暂时无法播放', icon: 'none' }); },
+    onVideoError() { wx.showToast({ title: '时刻视频暂时无法播放', icon: 'none' }); },
     onSlideImageLoad(event) {
       const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
       if (!id || (this.data.loadedMap && this.data.loadedMap[id])) return;
@@ -393,6 +399,13 @@ Component({
         this.triggerEvent('author', { accountId });
       });
     },
+    isCurrentStorySession() {
+      return Boolean(users.getCachedUser()) && this._storySession === users.searchSessionKey();
+    },
+    canManageStory(item) {
+      return this.isCurrentStorySession() && !this.data.closing && item?.isOwn && !item.pending &&
+        this.data.currentItem?._id === item._id && this.data.currentGroup?.authorId === users.getCachedUser()?._id;
+    },
     onToggleLike() {
       const item = this.data.currentItem;
       if (!item || item.isOwn) return;
@@ -400,6 +413,7 @@ Component({
         this.close(false, () => this.triggerEvent('login'));
         return;
       }
+      if (!this.isCurrentStorySession()) return;
       const prevLiked = Boolean(item.liked);
       const prevCount = Math.max(0, Number(item.likeCount) || 0);
       const nextLiked = !prevLiked;
@@ -412,6 +426,7 @@ Component({
       });
       if (nextLiked) setTimeout(() => this.setData({ likePulse: false }), 220);
       stories.toggleLike(item._id, nextLiked).catch(() => {
+        if (!this.isCurrentStorySession()) return;
         stories.setLikedLocal(item._id, prevLiked, prevCount);
         if (this.data.currentItem && this.data.currentItem._id === item._id) {
           this.setData({ 'currentItem.liked': prevLiked, 'currentItem.likeCount': prevCount });
@@ -420,16 +435,17 @@ Component({
     },
     async openViewers() {
       const item = this.data.currentItem;
-      if (!item || !item.isOwn || item.pending) return;
+      if (!this.canManageStory(item)) return;
       this.setData({ viewersOpen: true, viewersLoading: true, paused: true });
       try {
         const list = await stories.listViewers(item._id);
+        if (!this.canManageStory(item) || !this.data.viewersOpen) return;
         this.setData({
           viewersLoading: false,
           viewers: list.map(v => ({ ...v, timeText: stories.relativeTime(v.viewedAt) })),
         });
       } catch (_) {
-        this.setData({ viewersLoading: false, viewers: [] });
+        if (this.canManageStory(item) && this.data.viewersOpen) this.setData({ viewersLoading: false, viewers: [] });
       }
     },
     closeViewers() {
@@ -437,14 +453,15 @@ Component({
     },
     async onDeleteStory() {
       const item = this.data.currentItem;
-      if (!item || !item.isOwn) return;
+      if (!this.canManageStory(item)) return;
       this.setData({ paused: true });
       const confirm = await showGlassModal(this, {
-        title: '删除快拍',
-        content: '确定删除这条快拍吗？删除后将不再展示。',
+        title: '删除时刻',
+        content: '确定删除这条时刻吗？删除后将不再展示。',
         confirmText: '删除',
         confirmTone: 'danger',
       });
+      if (!this.canManageStory(item)) return;
       if (!confirm.confirm) {
         this.setData({ paused: false });
         return;

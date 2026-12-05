@@ -1,8 +1,7 @@
 const users = require('./user');
 const { token } = require('../utils/post-view');
-const { publishedMediaType } = require('../utils/post-media');
+const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_VIDEO_LIMIT_MESSAGE } = require('../utils/post-media');
 const MAX_IMAGES = 9, MAX_BYTES = 5 * 1024 * 1024;
-const MAX_POST_MEDIA = 3;
 const MiB = 1024 * 1024, VIDEO_COMPRESSION_TARGET = 20 * MiB, MAX_VIDEO_UPLOAD = 256 * MiB;
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', '3gp', '3g2', 'mkv', 'webm', 'avi', 'mpeg', 'mpg', 'ts', 'mts', 'm2ts', 'flv', 'wmv', 'asf', 'ogv'];
 const urls = new Map();
@@ -49,21 +48,25 @@ async function prepareVideo(file, owner) {
   if (size > MAX_VIDEO_UPLOAD) throw new Error('视频自动压缩后仍过大，请选择较短的视频');
   return path;
 }
-async function chooseImages(remaining, mixed = false) {
+async function chooseImages(remaining, mixed = false, remainingVideos = MAX_POST_VIDEOS) {
   if (remaining < 1) return [];
   const owner = account();
   const itemList = ['从相册选择', '拍照'];
-  if (mixed && typeof wx.chooseMessageFile === 'function') itemList.push('从聊天文件选视频');
+  const canChooseVideo = mixed && remainingVideos > 0;
+  if (canChooseVideo && typeof wx.chooseMessageFile === 'function') itemList.push('从聊天文件选视频');
   const source = await native('showActionSheet', { itemList });
+  unchanged(owner);
   const count = Math.min(mixed ? MAX_POST_MEDIA : MAX_IMAGES, remaining);
   const fromChat = itemList.length === 3 && source.tapIndex === 2;
-  const result = fromChat ? await native('chooseMessageFile', { count, type: 'file', extension: VIDEO_EXTENSIONS }) :
-    await native('chooseMedia', { count, mediaType: [mixed && source.tapIndex !== 1 ? 'mix' : 'image'],
+  const result = fromChat ? await native('chooseMessageFile', { count: Math.min(count, remainingVideos), type: 'file', extension: VIDEO_EXTENSIONS }) :
+    await native('chooseMedia', { count, mediaType: [canChooseVideo && source.tapIndex !== 1 ? 'mix' : 'image'],
       sourceType: [source.tapIndex === 1 ? 'camera' : 'album'], sizeType: ['compressed'] });
   unchanged(owner);
+  const files = (result.tempFiles || []).slice(0, count).map(file =>
+    fromChat ? { ...file, tempFilePath: file.path, fileType: 'video' } : file);
+  if (mixed && files.filter(isVideo).length > remainingVideos) throw new Error(POST_VIDEO_LIMIT_MESSAGE);
   const selected = [];
-  for (const selectedFile of (result.tempFiles || []).slice(0, remaining)) {
-    const file = fromChat ? { ...selectedFile, tempFilePath: selectedFile.path, fileType: 'video' } : selectedFile;
+  for (const file of files) {
     if (mixed && isVideo(file)) {
       const path = await prepareVideo(file, owner);
       const key = token();
@@ -96,10 +99,9 @@ async function chooseImages(remaining, mixed = false) {
   }
   return selected;
 }
-async function uploadImages(images, onUploaded = () => {}, onProgress = () => {}, allowVideo = false, allowPublished = false) {
+async function uploadFiles(images, onUploaded = () => {}, onProgress = () => {}, allowVideo = false, allowPublished = false) {
   const user = users.getCachedUser(), owner = account();
   if (!user) throw new Error('请先登录后上传图片');
-  if (images.length > MAX_IMAGES) throw new Error('一次最多发布 9 张图片');
   const files = images.map(image => ({ ...image }));
   let next = 0, completed = 0;
   const results = await Promise.allSettled(Array.from({ length: Math.min(2, files.length) }, async () => {
@@ -131,8 +133,16 @@ async function uploadImages(images, onUploaded = () => {}, onProgress = () => {}
   if (failure) throw failure.reason;
   return files.map(image => image.fileID);
 }
-function uploadPostMedia(images, onUploaded, onProgress, allowVideo = true) {
-  return uploadImages(images, onUploaded, onProgress, allowVideo, true);
+async function uploadImages(images, onUploaded, onProgress, allowVideo = false) {
+  if (images.length > MAX_IMAGES) throw new Error('一次最多发布 9 张图片');
+  return uploadFiles(images, onUploaded, onProgress, allowVideo);
+}
+async function uploadPostMedia(images, onUploaded, onProgress, allowVideo = true) {
+  const attachments = images.filter(item => !item.isPoster);
+  const error = postMediaLimitError(attachments);
+  if (error) throw new Error(error);
+  if (images.length - attachments.length > MAX_POST_VIDEOS) throw new Error('视频封面数量超限');
+  return uploadFiles(images, onUploaded, onProgress, allowVideo, true);
 }
 async function resolveFiles(files) {
   const owner = account();

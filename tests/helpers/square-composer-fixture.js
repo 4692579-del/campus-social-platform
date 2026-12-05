@@ -18,7 +18,7 @@ function composerFixture(options = {}) {
     return options.publish ? options.publish(content, id, images, declaration, quotePostId) : { _id: 'p_' + 'a'.repeat(40), content, images, declaration, ...(quotePostId ? { quotePostId } : {}) };
   } };
   const media = {
-    chooseImages: async (count, mixed) => options.chooseImages ? options.chooseImages(count, mixed) : [],
+    chooseImages: async (...args) => options.chooseImages ? options.chooseImages(...args) : [],
     uploadImages: async (images, uploaded, progress) => {
       if (options.uploadImages) return options.uploadImages(images, uploaded, progress);
       return images.map((image, index) => {

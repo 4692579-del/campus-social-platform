@@ -1,5 +1,16 @@
 const { rememberSize } = require('./post-image-layout');
 
+const MAX_POST_MEDIA = 9;
+const MAX_POST_VIDEOS = 3;
+const POST_MEDIA_LIMIT_MESSAGE = `图片和视频合计最多 ${MAX_POST_MEDIA} 个`;
+const POST_VIDEO_LIMIT_MESSAGE = `最多发布 ${MAX_POST_VIDEOS} 条视频`;
+
+function postMediaLimitError(items) {
+  if (items.length > MAX_POST_MEDIA) return POST_MEDIA_LIMIT_MESSAGE;
+  if (items.filter(item => item?.type === 'mp4' || item?.type === 'video').length > MAX_POST_VIDEOS) return POST_VIDEO_LIMIT_MESSAGE;
+  return '';
+}
+
 function postMedia(post) {
   if (!post) return [];
   if (Array.isArray(post.media) && post.media.length) {
@@ -24,4 +35,5 @@ function reusablePostMedia(post) {
   });
 }
 
-module.exports = { postMedia, publishedMediaType, reusablePostMedia };
+module.exports = { postMedia, publishedMediaType, reusablePostMedia, postMediaLimitError,
+  MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_MEDIA_LIMIT_MESSAGE, POST_VIDEO_LIMIT_MESSAGE };

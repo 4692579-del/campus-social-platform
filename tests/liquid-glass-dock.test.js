@@ -681,6 +681,39 @@ test('面板覆盖与登录隐藏均保留 WebGL 画布；侧栏遮罩层高于�
   dockTexture.clearDockTextureCache();
 });
 
+test('底栏解除遮挡后重画静止帧，未收到上下文丢失事件时也能回退', async () => {
+  const h = createDockHarness();
+  const home = h.mountBar();
+  h.pages[0] = { route: 'pages/home/index', data: {}, getTabBar: () => home.bar };
+  home.attach();
+  home.ready();
+  await Promise.resolve();
+  await Promise.resolve();
+  const canvas = home.glMock;
+  const uploads = canvas.texUploadCount;
+
+  home.bar.setData({ commentsOpen: true, sheetCoversDock: true });
+  const coveredDraws = canvas.drawCount;
+  home.bar.setData({ commentsOpen: false, sheetCoversDock: false });
+  assert.equal(canvas.drawCount, coveredDraws + 1);
+  assert.equal(canvas.texUploadCount, uploads);
+  assert.equal(canvas.rafQueue.size, 0);
+
+  canvas.gl.getExtension('WEBGL_lose_context').loseContext();
+  assert.equal(home.bar.data.webglActive, true);
+  home.bar.refreshLensFrame(true);
+  assert.equal(home.bar.data.webglActive, false);
+  assert.equal(home.bar.data.backdropClipStyle, '');
+  home.bar.switchTab({ currentTarget: { dataset: { index: 1 } } });
+  assert.equal(home.bar.data.selected, 1);
+
+  home.replaceCanvasMock();
+  home.resize();
+  assert.equal(home.bar.data.webglActive, true);
+  home.detach();
+  dockTexture.clearDockTextureCache();
+});
+
 test('四个入口快速切换共用画布和纹理，中断从实际绘制位置出发', async () => {
   dockTexture.clearDockTextureCache();
   const h = createDockHarness();

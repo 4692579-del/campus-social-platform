@@ -680,28 +680,35 @@ test('账号已变更时点击发布，打开空白编辑器且保留双方草�
 });
 
 const chosenImage = key => ({ key, path: `/tmp/${key}.jpg`, fileID: '', type: 'jpg' });
-test('纯视频草稿重开后可与图片混排发布，封面不占用媒体名额', async () => {
-  const video = { key: 'clip', path: '/tmp/clip.mp4', type: 'mp4', poster: chosenImage('cover') };
-  const draft = composerFixture({ chooseImages: async (_, mixed) => { assert.equal(mixed, true); return [video]; } });
+test('三条视频草稿重开后可再加六张图，封面不占用媒体名额', async () => {
+  const videos = Array.from({ length: 3 }, (_, i) => ({
+    key: `clip${i}`, path: `/tmp/clip${i}.mp4`, type: 'mp4', poster: chosenImage(`cover${i}`),
+  }));
+  const draft = composerFixture({ chooseImages: async (count, mixed, videosLeft) => {
+    assert.equal(count, 9); assert.equal(mixed, true); assert.equal(videosLeft, 3);
+    return videos;
+  } });
   await draft.attach(); await draft.component.choosePostImages();
   assert.equal(draft.component.data.canPublish, true); assert.equal(draft.component.data.canOptimize, false);
   await draft.component.saveAndClose();
-  const reopened = composerFixture({ storage: draft.storage, draftId: firstDraft(draft).id, chooseImages: async count => {
-    assert.equal(count, 2); return [chosenImage('one'), chosenImage('two')];
+  const reopened = composerFixture({ storage: draft.storage, draftId: firstDraft(draft).id, chooseImages: async (count, mixed, videosLeft) => {
+    assert.equal(count, 6); assert.equal(mixed, true); assert.equal(videosLeft, 0);
+    return Array.from({ length: count }, (_, i) => chosenImage(`photo${i}`));
   } });
   await reopened.attach(); await reopened.component.choosePostImages(); reopened.component.publish(); await drainPublish();
   const published = reopened.calls[0];
-  assert.equal(published.images, undefined); assert.equal(published.media.length, 3);
-  assert.equal(published.media[0].type, 'video'); assert.match(published.media[0].fileID, /\/clip\.mp4$/);
-  assert.match(published.media[0].poster, /\/cover\.jpg$/); assert.equal(published.media[2].type, 'image');
+  assert.equal(published.images, undefined); assert.equal(published.media.length, 9);
+  assert.deepEqual(Array.from(published.media, item => item.type), [...Array(3).fill('video'), ...Array(6).fill('image')]);
+  assert.match(published.media[0].fileID, /\/clip0\.mp4$/);
+  assert.match(published.media[2].poster, /\/cover2\.jpg$/);
 });
-test('图片可以独立发布、限制三张；取消原生选图不丢文字，移除最后一图恢复不可发布', async () => {
+test('图片可以独立发布、限制九张；取消原生选图保留文字，移除最后一图恢复不可发布', async () => {
   const remaining = [];
   const f = composerFixture({ chooseImages: async count => { remaining.push(count); return Array.from({ length: count }, (_, i) => chosenImage('image' + i)); } });
   await f.attach(); await f.component.choosePostImages();
-  assert.equal(f.component.data.images.length, 3); assert.equal(f.component.data.canPublish, true); assert.equal(remaining[0], 3);
+  assert.equal(f.component.data.images.length, 9); assert.equal(f.component.data.canPublish, true); assert.equal(remaining[0], 9);
   await f.component.choosePostImages(); assert.equal(remaining.length, 1);
-  f.component.publish(); await drainPublish(); assert.equal(f.calls[0].content, ''); assert.equal(f.calls[0].images.length, 3);
+  f.component.publish(); await drainPublish(); assert.equal(f.calls[0].content, ''); assert.equal(f.calls[0].images.length, 9);
   assert.equal(f.component.data.closing, true); assert.equal(f.storage.size, 0);
   const empty = composerFixture({ chooseImages: async () => [chosenImage('one')] }); await empty.attach(); await empty.component.choosePostImages();
   empty.component.removeImage({ currentTarget: { dataset: { index: 0 } } }); assert.equal(empty.component.data.canPublish, false);

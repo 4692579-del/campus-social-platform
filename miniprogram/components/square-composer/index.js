@@ -5,7 +5,7 @@ const { token } = require('../../utils/post-view');
 const media = require('../../services/post-images');
 const drafts = require('../../services/post-drafts');
 const { declarations, declarationKey } = require('../../utils/content-declaration');
-const { publishedMediaType } = require('../../utils/post-media');
+const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_MEDIA_LIMIT_MESSAGE } = require('../../utils/post-media');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 const publishQueue = require('../../services/publish-queue');
@@ -16,7 +16,7 @@ const KEYBOARD_RESIZE_GRACE_MS = 400;
 
 Component({
   properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
-  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
+  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
     viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 92, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
     panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
@@ -60,7 +60,7 @@ Component({
         if (!current) { this._activeDraft = null; this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
-        else { this.cancelOptimization(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this.setData({ editorReady: false, user: null, content: '', images: [], declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
+        else { this.cancelOptimization(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this.setData({ editorReady: false, user: null, content: '', images: [], mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
       }
     },
   },
@@ -127,12 +127,12 @@ Component({
         const editContent = editSource.fullContent || editSource.content || '';
         const editDecl = declarationKey(editSource.declaration);
         const editMedia = Array.isArray(editSource.media) && editSource.media.length
-          ? editSource.media.slice(0, 3).map(item => item.type === 'video'
+          ? editSource.media.map(item => item.type === 'video'
             ? { key: token(), path: '', fileID: item.fileID, type: 'mp4', existing: true, width: item.width, height: item.height,
                 ...(item.poster ? { poster: { fileID: item.poster, existing: true } } : {}) }
             : { key: token(), path: '', fileID: item.fileID, type: 'jpg', existing: true })
           : Array.isArray(editSource.images)
-            ? editSource.images.slice(0, 3).map(fileID => ({ key: token(), path: '', fileID, type: 'jpg', existing: true }))
+            ? editSource.images.map(fileID => ({ key: token(), path: '', fileID, type: 'jpg', existing: true }))
             : [];
         const editQuoteId = /^p_[a-f0-9]{40}$/.test(editSource.quotePostId || '') ? editSource.quotePostId : '';
         this._savedContent = editContent;
@@ -197,7 +197,7 @@ Component({
     canSubmitPost(content = this.data.content, declaration = this.data.declaration, images = this.data.images) {
       const count = Array.from(content).length;
       return Boolean(content.trim() || images.length || this.data.quotePostId) &&
-        images.length <= 3 && count <= 150 &&
+        !postMediaLimitError(images) && count <= 150 &&
         (!this.data.quotePostId || this.data.quoteReady) &&
         this.hasEditChanges(content, declaration, images);
     },
@@ -242,7 +242,7 @@ Component({
       const count = Array.from(content).length;
       const remainingCount = Math.max(0, 150 - count);
       const canOptimize = Boolean(content.trim() || this.data.images.some(image => image.type !== 'mp4' && !image.existing && !image.sourceFileID)) && count <= 150;
-      this.setData({ content, ...(cursor !== this.data.editorCursor ? { editorCursor: cursor } : {}), count, remainingCount, countWarning: remainingCount <= 20,
+      this.setData({ content, mediaLimitError: postMediaLimitError(this.data.images), ...(cursor !== this.data.editorCursor ? { editorCursor: cursor } : {}), count, remainingCount, countWarning: remainingCount <= 20,
         ...(!canOptimize ? { optimizeHelpVisible: false } : {}),
         canOptimize, ...this.noticeState(canOptimize), ...(changed ? { canUndoOptimization: false, optimizeError: '' } : {}),
         countProgress: Math.min(360, Math.round(count * 360 / 150)), canPublish: this.canSubmitPost(content) });
@@ -400,16 +400,22 @@ Component({
     async choosePostImages() {
       if (this.busy()) return;
       if (!users.getCachedUser()) { this.requestLogin(); return; }
-      if (this.data.images.length >= 3) { wx.showToast({ title: '图片和视频合计最多 3 个', icon: 'none' }); return; }
+      const remaining = MAX_POST_MEDIA - this.data.images.length;
+      const limitError = postMediaLimitError(this.data.images) || (remaining <= 0 ? POST_MEDIA_LIMIT_MESSAGE : '');
+      if (limitError) { wx.showToast({ title: limitError, icon: 'none' }); return; }
+      const remainingVideos = MAX_POST_VIDEOS - this.data.images.filter(item => item.type === 'mp4').length;
       this.cancelOptimization();
       this.closeEmoji();
       const version = users.getSessionVersion();
       this.setData({ choosingImages: true, editorFocused: false, editorFocusRequested: false, error: '' });
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       try {
-        const selected = await media.chooseImages(3 - this.data.images.length, true);
+        const selected = await media.chooseImages(remaining, true, remainingVideos);
         if (this._unloaded || version !== users.getSessionVersion() || !selected.length) return;
-        this.setData({ images: [...this.data.images, ...selected].slice(0, 3) });
+        const images = [...this.data.images, ...selected];
+        const error = postMediaLimitError(images);
+        if (error) { this.setData({ error }); return; }
+        this.setData({ images });
         this.imagesDidChange();
         this._requestId = token(); this.setContent(this.data.content);
       } catch (error) { if (!this._unloaded && version === users.getSessionVersion() && !/cancel/.test(error.errMsg || '')) this.setData({ error: error.message || '选择媒体失败，请检查相册或相机权限' }); }

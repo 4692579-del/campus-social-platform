@@ -35,6 +35,8 @@ const REPORT_REASONS = ['spam', 'illegal', 'sexual', 'abuse', 'other'];
 SQUARE_ACTIONS.push('listSquareOwnReplies', 'getSquareReplyContext', 'getSquarePublication', 'prepareSquareVideo', 'getSquareVideoPreparation');
 SQUARE_ACTIONS.push('listSquareLikedPosts', 'listSquareBookmarkedPosts', 'editSquarePost');
 const DECLARATIONS = ['none', 'ai', 'opinion', 'repost', 'fiction', 'marketing'];
+const MAX_POST_MEDIA = 9;
+const MAX_POST_VIDEOS = 3;
 const SQUARE_CODES = ['INVALID_POST', 'POST_NOT_FOUND', 'CONTENT_REJECTED', 'CONTENT_CHECK_UNAVAILABLE', 'REQUEST_CONFLICT', 'INVALID_IMAGES', 'IMAGE_UPLOAD_UNAVAILABLE', ...POLISH_CODES];
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 SQUARE_CODES.push('QUOTE_UNAVAILABLE', 'REPOST_UNAVAILABLE');
@@ -95,9 +97,15 @@ function imageFiles(value, user, identity, maximum = 9) {
   return value;
 }
 
+function checkPostMediaLimits(items) {
+  if (items.length > MAX_POST_MEDIA) fail('INVALID_MEDIA', `图片和视频合计最多 ${MAX_POST_MEDIA} 个`);
+  if (items.filter(item => item?.type === 'video').length > MAX_POST_VIDEOS) fail('INVALID_MEDIA', `最多发布 ${MAX_POST_VIDEOS} 条视频`);
+}
+
 function postMedia(value, user, identity) {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.length || value.length > 3) fail('INVALID_MEDIA', '图片和视频合计最多 3 个');
+  if (!Array.isArray(value) || !value.length) fail('INVALID_MEDIA', '动态媒体参数不正确');
+  checkPostMediaLimits(value);
   const videoPath = new RegExp(`^square-uploads/${user._id}/[A-Za-z0-9_-]+\\.(mp4|video)$`);
   const files = new Set();
   return value.map(item => {
@@ -499,10 +507,10 @@ function createSquareService(db, options = {}) {
     if (action === 'prepareSquareVideo' || action === 'getSquareVideoPreparation') {
       const token = requestId(event.requestId);
       const id = event.scope === 'story' ? `st_${hash(`${user._id}:story:${token}`).slice(0, 40)}` : squarePostId(user._id, token);
-      if (event.scope === 'story' && event.index !== 0) fail('INVALID_STORY', '一次只能发布一段快拍视频');
+      if (event.scope === 'story' && event.index !== 0) fail('INVALID_STORY', '一次只能发布一段时刻视频');
       const index = event.index;
       const [item] = postMedia([event.media], user, identity);
-      if (item.type !== 'video' || !Number.isInteger(index) || index < 0 || index > 2) fail('INVALID_MEDIA', '视频位置无效');
+      if (item.type !== 'video' || !Number.isInteger(index) || index < 0 || index >= MAX_POST_MEDIA) fail('INVALID_MEDIA', '视频位置无效');
       if ((await posts.doc(id).get()).data?.status === 'published') return { ready: true };
       const ref = videoReceipt(id, index, item.fileID);
       const receipt = (await ref.get()).data;
@@ -712,7 +720,7 @@ function createSquareService(db, options = {}) {
         : input.images !== undefined
           ? (Array.isArray(input.images) ? input.images.map(fileID => ({ type: 'image', fileID })) : fail('INVALID_IMAGES', '图片参数不正确'))
           : (existing.media && existing.media.length ? existing.media : (existing.images || []).map(fileID => ({ type: 'image', fileID })));
-      if (rawItems.length > 3) fail('INVALID_MEDIA', '图片和视频合计最多 3 个');
+      checkPostMediaLimits(rawItems);
       const seenFiles = new Set(), plan = [], newImageUploads = [], newMediaUploads = [];
       for (const item of rawItems) {
         if (!item || typeof item !== 'object' || !['image', 'video'].includes(item.type) || typeof item.fileID !== 'string' || !item.fileID) {
@@ -826,7 +834,8 @@ function createSquareService(db, options = {}) {
       }
       if (input.media !== undefined && input.images !== undefined) fail('INVALID_MEDIA', '请使用同一组媒体文件发布');
       const mediaSources = postMedia(input.media, user, identity);
-      const sources = mediaSources.length ? mediaSources.filter(item => item.type === 'image').map(item => item.fileID) : imageFiles(input.images, user, identity, 3);
+      const sources = mediaSources.length ? mediaSources.filter(item => item.type === 'image').map(item => item.fileID) :
+        imageFiles(input.images, user, identity, isReply ? 3 : MAX_POST_MEDIA);
       // 动态与回复都按原始 Unicode 码点计数，空格、换行和标点也占额度。
       const maximum = isReply ? 300 : 150;
       if (typeof input.content === 'string' && Array.from(input.content).length > maximum) fail('INVALID_POST', `最多输入${maximum}字（含空格和标点）`);

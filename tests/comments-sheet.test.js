@@ -43,14 +43,23 @@ function fixture(options = {}) {
     Component: value => { definition = value; }, wx: { hideKeyboard(args) { keyboardHides++; if (options.hideKeyboard) options.hideKeyboard(args); }, showToast: value => toasts.push(value.title),
       showActionSheet: args => { requests.push({ type: 'sheet', itemList: args.itemList, itemColor: args.itemColor }); if (options.actionSheet) options.actionSheet(args); else args.success((options.choices || []).shift() || { tapIndex: 0 }); },
       setClipboardData: args => { requests.push({ type: 'clipboard', text: args.data }); if (options.copyFail) args.fail({ errMsg: 'setClipboardData:fail' }); else args.success({}); },
-      showModal: args => { requests.push({ type: 'modal', title: args.title }); args.success({ confirm: options.confirm !== false }); },
       getDeviceInfo: () => ({ platform: options.platform || 'devtools' }),
       getSelectedTextRange: options.getSelectedTextRange,
       getWindowInfo: () => options.window || { windowHeight: 812, statusBarHeight: 44 },
       getMenuButtonBoundingClientRect: () => options.capsule || { top: 52, height: 32 } },
-    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('services/post-images') ? media : name.includes('comment-press') ? pressModule.exports : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : name.includes('emoji-input') ? require('../miniprogram/utils/emoji-input') : require('../miniprogram/utils/post-view'),
+    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('services/post-images') ? media : name.includes('comment-press') ? pressModule.exports : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : name.includes('emoji-input') ? require('../miniprogram/utils/emoji-input') : name.includes('glass-dialog') ? require('../miniprogram/utils/glass-dialog') : require('../miniprogram/utils/post-view'),
   });
   const component = { ...definition.methods, data: { ...structuredClone(definition.data), postId: id, viewer: current, swipeDismiss: Boolean(options.swipeDismiss), focusReplyId: options.focusReplyId || '', focusReplyInput: Boolean(options.focusReplyInput) },
+    selectComponent(selector) {
+      if (selector !== '#glass-dialog') return null;
+      return {
+        open(args) {
+          requests.push({ type: 'glass-modal', ...args });
+          return options.openDialog ? options.openDialog() : Promise.resolve({ confirm: options.confirm !== false });
+        },
+        finish(confirm) { requests.push({ type: 'glass-dismiss', confirm }); },
+      };
+    },
     setData(value, done) { applyPageData(this.data, value); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
   return { component, events, requests, toasts, keyboardHides: () => keyboardHides, emitAI: result => aiListener && aiListener(result), attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),
     hide: () => definition.pageLifetimes.hide.call(component), show: () => definition.pageLifetimes.show.call(component),
@@ -455,6 +464,8 @@ test('评论菜单区分本人删除与他人举报；删除子回复同步数�
   c.selectReply(commentEvent('child')); c.input({ detail: { value: '保留草稿' } });
   await c.manageComment(commentEvent('child'));
   assert.equal(f.requests.find(row => row.type === 'sheet').itemList[0], '删除');
+  const dialog = f.requests.find(row => row.type === 'glass-modal');
+  assert.equal(dialog.confirmText, '删除'); assert.equal(dialog.content, '确定删除这条回复吗？');
   assert.equal(c.data.items[0].visibleChildren.length, 0); assert.equal(c.data.items[0].replyCount, 0);
   assert.equal(c.data.replyTarget, null); assert.equal(c.data.text, '保留草稿');
   assert.equal(f.events.at(-1).name, 'changed');
@@ -469,15 +480,37 @@ test('删除取消或失败保留评论，切换账号后菜单不得继续提�
   const data = { items: [own], hasMore: false, nextOffset: 1 };
   const cancelled = fixture({ cached: data, list: () => data, confirm: false }); await cancelled.attach();
   await cancelled.component.manageComment(commentEvent('root'));
+  assert.match(cancelled.requests.find(row => row.type === 'glass-modal').content, /该评论及其下的回复/);
   assert.equal(cancelled.requests.some(row => row.type === 'delete'), false);
   const failed = fixture({ cached: data, list: () => data, remove: () => { throw new Error('删除失败'); } }); await failed.attach();
   await failed.component.manageComment(commentEvent('root'));
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(failed.component.data.items.length, 1); assert.equal(failed.toasts.at(-1), '删除失败');
   const changed = fixture({ cached: data, list: () => data }); await changed.attach();
   const menu = changed.component.manageComment(commentEvent('root')); changed.logout(); await menu;
   assert.equal(changed.requests.some(row => row.type === 'delete'), false);
   const guest = fixture({ guest: true, cached: data, list: () => data }); await guest.attach();
   await guest.component.manageComment(commentEvent('root')); assert.equal(guest.events.at(-1).name, 'login');
+});
+
+test('评论区挂载共用玻璃弹窗，隐藏再显示后忽略上一轮迟到的删除确认', async () => {
+  const base = 'miniprogram/components/comments-sheet/index';
+  const config = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
+  assert.equal(config.usingComponents['glass-dialog'], '/components/glass-dialog/index');
+  assert.match(fs.readFileSync(base + '.wxml', 'utf8'), /<\/view>\s*<glass-dialog wx:if="\{\{!embedded\}\}" id="glass-dialog"\s*\/>\s*$/);
+  const data = { items: [{ ...rootComment, isOwn: true }], hasMore: false, nextOffset: 1 };
+  let confirm;
+  const ready = new Promise(resolve => { confirm = resolve; });
+  const f = fixture({ cached: data, list: () => data, openDialog: () => ready });
+  await f.attach();
+  const menu = f.component.manageComment(commentEvent('root'));
+  await Promise.resolve();
+  assert.equal(f.requests.at(-1).type, 'glass-modal');
+  f.hide(); f.show();
+  assert.deepEqual(f.requests.at(-1), { type: 'glass-dismiss', confirm: false });
+  confirm({ confirm: true }); await menu;
+  assert.equal(f.requests.some(row => row.type === 'delete'), false);
+  f.detach();
 });
 
 test('点赞、心碎与恢复立即绘制，连续操作的旧响应不覆盖最后选择，失败恢复已确认状态', async () => {

@@ -8,7 +8,7 @@
         hover-stay-time="60"
         bindtap="onTapOwn"
         aria-role="button"
-        aria-label="{{ownGroup ? '查看你的快拍' : '发布你的快拍'}}"
+        aria-label="{{ownGroup ? '查看你的时刻' : '发布时刻'}}"
       >
         <view class="story-ring story-own-ring {{ownGroup ? 'is-unseen' : 'is-empty'}} {{ownLanding ? 'is-landing' : ''}}">
           <view wx:if="{{ownGroup}}" class="story-ring-gradient {{ownSpinning ? 'is-spinning' : ''}}" aria-hidden="true"></view>
@@ -21,12 +21,12 @@
             catchtap="onTapAdd"
             hover-class="story-add-pressed"
             aria-role="button"
-            aria-label="发布新快拍"
+            aria-label="发布新时刻"
           >
             <image src="/images/interface/plus-white.svg" mode="aspectFit" aria-hidden="true" />
           </view>
         </view>
-        <text class="story-name">你的快拍</text>
+        <text class="story-name">荟萃时刻</text>
       </view>
 
       <view
@@ -39,7 +39,7 @@
         data-author="{{item.authorId}}"
         bindtap="onTapOther"
         aria-role="button"
-        aria-label="查看{{item.author.nickname}}的快拍"
+        aria-label="查看{{item.author.nickname}}的时刻"
       >
         <view class="story-ring story-other-ring {{item.hasUnseen ? 'is-unseen' : 'is-seen'}}">
           <view wx:if="{{item.hasUnseen}}" class="story-ring-gradient {{spinningMap[item.authorId] ? 'is-spinning' : ''}}" aria-hidden="true"></view>

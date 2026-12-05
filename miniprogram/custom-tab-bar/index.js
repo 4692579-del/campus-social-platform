@@ -64,8 +64,14 @@ Component({
       if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen || this.data.menuOpen) {
         this.cancelGlassPress();
         this.stopIndicator();
-      } else if (this._indicatorVisible !== false && this._indicatorFlight === null) {
-        this.paintSelection(this.data.selected);
+      } else if (this._indicatorVisible !== false) {
+        if (this._indicatorFlight === null) this.paintSelection(this.data.selected);
+        const repaint = () => {
+          const { authBlocked, commentsOpen, composerOpen, menuOpen } = this.data;
+          if (!authBlocked && !commentsOpen && !composerOpen && !menuOpen) this.ensureCanvasHealthy();
+        };
+        if (typeof wx.nextTick === 'function') wx.nextTick(repaint);
+        else repaint();
       }
     },
   },
@@ -106,7 +112,6 @@ Component({
   pageLifetimes: {
     show() {
       this._indicatorVisible = true;
-      this._glCanvas?.invalidate?.();
       this.paintSelection(this.data.selected);
       this.ensureCanvasHealthy();
     },
@@ -148,7 +153,7 @@ Component({
       }).catch(() => {});
     },
     ensureCanvasHealthy() {
-      if (this._indicatorDetached || typeof this.createSelectorQuery !== 'function') return;
+      if (this._indicatorDetached || this._indicatorVisible === false || typeof this.createSelectorQuery !== 'function') return;
       if (this._glCanvas?.isContextLost()) {
         this.recoverLostContext();
         return;
@@ -157,11 +162,22 @@ Component({
         this.measureCanvas(true);
         return;
       }
+      this._glCanvas.invalidate();
       this.refreshLensFrame(true);
+    },
+    canDrawLens() {
+      if (this._glCanvas?.isReady && this._lensLayout?.atlas) return true;
+      if (!this.data.webglActive) return false;
+      this._clipCommit = null;
+      this.stopLensFrames();
+      if (this._glCanvas?.isContextLost() && this._indicatorVisible !== false) this.recoverLostContext();
+      else patchState(this, { webglActive: false, backdropClipStyle: '' });
+      return false;
     },
     recoverLostContext() {
       if (this._recoveringContext || this._indicatorDetached) return;
       this._recoveringContext = true;
+      this._clipCommit = null;
       this.stopLensFrames();
       this.disposeWebgl(false);
       this._lensLayout = null;
@@ -291,7 +307,7 @@ Component({
       return { mode, scene, style: path ? `--lab-glass-clip:${path};` : '' };
     },
     renderPoseImmediate(frame, liftState, reflectionState) {
-      if (!this._glCanvas?.isReady || !this._lensLayout?.atlas) return false;
+      if (!this.canDrawLens()) return false;
       const { mode, scene, style } = this.buildScene(frame, liftState, reflectionState);
       const outcome = this._glCanvas.draw(...this._lensLayout.buffer, mode, scene);
       if (outcome.ok) this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
@@ -314,10 +330,10 @@ Component({
       return outcome.drawn;
     },
     drawLensFrame(frame, liftState, reflectionState, onDraw = () => {}) {
-      if (!this._glCanvas?.isReady || !this._lensLayout?.atlas) return;
+      if (!this.canDrawLens()) return;
       const { mode, scene, style } = this.buildScene(frame, liftState, reflectionState);
       const draw = () => {
-        if (!this._glCanvas) return;
+        if (!this.canDrawLens()) return;
         const outcome = this._glCanvas.draw(...this._lensLayout.buffer, mode, scene);
         if (outcome.ok) this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
         if (outcome.lost) {
@@ -353,7 +369,7 @@ Component({
       });
     },
     refreshLensFrame(forceImmediate = false) {
-      if (this._indicatorDetached || !this._glCanvas?.isReady || !this._lensLayout?.atlas) return;
+      if (this._indicatorDetached || !this.canDrawLens()) return;
       if (this._lensRun && !forceImmediate) return;
       if (this._clipCommit && !forceImmediate) {
         this._clipCommit.resume = () => this.refreshLensFrame();
@@ -378,7 +394,7 @@ Component({
     },
     startLensFrames(restart = false) {
       if (this._indicatorDetached || this._indicatorVisible === false || this.data.previewBlur >= 0) return;
-      if (!this._glCanvas?.isReady || !this._lensLayout?.atlas) return;
+      if (!this.canDrawLens()) return;
       if (this._lensRun && !restart) return;
       this.stopLensFrames();
       const run = this._lensRun = {};
@@ -484,7 +500,7 @@ Component({
       const { identifier, clientX, clientY } = event.touches[0];
       const tab = glass === 'tabs' ? Number(index) : -1;
       const awaitingHit = Boolean(
-        this.data.webglActive && this._lensLayout && tab >= 0 && tab === this.data.selected &&
+        this.data.webglActive && this.canDrawLens() && tab >= 0 && tab === this.data.selected &&
         typeof this.createSelectorQuery === 'function'
       );
       const touch = this._glassTouch = {

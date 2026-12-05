@@ -97,7 +97,10 @@ require('../../shell/panel')(0, {
     if (this.isPostFeed()) this.loadFeed(false);
     if (!this._unsubStories) {
       this._unsubStories = stories.onChange(groups => {
-        if (!this._unloaded) this.setData({ storyGroups: Array.isArray(groups) ? groups : [] });
+        const user = userService.getCachedUser();
+        if (!this._unloaded && user && user._id === this.data.user?._id) {
+          this.setData({ storyGroups: Array.isArray(groups) ? groups : [] });
+        }
       });
     }
     this.loadStories(false);
@@ -266,7 +269,8 @@ require('../../shell/panel')(0, {
     if (accountChanged) { this.closeComments(); this._followAction = null; }
     patchState(this, { user, identity: describeUser(user), error,
       ...(avatarChanged ? { homeAvatarSource: avatarSource, homeAvatarReady: avatarSource === DEFAULT_AVATAR, avatarFailed: false } : {}),
-      ...(accountChanged ? { menuOpen: false, composerOpen: false, composerMedia: null, storyGroups: stories.cached() || [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
+      ...(accountChanged ? { menuOpen: false, composerOpen: false, composerMedia: null } : {}),
+      ...(feedOwnerChanged ? { storyGroups: user ? stories.cached() || [] : [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
       authChecking: false, loginSheetOpen: user ? false : this.data.loginSheetOpen,
       accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—', followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
@@ -660,6 +664,12 @@ require('../../shell/panel')(0, {
   },
   loadStories(force = false) {
     if (this._unloaded || this._visible === false) return;
+    const user = userService.getCachedUser();
+    if (!user) {
+      if (this.data.storyGroups.length || this.data.storyViewerMode) this.closeStoryViewer();
+      return;
+    }
+    if (user._id !== this.data.user?._id) return;
     const isForce = force === true;
     const version = this._viewVersion || 0;
     const session = this.followSessionKey();
@@ -668,20 +678,23 @@ require('../../shell/panel')(0, {
     return stories.list(isForce).then(groups => {
       if (!this.currentView(version) || session !== this.followSessionKey()) return;
       if (Array.isArray(groups) && JSON.stringify(groups) !== JSON.stringify(this.data.storyGroups)) this.setData({ storyGroups: groups });
-    }).catch(() => { /* 保留已有快拍缓存，不打断首页浏览。 */ });
+    }).catch(() => { /* 保留已有时刻缓存，不打断首页浏览。 */ });
   },
   async createStory() {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.commentPostId) return;
     if (this.interactionBlocked() && this.data.storyViewerMode !== 'compose') return;
     this.revealHomeChrome();
-    if (!this.data.user) { this.openMenu(); return; }
+    const user = userService.getCachedUser();
+    if (!user) { this.openMenu(); return; }
+    if (user._id !== this.data.user?._id) return;
+    const session = this.followSessionKey();
     this.closeAuthorMenu();
     this.stopHomeRefresh();
     this.measureStoryTarget();
     this._pickingStoryImage = true;
     try {
       const chosen = await media.chooseImages(1, true);
-      if (this._unloaded || !chosen || !chosen.length) return;
+      if (this._unloaded || session !== this.followSessionKey() || !chosen?.length) return;
       this.setData({
         storyViewerMode: 'compose',
         storyInitialAuthorId: '',
@@ -690,8 +703,8 @@ require('../../shell/panel')(0, {
       this.syncNavigation();
     } catch (err) {
       const msg = err && err.errMsg ? String(err.errMsg) : '';
-      if (!msg.includes('cancel')) {
-        wx.showToast({ title: err && err.message ? err.message : '选择快拍素材失败，请重试', icon: 'none' });
+      if (session === this.followSessionKey() && !msg.includes('cancel')) {
+        wx.showToast({ title: err && err.message ? err.message : '选择时刻素材失败，请重试', icon: 'none' });
       }
     } finally {
       this._pickingStoryImage = false;
@@ -699,8 +712,10 @@ require('../../shell/panel')(0, {
   },
   openStoryViewer(event) {
     if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.menuOpen || this.data.commentPostId) return;
+    const user = userService.getCachedUser();
+    if (!user) { this.openMenu(); return; }
     const authorId = event && event.detail && event.detail.authorId || '';
-    if (!authorId) return;
+    if (user._id !== this.data.user?._id || !authorId || !this.data.storyGroups.some(group => group.authorId === authorId)) return;
     this.revealHomeChrome();
     this.closeAuthorMenu();
     this.stopHomeRefresh();
@@ -712,7 +727,7 @@ require('../../shell/panel')(0, {
     this.syncNavigation();
   },
   closeStoryViewer() {
-    const cached = stories.cached();
+    const cached = userService.getCachedUser() ? stories.cached() : [];
     this.setData({
       storyViewerMode: '',
       storyInitialAuthorId: '',

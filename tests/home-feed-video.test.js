@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { loadPostActions, applyPageData, postMenuAnchor } = require('./helpers/post-actions-fixture');
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const video = fileID => ({ fileID, type: 'video', width: 320, height: 180 });
@@ -89,13 +90,24 @@ test('首页视频在视野内单条循环，滑出暂停，返回后从本轮�
   assert.deepEqual(f.requests, ['a', 'b', 'a', 'a']);
 });
 
-test('首页评论、转发与发布面板开合时保留播放器、进度和列表滚动拦截', async () => {
+test('首页动态菜单和各底部面板开合时保留播放器、进度和列表滚动拦截', async () => {
   const markup = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
   const playback = new vm.Script(markup.match(/\bvideoEnabled:\s*([^}]+)\s*}}/)[1]);
   const scrolling = new vm.Script(markup.match(/\bscroll-y="{{([^}]+)}}"/)[1]);
   const state = { homeActive: true, activeTab: 'square', tab: { key: 'square' }, menuOpen: false,
     authorMenu: null, postPopover: null, unfollowTarget: null, commentPostId: '', composerOpen: false,
     quoteOptions: null, storyViewerMode: '', loginSheetOpen: false, authChecking: false };
+  const user = { _id: 'user', accountId: '12345678' };
+  const post = { _id: 'p_' + 'a'.repeat(40), author: { accountId: user.accountId } };
+  const page = {
+    ...loadPostActions({ getCachedUser: () => user, getSessionVersion: () => 0 }, { cachedPost: () => post }),
+    data: { ...state, user, posts: [post] },
+    setData(values) { applyPageData(this.data, values); },
+  };
+  const opening = page.managePost({ detail: { id: post._id, anchor: postMenuAnchor } });
+  const postPopover = page.data.postPopover;
+  page.closePostPopover(true);
+  await opening;
   const f = fixture();
   const card = f.card([video('a')], playback.runInNewContext(state));
   card.see(.8);
@@ -105,7 +117,9 @@ test('首页评论、转发与发布面板开合时保留播放器、进度和�
   assert.equal(player.ready, true);
 
   let time = 3;
-  for (const overlay of [{ quoteOptions: { postId: 'a' } }, { commentPostId: 'a' }, { composerOpen: true }]) {
+  const overlays = [{ postPopover }, { postPopover: { ...postPopover, closing: true } },
+    { quoteOptions: { postId: 'a' } }, { commentPostId: 'a' }, { composerOpen: true }];
+  for (const overlay of overlays) {
     for (const next of [{ ...state, ...overlay }, state]) {
       card.enable(playback.runInNewContext(next));
       await flush();
@@ -123,6 +137,32 @@ test('首页评论、转发与发布面板开合时保留播放器、进度和�
   card.enable(playback.runInNewContext({ ...state, homeActive: false }));
   assert.equal(card.c.data.feedVideo, null);
   assert.equal(f.paused.length, 1);
+});
+
+test('详情和个人主页的动态菜单开合保留播放器，其他菜单仍按原规则停播', async () => {
+  const common = { postPopover: null, quoteOptions: null, loginSheetOpen: false, composerOpen: false, unfollowTarget: null };
+  const profile = { profileUser: { officialVerified: true }, item: { _id: 'a' }, selectedContent: 'posts', postScope: 'square',
+    profileUnavailable: false, menuOpen: false, authChecking: false, commentPostId: '', postRemoval: {} };
+  for (const [page, extra, detail] of [['square-detail', { loginLoading: false }, true], ['profile', profile, false]]) {
+    const markup = fs.readFileSync(`miniprogram/pages/${page}/index.wxml`, 'utf8');
+    const playback = new vm.Script(markup.match(/\bfeed-video-enabled="{{([^}]+)}}"/)[1]);
+    const state = { ...common, ...extra };
+    const f = fixture();
+    const card = f.card([video('a')], playback.runInNewContext(state), { detail, homeFeed: false });
+    card.see(.8);
+    await flush();
+    const player = card.c.data.feedVideo;
+    assert.equal(player.file, 'a');
+    for (const postPopover of [{ kind: 'post-actions' }, { kind: 'post-actions', closing: true }, null]) {
+      card.enable(playback.runInNewContext({ ...state, postPopover }));
+      assert.equal(card.c.data.feedVideo, player);
+    }
+    assert.deepEqual(f.requests, ['a']);
+    assert.deepEqual(f.paused, []);
+    card.enable(playback.runInNewContext({ ...state, postPopover: { kind: 'posts' } }));
+    assert.equal(card.c.data.feedVideo, null);
+    assert.equal(f.paused.length, 1);
+  }
 });
 
 test('混排动态只播当前视频，停用自动播放或返回后重新判断视野，旧回调无效', async () => {

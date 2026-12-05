@@ -13,6 +13,7 @@ function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: '�
       if (name === '../../shell/navigation') return { openTab: ({ url }) => calls.push(['switchTab', url]) };
       if (name === '../../services/user') return { login: loginImpl };
       if (name === '../../utils/post-view') return { nav: page => page.setData({ navTop: 44, navButtonHeight: 32, navHeight: 84 }) };
+      if (name === '../../utils/glass-dialog') return { showGlassModal() {} };
       throw new Error('Unexpected require: ' + name);
     },
     getCurrentPages: () => pages,
@@ -34,13 +35,15 @@ function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: '�
   return { page, calls };
 }
 
-test('登录页静态资源、注册路由与白色主题和三段动画定义完整', () => {
+test('登录页照片墙、白色登录按钮、Cui 入场和小人头弹跳资源完整', () => {
   const appConfig = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'));
-  assert.ok(appConfig.pages.includes('pages/login/index'));
+  const loginPackage = appConfig.subpackages.find(pack => pack.root === 'pages/login');
+  assert.ok(loginPackage?.pages.includes('index'));
   for (const file of [
     'miniprogram/images/login/wechat-icon.png',
     'miniprogram/images/login/cui-logo-body.svg',
     'miniprogram/images/login/cui-logo-head.svg',
+    'miniprogram/pages/login/photo-wall.jpg',
   ]) {
     assert.ok(fs.existsSync(file), file + ' must exist');
   }
@@ -49,8 +52,13 @@ test('登录页静态资源、注册路由与白色主题和三段动画定义�
   assert.match(wxml, /cui-logo-body\.svg/);
   assert.match(wxml, /cui-logo-head\.svg/);
   assert.match(wxml, /wechat-icon\.png/);
+  assert.equal(wxml.match(/src="\/pages\/login\/photo-wall\.jpg"/g)?.length, 2);
   const wxss = fs.readFileSync('miniprogram/pages/login/index.wxss', 'utf8');
-  assert.match(wxss, /background:\s*#4775fa/i);
+  const buttonStyle = wxss.match(/\.login-footer button\.login-wechat-button\s*\{([^}]+)\}/)?.[1];
+  assert.match(buttonStyle, /background:\s*#ffffff;/);
+  assert.match(buttonStyle, /\bwidth:\s*640rpx;/);
+  assert.match(buttonStyle, /\bheight:\s*82rpx;/);
+  assert.match(wxss, /@keyframes login-photo-scroll/);
   assert.match(wxss, /@keyframes login-logo-rise/);
   assert.match(wxss, /@keyframes login-head-hop/);
   assert.match(wxss, /@keyframes login-button-rise/);

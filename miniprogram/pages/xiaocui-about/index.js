@@ -1,7 +1,7 @@
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 Page({
-  data: { user: null, usage: null, percentText: '', hourlyPercentText: '', hourlyResetText: '', loading: false, refreshing: false, error: '',
+  data: { user: null, usage: null, percentText: '', hourlyPercentText: '', hourlyResetText: '', loading: false, refreshing: false, refreshSpinning: false, error: '',
     navTop: 28, navButtonHeight: 32, navHeight: 72 },
   onLoad() {
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
@@ -16,7 +16,12 @@ Page({
     this.syncCached();
   },
   onShow() { this._visible = true; return this.refresh(false); },
-  onHide() { this._visible = false; this._sequence = (this._sequence || 0) + 1; clearTimeout(this._resetTimer); },
+  onHide() {
+    this._visible = false;
+    this._sequence = (this._sequence || 0) + 1;
+    clearTimeout(this._resetTimer);
+    if (!this._unloaded && this.data.refreshSpinning) this.setData({ refreshSpinning: false });
+  },
   onUnload() { this.prepareReturn(); this._returnPage = null; this._unloaded = true; this.onHide(); },
   syncCached() {
     const user = users.getCachedUser();
@@ -30,6 +35,14 @@ Page({
     return { percentText: usage ? String(Math.round(usage.usedPercent)) : '', hourlyPercentText: hourly ? String(Math.round(hourly.usedPercent)) : '', hourlyResetText: time ? time + ' 重置额度' : '每小时整点重置额度' };
   },
   live(sequence) { return !this._unloaded && this._visible !== false && sequence === this._sequence; },
+  refreshFromTap() {
+    if (!this.data.user || this.data.refreshing || this._visible === false || this._unloaded) return;
+    this.setData({ refreshSpinning: true });
+    return this.refresh();
+  },
+  finishRefreshTurn() {
+    if (!this.data.refreshing && this.data.refreshSpinning) this.setData({ refreshSpinning: false });
+  },
   async refresh(force = true) {
     const sequence = this._sequence = (this._sequence || 0) + 1, version = users.getSessionVersion();
     clearTimeout(this._resetTimer);

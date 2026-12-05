@@ -1,9 +1,8 @@
 <template name="xiaocui-icon">
   <view class="xiaocui-icon" aria-hidden="true">
     <view class="xiaocui-icon-float">
-      <image class="xiaocui-icon-body" src="/images/ai/xiaocui-body.svg" mode="aspectFit" />
-      <view class="xiaocui-icon-eye xiaocui-icon-eye-left"></view>
-      <view class="xiaocui-icon-eye xiaocui-icon-eye-right"></view>
+      <image class="xiaocui-icon-body" src="/images/ai/xiaocui-motion-body.png" mode="aspectFit" />
+      <image class="xiaocui-icon-eyes" src="/images/ai/xiaocui-motion-eyes.png" mode="scaleToFill" />
     </view>
   </view>
 </template>

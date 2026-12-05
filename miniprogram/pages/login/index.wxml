@@ -1,4 +1,14 @@
 <view class="login-page">
+  <view class="login-backdrop" aria-hidden="true">
+    <view class="login-photo-angle">
+      <view class="login-photo-track">
+        <image class="login-photo-wall" src="/pages/login/photo-wall.jpg" mode="scaleToFill" />
+        <image class="login-photo-wall" src="/pages/login/photo-wall.jpg" mode="scaleToFill" />
+      </view>
+    </view>
+    <view class="login-backdrop-shade"></view>
+  </view>
+
   <view class="login-header" style="height: {{navHeight}}px;">
     <view class="login-nav" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
       <navigation-back class="login-back-anchor" disabled="{{loading}}" bind:back="goBack" />
@@ -19,7 +29,8 @@
     <view class="login-error-slot">
       <text wx:if="{{error}}" class="login-error">{{error}}</text>
     </view>
-    <view class="login-action-wrap">
+    <view class="login-action-wrap {{agreed && !loading ? 'is-ready' : ''}}">
+      <view class="login-action-glow" aria-hidden="true"></view>
       <button
         class="login-wechat-button"
         hover-class="is-pressed"

@@ -14,7 +14,7 @@
         <view slot="post">
           <view wx:if="{{error}}" class="inline-error">{{error}}<button class="retry-link" bindtap="retry">重试</button></view>
           <square-post post="{{posts[0]}}" viewer="{{user}}" news-translation="{{newsTranslation}}" bind:author="viewAuthorProfile" like-motion="{{true}}" detail
-            feed-video-enabled="{{!postPopover && !quoteOptions && !loginSheetOpen && !loginLoading && !composerOpen && !unfollowTarget}}"
+            feed-video-enabled="{{(!postPopover || postPopover.kind === 'post-actions') && !quoteOptions && !loginSheetOpen && !loginLoading && !composerOpen && !unfollowTarget}}"
             bind:react="reactPost" bind:reply="focusComments" bind:more="managePost" bind:quote="quotePost">
             <view slot="header-actions" wx:if="{{!isNews && (!user || (user.accountId && posts[0].author.accountId ? posts[0].author.accountId !== user.accountId : !posts[0].isOwn))}}" class="detail-follow-slot">
               <button class="detail-follow" catchtap="followDetailAuthor" aria-label="{{followByAccount[posts[0].author.accountId].following ? '已关注' : '关注'}}">{{followByAccount[posts[0].author.accountId].following ? '已关注' : '关注'}}</button>

@@ -45,9 +45,21 @@ test('跨0点计时触发真实查询，隐藏清理计时器，返回使用原�
   assert.equal(f.requests.length, 2); assert.equal(f.requests[1].force, true);
   f.page.onHide(); assert.equal(f.timers.size, 0); f.page.back(); assert.deepEqual(f.navigation, ['back']);
 });
-test('点击刷新携带原生事件时仍强制读取云端额度', async () => {
+test('点击刷新立即查询真实额度，快速返回时图标仍转完一圈', async () => {
   const f = fixture(); f.page.onLoad(); await f.page.onShow();
-  await f.page.refresh({ type: 'tap' }); assert.equal(f.requests[1].force, true);
+  const request = f.page.refreshFromTap();
+  assert.equal(f.page.data.refreshSpinning, true);
+  f.page.finishRefreshTurn();
+  assert.equal(f.page.data.refreshSpinning, true);
+  await request;
+  assert.equal(f.requests[1].force, true);
+  assert.equal(f.page.data.refreshing, false);
+  assert.equal(f.page.data.refreshSpinning, true);
+  f.page.finishRefreshTurn();
+  assert.equal(f.page.data.refreshSpinning, false);
+  await f.page.refreshFromTap();
+  f.page.onHide();
+  assert.equal(f.page.data.refreshSpinning, false);
 });
 
 test('小时和每日百分比四舍五入为整数，进度及真实额度仍使用原始数值', () => {

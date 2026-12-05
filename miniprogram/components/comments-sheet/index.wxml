@@ -107,3 +107,4 @@
     </view>
   </view>
 </view>
+<glass-dialog wx:if="{{!embedded}}" id="glass-dialog" />

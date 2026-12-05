@@ -47,7 +47,7 @@
           </view>
         </view>
       </scroll-view>
-      <view wx:if="{{images.length > 3}}" class="media-limit-hint">发布最多可附 3 个图片或视频，请移除多余附件。</view>
+      <view wx:if="{{mediaLimitError}}" class="media-limit-hint">{{mediaLimitError}}，请移除多余附件。</view>
       </scroll-view>
     </view></view>
     <view class="compose-footer">

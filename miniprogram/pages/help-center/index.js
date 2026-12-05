@@ -1,6 +1,7 @@
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../utils/tab-page-layout');
+const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const { readBlur } = require('../../utils/dock-blur');
 const { glassMaterialStyle } = require('../../utils/dock-transparency');
 const { settingsForBlur, backdropStyle } = require('../../custom-tab-bar/glass-settings');
@@ -53,10 +54,8 @@ const HELP_SHORTCUTS = [
 const GUIDES = [
   {
     id: 'guide-cert',
-    kicker: '认证指引',
     title: '三步完成学生身份认证',
     summary: '清晰拍摄学生证或校园卡信息页，快速解锁校园圈与互助服务。',
-    tone: 'cobalt',
     steps: [
       '从首页侧栏进入「认证」，搜索并选择你所在的学校。',
       '上传学生证、校园卡或录取通知书的信息页，确保学校、姓名、学号与在读信息清晰完整，不要只拍封面。',
@@ -65,10 +64,8 @@ const GUIDES = [
   },
   {
     id: 'guide-ai',
-    kicker: 'AI 技巧',
     title: '用好小萃润色与评论识图',
     summary: '发帖没灵感时让小萃帮你润色或看图写文案，评论区还能直接看图答疑。',
-    tone: 'indigo',
     steps: [
       '发布动态时输入文字或添加图片，点击工具栏上方的「使用小萃优化内容」即可润色；文案留空时也能根据所选图片自动撰写文案，并支持随时恢复原文。',
       '在动态评论区点击输入框左侧的「问问小萃」，小萃会结合原动态正文与公开配图为你直接解答。',
@@ -77,22 +74,18 @@ const GUIDES = [
   },
   {
     id: 'guide-square',
-    kicker: '社区指南',
     title: '发帖、引用与内容声明',
     summary: '了解广场图文视频上限、个人主页置顶及内容声明的使用场景。',
-    tone: 'teal',
     steps: [
-      '新发布广场动态正文最多 150 字，图片和视频合计最多 3 个；未认证普通登录用户也可自由浏览、发帖、点赞与评论。',
+      '广场动态正文最多 150 字，图片和视频合计最多 9 个，其中视频最多 3 条。未认证普通登录用户也可浏览、发帖、点赞与评论。',
       '当内容涉及 AI 生成、个人观点、搬运转载、虚构演绎或商业推广时，可在发布面板添加对应「内容声明」。',
       '在个人主页「动态 → 广场」可为本人的普通动态设置一条置顶；任意公开动态下方点击引用按钮，即可带着原动态卡片发表看法。',
     ],
   },
   {
     id: 'guide-safety',
-    kicker: '安全守护',
     title: '隐私可见范围与社区举报',
     summary: '遇到不适内容随时举报，合理设置互动与黑名单保护个人边界。',
-    tone: 'amber',
     steps: [
       '点击任意动态或评论右上角的更多菜单，即可一键提交举报，管理员会核查处理。',
       '个人主页访客仅能看到你的公开资料与已发布广场成品，认证材料、私有原件与内部账号信息均严格保密。',
@@ -108,6 +101,11 @@ const FAQ_TABS = [
   { id: 'xiaocui', label: '小萃 AI' },
   { id: 'safety', label: '安全' },
 ];
+
+function faqIndicator(page, index, previous = index) {
+  const labelWidth = FAQ_TABS[index].id === 'xiaocui' ? 82 : 52;
+  return labelIndicator(page, index, previous, FAQ_TABS.length, labelWidth);
+}
 
 const ALL_FAQS = [
   {
@@ -157,7 +155,7 @@ const ALL_FAQS = [
     category: 'square',
     featured: false,
     question: '发布动态和发表评论的字数与媒体限制是多少？',
-    answer: '广场动态正文上限为 150 字，图片和视频合计最多 3 个；评论与楼中回复单条上限为 50 字。',
+    answer: '广场动态正文最多 150 字，图片和视频合计最多 9 个，其中视频最多 3 条。评论与楼中回复单条最多 50 字。',
   },
   {
     id: 'content-declaration',
@@ -214,15 +212,14 @@ Page({
     starterPrompts: buildStarterPrompts(1),
     helpShortcuts: HELP_SHORTCUTS,
     faqTabs: FAQ_TABS,
-    activeFaqTab: 'featured',
-    faqIndicatorLeft: 0,
-    faqIndicatorWidth: 0,
-    faqIndicatorReady: false,
+    faqTabIndex: 0,
+    ...faqIndicator({}, 0),
+    labelIndicatorDirection: '',
     faqSwitching: false,
     visibleFaqs: filterFaqs('featured'),
     expandedFaqId: '',
     activeGuide: null,
-    guideSheetOpen: false,
+    guideSheetClosing: false,
     promptInput: '',
     dockFocused: false,
   },
@@ -236,26 +233,38 @@ Page({
   },
 
   onReady() {
-    this.measureFaqIndicator(this.data.activeFaqTab, false);
+    this.measureFaqIndicator();
   },
 
   onShow() {
+    const returning = this._visible === false;
+    this._visible = true;
     this.syncLocalState();
+    if (this.data.faqSwitching) {
+      this.setData({ visibleFaqs: filterFaqs(FAQ_TABS[this.data.faqTabIndex].id), faqSwitching: false });
+    }
+    if (returning) this.measureFaqIndicator();
     this.startPromptCarousel();
   },
 
   onHide() {
+    this._visible = false;
+    this._indicatorMeasure = (this._indicatorMeasure || 0) + 1;
     this.stopPromptCarousel();
     this.clearMotionTimers();
     if (this.data.keyboardHeight) this.setData({ keyboardHeight: 0 });
+    if (this.data.guideSheetClosing) this.setData({ activeGuide: null, guideSheetClosing: false });
   },
 
   onResize() {
     this.updateLayout();
-    this.measureFaqIndicator(this.data.activeFaqTab, false);
+    this._indicatorLabels = null;
+    patchState(this, faqIndicator(this, this.data.faqTabIndex));
+    this.measureFaqIndicator();
   },
 
   onUnload() {
+    this._unloaded = true;
     this.stopPromptCarousel();
     this.clearMotionTimers();
     this.prepareReturn();
@@ -266,10 +275,6 @@ Page({
     if (this._guideCloseTimer) {
       clearTimeout(this._guideCloseTimer);
       this._guideCloseTimer = null;
-    }
-    if (this._guideOpenTimer) {
-      clearTimeout(this._guideOpenTimer);
-      this._guideOpenTimer = null;
     }
     if (this._faqSwitchTimer) {
       clearTimeout(this._faqSwitchTimer);
@@ -411,91 +416,49 @@ Page({
     wx.showToast({ title: '小萃智能客服即将上线', icon: 'none' });
   },
 
-  measureFaqIndicator(tabId, animate = true) {
-    const index = FAQ_TABS.findIndex(item => item.id === tabId);
-    if (index < 0) return;
-    const query = wx.createSelectorQuery().in(this);
-    query.select('.hc-faq-tabs').boundingClientRect();
-    query.selectAll('.hc-faq-tab-label').boundingClientRect();
-    query.exec(results => {
-      const container = results && results[0];
-      const labels = results && results[1];
-      const target = labels && labels[index];
-      if (!container || !target) return;
-      const left = Math.max(0, Math.round(target.left - container.left));
-      const width = Math.max(16, Math.round(target.width));
-      this.setData({
-        faqIndicatorLeft: left,
-        faqIndicatorWidth: width,
-        faqIndicatorReady: animate ? true : this.data.faqIndicatorReady,
-      }, () => {
-        if (!animate && !this.data.faqIndicatorReady) {
-          if (typeof wx.nextTick === 'function') {
-            wx.nextTick(() => this.setData({ faqIndicatorReady: true }));
-          } else {
-            this.setData({ faqIndicatorReady: true });
-          }
-        }
-      });
-    });
+  measureFaqIndicator() {
+    const index = this.data.faqTabIndex;
+    measureIndicator(this, wx, '.hc-faq-tabs', [`#hc-faq-tab-label-${index}`],
+      () => this.data.faqTabIndex, () => faqIndicator(this, index));
   },
 
   onOpenGuide(event) {
     const id = event.currentTarget.dataset.id;
     const guide = GUIDES.find(item => item.id === id);
-    if (!guide) return;
-    if (this._guideCloseTimer) {
-      clearTimeout(this._guideCloseTimer);
-      this._guideCloseTimer = null;
-    }
-    if (this._guideOpenTimer) {
-      clearTimeout(this._guideOpenTimer);
-      this._guideOpenTimer = null;
-    }
-    this.setData({ activeGuide: guide, guideSheetOpen: false }, () => {
-      this._guideOpenTimer = setTimeout(() => {
-        this._guideOpenTimer = null;
-        this.setData({ guideSheetOpen: true });
-      }, 24);
-    });
+    if (!guide || this.data.activeGuide) return;
+    this.setData({ activeGuide: guide, guideSheetClosing: false });
   },
 
   closeGuide() {
-    if (!this.data.activeGuide) return;
-    if (this._guideOpenTimer) {
-      clearTimeout(this._guideOpenTimer);
-      this._guideOpenTimer = null;
-    }
-    if (this._guideCloseTimer) {
-      clearTimeout(this._guideCloseTimer);
-      this._guideCloseTimer = null;
-    }
-    this.setData({ guideSheetOpen: false });
+    if (!this.data.activeGuide || this.data.guideSheetClosing) return;
+    this.setData({ guideSheetClosing: true });
     this._guideCloseTimer = setTimeout(() => {
       this._guideCloseTimer = null;
-      this.setData({ activeGuide: null });
-    }, 300);
+      this.setData({ activeGuide: null, guideSheetClosing: false });
+    }, 220);
   },
 
   stopPropagation() {},
 
   onSelectFaqTab(event) {
-    const tabId = event.currentTarget.dataset.id;
-    if (!tabId || tabId === this.data.activeFaqTab) return;
+    const index = Number(event.currentTarget.dataset.index);
+    const previous = this.data.faqTabIndex;
+    const tab = FAQ_TABS[index];
+    if (!tab || index === previous) return;
     if (this._faqSwitchTimer) {
       clearTimeout(this._faqSwitchTimer);
       this._faqSwitchTimer = null;
     }
-    this.measureFaqIndicator(tabId, true);
     this.setData({
-      activeFaqTab: tabId,
+      faqTabIndex: index,
+      ...faqIndicator(this, index, previous),
       expandedFaqId: '',
       faqSwitching: true,
-    });
+    }, () => this.measureFaqIndicator());
     this._faqSwitchTimer = setTimeout(() => {
       this._faqSwitchTimer = null;
       this.setData({
-        visibleFaqs: filterFaqs(tabId),
+        visibleFaqs: filterFaqs(tab.id),
         faqSwitching: false,
       });
     }, 110);

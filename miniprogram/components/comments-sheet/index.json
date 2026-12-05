@@ -1,6 +1,7 @@
 {
   "component": true,
   "usingComponents": {
+    "glass-dialog": "/components/glass-dialog/index",
     "media-image": "/components/media-image/index"
   }
 }

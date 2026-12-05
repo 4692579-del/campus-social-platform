@@ -94,27 +94,20 @@
       </view>
 
       <view class="hc-faq-panel">
-        <scroll-view class="hc-faq-tabs-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-          <view class="hc-faq-tabs">
-            <view
-              wx:for="{{faqTabs}}"
-              wx:key="id"
-              class="hc-faq-tab {{activeFaqTab === item.id ? 'is-active' : ''}}"
-              data-id="{{item.id}}"
-              bindtap="onSelectFaqTab"
-              aria-role="tab"
-              aria-selected="{{activeFaqTab === item.id}}"
-            >
-              <text class="hc-faq-tab-label">{{item.label}}</text>
-            </view>
-            <view
-              wx:if="{{faqIndicatorWidth > 0}}"
-              class="hc-faq-tab-indicator {{faqIndicatorReady ? 'is-animated' : ''}}"
-              style="width: {{faqIndicatorWidth}}px; transform: translate3d({{faqIndicatorLeft}}px, 0, 0);"
-              aria-hidden="true"
-            ></view>
+        <view class="hc-faq-tabs" role="tablist">
+          <view
+            wx:for="{{faqTabs}}"
+            wx:key="id"
+            class="hc-faq-tab {{faqTabIndex === index ? 'is-active' : ''}}"
+            data-index="{{index}}"
+            bindtap="onSelectFaqTab"
+            aria-role="tab"
+            aria-selected="{{faqTabIndex === index}}"
+          >
+            <text id="hc-faq-tab-label-{{index}}">{{item.label}}</text>
           </view>
-        </scroll-view>
+          <view class="label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
+        </view>
 
         <view class="hc-faq-list {{faqSwitching ? 'is-switching' : ''}}">
           <view
@@ -142,9 +135,7 @@
             </view>
             <view class="hc-faq-collapse {{expandedFaqId === item.id ? 'is-expanded' : ''}}" aria-hidden="{{expandedFaqId !== item.id}}">
               <view class="hc-faq-collapse-inner">
-                <view class="hc-faq-a-box">
-                  <text class="hc-faq-a">{{item.answer}}</text>
-                </view>
+                <text class="hc-faq-a">{{item.answer}}</text>
               </view>
             </view>
           </view>
@@ -238,32 +229,26 @@
     </view>
   </view>
 
-  <!-- 精选指南原地半屏阅读弹层（平滑滑入与淡出） -->
-  <view
-    wx:if="{{activeGuide}}"
-    class="hc-sheet-layer {{guideSheetOpen ? 'is-open' : ''}}"
-    bindtap="closeGuide"
-    catchtouchmove="stopPropagation"
-    aria-role="dialog"
-    aria-modal="true"
-  >
-    <view class="hc-sheet-backdrop"></view>
-    <view class="hc-sheet-panel" catchtap="stopPropagation">
-      <view class="hc-sheet-head">
-        <text class="hc-sheet-kicker is-{{activeGuide.tone}}">{{activeGuide.kicker}}</text>
-        <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南">
-          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+  <view wx:if="{{activeGuide}}" class="quote-options-layer {{guideSheetClosing ? 'is-closing' : ''}}">
+    <view class="quote-options-backdrop" catchtap="closeGuide" catchtouchmove="stopPropagation" aria-hidden="true"></view>
+    <view class="quote-options-sheet" style="{{glassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{activeGuide.title}}">
+      <template is="dock-glass-surface" data="{{rim: true}}" />
+      <view class="quote-options-body hc-sheet-body">
+        <view class="hc-sheet-head">
+          <text class="hc-sheet-title">{{activeGuide.title}}</text>
+          <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南">
+            <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+          </view>
         </view>
-      </view>
-      <text class="hc-sheet-title">{{activeGuide.title}}</text>
-      <text class="hc-sheet-summary">{{activeGuide.summary}}</text>
-      <view class="hc-sheet-steps">
-        <view wx:for="{{activeGuide.steps}}" wx:key="*this" class="hc-sheet-step">
-          <view class="hc-sheet-step-num">{{index + 1}}</view>
-          <text class="hc-sheet-step-text">{{item}}</text>
+        <text class="hc-sheet-summary">{{activeGuide.summary}}</text>
+        <view class="hc-sheet-steps" aria-role="list">
+          <view wx:for="{{activeGuide.steps}}" wx:key="*this" class="hc-sheet-step" aria-role="listitem">
+            <text class="hc-sheet-step-number">{{index + 1}}</text>
+            <text class="hc-sheet-step-text">{{item}}</text>
+          </view>
         </view>
+        <button class="hc-sheet-done" bindtap="closeGuide" hover-class="hc-tap-fade">我知道了</button>
       </view>
-      <button class="hc-sheet-done" bindtap="closeGuide" hover-class="hc-tap-fade">我知道了</button>
     </view>
   </view>
 </view>

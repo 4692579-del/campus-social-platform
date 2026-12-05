@@ -1,7 +1,7 @@
 const users = require('../../services/user');
 
 // 按登录会话隔离的已提示记录：同一登录会话内，每条未看更新只转动提示一次；
-// 退出登录或切换账号后 sessionKey 变化，记录自动清空，未看快拍重新进入时会再转动提示一次。
+// 退出登录或切换账号后 sessionKey 变化，记录自动清空，未看的时刻重新进入时会再转动提示一次。
 let announcedSessionKey = '';
 let announcedUnseenByAuthor = new Map();
 

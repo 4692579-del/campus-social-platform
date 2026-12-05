@@ -464,7 +464,7 @@ module.exports = {
         { key: 'report', label: '举报动态', icon: 'alert-circle' },
       ];
       if (canManagePin) choices.push({ key: 'pin', label: pinnedId === id ? '取消置顶' : '置顶', icon: 'pin' });
-      const choice = await this.openPostPopover(anchor, choices, '动态操作');
+      const choice = await this.openPostPopover(anchor, choices, '动态操作', { kind: 'post-actions' });
       if (!current(this, account)) return;
       if (choice === 'edit' && own) {
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
@@ -505,7 +505,7 @@ module.exports = {
           if (motion && this._postRemoval === motion && !motion.confirmed) this.finishPostRemoval();
         }
       } else if (choice === 'report' && !own) {
-        const selection = await this.openPostPopover(anchor, reasons, '举报原因');
+        const selection = await this.openPostPopover(anchor, reasons, '举报原因', { kind: 'post-actions' });
         const reason = reasons.find(option => option.key === selection);
         if (!current(this, account) || !reason) return;
         const confirm = await showGlassModal(this, { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });

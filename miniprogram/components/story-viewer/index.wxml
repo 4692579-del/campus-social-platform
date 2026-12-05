@@ -58,7 +58,7 @@
         <view class="sv-header">
           <view class="sv-author" catchtap="onAuthorTap">
             <cached-photo class="sv-avatar" src="{{currentGroup.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
-            <text class="sv-nickname">{{currentGroup.isOwn ? '你的快拍' : currentGroup.author.nickname}}</text>
+            <text class="sv-nickname">{{currentGroup.isOwn ? '你的时刻' : currentGroup.author.nickname}}</text>
             <image
               wx:if="{{currentGroup.author.verified || currentGroup.author.officialVerified}}"
               class="sv-badge"
@@ -74,7 +74,7 @@
               catchtap="onDeleteStory"
               hover-class="sv-btn-pressed"
               aria-role="button"
-              aria-label="删除快拍"
+              aria-label="删除时刻"
             >
               <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
               <image class="sv-icon-img" src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" />
@@ -84,7 +84,7 @@
               catchtap="close"
               hover-class="sv-btn-pressed"
               aria-role="button"
-              aria-label="关闭快拍"
+              aria-label="关闭时刻"
             >
               <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
               <view class="sv-close-x"></view>
@@ -113,7 +113,7 @@
             catchtap="onToggleLike"
             hover-class="sv-btn-pressed"
             aria-role="button"
-            aria-label="{{currentItem.liked ? '取消点赞' : '点赞快拍'}}"
+            aria-label="{{currentItem.liked ? '取消点赞' : '点赞时刻'}}"
           >
             <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
             <image class="sv-like-img" src="/images/interface/{{currentItem.liked ? 'heart-solid' : 'heart'}}.svg" mode="aspectFit" aria-hidden="true" />
@@ -131,7 +131,7 @@
         </view>
         <scroll-view class="sv-viewers-list" scroll-y enhanced show-scrollbar="{{false}}">
           <view wx:if="{{viewersLoading}}" class="sv-viewers-empty">正在读取…</view>
-          <view wx:elif="{{!viewers.length}}" class="sv-viewers-empty">暂时还没有人看过这条快拍</view>
+          <view wx:elif="{{!viewers.length}}" class="sv-viewers-empty">暂时还没有人看过这条时刻</view>
           <view wx:for="{{viewers}}" wx:key="userId" class="sv-viewer-row">
             <cached-photo class="sv-viewer-avatar" src="{{item.user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
             <view class="sv-viewer-info">
@@ -192,7 +192,7 @@
           bindtap="onPublishStory"
           hover-class="sv-btn-pressed"
           aria-role="button"
-          aria-label="发布快拍"
+          aria-label="发布时刻"
         >
           <view wx:if="{{publishing}}" class="sv-publish-spinner" aria-hidden="true"></view>
           <view wx:else class="sv-arrow-up" aria-hidden="true"></view>
@@ -201,3 +201,4 @@
     </view>
   </block>
 </view>
+<glass-dialog wx:if="{{mode === 'view'}}" id="glass-dialog" />

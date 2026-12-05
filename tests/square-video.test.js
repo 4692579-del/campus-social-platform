@@ -192,26 +192,48 @@ test('混排发布保留选择顺序，视频和封面不进个人相册，重�
 
 test('多视频独立准备，失败重试复用已完成项，全部就绪后按选择顺序提交', async () => {
   const calls = [];
-  const f = fixture({ processSquareVideo: async (source, { userId, postId, index }) => {
-    calls.push(index);
-    return { width: 360, height: 640, fileID: `cloud://test.bucket/square-media/${userId}/${postId}/${index}.mp4` };
-  } });
+  const f = fixture({
+    processSquareVideo: async (_source, { userId, postId, index }) => {
+      calls.push(index);
+      return { width: 360, height: 640, fileID: `cloud://test.bucket/square-media/${userId}/${postId}/${index}.mp4` };
+    },
+    processSquareImages: async (files, { userId, postId }) => files.map(file => `cloud://test.bucket/square-media/${userId}/${postId}/${file.split('/').pop()}`),
+  });
   const user = await f.login();
   const requestId = 'multi-video-request-01';
-  const media = [0, 1, 2].map(i => ({ type: 'video', fileID: `cloud://test.bucket/square-uploads/${user._id}/clip${i}.video` }));
-  const prepare = index => f.handle({ action: 'prepareSquareVideo', requestId, index, media: media[index] }, f.alice);
-  const publish = () => f.handle({ action: 'publishSquarePost', preparedVideos: true, post: { scope: 'square', requestId, content: '', media } }, f.alice);
-  assert.equal((await prepare(2)).success, true);
-  assert.equal((await publish()).code, 'VIDEO_UPLOAD_UNAVAILABLE');
-  for (const index of [2, 0, 1]) assert.equal((await prepare(index)).success, true);
-  const sent = await publish();
+  const uploaded = name => `cloud://test.bucket/square-uploads/${user._id}/${name}`;
+  const photo = index => ({ type: 'image', fileID: uploaded(`photo${index}.jpg`) });
+  const video = index => ({ type: 'video', fileID: uploaded(`clip${index}.video`), poster: uploaded(`poster${index}.jpg`) });
+  const media = Array.from({ length: 9 }, (_, i) => i % 3 === 2 ? video(i) : photo(i));
+  const prepare = (index, item = media[index]) => f.handle({ action: 'prepareSquareVideo', requestId, index, media: item }, f.alice);
+  const publish = extras => f.handle({ action: 'publishSquarePost', preparedVideos: true,
+    post: { scope: 'square', requestId, content: '', ...extras } }, f.alice);
+  assert.equal((await prepare(9, video(9))).code, 'INVALID_MEDIA');
+  assert.equal((await publish({ media: [...media, photo(9)] })).code, 'INVALID_MEDIA');
+  assert.equal((await publish({ media: [video(0), ...media.slice(1)] })).code, 'INVALID_MEDIA');
+  assert.equal((await prepare(8)).success, true);
+  assert.equal((await publish({ media })).code, 'VIDEO_UPLOAD_UNAVAILABLE');
+  for (const index of [8, 2, 5]) assert.equal((await prepare(index)).success, true);
+  const sent = await publish({ media });
   assert.equal(sent.success, true, sent.message);
-  assert.deepEqual(sent.square.post.media.map(item => item.fileID.slice(-5)), ['0.mp4', '1.mp4', '2.mp4']);
-  assert.equal((await prepare(1)).success, true);
-  assert.deepEqual(calls, [2, 0, 1]);
+  const published = sent.square.post;
+  assert.equal(published.images.length, 6);
+  assert.deepEqual(published.media.map(item => item.type), media.map(item => item.type));
+  assert.deepEqual(published.media.filter(item => item.type === 'video').map(item => item.fileID.slice(-5)), ['2.mp4', '5.mp4', '8.mp4']);
+  assert.equal((await prepare(5)).success, true);
+  assert.deepEqual(calls, [8, 2, 5]);
+
+  const edit = attachments => f.handle({ action: 'editSquarePost', post: {
+    postId: published._id, content: '更新正文', media: attachments.map(({ type, fileID }) => ({ type, fileID })),
+  } }, f.alice);
+  assert.equal((await edit([...published.media, photo(9)])).code, 'INVALID_MEDIA');
+  assert.equal((await edit([video(0), ...published.media.slice(1)])).code, 'INVALID_MEDIA');
+  const edited = await edit(published.media);
+  assert.equal(edited.success, true, edited.message);
+  assert.deepEqual(edited.square.post.media, published.media);
 });
 
-test('单视频快拍消费专属准备结果，只展示公开成品，重复提交不会重复发布', async () => {
+test('单视频时刻消费专属准备结果，只展示公开成品，重复提交不会重复发布', async () => {
   let conversions = 0;
   const f = fixture({ processSquareVideo: async (_, { userId, postId, index }) => {
     conversions++;

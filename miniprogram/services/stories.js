@@ -28,13 +28,20 @@ function sessionKey() {
   return users.searchSessionKey();
 }
 
+function requireStoryUser() {
+  if (!users.getCachedUser()) throw Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' });
+}
+
 function ensureSession() {
   const key = sessionKey();
   if (key !== cachedKey) {
+    const user = users.getCachedUser();
     cachedKey = key;
-    cachedGroups = display.read(users.getCachedUser()?._id || 'guest', 'stories', 'groups');
+    cachedGroups = user ? display.read(user._id, 'stories', 'groups') : null;
     cachedAt = 0;
     inFlight = null;
+    mutations = 0;
+    revision++;
   }
   return key;
 }
@@ -59,7 +66,8 @@ function invalidate() {
 }
 
 async function callStory(action, data = {}) {
-  const key = sessionKey(), mutation = action !== 'listStories' && action !== 'listStoryViewers';
+  requireStoryUser();
+  const key = ensureSession(), mutation = action !== 'listStories' && action !== 'listStoryViewers';
   if (mutation) { mutations++; revision++; }
   try {
     const { result } = await wx.cloud.callFunction({ name: 'userService', data: { action, ...data } });
@@ -69,12 +77,14 @@ async function callStory(action, data = {}) {
       if (/NOT_FOUND|FORBIDDEN|BLOCKED/.test(result?.code || '')) {
         display.clear(undefined, 'stories'); cachedGroups = null; cachedAt = 0; emitChange();
       }
-      throw Object.assign(new Error(result?.message || '快拍服务暂不可用，请重试'), { code: result?.code || 'SERVICE_ERROR' });
+      // 云函数更新前返回的旧文案也统一显示为时刻。
+      const message = String(result?.message || '时刻服务暂不可用，请重试').replace(/快拍/g, '时刻');
+      throw Object.assign(new Error(message), { code: result?.code || 'SERVICE_ERROR' });
     }
     if (mutation) display.clear(undefined, 'stories');
     return result.square || result;
   } finally {
-    if (mutation) { mutations--; revision++; }
+    if (mutation && key === cachedKey && key === sessionKey()) { mutations--; revision++; }
   }
 }
 
@@ -93,6 +103,8 @@ function sortGroups(groups) {
 
 async function list(force = false) {
   const key = ensureSession();
+  const user = users.getCachedUser();
+  if (!user) return [];
   if (!force && cachedGroups && Date.now() - cachedAt < FRESH_MS) {
     return cached();
   }
@@ -105,7 +117,7 @@ async function list(force = false) {
     cachedGroups = groups;
     cachedAt = Date.now();
     const visible = cached();
-    if (epoch === display.revision()) display.write(users.getCachedUser()?._id || 'guest', 'stories', 'groups', visible, 3600000);
+    if (epoch === display.revision()) display.write(user._id, 'stories', 'groups', visible, 3600000);
     return visible;
   }).finally(() => {
     if (inFlight === req) inFlight = null;
@@ -168,7 +180,7 @@ async function publish(localImage, caption = '') {
   const key = ensureSession();
   const user = users.getCachedUser();
   if (!user) {
-    const err = new Error('请先登录后发布快拍');
+    const err = new Error('请先登录后发布时刻');
     err.code = 'UNAUTHENTICATED';
     throw err;
   }
@@ -197,7 +209,7 @@ function publishOptimistic(localImage, caption = '') {
   const key = ensureSession();
   const user = users.getCachedUser();
   if (!user) {
-    const err = new Error('请先登录后发布快拍');
+    const err = new Error('请先登录后发布时刻');
     err.code = 'UNAUTHENTICATED';
     throw err;
   }
@@ -223,6 +235,7 @@ function publishOptimistic(localImage, caption = '') {
       const uploaded = await media.uploadImages([localImage], undefined, undefined, false);
       const imageFileID = uploaded && uploaded[0];
       if (!imageFileID) throw new Error('图片上传失败，请重试');
+      if (sessionKey() !== key) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
       const requestId = `st_${now}_${Math.random().toString(36).slice(2, 10)}`;
       const res = await callStory('publishStory', { imageFileID, caption, requestId });
       if (sessionKey() !== key) return res.story;
@@ -239,8 +252,8 @@ function publishOptimistic(localImage, caption = '') {
         removeLocal(tempId);
         emitChange();
       }
-      if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
-        wx.showToast({ title: (err && err.message) || '快拍发布失败，请重试', icon: 'none' });
+      if (sessionKey() === key && typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
+        wx.showToast({ title: (err && err.message) || '时刻发布失败，请重试', icon: 'none' });
       }
       throw err;
     }
@@ -270,14 +283,17 @@ function markViewedLocal(storyId) {
 }
 
 async function markViewed(storyId) {
+  if (!users.getCachedUser() || !storyId) return;
+  ensureSession();
   markViewedLocal(storyId);
-  if (!users.getCachedUser() || !storyId || String(storyId).startsWith('st_local_')) return;
+  if (String(storyId).startsWith('st_local_')) return;
   try {
     await callStory('markStoryViewed', { storyId });
   } catch (_) {}
 }
 
 function setLikedLocal(storyId, active, likeCount) {
+  ensureSession();
   if (!cachedGroups) return;
   cachedGroups = cachedGroups.map(group => ({
     ...group,
@@ -314,6 +330,7 @@ function removeLocal(storyId) {
 }
 
 async function remove(storyId) {
+  requireStoryUser();
   const key = ensureSession();
   const prev = cachedGroups;
   removeLocal(storyId);
