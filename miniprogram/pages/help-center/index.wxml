@@ -234,6 +234,7 @@
     <view class="quote-options-sheet" style="{{glassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{activeGuide.title}}">
       <template is="dock-glass-surface" data="{{rim: true}}" />
       <view class="quote-options-body hc-sheet-body">
+        <view class="bottom-sheet-handle hc-sheet-grip" aria-hidden="true"></view>
         <view class="hc-sheet-head">
           <text class="hc-sheet-title">{{activeGuide.title}}</text>
           <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南">
@@ -252,3 +253,4 @@
     </view>
   </view>
 </view>
+<glass-toast />

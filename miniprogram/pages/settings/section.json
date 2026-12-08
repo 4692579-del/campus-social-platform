@@ -1,5 +1,9 @@
 {
   "navigationStyle": "custom",
   "navigationBarTitleText": "设置",
-  "backgroundColor": "#F2F2F6"
+  "backgroundColor": "#F2F2F6",
+  "usingComponents": {
+    "email-bind-sheet": "/components/email-bind-sheet/index",
+    "liquid-glass-switch": "/components/liquid-glass-switch/index"
+  }
 }

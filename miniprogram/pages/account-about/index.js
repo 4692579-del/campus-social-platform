@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 
@@ -55,7 +61,7 @@ Page({
     if (info && info.user.accountId === this.data.accountId) this.applyAccountInfo(info);
     else if (!this.data.user) {
       const profile = userService.getCachedPublicProfile(this.data.accountId);
-      if (profile && profile.accountId === this.data.accountId) { this.showUser(profile); this.setData({ changeCount: null, lastChangedText: '正在读取更改记录…' }); }
+      if (profile && profile.accountId === this.data.accountId) { this.showUser(profile); this.setData({ changeCount: null, lastChangedText: '正在读取更改记录' }); }
     }
   },
   async refreshPublicAccount(force = false) {
@@ -84,7 +90,7 @@ Page({
   showUser(user, complete = false) {
     const isVerified = this.data.isVisitor ? user.isVerified === true : user.role === 'student' && user.certificationStatus === 'approved' && Boolean(user.schoolId);
     this.setData({ user, isVerified, loading: false,
-      schoolText: isVerified ? (user.schoolName || (this.data.isVisitor && !complete ? '正在读取学校信息…' : '认证学校信息暂缺')) : '未认证',
+      schoolText: isVerified ? (user.schoolName || (this.data.isVisitor && !complete ? '正在读取学校信息' : '认证学校信息暂缺')) : '未认证',
       joinedText: user.joinedMonth || formatTime(user.createdAt) || '暂无加入日期记录' });
   },
   applyAccountInfo(info) {
@@ -100,7 +106,7 @@ Page({
     if (cached) this.applyAccountInfo(cached);
     else if (cachedUser) {
       this.showUser(cachedUser);
-      this.setData({ changeCount: null, lastChangedText: '正在读取更改记录…' });
+      this.setData({ changeCount: null, lastChangedText: '正在读取更改记录' });
     }
     this.setData({ loading: !cachedUser, error: '', ...(!cachedUser ? { user: null } : {}) });
     try {
@@ -127,10 +133,10 @@ Page({
       data: user.accountId,
       // 仅在系统确认复制成功后展示指定文案。
       success: () => {
-        if (current()) wx.showToast({ title: '已复制ID账号', icon: 'none' });
+        if (current()) showAppToast({ title: '已复制ID账号', icon: 'none' });
       },
       fail: () => {
-        if (current()) wx.showToast({ title: '复制失败，请重试', icon: 'none' });
+        if (current()) showAppToast({ title: '复制失败，请重试', icon: 'none' });
       },
       complete: () => { this._copying = false; },
     });

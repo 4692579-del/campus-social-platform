@@ -8,6 +8,8 @@ const { createAIUsage, USAGE_CODES } = require('./ai-usage');
 const { createMedalService, MEDAL_ACTIONS, MEDAL_CODES, sanitizeEquippedMedals } = require('./medals');
 const { joinDateFields } = require('./profile-join-date');
 const { isXiaocui, profileAppearance, XIAOCUI_PROFILE } = require('./xiaocui-profile');
+const { STORY_VISIBILITY_HOURS, storyVisibilityHours } = require('./stories');
+const { createAccountSecurity, ACTIONS: SECURITY_ACTIONS, CODES: SECURITY_CODES } = require('./account-security');
 
 function fail(code, message) {
   const error = new Error(message);
@@ -126,6 +128,7 @@ function validateProfile(profile, userId, env, fixedProfile = false) {
 
 function createUserService(db, options) {
   const users = db.collection('users');
+  const security = createAccountSecurity(db, options?.security);
   const certificationService = createCertificationService(db, options);
   const certificationReviewService = createCertificationReviewService(db, options);
   const accountIds = createAccountIdService(db, options);
@@ -139,14 +142,27 @@ function createUserService(db, options) {
     try {
       if (!identity || !identity.openid) fail('UNAUTHENTICATED', '请在微信小程序中登录');
       const action = event && event.action;
-      if (!['login', 'getProfile', 'getAIUsage', 'getAccountInfo', 'backfillAccountIds', 'findUserByAccountId', 'updateProfile', 'updateCover', 'getAdminDashboard', 'getCertification', 'submitCertification', 'withdrawCertification', ...MEDAL_ACTIONS, ...REVIEW_ACTIONS, ...SQUARE_ACTIONS, ...BROWSING_HISTORY_ACTIONS].includes(action)) {
+      if (!['login', 'getProfile', 'getAIUsage', 'getAccountInfo', 'backfillAccountIds', 'findUserByAccountId', 'updateProfile', 'updateCover', 'getAdminDashboard', 'getCertification', 'submitCertification', 'withdrawCertification', 'getStoryVisibility', 'setStoryVisibility', 'getPrivateMediaUrls', ...MEDAL_ACTIONS, ...REVIEW_ACTIONS, ...SQUARE_ACTIONS, ...BROWSING_HISTORY_ACTIONS, ...SECURITY_ACTIONS].includes(action)) {
         fail('INVALID_ACTION', '不支持此操作');
       }
       const id = userIdFor(identity.openid);
       let user = await findUser(id);
+      if (SECURITY_ACTIONS.includes(action)) {
+        checkAccount(user);
+        const result = await security.action(action, user, event);
+        if (result?.failure) return { success: false, ...result.failure };
+        if (action === 'completeSecurityLogin') {
+          return { success: true, user: publicProfile(result.user), session: result.session };
+        }
+        return { success: true, security: result };
+      }
+      if (action !== 'login') user = await security.guard(user, event);
       if (SQUARE_ACTIONS.includes(action)) {
         if (user) checkAccount(user);
         return { success: true, square: await createSquareService(db, options)(action, event, user, identity) };
+      }
+      if (!user && action === 'login' && event.method === 'email') {
+        fail('SECURITY_NO_EMAIL', '绑定邮箱后可使用');
       }
       if (!user && action === 'login') {
         const now = db.serverDate();
@@ -175,6 +191,43 @@ function createUserService(db, options) {
       if (user.status !== 'active') fail('ACCOUNT_DISABLED', '当前账号暂不可使用');
       if (!['user', 'student', 'admin'].includes(user.role)) {
         fail('INVALID_ROLE', '账号身份异常，请联系管理员');
+      }
+      if (action === 'login' && event.method === 'email') {
+        const { challenge } = await security.beginEmailLogin(user);
+        return { success: true, challenge };
+      }
+      if (action === 'login' && user.loginTwoStep) {
+        const { challenge } = await security.beginLogin(user);
+        return { success: true, challenge };
+      }
+      if (action === 'getPrivateMediaUrls') {
+        const files = event.fileList;
+        const prefix = `cloud://${identity.env}.`;
+        const filename = /^[a-zA-Z0-9_-]{1,100}\.[a-zA-Z0-9]{1,8}$/;
+        const marker = `/square-uploads/${user._id}/`;
+        if (!identity.env || !Array.isArray(files) || files.length < 1 || files.length > 50 ||
+            files.some(file => typeof file !== 'string' || file.length > 512 || !file.startsWith(prefix) ||
+              !/^[a-zA-Z0-9-]+$/.test(file.slice(prefix.length, file.indexOf('/', prefix.length))) ||
+              !file.slice(file.indexOf('/', prefix.length)).startsWith(marker) ||
+              !filename.test(file.slice(file.indexOf('/', prefix.length) + marker.length)))) {
+          fail('FORBIDDEN', '只能读取当前账号的草稿媒体');
+        }
+        if (!options?.getPrivateMediaUrls) fail('SECURITY_NOT_READY', '草稿媒体服务尚未配置');
+        const privateMedia = await options.getPrivateMediaUrls([...new Set(files)]);
+        checkAccount(await security.guard(await findUser(id), event));
+        return { success: true, privateMedia };
+      }
+      if (action === 'getStoryVisibility') return { success: true, storyVisibilityHours: storyVisibilityHours(user) };
+      if (action === 'setStoryVisibility') {
+        const hours = event.hours;
+        if (!STORY_VISIBILITY_HOURS.includes(hours)) fail('INVALID_STORY', '请选择24小时、3天或7天');
+        await db.runTransaction(async transaction => {
+          const ref = transaction.collection('users').doc(id);
+          const latest = (await ref.get()).data;
+          checkAccount(latest);
+          if (latest.storyVisibilityHours !== hours) await ref.update({ data: { storyVisibilityHours: hours } });
+        });
+        return { success: true, storyVisibilityHours: hours };
       }
       if (action === 'getAIUsage') return { success: true, aiUsage: await createAIUsage(db, options).get(id) };
       if (BROWSING_HISTORY_ACTIONS.includes(action)) {
@@ -268,6 +321,16 @@ function createUserService(db, options) {
         user = await findUser(id);
         checkAccount(user);
       }
+      if (action === 'login') {
+        const { session, challenge } = await security.beginLogin(user);
+        if (challenge) return { success: true, challenge };
+        await security.notifyCompletedLogin(user, session);
+        return { success: true, user: publicProfile(user), ...(session ? { session } : {}) };
+      }
+      if (action === 'getProfile') {
+        const session = security.restoreSession(user, event);
+        if (session) return { success: true, user: publicProfile(user), session };
+      }
       return { success: true, user: publicProfile(user) };
     } catch (error) {
       const commentAction = event && ['listSquareReplies', 'listSquareReplyChildren', 'publishSquareReply', 'setSquareCommentState', 'listSquareOwnReplies', 'getSquareReplyContext'].includes(event.action);
@@ -278,13 +341,14 @@ function createUserService(db, options) {
         return { success: false, code: 'COMMENTS_STORAGE_NOT_READY', message: '评论服务尚未配置完成，请稍后再试' };
       }
       const expected = ['UNAUTHENTICATED', 'INVALID_ACTION', 'INVALID_PROFILE', 'INVALID_NICKNAME',
-        'INVALID_AVATAR', 'INVALID_COVER', 'INVALID_BIO', 'INVALID_BIRTH_DATE', 'NOT_REGISTERED', 'ACCOUNT_DISABLED', 'INVALID_ROLE', 'FORBIDDEN', ...MEDAL_CODES, ...USAGE_CODES, ...ACCOUNT_ID_CODES, ...EXPECTED_CODES, ...REVIEW_CODES, ...SQUARE_CODES, ...BROWSING_HISTORY_CODES].includes(error.code);
+        'INVALID_AVATAR', 'INVALID_COVER', 'INVALID_BIO', 'INVALID_BIRTH_DATE', 'NOT_REGISTERED', 'ACCOUNT_DISABLED', 'INVALID_ROLE', 'FORBIDDEN', ...MEDAL_CODES, ...USAGE_CODES, ...ACCOUNT_ID_CODES, ...EXPECTED_CODES, ...REVIEW_CODES, ...SQUARE_CODES, ...BROWSING_HISTORY_CODES, ...SECURITY_CODES].includes(error.code);
       // 不记录 event、姓名、学号或图片内容，只记录错误类别便于排查。
       if (!expected) console.error('userService failed:', error.code || 'UNKNOWN_ERROR');
       return {
         success: false,
         code: expected ? error.code : 'SERVICE_ERROR',
         message: expected ? error.message : '服务暂时不可用，请稍后重试',
+        ...(SECURITY_CODES.includes(error.code) && error.detail ? { detail: error.detail } : {}),
       };
     }
   };

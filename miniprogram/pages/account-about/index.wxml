@@ -5,7 +5,7 @@
       <view class="header-title">关于此账号</view>
     </view>
   </view>
-  <view wx:if="{{loading}}" class="page-notice">正在读取账号信息…</view>
+  <view wx:if="{{loading}}" class="page-notice cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取账号信息</text></view>
   <view wx:elif="{{error && !user}}" class="page-notice">
     <view>{{error}}</view>
     <button size="mini" class="retry-button" bindtap="refresh">重新读取</button>
@@ -49,3 +49,4 @@
     </view>
   </block>
 </view>
+<glass-toast />

@@ -3,10 +3,10 @@
     <view class="toolbar-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px; line-height: {{navButtonHeight}}px;">编辑个人资料</view>
     <view class="edit-toolbar">
       <button size="mini" class="toolbar-button cancel-button" bindtap="cancel" disabled="{{saving || choosingCover || choosingAvatar}}">取消</button>
-      <button size="mini" class="toolbar-button done-button" form-type="submit" loading="{{saving}}" disabled="{{loading || saving || choosingCover || choosingAvatar || !user || !dirty}}">{{saving ? '保存中' : '完成'}}</button>
+      <button size="mini" class="toolbar-button done-button cui-loading-inline" form-type="submit" disabled="{{loading || saving || choosingCover || choosingAvatar || !user || !dirty}}"><loading-spinner wx:if="{{saving}}" tone="light" size="{{24}}" /><text>{{saving ? '保存中' : '完成'}}</text></button>
     </view>
   </view>
-  <view wx:if="{{loading}}" class="page-notice">正在读取个人资料…</view>
+  <view wx:if="{{loading}}" class="page-notice cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取个人资料</text></view>
   <block wx:elif="{{user}}">
     <view class="edit-cover" style="height: calc({{navHeight}}px + 260rpx);">
       <cached-photo wx:if="{{cover && !coverFailed}}" class="cover-image" src="{{cover}}" mode="aspectFill" binderror="onCoverError" />
@@ -38,3 +38,4 @@
   <view wx:else class="page-notice"><view>{{error || '请先登录后编辑资料'}}</view><button class="cs-secondary retry" bindtap="loadProfile">重新读取</button><navigation-back class="edit-return" bind:back="backToProfile" label="返回上一页" /></view>
   <canvas wx:if="{{choosingAvatar}}" id="avatar-export-canvas" class="avatar-export-canvas" type="2d" aria-hidden="true"></canvas>
 </form>
+<glass-toast />

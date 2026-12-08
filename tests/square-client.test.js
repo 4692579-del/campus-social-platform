@@ -83,6 +83,36 @@ test('确认拉黑立刻过滤会话缓存，旧请求不能带回内容，公�
   assert.equal((await f.service.list()).items.length, 2);
 });
 
+test('黑名单合并读取，解除拉黑后旧结果不能恢复已移除用户，换账号清空缓存', async () => {
+  const viewer = { ...user, accountId: '12345678' }, target = '87654321';
+  const ok = square => ({ result: { success: true, square } });
+  const row = { accountId: target, nickname: '对方', avatarFileID: '', available: true };
+  const original = ok({ items: [row], hasMore: false, nextCursor: '' });
+  let finish;
+  const f = client(data => {
+    if (data.action === 'listSquareBlockedUsers') return new Promise(resolve => { finish = () => resolve(original); });
+    assert.equal(data.action, 'setSquareBlock');
+    const stats = { followingCount: 0, followerCount: 0, version: 1 };
+    return ok({ blocked: false, state: { accountId: target, following: false, version: 2 },
+      profile: { ...stats, accountId: target }, viewer: { ...stats, accountId: viewer.accountId } });
+  });
+  f.login(viewer);
+  const first = f.service.getBlockedUsers();
+  assert.equal(f.service.getBlockedUsers(), first);
+  finish();
+  await first;
+  const stale = f.service.getBlockedUsers({ force: true });
+  await f.service.setBlock(target, false);
+  assert.equal(f.service.cachedBlockedUsers().items.length, 0);
+  finish();
+  await assert.rejects(stale, error => error.code === 'BLOCK_CHANGED');
+  const pending = f.service.getBlockedUsers();
+  f.login({ ...viewer, _id: 'bob' });
+  assert.equal(f.service.cachedBlockedUsers(), null);
+  finish();
+  await assert.rejects(pending, error => error.code === 'SESSION_CHANGED');
+});
+
 test('真实关注同目标串行合并，旧关系与统计读取不能覆盖新版本，失败不伪造成功', async () => {
   const viewer = { ...user, accountId: '12345678' }, target = '87654321'; let releaseRead, releaseWrite, following = false, version = 0, delay = true;
   const ok = square => ({ result: { success: true, square } });
@@ -228,6 +258,38 @@ function client(handler, clock = Date) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/square.js'), 'utf8'), context);
   return { service: context.module.exports, users, calls, login(value = user) { current = { ...value }; version++; } };
 }
+
+test('最热与最新各用自己的缓存和分页，换账号隔离迟到结果，旧云函数回包不冒充最热', async () => {
+  const id = post()._id;
+  const older = { _id: 'older', sortKey: '001', likeCount: 4 };
+  const newer = { _id: 'newer', sortKey: '002', likeCount: 4 };
+  const latest = { _id: 'latest', sortKey: '003', likeCount: 0 };
+  const ok = square => ({ result: { success: true, square } });
+  let finish, delayed = false;
+  const f = client(({ sort, offset }) => {
+    const value = sort === 'hot' ? { ...(delayed !== 'old-server' ? { sort } : {}), items: offset ? [newer] : [older], hasMore: !offset, nextOffset: offset + 1 } :
+      { items: [latest], hasMore: false, nextOffset: 1 };
+    return delayed === true ? new Promise(resolve => { finish = () => resolve(ok(value)); }) : ok(value);
+  });
+  const hot = f.service.listReplies(id, { sort: 'hot' });
+  assert.equal(f.service.listReplies(id, { sort: 'hot' }), hot);
+  await Promise.all([hot, f.service.listReplies(id)]);
+  assert.equal(f.calls.length, 2);
+  const ranked = await f.service.listReplies(id, { sort: 'hot', offset: 1 });
+  assert.deepEqual(Array.from(ranked.items, row => row._id), ['older', 'newer']);
+  assert.equal(f.service.cachedReplies(id).items[0]._id, 'latest');
+  assert.equal(f.service.cachedReplies(id, 'hot').items[0]._id, 'older');
+
+  delayed = true;
+  const pending = f.service.listReplies(id, { sort: 'hot', force: true });
+  f.login({ ...user, _id: 'bob' });
+  finish();
+  await assert.rejects(pending, error => error.code === 'SESSION_CHANGED');
+  assert.equal(f.service.cachedReplies(id, 'hot'), null);
+  delayed = 'old-server';
+  await assert.rejects(f.service.listReplies(id, { sort: 'hot' }), /需要更新/);
+  assert.equal(f.service.cachedReplies(id, 'hot'), null);
+});
 
 test('新闻详情补充的正文和多图回填列表，后续旧回包不能覆盖', async () => {
   const short = post({ _id: 'n_' + 'a'.repeat(40), contentType: 'news', content: '旧摘要', bodyMissing: true,

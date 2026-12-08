@@ -104,6 +104,52 @@ function clientFixture(callFunction, options = {}) {
   return { service: context.module.exports, storage, app, requests };
 }
 
+test('合并时刻可见时长读取，迟到查询不会覆盖已确认的设置或退出状态', async () => {
+  const pending = new Map();
+  let now = Date.now();
+  const f = clientFixture(({ data }) => data.action === 'login'
+    ? Promise.resolve({ result: { success: true, user: { _id: 'alice' } } })
+    : new Promise(resolve => pending.set(data.action, hours => resolve({ result: { success: true, storyVisibilityHours: hours } }))),
+  { Date: { now: () => now } });
+  await f.service.login();
+  const original = f.service.getStoryVisibility();
+  assert.equal(f.service.getStoryVisibility(), original);
+  const save = f.service.setStoryVisibility(168);
+  pending.get('setStoryVisibility')(168);
+  assert.equal(await save, 168);
+  pending.get('getStoryVisibility')(24);
+  assert.equal(await original, 168);
+  assert.equal(f.service.getCachedStoryVisibility(), 168);
+  now += 60001;
+  const late = f.service.getStoryVisibility();
+  f.service.logout();
+  pending.get('getStoryVisibility')(168);
+  assert.equal(await late, null);
+  assert.equal(f.service.getCachedStoryVisibility(), null);
+});
+
+test('连续选择时刻时长时立即展示最后一次选择，串行保存并在失败后恢复已确认值', async () => {
+  const writes = [];
+  const f = clientFixture(({ data }) => {
+    if (data.action === 'login') return Promise.resolve({ result: { success: true, user: { _id: 'alice' } } });
+    return new Promise(resolve => writes.push({ hours: data.hours, resolve }));
+  });
+  await f.service.login();
+  const first = f.service.setStoryVisibility(72);
+  const second = f.service.setStoryVisibility(168);
+  assert.equal(f.service.getCachedStoryVisibility(), 168);
+  assert.deepEqual(writes.map(write => write.hours), [72]);
+  writes[0].resolve({ result: { success: true, storyVisibilityHours: 72 } });
+  await first;
+  assert.equal(f.service.getCachedStoryVisibility(), 168);
+  const reopened = f.service.getStoryVisibility();
+  assert.deepEqual(writes.map(write => write.hours), [72, 168]);
+  writes[1].resolve({ result: { success: false, message: '保存失败' } });
+  await assert.rejects(second, /保存失败/);
+  assert.equal(f.service.getCachedStoryVisibility(), 72);
+  assert.equal(await reopened, 72);
+});
+
 test('ID搜索要求登录，传递8位ID并忽略退出后的迟到结果', async () => {
   let resolveSearch;
   const f = clientFixture(({ data }) => data.action === 'login'

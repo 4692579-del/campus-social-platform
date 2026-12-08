@@ -1,0 +1,10 @@
+<button class="compact-follow-button follow-button is-{{phase}} {{followed ? 'is-followed' : ''}}"
+  style="--follow-slide-duration:{{slideDuration}}ms;"
+  catchtap="onTap" hover-class="is-pressed" hover-stay-time="70"
+  aria-label="{{(followed ? '取消关注' : '关注') + nickname}}">
+  <text class="follow-label label-original" aria-hidden="true">关注</text>
+  <text class="follow-label label-followed" aria-hidden="true">已关注</text>
+  <canvas wx:if="{{phase === 'prepare' || phase === 'sand' || phase === 'check'}}" id="follow-sand"
+    type="2d" class="follow-sand" aria-hidden="true" />
+  <image class="follow-check" src="/images/onboarding/follow-check.svg" mode="aspectFit" aria-hidden="true" />
+</button>

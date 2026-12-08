@@ -22,6 +22,26 @@ page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; 
 .board-tab { flex:1 1 0%; min-width:0; display:flex; align-items:center; justify-content:center; height:84rpx; color:#777c88; font-size:32rpx; font-weight:600; white-space:nowrap; }
 .board-tab.selected { color:#15191d; font-weight:700; }
 .board-tab-label { display:inline-flex; align-items:center; height:100%; padding-bottom:8rpx; box-sizing:border-box; }
+.board-tab-name { position:relative; }
+.explore-platforms { position:absolute; top:-16rpx; left:calc(100% - 2rpx); pointer-events:none; }
+.explore-platform {
+  position:absolute; top:0; left:0; display:block; height:26rpx; opacity:0;
+  animation:explore-platform-cycle 8s ease-in-out infinite both;
+}
+.explore-platform.explore-weibo { width:33rpx; animation-delay:-400ms; }
+.explore-platform.explore-zhihu { width:27rpx; animation-delay:1600ms; }
+.explore-platform.explore-bilibili { width:54rpx; animation-delay:3600ms; }
+.explore-platform.explore-baidu { width:24rpx; animation-delay:5600ms; }
+.explore-platforms.is-paused .explore-platform { animation-play-state:paused; }
+@keyframes explore-platform-cycle {
+  0% { opacity:0; transform:translateY(5rpx) scale(.72); }
+  5%, 25% { opacity:1; transform:translateY(0) scale(1); }
+  30%, 100% { opacity:0; transform:translateY(-5rpx) scale(.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .explore-platform { animation:none; }
+  .explore-platform:first-child { opacity:1; }
+}
 .board-tab-icon-slot {
   --tab-reveal-width:32rpx;
   --tab-reveal-margin-right:10rpx;

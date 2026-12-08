@@ -63,10 +63,10 @@ function eye(ctx, x) {
   ctx.beginPath(); ctx.moveTo(x, 57.5); ctx.arc(x + 10.5, 57.5, 10.5, Math.PI, 0);
   ctx.lineTo(x + 21, 82.5); ctx.arc(x + 10.5, 82.5, 10.5, 0, Math.PI); ctx.closePath(); ctx.fill();
 }
-function drawLogo(ctx, width, height, { progress = 0, refill = false, elapsed = null, clipBottom = height } = {}) {
-  ctx.clearRect(0, 0, width, height);
+function drawLogo(ctx, width, height, { progress = 0, refill = false, elapsed = null, clipBottom = height, fit = false } = {}) {
+  if (!fit) ctx.clearRect(0, 0, width, height);
   if (clipBottom <= 0) return;
-  const scale = Math.min(width / 900, height / 2 / 470), parts = splitProgress(progress);
+  const scale = Math.min(width / 900, height / (fit ? 470 : 940)), parts = splitProgress(progress);
   const base = refill || elapsed !== null ? GRAY : BLUE, overlay = refill ? BLUE : GRAY;
   ctx.save();
   if (clipBottom < height) {

@@ -1,4 +1,5 @@
 @import "../../styles/bottom-sheet-corners.wxss";
+@import "../../styles/bottom-sheet-handle.wxss";
 :host { display: block; }
 .membership-layer { position: fixed; z-index: 2600; inset: 0; }
 .membership-backdrop { position: absolute; inset: 0; background: rgba(20, 26, 38, .4); animation: membership-fade .24s ease both; }
@@ -11,7 +12,7 @@
   background: #f4f5f7; color: #171b20; animation: membership-rise .32s cubic-bezier(.22,.75,.3,1) both;
 }
 .membership-sheet, .membership-sheet button { font-weight: 400; }
-.membership-header { display: flex; align-items: center; flex: 0 0 auto; padding: 28rpx 28rpx 0; }
+.membership-header { position: relative; display: flex; align-items: center; flex: 0 0 auto; padding: 28rpx 28rpx 0; }
 .membership-header .membership-close { display: flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 0; margin: 0; padding: 0; border-radius: 50%; background: #fff; }
 .membership-close image { display: block; width: 30rpx; height: 30rpx; }
 .membership-title, .membership-card-heading { font-size: var(--membership-heading-size); line-height: 1.25; }

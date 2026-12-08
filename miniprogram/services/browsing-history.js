@@ -35,12 +35,17 @@ function hasCloud(api) {
 }
 
 async function callHistoryCloud(action, data, api = wx) {
+  const users = require('./user');
+  const version = users.getSessionVersion?.();
+  const auth = users.cloudSession?.(api);
   const response = await api.cloud.callFunction({
-    name: 'userService',
-    data: { action, ...data },
+    name: users.USER_SERVICE_FUNCTION,
+    data: { action, ...data, ...auth },
   });
+  if (version !== users.getSessionVersion?.()) throw new Error('登录状态已变更');
   const payload = response && response.result;
   if (!payload || !payload.success || !payload.browsingHistory) {
+    if (!auth?.sessionToken || auth.sessionToken === users.cloudSession?.(api)?.sessionToken) users.rejectSession?.(payload?.code);
     const error = new Error(payload?.message || '浏览记录同步失败，请重试');
     error.code = payload?.code || 'SERVICE_ERROR';
     throw error;

@@ -9,7 +9,7 @@ function group(owner, digit) {
   return { authorId: owner, isOwn: true, items: [story] };
 }
 
-function fixture({ respond } = {}) {
+function fixture({ respond, clock, schedule, cancel } = {}) {
   let user = { _id: 'alice' }, version = 0;
   const alice = group('alice', 'a'), bob = group('bob', 'b');
   const calls = [], reads = [];
@@ -21,6 +21,9 @@ function fixture({ respond } = {}) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/stories.js'), 'utf8'), {
     module,
+    Date: clock ? { now: clock } : Date,
+    setTimeout: schedule || setTimeout,
+    clearTimeout: cancel || clearTimeout,
     require: name => ({ './display-cache': display, './user': users, './post-images': {}, './square': { isBlocked: () => false } }[name]),
     wx: { cloud: { callFunction({ data }) {
       calls.push(data.action);
@@ -64,6 +67,25 @@ test('旧会话的时刻删除回调不会覆盖新会话列表', async () => {
   assert.equal(f.stories.cached()[0].authorId, 'bob');
 });
 
+test('首页停留期间按最近的到期点清除时刻，无需再发列表请求', async () => {
+  let now = Date.now(), timer;
+  const f = fixture({ clock: () => now,
+    schedule: (callback, delay) => (timer = { callback, delay }),
+    cancel: () => { timer = null; },
+  });
+  Object.assign(f.alice.items[0], { createdAt: now, expiresAt: now + 30 });
+  const changes = [];
+  const unsubscribe = f.stories.onChange(groups => changes.push(groups.length));
+  await f.stories.list();
+  assert.equal(timer.delay, 30);
+  now += 30;
+  timer.callback();
+  assert.deepEqual(changes, [0]);
+  assert.equal(f.stories.cached().length, 0);
+  assert.deepEqual(f.calls, ['listStories']);
+  unsubscribe();
+});
+
 test('退出或换账号期间返回的删除确认不会调用删除服务', async () => {
   const f = fixture();
   let definition, confirm;
@@ -99,4 +121,11 @@ test('退出或换账号期间返回的删除确认不会调用删除服务', as
   confirm({ confirm: true });
   await second;
   assert.deepEqual(mutations, []);
+
+  f.switchUser('alice');
+  viewer.data.mode = 'view';
+  viewer.openViewer('alice');
+  f.alice.items[0].expiresAt = Date.now();
+  definition.observers.groups.call(viewer, []);
+  assert.deepEqual(events, ['close', 'close']);
 });

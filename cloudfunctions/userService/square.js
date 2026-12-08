@@ -409,10 +409,14 @@ function createSquareService(db, options = {}) {
     if (action === 'listSquareReplies' || action === 'listSquareReplyChildren') {
       const id = postId(event.postId), offset = pagination(event);
       const children = action === 'listSquareReplyChildren';
+      const sort = event.sort === undefined ? 'latest' : event.sort;
+      if (sort !== 'latest' && (children || sort !== 'hot')) fail('INVALID_POST', '回复排序参数不正确');
       if (children) commentId(event.rootId);
+      const query = db.collection(tableFor(id, children ? 'square_reply_children' : 'square_replies')).where({ postId: id, status: 'published',
+        ...(children ? { rootId: event.rootId } : {}) });
+      const ordered = sort === 'hot' ? query.orderBy('likeCount', 'desc') : query;
       const [post, root, result] = await Promise.all([getPost(id, user), children ? getComment(event.rootId, id) : Promise.resolve(null),
-        db.collection(tableFor(id, children ? 'square_reply_children' : 'square_replies')).where({ postId: id, status: 'published',
-          ...(children ? { rootId: event.rootId } : {}) }).orderBy('sortKey', children ? 'asc' : 'desc').skip(offset).limit(21).get()]);
+        ordered.orderBy('sortKey', children || sort === 'hot' ? 'asc' : 'desc').skip(offset).limit(21).get()]);
       if (root && root.rootId) fail('INVALID_POST', '回复分组不正确');
       const rows = result.data;
       const [items, authors] = await Promise.all([
@@ -420,6 +424,7 @@ function createSquareService(db, options = {}) {
         children || newsTarget ? null : profilesFor([post.authorId]),
       ]);
       return { items, hasMore: rows.length > 20, nextOffset: offset + items.length,
+        ...(sort === 'hot' ? { sort } : {}),
         ...(newsTarget || authors?.get(post.authorId)?.commentsDisabled ? { commentsDisabled: true } : {}) };
     }
     active(user);

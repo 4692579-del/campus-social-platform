@@ -82,7 +82,8 @@ async function chooseImages(remaining, mixed = false, remainingVideos = MAX_POST
         } catch (_) { /* 没有有效封面时使用通用播放卡片。 */ }
       }
       unchanged(owner);
-      selected.push({ key, path, fileID: '', type: 'mp4', ...(poster ? { poster } : {}) });
+      const videoSize = file.width > 0 && file.height > 0 ? { width: file.width, height: file.height } : {};
+      selected.push({ key, path, fileID: '', type: 'mp4', ...videoSize, ...(poster ? { poster } : {}) });
       continue;
     }
     let path = file.tempFilePath, info = await native('getImageInfo', { src: path });
@@ -149,8 +150,15 @@ async function resolveFiles(files) {
   if (urlOwner !== owner) { urls.clear(); urlOwner = owner; }
   const missing = [...new Set(files.filter(file => file.startsWith('cloud://') && (!urls.has(file) || urls.get(file).until < Date.now())))];
   for (let start = 0; start < missing.length; start += 50) {
-    const result = await wx.cloud.getTempFileURL({ fileList: missing.slice(start, start + 50) });
+    const batch = missing.slice(start, start + 50);
+    const privateFiles = batch.filter(isPrivateUpload);
+    const publishedFiles = batch.filter(file => !isPrivateUpload(file));
+    const [privateUrls, result] = await Promise.all([
+      privateFiles.length ? users.getPrivateMediaUrls(privateFiles) : [],
+      publishedFiles.length ? wx.cloud.getTempFileURL({ fileList: publishedFiles }) : {},
+    ]);
     unchanged(owner);
+    for (const file of privateUrls) if (file.tempFileURL) urls.set(file.fileID, { url: file.tempFileURL, until: Date.now() + 90000 });
     for (const file of result.fileList || []) if (file.status === 0 && file.tempFileURL) urls.set(file.fileID, { url: file.tempFileURL, until: Date.now() + 5 * 60000 });
   }
   unchanged(owner);
@@ -158,6 +166,7 @@ async function resolveFiles(files) {
   if (resolved.some(file => !file)) throw new Error('媒体暂时无法查看，请稍后重试');
   return resolved;
 }
+function isPrivateUpload(file) { return /^cloud:\/\/[^/]+\/square-uploads\//.test(file || ''); }
 async function previewImages(files, current) {
   const resolved = await resolveFiles(files);
   return native('previewImage', { urls: resolved, current: resolved[Math.max(0, files.indexOf(current))] });
@@ -183,4 +192,4 @@ function discardUploads(files) {
   if (owned.length) return wx.cloud.deleteFile({ fileList: owned }).catch(() => {});
   return Promise.resolve();
 }
-module.exports = { chooseImages, uploadImages, uploadPostMedia, previewImages, previewMedia, resolveFiles, resolveVideoPlayback, discardUploads, MAX_IMAGES, MAX_POST_MEDIA };
+module.exports = { chooseImages, uploadImages, uploadPostMedia, previewImages, previewMedia, resolveFiles, resolveVideoPlayback, isPrivateUpload, discardUploads, MAX_IMAGES, MAX_POST_MEDIA };

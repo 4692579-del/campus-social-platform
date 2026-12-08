@@ -1,0 +1,89 @@
+@import "../../../../custom-tab-bar/nav-glass.wxss";
+
+:host, .glass-field, .glass-field-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.glass-field { border-radius: 999rpx; }
+.glass-field.is-card { border-radius: var(--glass-field-card-radius, 28px); overflow: hidden; }
+.is-frame-driven > .glass-field-canvas { right: auto; bottom: auto; }
+
+/* Resting shader optics at 56px, split so only the straight edge stretches. */
+.glass-field-resting {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: rgba(255, 255, 255, var(--glass-field-opacity, .60));
+  visibility: hidden;
+}
+
+.glass-field.is-resting > .glass-field-resting { visibility: visible; }
+
+.glass-field-resting image {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.glass-field-rim-left { left: 0; width: 28px; }
+.glass-field-rim-center { left: 28px; width: calc(100% - 56px); }
+.glass-field-rim-right { right: 0; width: 28px; }
+
+/* Fallback for an opening card when WebGL2 is unavailable. */
+.glass-field.is-card > .dock-glass-surface.dock-glass-rim {
+  background-color: rgba(255, 255, 255, var(--glass-field-opacity, .60));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.5px solid rgba(0, 0, 0, .06);
+  border-left-color: rgba(0, 0, 0, calc(.055 + .044 * var(--dock-glass-rim-side-strength, 1)));
+  border-right-color: rgba(0, 0, 0, calc(.055 + .044 * var(--dock-glass-rim-side-strength, 1)));
+  box-shadow:
+    inset 0 1.45px 0.9px rgba(255, 255, 255, .94),
+    inset 0 -1.45px 0.9px rgba(255, 255, 255, .88),
+    inset 0 0 6px 0.5px rgba(18, 28, 48, .024);
+}
+
+/* Keep the tint in the view layer under the text even when the canvas paints the rim. */
+.glass-field.has-static-fill { background-color: rgba(255, 255, 255, var(--glass-field-opacity, .60)); }
+.glass-field.is-card.has-static-fill > .dock-glass-surface.dock-glass-rim { background-color: transparent; }
+
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .glass-field.is-card > .dock-glass-surface.dock-glass-rim { border: 0; }
+  .glass-field.is-card > .dock-glass-surface.dock-glass-rim::before {
+    padding: 0.65px;
+    background:
+      linear-gradient(
+        90deg,
+        rgba(0, 0, 0, calc(.046 * var(--dock-glass-rim-side-strength, 1))) 0px,
+        rgba(0, 0, 0, calc(.036 * var(--dock-glass-rim-side-strength, 1))) 5px,
+        rgba(0, 0, 0, calc(.020 * var(--dock-glass-rim-side-strength, 1))) 12px,
+        rgba(0, 0, 0, calc(.007 * var(--dock-glass-rim-side-strength, 1))) 21px,
+        rgba(0, 0, 0, 0) 28px,
+        rgba(0, 0, 0, 0) calc(100% - 28px),
+        rgba(0, 0, 0, calc(.007 * var(--dock-glass-rim-side-strength, 1))) calc(100% - 21px),
+        rgba(0, 0, 0, calc(.020 * var(--dock-glass-rim-side-strength, 1))) calc(100% - 12px),
+        rgba(0, 0, 0, calc(.036 * var(--dock-glass-rim-side-strength, 1))) calc(100% - 5px),
+        rgba(0, 0, 0, calc(.046 * var(--dock-glass-rim-side-strength, 1))) 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(0, 0, 0, .042) 0%,
+        rgba(0, 0, 0, .055) 50%,
+        rgba(0, 0, 0, .068) 100%
+      );
+  }
+}
+
+.glass-field-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.glass-field.is-drawing > .glass-field-canvas { opacity: 1; }
+.glass-field.is-drawing > .dock-glass-surface { visibility: hidden; }
+.glass-field.is-resting > .glass-field-canvas { opacity: 0; }
+.glass-field.is-resting > .dock-glass-surface { visibility: hidden; }

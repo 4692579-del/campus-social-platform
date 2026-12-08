@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { patchDisplay } = require('../../utils/display-patch');
 const secondaryTabPage = require('../../utils/secondary-tab-page');
 const users = require('../../services/user');
@@ -234,7 +240,7 @@ require('../../shell/panel')(3, {
         if (!user?._id) throw new Error('登录信息读取失败，请重试');
         this._searchSession = users.searchSessionKey();
         this.showAccountMenu(user);
-        wx.showToast({ title:'登录成功' });
+        showAppToast({ title:'登录成功' });
       }
     } catch (error) {
       if (this._menuAuthRequest === request) patchState(this, { accountError:error.message || '登录失败，请重试' });
@@ -324,7 +330,7 @@ require('../../shell/panel')(3, {
     this._openingCuiPromoPost = true;
     wx.navigateTo({ url: `/pages/square-detail/index?id=${CUI_PROMO_POST_ID}`, fail: () => {
       this._openingCuiPromoPost = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '动态打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '动态打开失败，请重试', icon: 'none' });
     } });
   },
   pauseCuiPromo(immediate = false) {
@@ -491,11 +497,11 @@ require('../../shell/panel')(3, {
     // 热搜入口查询站内所有作者；只传文字，绝不跟随第三方 URL。
     const keyword = Array.from(row.title).slice(0, 100).join('');
     let url;
-    try { url = resultUrl({ keyword }); } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); return; }
+    try { url = resultUrl({ keyword }); } catch (error) { showAppToast({ title: error.message, icon: 'none' }); return; }
     this._openingResults = true;
     wx.navigateTo({ url, fail: () => {
       this._openingResults = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '搜索结果页打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '搜索结果页打开失败，请重试', icon: 'none' });
     } });
   },
   tapSearchEntry() { this.openSearchEntry(); },
@@ -506,7 +512,7 @@ require('../../shell/panel')(3, {
     const author = /^[1-9][0-9]{7}$/.test(accountId) ? `?accountId=${accountId}` : '';
     wx.navigateTo({ url: '/pages/search-entry/index' + author, fail: () => {
       this._openingSearchEntry = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title:'搜索页打开失败，请重试', icon:'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title:'搜索页打开失败，请重试', icon:'none' });
     } });
   },
   measureSearchLayout() {
@@ -553,7 +559,7 @@ require('../../shell/panel')(3, {
     this._openingNews = true;
     wx.navigateTo({ url: '/pages/global-news/index', fail: () => {
       this._openingNews = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '全球新闻打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '全球新闻打开失败，请重试', icon: 'none' });
     } });
   },
   async togglePlatformMenu() {

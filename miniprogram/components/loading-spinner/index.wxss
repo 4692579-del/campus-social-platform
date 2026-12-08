@@ -1,0 +1,26 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+  line-height: 0;
+}
+
+.cui-spinner {
+  display: block;
+  transform-origin: center center;
+  animation: cui-spinner-rotate 820ms linear infinite;
+  will-change: transform;
+}
+
+@keyframes cui-spinner-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cui-spinner {
+    animation-duration: 1800ms;
+  }
+}

@@ -97,7 +97,9 @@ function paintImage(ctx, image, box, { mode, clip, radius = 0, background, omitI
     ctx.fillStyle = background;
     ctx.fillRect(box.left, box.top, box.width, box.height);
   }
-  if (image) {
+  if (image && mode === 'scaleToFill') {
+    ctx.drawImage(image, box.left, box.top, box.width, box.height);
+  } else if (image) {
     const scale = (mode === 'aspectFill' ? Math.max : Math.min)(box.width / image.width, box.height / image.height);
     const w = image.width * scale, h = image.height * scale;
     ctx.drawImage(image, box.left + (box.width - w) / 2, box.top + (box.height - h) / 2, w, h);
@@ -125,7 +127,8 @@ function addPostLayers(layers, boxes, state, unit) {
   });
   layers.image(badge, '/images/verification/' + (author.officialVerified ? 'verified.png' : 'student.svg'));
   layers.text(boxes['.post-name'][0], author.nickname);
-  layers.text(boxes['.post-time'][0], '· ' + (post.timeText || ''));
+  if (author.accountId) layers.text(boxes['.post-handle'][0], '@' + author.accountId);
+  if (post.timeText) layers.text(boxes['.post-time'][0], '· ' + post.timeText);
   layers.image(boxes['.post-more-icon'][0], '/images/interface/menu-two.svg');
   const content = state.expanded || state.sevenLinePreview ? (post.fullContent || post.content) : post.content;
   layers.text(boxes['.post-text'][0], content, true, boxes['.post-text-clip'][0]);
@@ -135,10 +138,13 @@ function addPostLayers(layers, boxes, state, unit) {
   layers.image(boxes['.post-declaration image'][0], '/images/interface/alert-circle-muted.svg');
   const format = value => value >= 1e8 ? Math.floor(value / 1e7) / 10 + '亿' :
     value >= 1e4 ? Math.floor(value / 1e3) / 10 + '万' : String(Math.max(0, Math.floor(value || 0)));
-  const counts = [post.replyCount, post.likeCount, post.quoteCount];
+  const hasBookmark = post.contentType !== 'news';
+  const counts = [post.replyCount, post.likeCount, ...(hasBookmark ? [post.quoteCount, post.bookmarkCount] : [])]
+    .filter(count => count > 0);
   boxes['.post-action text'].forEach((box, i) => layers.text(box, format(counts[i])));
   const actions = ['comment', post.liked ? (state.likeMotion ? 'like-filled' : 'like-active') : 'like',
-    post.quoted ? 'quote-active' : 'quote', 'share'];
+    hasBookmark && post.quoted ? 'quote-active' : 'quote',
+    ...(hasBookmark ? [post.bookmarked ? 'bookmark-active' : 'bookmark'] : []), 'share'];
   boxes['.post-action image:not(.like-particle)'].forEach((box, i) => layers.image(box, '/images/post-actions/' + actions[i] + '.svg'));
 }
 
@@ -149,10 +155,11 @@ function addQuoteLayers(layers, boxes, frames, unit) {
   build('.quote-avatar', (box, row) => layers.image(box, row.author?.avatarFileID || '/images/avatar.png',
     { mode: 'aspectFill', radius: box.width / 2, background: '#f0f2f4', omitIfMissing: true }));
   build('.quote-name', (box, row) => layers.text(box, row.author?.nickname));
-  build('.quote-time', (box, row) => layers.text(box, row.timeText));
+  build('.quote-handle', (box, row) => layers.text(box, row.author?.accountId && '@' + row.author.accountId));
+  build('.quote-time', (box, row) => layers.text(box, row.timeText && '· ' + row.timeText));
   build('.quote-verified', (box, row) => layers.image(box, '/images/verification/' + (row.author?.officialVerified ? 'verified.png' : 'student.svg')));
   build('.quote-content', (box, row) => layers.text(box, row.content, true));
-  build('.quote-placeholder', (box, row) => layers.text(box, row.loading ? '正在读取原动态…' :
+  build('.quote-placeholder', (box, row) => layers.text(box, row.loading ? '正在读取原动态' :
     row.unavailable ? '原动态已删除或不可见' : row.failed ? '原动态暂时无法读取' : '查看更早的引用 ›'));
   build('.quote-declaration text', (box, row) => layers.text(box, row.declarationText, true));
   for (const box of boxes['.quote-declaration-icon']) layers.image(box, '/images/interface/alert-circle-muted.svg');
@@ -234,10 +241,10 @@ async function cardPixels(card, rect, area, current) {
     width: area.width, height: area.height };
   const quote = card.selectComponent?.('#post-quote');
   const [boxes, quoteBoxes] = await Promise.all([
-    measure(card, ['.post-card', '.post-pin', '.post-pin image', '.post-pin text', '.post-avatar', '.author-badge', '.post-name', '.post-time', '.post-more-icon', '.post-text',
+    measure(card, ['.post-card', '.post-pin', '.post-pin image', '.post-pin text', '.post-avatar', '.author-badge', '.post-name', '.post-handle', '.post-time', '.post-more-icon', '.post-text',
       '.post-text-clip', '.expand-post', '.post-image-gallery', '.sand-media', '.post-declaration text', '.post-declaration image',
       '.post-action text', '.post-action image:not(.like-particle)']),
-    measure(quote, ['.quote-border', '.quote-entry.is-nested', '.quote-avatar', '.quote-name', '.quote-time', '.quote-verified',
+    measure(quote, ['.quote-border', '.quote-entry.is-nested', '.quote-avatar', '.quote-name', '.quote-handle', '.quote-time', '.quote-verified',
       '.quote-content', '.quote-placeholder', '.quote-declaration text', '.quote-declaration-icon', '.sand-media', '.quote-gallery']),
   ]);
   if (!current() || !boxes['.post-card']?.length) return;
@@ -289,9 +296,10 @@ async function cardPixels(card, rect, area, current) {
     media(media, galleries, unit) {
       for (const box of media) {
         const clip = galleries.find(gallery => overlaps(box, gallery) && overlaps(gallery, viewport));
+        const mode = box.dataset?.mode;
         if (clip) this.image(box, box.dataset?.source, {
-          mode: box.dataset?.mode, radius: 20 * unit, background: '#f0f2f4',
-          clip: { ...clip, radius: 20 * unit }, omitIfMissing: true,
+          mode, radius: 28 * unit, background: mode === 'aspectFit' ? '#f0f2f4' : undefined,
+          clip: { ...clip, radius: 0 }, omitIfMissing: true,
         });
       }
     },

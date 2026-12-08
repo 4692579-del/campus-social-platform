@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const { nav } = require('../../utils/post-view');
@@ -10,7 +16,7 @@ const AGREEMENT_DOCS = {
   },
   privacy: {
     title: '隐私保护指引',
-    content: '我们仅在提供账号登录、资料展示、动态互动与浏览记录同步所必需的范围内处理你的信息。你的认证材料仅用于审核校验，不会向其他用户公开展示。',
+    content: '我们在提供账号登录、账号安全、资料展示、动态互动与浏览记录同步所必需的范围内处理你的信息。绑定的 QQ 邮箱用于安全验证和通知，你的邮箱与认证材料不会向其他用户公开展示。',
   },
 };
 
@@ -22,6 +28,7 @@ Page({
     agreed: false,
     agreementShaking: false,
     loading: false,
+    loadingMethod: '',
     error: '',
   },
   onLoad(options = {}) {
@@ -34,6 +41,13 @@ Page({
   },
   onResize() {
     nav(this);
+  },
+  onShow() {
+    if (this._verifiedUser) {
+      const user = this._verifiedUser;
+      this._verifiedUser = null;
+      this.finishLogin(user);
+    }
   },
   onUnload() {
     this._unloaded = true;
@@ -77,31 +91,74 @@ Page({
     if (this.data.loading || this._leaving) return;
     if (!this.data.agreed) {
       this.setData({ agreementShaking: true });
-      wx.showToast({ title: '请先阅读并同意服务协议和隐私保护指引', icon: 'none' });
+      showAppToast({ title: '请先阅读并同意服务协议和隐私保护指引', icon: 'none' });
       return;
     }
     const version = this._authVersion || 0;
-    this.setData({ loading: true, error: '' });
+    this.setData({ loading: true, loadingMethod: 'wechat', error: '' });
     try {
       const user = await users.login();
       if (this._unloaded || version !== (this._authVersion || 0)) return;
       if (!user || !user._id) throw new Error('登录信息读取失败，请重试');
-      if (typeof this._returnPage?.onLoginPageSuccess === 'function') {
-        this._returnPage.onLoginPageSuccess(user);
-      } else if (typeof this._returnPage?.onLoggedIn === 'function') {
-        this._returnPage.onLoggedIn(user);
-      }
-      wx.showToast({ title: '登录成功' });
-      this.leave(false);
+      this.finishLogin(user);
     } catch (error) {
-      if (!this._unloaded && version === (this._authVersion || 0)) {
+      if (this._unloaded || version !== (this._authVersion || 0)) return;
+      if (error.code === 'SECURITY_LOGIN_CHALLENGE') {
+        this.openTwoStep('login');
+      } else {
         this.setData({ error: error.message || '登录失败，请重试' });
       }
     } finally {
       if (!this._unloaded && version === (this._authVersion || 0)) {
-        this.setData({ loading: false });
+        this.setData({ loading: false, loadingMethod: '' });
       }
     }
+  },
+  async loginWithEmail() {
+    if (this.data.loading || this._leaving) return;
+    if (!this.data.agreed) {
+      this.setData({ agreementShaking: true });
+      showAppToast({ title: '请先阅读并同意服务协议和隐私保护指引', icon: 'none' });
+      return;
+    }
+    const version = this._authVersion || 0;
+    this.setData({ loading: true, loadingMethod: 'email', error: '' });
+    try {
+      const challenge = await users.loginWithEmail();
+      if (this._unloaded || version !== (this._authVersion || 0)) return;
+      if (!challenge?.token) throw new Error('无法发起邮箱登录，请重试');
+      this.openTwoStep('emailLogin');
+    } catch (error) {
+      if (this._unloaded || version !== (this._authVersion || 0)) return;
+      if (error.code === 'SECURITY_NO_EMAIL') {
+        showAppToast({ title: '绑定邮箱后可使用', icon: 'none' });
+      } else {
+        this.setData({ error: error.message || '邮箱登录失败，请重试' });
+      }
+    } finally {
+      if (!this._unloaded && version === (this._authVersion || 0)) {
+        this.setData({ loading: false, loadingMethod: '' });
+      }
+    }
+  },
+  openTwoStep(mode = 'login') {
+    wx.navigateTo({
+      url: `/pages/account-security/verify?mode=${mode}`,
+      events: { securityLoginSuccess: user => { this._verifiedUser = user; } },
+      fail: () => {
+        users.cancelLoginChallenge?.(users.getLoginChallenge?.());
+        this.setData({ error: mode === 'emailLogin' ? '无法打开邮箱登录，请重试' : '无法打开两步验证，请重新登录' });
+      },
+    });
+  },
+  finishLogin(user) {
+    if (typeof this._returnPage?.onLoginPageSuccess === 'function') {
+      this._returnPage.onLoginPageSuccess(user);
+    } else if (typeof this._returnPage?.onLoggedIn === 'function') {
+      this._returnPage.onLoggedIn(user);
+    }
+    showAppToast({ title: '登录成功' });
+    this.leave(false);
   },
   goBack() {
     if (this._leaving || this.data.loading) return;

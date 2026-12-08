@@ -1,0 +1,2 @@
+.tab-dropdown-chevron { display: block; flex-shrink: 0; width: 24rpx; height: 24rpx; transition: transform .18s ease; }
+.tab-dropdown-chevron.expanded { transform: rotate(180deg); }

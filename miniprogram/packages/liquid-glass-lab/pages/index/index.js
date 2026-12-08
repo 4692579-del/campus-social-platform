@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT } = require('../../../../utils/tab-selection');
 const { glassMaterialStyle } = require('../../../../utils/dock-transparency');
 const { DEFAULT_BLUR, readBlur, transparencyForBlur } = require('../../../../utils/dock-blur');
@@ -330,7 +336,7 @@ Page({
   checkIconCoverage() {
     const probe = this._probes?.webgl2;
     if (this._lensRun || this._clipCommit) {
-      wx.showToast({ title: '请等胶囊停稳', icon: 'none' });
+      showAppToast({ title: '请等胶囊停稳', icon: 'none' });
       return;
     }
     this._coverageCheck = this._lensLayout && probe
@@ -623,7 +629,7 @@ Page({
     if (this.suppressDockTap()) return;
     this.restoreScrollBaseline();
     this.setDockCompact(false);
-    wx.showToast({ title: '发布键预览', icon: 'none' });
+    showAppToast({ title: '发布键预览', icon: 'none' });
   },
 
   pressGlass(event) {

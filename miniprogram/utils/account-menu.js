@@ -1,3 +1,9 @@
+function showAppToast(api, options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  return api.showToast(options);
+}
+
 const menuItems = [
   { key: 'profile', label: '个人资料', icon: 'user' },
   { key: 'membership', label: '荟萃计划', icon: 'crown' },
@@ -34,7 +40,7 @@ function accountMenuRoutes(api, users) {
       api.navigateTo({ url, fail: () => {
         if (this._menuNavigating !== navigation) return;
         this._menuNavigating = null;
-        if (!this._unloaded && this._visible !== false) api.showToast({ title: failureMessage, icon: 'none' });
+        if (!this._unloaded && this._visible !== false) showAppToast(api, { title: failureMessage, icon: 'none' });
       } });
     },
     canRestoreMenu(user) {
@@ -70,11 +76,11 @@ function accountMenuRoutes(api, users) {
       }
       if (item.key === 'certification') {
         if (!this.data.user) { this.closeMenu(); this.openMenu(); return; }
-        if (this.data.user.role === 'admin') { api.showToast({ title: '管理员账号无需学生认证', icon: 'none' }); return; }
+        if (this.data.user.role === 'admin') { showAppToast(api, { title: '管理员账号无需学生认证', icon: 'none' }); return; }
         this.navigateFromMenu('/pages/certification/index', '认证页面打开失败，请重试');
         return;
       }
-      api.showToast({ title: `${item.label}功能将在后续开放`, icon: 'none' });
+      showAppToast(api, { title: `${item.label}功能将在后续开放`, icon: 'none' });
     },
   };
 }

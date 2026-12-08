@@ -3,9 +3,16 @@ const sections = {
     title: '账号与安全',
     icon: '01_account_security',
     groups: [
-      { title: '账号保护', items: [
-        { title: '登录设备' },
-        { title: '登录活动' },
+      { title: '账号绑定', items: [
+        { title: '微信账号', action: 'wechatBinding' },
+        { title: 'QQ 邮箱', action: 'emailBinding' },
+      ] },
+      { title: '账号保护', description: '绑定邮箱后可随时开启登录两步验证，解绑邮箱和关闭两步验证需要确认邮箱身份。', items: [
+        { title: '登录两步验证', action: 'loginTwoStep' },
+        { title: '无法访问原邮箱', action: 'recoverEmail' },
+      ] },
+      { title: '安全通知', description: '绑定变更、两步验证变更和异常登录等重要安全邮件自动发送。', items: [
+        { title: '登录成功邮件', action: 'loginNotices' },
       ] },
       { title: '账号管理', items: [
         { title: '注销账号' },
@@ -28,10 +35,10 @@ const sections = {
         { title: '私信权限' },
         { title: '谁可以提及我' },
         { title: '陌生人互动限制' },
-        { title: '黑名单' },
+        { title: '黑名单', url: '/pages/settings/blocked-users' },
       ] },
-      { title: '荟萃时刻', items: [
-        { title: '荟萃时刻可见范围' },
+      { title: '荟萃时刻', description: '可见范围时长指单条荟萃时刻发布后自动隐藏的最晚期限。', items: [
+        { title: '可见范围', action: 'storyVisibility' },
       ] },
       { title: '账号发现', items: [
         { title: '允许通过昵称找到我' },

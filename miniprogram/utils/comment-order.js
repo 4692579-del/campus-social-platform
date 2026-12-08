@@ -15,4 +15,10 @@ function newestComments(rows) {
 function oldestComments(rows) {
   return rows.slice().sort((a, b) => -compareNewest(a, b));
 }
-module.exports = { newestComments, oldestComments };
+function hottestComments(rows) {
+  return rows.slice().sort((a, b) => {
+    if (a.pending || b.pending) return compareNewest(a, b);
+    return (b.likeCount || 0) - (a.likeCount || 0) || compareNewest(b, a);
+  });
+}
+module.exports = { newestComments, oldestComments, hottestComments };

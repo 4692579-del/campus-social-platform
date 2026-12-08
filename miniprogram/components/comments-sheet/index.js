@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const users = require('../../services/user');
 const square = require('../../services/square');
 const media = require('../../services/post-images');
@@ -36,7 +42,7 @@ const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...
 
 Component({
   options: { multipleSlots: true },
-  properties: { postId: String, viewer: Object, embedded: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean, largeTopCorners: Boolean },
+  properties: { postId: String, viewer: Object, embedded: Boolean, replySortExpanded: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean, largeTopCorners: Boolean },
   observers: { topOffset() { if (this._sheetStops && this.data.embedded) this.measureSheet(); },
     focusReplyId() { if (this._roots) this.locateReply(); },
     'commentsDisabled, commentsClosed, newsComments': function () { if (this.commentsAreClosed()) this.closeEmoji(); },
@@ -44,12 +50,14 @@ Component({
       const owner = `${id || ''}:${account || ''}`;
       if (owner === this._commentMotionOwner) return;
       this._commentMotionOwner = owner;
+      this._replySortMeasure = null;
       this.cancelCommentPress();
       this.dismissCommentMenu();
       this.clearCommentMotions();
       this.closeEmoji(); this._commentSelection = null;
     } },
   data: { items: [], loading: false, loadingMore: false, error: '', sendError: '', hasMore: false, nextOffset: 0, commentsClosed: false,
+    replySort: 'latest', pendingReplySort: '',
     selectedImages: [], choosingImages: false, pressedCommentId: '',
     text: '', inputValue: '', nativeInputValue: '', inputCursor: -1, askAI: false, count: 0, commentLimit: COMMENT_MAX, remainingCount: COMMENT_MAX, countWarning: false, countProgress: 0, limitHintVisible: false, canSend: false, sending: false, keyboardHeight: 0, keyboardTop: 0,
     viewportHeight: 812, sheetTop: 260, keyboardMotionMs: KEYBOARD_MOTION_MS, expanded: false, dragging: false, dismissOffset: 0, closing: false,
@@ -86,7 +94,8 @@ Component({
     },
     detached() { this.clearCommentMotions('', false); this.discardCommentUploads(); clearTimeout(this._limitHintTimer); clearTimeout(this._sheetCloseTimer); this._dead = true; this.cancelCommentPress(); this._drag = null; this.clearAITimers(); this._epoch = (this._epoch || 0) + 1; if (this._stopComments) this._stopComments(); if (this._stopAI) this._stopAI(); },
   },
-  pageLifetimes: { resize() { this.measureSheet(); }, hide() {
+  pageLifetimes: { resize() { this._replySortMeasure = null; this.measureSheet(); }, hide() {
+    this._replySortMeasure = null;
     this.hideLimitHint(); this._pageHidden = true; this.cancelCommentPress(); this.closeEmoji(); this.clearCommentMotions(); this.clearAITimers();
     this.dismissCommentMenu();
     if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.resetKeyboard();
@@ -161,7 +170,7 @@ Component({
     async chooseCommentImages() {
       if (this._dead || this.data.sending || this.data.choosingImages) return;
       if (!users.getCachedUser()) { this.login(); return; }
-      if (this.data.selectedImages.length >= 3) { wx.showToast({ title: '一次最多发送3张图片', icon: 'none' }); return; }
+      if (this.data.selectedImages.length >= 3) { showAppToast({ title: '一次最多发送3张图片', icon: 'none' }); return; }
       const epoch = this._epoch, version = users.getSessionVersion();
       this.closeEmoji();
       this._nativeMediaActive = true;
@@ -197,7 +206,7 @@ Component({
       if (!current) return;
       this._nativeMediaActive = true;
       try { await media.previewImages(files, current); }
-      catch (error) { if (!this._dead && error.code !== 'SESSION_CHANGED') wx.showToast({ title: error.message || '图片暂时无法查看', icon: 'none' }); }
+      catch (error) { if (!this._dead && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '图片暂时无法查看', icon: 'none' }); }
       finally { this._nativeMediaActive = false; }
     },
     traceInput(kind, extra = {}) {
@@ -351,8 +360,9 @@ Component({
         }
       }
       const lookup = new Map([...roots, ...[...threads.values()].flatMap(thread => thread.items)].map(row => [row._id, row]));
-      const items = commentGroups(roots, threads), values = {};
-      const layout = new Map(commentGroups(roots, threads, { retainFolded: true }).map(row => [row._id, row]));
+      const sort = this.data.replySort;
+      const items = commentGroups(roots, threads, { sort }), values = {};
+      const layout = new Map(commentGroups(roots, threads, { retainFolded: true, sort }).map(row => [row._id, row]));
       for (const root of items) {
         root.highlighted = root._id === this._highlightReply;
         const thread = threads.get(root._id);
@@ -396,7 +406,7 @@ Component({
         const cached = square.cachedChildren(this.data.postId, rootId);
         if (cached) thread.nextOffset = cached.nextOffset;
       }
-      const cached = square.cachedReplies(this.data.postId);
+      const cached = square.cachedReplies(this.data.postId, this.data.replySort);
       if (cached) this.setData({ nextOffset: cached.nextOffset, hasMore: cached.hasMore });
       const target = this.data.replyTarget;
       if (target && (target.id === row._id || target.rootId === row._id)) this.cancelReply();
@@ -462,7 +472,7 @@ Component({
             if (!this.valid(epoch, version)) return;
             this._removedComments.delete(id);
             this.load(false, true);
-            wx.showToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
+            showAppToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
           });
         } else if (action === 'report' && !own) {
           const selection = await popup('showActionSheet', { itemList: reportReasons.map(reason => reason.label) });
@@ -470,21 +480,21 @@ Component({
           if (!reason || !valid()) return;
           const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
           if (!confirm.confirm || !valid()) return;
-          wx.showToast({ title: '举报已提交', icon: 'none' });
+          showAppToast({ title: '举报已提交', icon: 'none' });
           square.reportReply(this.data.postId, id, reason.key).then(result => {
-            if (valid() && result?.alreadyReported) wx.showToast({ title: '你已举报过这条评论', icon: 'none' });
+            if (valid() && result?.alreadyReported) showAppToast({ title: '你已举报过这条评论', icon: 'none' });
           }).catch(error => {
-            if (valid()) wx.showToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
+            if (valid()) showAppToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
           });
         }
       } catch (error) {
-        if (valid() && !/cancel/.test(error.errMsg || '')) wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+        if (valid() && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
       } finally { this._commentMenuBusy = false; }
     },
-    showReplies(result) {
+    showReplies(result, sort = this.data.replySort) {
       this._roots = result.items.filter(row => !this._removedComments.has(row._id));
       if (this._focusRoot && !this._removedComments.has(this._focusRoot._id) && !this._roots.some(row => row._id === this._focusRoot._id)) this._roots.push(this._focusRoot);
-      this.setData({ hasMore: result.hasMore, nextOffset: result.nextOffset, commentsClosed: result.commentsDisabled === true });
+      this.setData({ replySort: sort, hasMore: result.hasMore, nextOffset: result.nextOffset, commentsClosed: result.commentsDisabled === true });
       this.renderComments();
       if (typeof square.warmReplyChildren === 'function') square.warmReplyChildren(this.data.postId, result.items);
       this.resumeAIReplies(result.items);
@@ -660,31 +670,59 @@ Component({
           const confirmed = typeof square.cachedComment === 'function' ? square.cachedComment(id) || operation.confirmed : operation.confirmed;
           this.clearCommentMotions(id, false);
           this.applyCommentRow(confirmed);
-          wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+          showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
         }
         else if (!this._dead && this._epoch === epoch) this.triggerEvent(users.getCachedUser() ? 'close' : 'login');
       } finally { if (latestClick()) this._commentClicks.delete(id); }
     },
-    async load(append = false, force = false) {
+    openReplySort() {
+      if (!this.data.embedded || this._dead || this._pageHidden || this.data.replySortExpanded || this._replySortMeasure ||
+          typeof this.createSelectorQuery !== 'function') return;
+      const ticket = this._replySortMeasure = {}, postId = this.data.postId, version = users.getSessionVersion();
+      const query = this.createSelectorQuery();
+      query.select('.reply-sort-trigger').boundingClientRect();
+      query.select('.reply-sort-trigger .tab-dropdown-chevron').boundingClientRect();
+      query.exec(result => {
+        if (this._replySortMeasure !== ticket) return;
+        this._replySortMeasure = null;
+        const [trigger, anchor] = result || [];
+        if (!trigger?.width || !anchor?.width || this._dead || this._pageHidden ||
+            version !== users.getSessionVersion() || postId !== this.data.postId) return;
+        this.triggerEvent('replysortmenu', { trigger, anchor, sort: this.data.replySort });
+      });
+    },
+    selectReplySort(sort) {
+      if (!this.data.embedded || this._dead || this._pageHidden || !['latest', 'hot'].includes(sort) ||
+          sort === (this._loading?.sort || this.data.replySort)) return;
+      this._loading = null;
+      const cached = square.cachedReplies(this.data.postId, sort);
+      if (cached) this.showReplies(cached, sort);
+      return this.load(false, false, sort);
+    },
+    async load(append = false, force = false, sort = this.data.replySort) {
       if (this._loading || this._dead) return;
-      this._loading = true;
+      const ticket = this._loading = { sort };
       const epoch = this._epoch, version = users.getSessionVersion();
-      this.setData({ loading: !this.data.items.length && !square.cachedReplies(this.data.postId), loadingMore: append, error: '' });
+      const current = () => this._loading === ticket && this.valid(epoch, version);
+      this._retryReplySort = '';
+      this.setData({ loading: !this.data.items.length && !square.cachedReplies(this.data.postId, sort), loadingMore: append, error: '',
+        pendingReplySort: sort === this.data.replySort ? '' : sort });
       try {
-        const result = await square.listReplies(this.data.postId, { offset: append ? this.data.nextOffset : 0, force });
-        if (this.valid(epoch, version)) this.showReplies(result);
+        const result = await square.listReplies(this.data.postId, { offset: append ? this.data.nextOffset : 0, force, ...(sort === 'hot' ? { sort } : {}) });
+        if (current()) this.showReplies(result, sort);
       } catch (error) {
-        if (this.valid(epoch, version)) {
+        if (current()) {
+          this._retryReplySort = sort;
           if (error.code === 'POST_NOT_FOUND') { this._roots = []; this._threads.clear(); }
           this.setData({ error: error.message || '评论读取失败，请重试', ...(error.code === 'POST_NOT_FOUND' ? { items: [], hasMore: false, replyTarget: null } : {}) });
         }
-        else if (!this._dead && this._epoch === epoch) this.triggerEvent('close');
+        else if (this._loading === ticket && !this._dead && this._epoch === epoch) this.triggerEvent('close');
       } finally {
-        this._loading = false;
-        if (this.valid(epoch, version)) this.setData({ loading: false, loadingMore: false });
+        if (current()) this.setData({ loading: false, loadingMore: false, pendingReplySort: '' });
+        if (this._loading === ticket) this._loading = null;
       }
     },
-    retry() { return this.load(false, true); },
+    retry() { return this.load(false, true, this._retryReplySort || this.data.replySort); },
     loadMore() { if (this.data.hasMore && !this._loading) return this.load(true); },
     input(event) {
       if (this.data.sending) return;
@@ -756,7 +794,7 @@ Component({
       if (this.data.newsComments || this.data.sending || this._dead) return;
       if (!users.getCachedUser()) { this.login(); return; }
       if (Array.from(replyText(this.data.text, true)).length > COMMENT_MAX) {
-        wx.showToast({ title: '请缩短正文后再添加 @小萃', icon: 'none' });
+        showAppToast({ title: '请缩短正文后再添加 @小萃', icon: 'none' });
         return;
       }
       this.closeEmoji();

@@ -1,0 +1,17 @@
+.bottom-sheet-handle {
+  display: block;
+  width: 58rpx;
+  height: 5rpx;
+  border-radius: 999rpx;
+  background: #b9bec6;
+  pointer-events: none;
+}
+
+.bottom-sheet-handle.is-at-top {
+  position: absolute;
+  z-index: 1;
+  top: 16rpx;
+  right: 0;
+  left: 0;
+  margin: 0 auto;
+}

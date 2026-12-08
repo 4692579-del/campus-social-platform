@@ -1,7 +1,7 @@
 .story-tray {
   width: 100%;
   background: #fff;
-  border-bottom: 1rpx solid #f0f2f5;
+  border-bottom: 1rpx solid #eff3f4;
   box-sizing: border-box;
 }
 .story-tray-scroll {

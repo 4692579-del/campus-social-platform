@@ -1,9 +1,10 @@
 @import "../../styles/loading-shimmer.wxss";
 
 :host { display: block; width: 100%; height: 100%; min-width: 0; border-radius: inherit; }
-.media-frame { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; background: #f0f2f4; }
+.media-frame { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: var(--media-image-inner-radius, inherit); background: #f0f2f4; }
 .media-photo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 220ms cubic-bezier(.22,.75,.3,1); }
 .media-shimmer { position: absolute; inset: 0; overflow: hidden; background: #f0f2f4; opacity: 1; pointer-events: none; transition: opacity 220ms ease-out; }
+.media-frame.is-ready { background: var(--media-image-ready-background, #f0f2f4); }
 .is-ready .media-photo { opacity: 1; }
 .is-ready .media-shimmer { opacity: 0; }
 .is-ready .media-shimmer::after, .is-error .media-shimmer::after { animation: none; opacity: 0; }

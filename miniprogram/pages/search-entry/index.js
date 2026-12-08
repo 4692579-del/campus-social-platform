@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const history = require('../../services/search-history');
@@ -60,7 +66,7 @@ Page({
     if (!this.data.records.some(row => row.id === id)) return;
     let records;
     try { records = history.remove(this.historyOwner(), id); }
-    catch (_) { wx.showToast({ title: '删除失败，请重试', icon: 'none' }); return; }
+    catch (_) { showAppToast({ title: '删除失败，请重试', icon: 'none' }); return; }
     const removal = this._historyRemoval = { session: this._session, records };
     this.setData({ removingId: id }, () => {
       if (this._historyRemoval === removal && !this._unloaded) {
@@ -80,7 +86,7 @@ Page({
     if (this._navigation || this._unloaded || this._visible === false) return;
     let query;
     try { query = normalize(input); }
-    catch (error) { wx.showToast({ title: error.message, icon: 'none' }); return; }
+    catch (error) { showAppToast({ title: error.message, icon: 'none' }); return; }
     const request = this._navigation = {};
     const session = this._session, owner = this.historyOwner();
     if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
@@ -96,7 +102,7 @@ Page({
       fail: () => {
         if (this._navigation !== request || this._unloaded) return;
         this._navigation = null;
-        wx.showToast({ title: '搜索结果页打开失败，请重试', icon: 'none' });
+        showAppToast({ title: '搜索结果页打开失败，请重试', icon: 'none' });
       },
     });
   },
@@ -109,7 +115,7 @@ Page({
       openTab({ url: '/pages/search/index', fail: () => {
         if (this._navigation === request && !this._unloaded) {
           this._navigation = null;
-          wx.showToast({ title: '返回搜索页失败，请重试', icon: 'none' });
+          showAppToast({ title: '返回搜索页失败，请重试', icon: 'none' });
         }
       } });
     } });

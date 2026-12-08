@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
@@ -12,6 +18,7 @@ const { showGlassModal } = require('../../utils/glass-dialog');
 const publishQueue = require('../../services/publish-queue');
 const drafts = require('../../services/post-drafts');
 const { columnsFor, coverHeight, pressMotionStyle, pressPeakDelay } = require('../../utils/history-card');
+const { videoSurfaceStyle } = require('../../utils/post-image-layout');
 const postImages = require('../../services/post-images');
 const publicProfile = require('../../utils/public-profile');
 const { navigationLayout, defaultGeometry, navigationState, navigationOpacity, pullState } = require('../../utils/profile-navigation');
@@ -626,7 +633,7 @@ Page({
       if (!user || !user._id) throw new Error('登录信息读取失败，请重试');
       this.applyUser(user);
       if (this.data.isVisitor) await this.refreshPublicProfile(false);
-      wx.showToast({ title: '登录成功' });
+      showAppToast({ title: '登录成功' });
     } catch (error) { if (this.currentView(version)) this.setData({ error: error.message || '登录失败，请重试', loginSheetOpen: true }); }
     finally { if (this.currentView(version)) this.setData({ loading: false }); }
   },
@@ -648,7 +655,7 @@ Page({
   async chooseCover() {
     if (this.data.isVisitor) return;
     if (this.interactionBlocked() || this.data.loading) return;
-    if (!this.data.user) { wx.showToast({ title: '请先登录后设置封面', icon: 'none' }); return; }
+    if (!this.data.user) { showAppToast({ title: '请先登录后设置封面', icon: 'none' }); return; }
     const userId = this.data.user._id;
     const version = this._accountVersion;
     const coverOp = (this._coverOpVersion = (this._coverOpVersion || 0) + 1);
@@ -693,7 +700,7 @@ Page({
           error: error.code === 'INVALID_ACTION' ? '封面服务尚未更新，请先部署 userService 云函数' : error.message || '封面保存失败，已恢复',
           coverRetry: Boolean(this._pendingCover),
         });
-        wx.showToast({ title: error.message || '封面保存失败，已恢复', icon: 'none' });
+        showAppToast({ title: error.message || '封面保存失败，已恢复', icon: 'none' });
       }
     }
   },
@@ -742,7 +749,7 @@ Page({
       if (this._unloaded) return;
       openTab({ url: fallbackUrl, fail: () => {
         this._returningHome = false;
-        if (!this._unloaded) wx.showToast({ title: fallbackUrl === '/pages/search/index' ? '返回搜索页失败，请重试' : '返回首页失败，请重试', icon: 'none' });
+        if (!this._unloaded) showAppToast({ title: fallbackUrl === '/pages/search/index' ? '返回搜索页失败，请重试' : '返回首页失败，请重试', icon: 'none' });
       } });
     };
     const navigate = () => {
@@ -764,7 +771,7 @@ Page({
     openTab({ url: '/pages/search/index', fail: () => {
       if (typeof userService.cancelSearchEntry === 'function') userService.cancelSearchEntry(ticket);
       this._openingSearch = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '搜索页打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '搜索页打开失败，请重试', icon: 'none' });
     } });
   },
   selectMenuItem(event) {
@@ -772,13 +779,13 @@ Page({
     const item = [...this.data.menuItems, ...this.data.utilityMenuItems].find(entry => entry.key === event.currentTarget.dataset.key);
     if (item && item.key === 'xiaocui') { wx.navigateTo({ url: '/pages/xiaocui-about/index' }); return; }
     if (item && item.key === 'certification') {
-      if (!this.data.user) { wx.showToast({ title: '请先登录后进行认证', icon: 'none' }); return; }
-      if (this.data.identity.isAdmin) { wx.showToast({ title: '管理员账号无需学生认证', icon: 'none' }); return; }
+      if (!this.data.user) { showAppToast({ title: '请先登录后进行认证', icon: 'none' }); return; }
+      if (this.data.identity.isAdmin) { showAppToast({ title: '管理员账号无需学生认证', icon: 'none' }); return; }
       this.closeMenu();
       this.openCertification();
       return;
     }
-    if (item) wx.showToast({ title: `${item.label}功能将在后续开放`, icon: 'none' });
+    if (item) showAppToast({ title: `${item.label}功能将在后续开放`, icon: 'none' });
   },
   selectContent(event) {
     if (this.interactionBlocked()) return;
@@ -864,7 +871,7 @@ Page({
     this._openingPost = true;
     wx.navigateTo({ url: `/pages/square-detail/index?id=${id}&replyId=${replyId}`, fail: () => {
       this._openingPost = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '动态打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '动态打开失败，请重试', icon: 'none' });
     } });
   },
   replyToHistory(event) {
@@ -892,7 +899,7 @@ Page({
     const user = userService.getCachedUser();
     if (this.data.isVisitor || !user || user._id !== this.data.user?._id) return;
     try {
-      const author = { nickname: user.nickname, avatarFileID: user.avatarFileID };
+      const author = { nickname: user.nickname, avatarFileID: user.avatarFileID, accountId: user.accountId };
       const rows = drafts.list(user._id).map(draft => ({
         _id: draft.id, author, content: draft.content,
         title: !draft.content.trim() && draft.quotePostId ? '引用动态' : '',
@@ -955,7 +962,7 @@ Page({
   },
   openDraft(owner, id) {
     if (publishQueue.isDraftPublishing(owner, id)) {
-      wx.showToast({ title: '这条草稿正在发布', icon: 'none' });
+      showAppToast({ title: '这条草稿正在发布', icon: 'none' });
       return;
     }
     try {
@@ -1113,7 +1120,7 @@ Page({
     } catch (error) {
       if (current()) {
         this.stopProfileVideo();
-        wx.showToast({ title: '视频暂时无法播放，请重试', icon: 'none' });
+        showAppToast({ title: '视频暂时无法播放，请重试', icon: 'none' });
       }
     }
   },
@@ -1122,13 +1129,25 @@ Page({
       this.setData({ 'videoPlayback.ready': true });
     }
   },
+  profileVideoMetadata(event) {
+    const token = Number(event.currentTarget.dataset.token), player = this.data.videoPlayback;
+    if (this._unloaded || this._visible === false || player?.token !== token || typeof this.createSelectorQuery !== 'function') return;
+    const size = event.detail;
+    const query = this.createSelectorQuery();
+    query.select(`#profile-video-cover-${player.id}`).boundingClientRect(rect => {
+      if (!rect || this._unloaded || this._visible === false || this.data.videoPlayback?.token !== token) return;
+      const style = videoSurfaceStyle(rect.width, rect.height, size, 2);
+      if (style && style !== this.data.videoPlayback.surfaceStyle) this.setData({ 'videoPlayback.surfaceStyle': style });
+    });
+    query.exec();
+  },
   profileVideoEnded(event) {
     if (this.data.videoPlayback?.token === Number(event.currentTarget.dataset.token)) this.stopProfileVideo();
   },
   profileVideoError(event) {
     if (this.data.videoPlayback?.token !== Number(event.currentTarget.dataset.token)) return;
     this.stopProfileVideo();
-    wx.showToast({ title: '视频暂时无法播放，请重试', icon: 'none' });
+    showAppToast({ title: '视频暂时无法播放，请重试', icon: 'none' });
   },
   stopProfileVideo() { if (this.data.videoPlayback) this.setData({ videoPlayback: null }); },
   openVideoPost(event) {
@@ -1141,7 +1160,7 @@ Page({
     if (!current || this._albumPreviewing || this.interactionBlocked()) return;
     this._albumPreviewing = true;
     try { await postImages.previewImages(files, current); }
-    catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') wx.showToast({ title: error.message || '图片预览失败', icon: 'none' }); }
+    catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '图片预览失败', icon: 'none' }); }
     finally { this._albumPreviewing = false; }
   },
   loadMoreOwnPosts() {
@@ -1157,7 +1176,7 @@ Page({
     }
     if (this.data.selectedContent === 'posts' && this.data.postScope === 'square' && this.data.postsHasMore) return this.loadOwnPosts(false, true);
   },
-  shareProfile() { if (!this.interactionBlocked()) wx.showToast({ title: '个人主页分享将在后续开放', icon: 'none' }); },
+  shareProfile() { if (!this.interactionBlocked()) showAppToast({ title: '个人主页分享将在后续开放', icon: 'none' }); },
   resetProfileUserMenu() { this._profileUserMenu = null; },
   async openProfileUserMenu() {
     const { profileUser, user, profileUnavailable } = this.data;
@@ -1194,13 +1213,13 @@ Page({
         if (!confirm.confirm || !active() || blocked !== this.data.profileBlocked) return;
         this.cancelPublicReads();
         this.applyProfileBlock(!blocked);
-        wx.showToast({ title: blocked ? '已取消拉黑' : '已拉黑', icon: 'none' });
+        showAppToast({ title: blocked ? '已取消拉黑' : '已拉黑', icon: 'none' });
         square.setBlock(accountId, !blocked).then(() => {
           if (current() && blocked) this.refreshPublicProfile(true);
         }).catch(error => {
           if (!current()) return;
           this.applyProfileBlock(blocked);
-          wx.showToast({ title: error?.message || '操作失败，已恢复', icon: 'none' });
+          showAppToast({ title: error?.message || '操作失败，已恢复', icon: 'none' });
         });
         return;
       }
@@ -1213,14 +1232,14 @@ Page({
         confirmText: '提交举报', confirmColor: '#4775fa',
       });
       if (!confirm.confirm || !active()) return;
-      wx.showToast({ title: '举报已提交', icon: 'none' });
+      showAppToast({ title: '举报已提交', icon: 'none' });
       square.reportUser(accountId, reason.key).then(result => {
-        if (current() && result?.alreadyReported) wx.showToast({ title: '你已举报过该用户', icon: 'none' });
+        if (current() && result?.alreadyReported) showAppToast({ title: '你已举报过该用户', icon: 'none' });
       }).catch(error => {
-        if (current()) wx.showToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
+        if (current()) showAppToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
       });
     } catch (error) {
-      if (active() && !/cancel/i.test(error?.errMsg || '')) wx.showToast({ title: error?.message || '操作失败，请重试', icon: 'none' });
+      if (active() && !/cancel/i.test(error?.errMsg || '')) showAppToast({ title: error?.message || '操作失败，请重试', icon: 'none' });
     } finally {
       if (this._profileUserMenu === ticket) this._profileUserMenu = null;
     }
@@ -1264,7 +1283,7 @@ Page({
       url: '/packages/medal-wall/pages/index/index' + (accountId ? '?visitor=1&accountId=' + accountId : ''),
       fail: () => {
         this._openingMedalWall = false;
-        if (!this._unloaded && this._visible !== false) wx.showToast({ title: '勋章墙打开失败，请重试', icon: 'none' });
+        if (!this._unloaded && this._visible !== false) showAppToast({ title: '勋章墙打开失败，请重试', icon: 'none' });
       },
     });
   },
@@ -1275,7 +1294,7 @@ Page({
     this._openingAccountAbout = true;
     wx.navigateTo({ url: '/pages/account-about/index' + (accountId ? '?accountId=' + accountId : ''), fail: () => {
       this._openingAccountAbout = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '账号信息页打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '账号信息页打开失败，请重试', icon: 'none' });
     } });
   },
   openCertification() {
@@ -1304,7 +1323,7 @@ Page({
       this.applyUser(null);
       this.setData({ error: '', selectedContent: 'posts', contentIndex: 0, ...this.contentIndicatorState(0), emptyText: '还没有发布动态' });
     }).catch(() => {
-      if (!this._unloaded && version === this._logoutVersion) wx.showToast({ title: '暂时无法确认，请重试', icon: 'none' });
+      if (!this._unloaded && version === this._logoutVersion) showAppToast({ title: '暂时无法确认，请重试', icon: 'none' });
     }).finally(() => {
       if (!this._unloaded && version === this._logoutVersion) this.setData({ confirmingLogout: false });
     });

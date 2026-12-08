@@ -2,7 +2,7 @@
 <view class="cs-page">
   <view class="cs-error" wx:if="{{error}}">{{error}}</view>
   <view class="notice" wx:if="{{notice}}">{{notice}}</view>
-  <view class="cs-card cs-muted" wx:if="{{loading}}">正在读取申请详情…</view>
+  <view class="cs-card cs-muted cui-loading-inline" wx:if="{{loading}}"><loading-spinner tone="muted" size="{{24}}" /><text>正在读取申请详情</text></view>
   <block wx:elif="{{detail}}">
     <view class="cs-card">
       <view class="cs-tag">{{detail.statusText}}</view>
@@ -18,14 +18,14 @@
       <view class="cs-title">学生认证材料</view>
       <view class="cs-muted material-note">请核对学校、姓名、学号及在读信息。点击图片可放大查看。</view>
       <image wx:if="{{proofUrl}}" class="proof-image" src="{{proofUrl}}" data-url="{{proofUrl}}" mode="widthFix" bindload="onProofLoaded" binderror="onProofError" bindtap="previewProof" />
-      <button class="cs-secondary" bindtap="loadProof" loading="{{proofLoading}}" disabled="{{saving || confirming || proofLoading}}">{{proofUrl ? '重新获取材料图片' : '查看认证材料'}}</button>
+      <button class="cs-secondary cui-loading-center" bindtap="loadProof" disabled="{{saving || confirming || proofLoading}}"><loading-spinner wx:if="{{proofLoading}}" tone="muted" size="{{26}}" /><text>{{proofUrl ? '重新获取材料图片' : '查看认证材料'}}</text></button>
     </view>
     <block wx:if="{{detail.status === 'pending'}}">
       <form class="cs-card" bindsubmit="approve">
         <view class="cs-title">通过认证</view>
         <view class="cs-muted material-note">核对材料后，确认学校全称。同一学校请统一填写全称，避免简称混用。</view>
         <input class="field-input" name="schoolName" value="{{schoolName}}" bindinput="onSchoolInput" maxlength="60" disabled="{{saving || confirming || reviewBlocked}}" placeholder="请输入核准的学校全称" />
-        <button class="cs-primary decision-button" form-type="submit" loading="{{saving}}" disabled="{{saving || confirming || reviewBlocked || !proofLoaded}}">确认材料后通过认证</button>
+        <button class="cs-primary decision-button cui-loading-center" form-type="submit" disabled="{{saving || confirming || reviewBlocked || !proofLoaded}}"><loading-spinner wx:if="{{saving}}" tone="light" size="{{28}}" /><text>确认材料后通过认证</text></button>
       </form>
       <form class="cs-card" bindsubmit="reject">
         <view class="cs-title">驳回申请</view>
@@ -38,3 +38,4 @@
   <button class="cs-secondary" wx:if="{{!loading}}" bindtap="loadDetail" disabled="{{saving || confirming}}">重新读取申请</button>
 </view>
 <glass-dialog id="glass-dialog" />
+<glass-toast />

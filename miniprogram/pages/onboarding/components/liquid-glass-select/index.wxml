@@ -1,0 +1,34 @@
+<import src="../../../../custom-tab-bar/nav-glass.wxml" />
+
+<view class="glass-select" style="{{glassStyle}} {{panelGapStyle}}">
+  <canvas id="glass-popup-canvas" type="webgl" aria-hidden="true"
+    class="glass-select-canvas {{canvasVisible ? 'is-visible' : ''}}" style="{{canvasStyle}}" />
+  <button class="glass-select-trigger {{canvasVisible ? 'is-drawing' : ''}}" hover-class="none" catchtap="toggle"
+    bindtouchstart="press" bindtouchend="release" bindtouchcancel="release"
+    disabled="{{disabled}}" aria-label="{{label + '，' + (selectedLabel || placeholder)}}"
+    aria-haspopup="listbox" aria-expanded="{{expanded}}">
+    <view class="glass-select-resting {{rimReady ? 'has-rim' : ''}}" style="{{restingStyle}}" aria-hidden="true">
+      <image class="glass-select-rim-left" src="/pages/onboarding/components/liquid-glass-select/glass-rim-left.png" mode="scaleToFill" data-part="left" bindload="onRimLoad" binderror="onRimError" />
+      <image class="glass-select-rim-center" src="/pages/onboarding/components/liquid-glass-select/glass-rim-center.png" mode="scaleToFill" data-part="center" bindload="onRimLoad" binderror="onRimError" />
+      <image class="glass-select-rim-right" src="/pages/onboarding/components/liquid-glass-select/glass-rim-right.png" mode="scaleToFill" data-part="right" bindload="onRimLoad" binderror="onRimError" />
+    </view>
+    <view class="glass-select-label" style="{{swayStyle}}">
+      <text class="{{selectedLabel ? '' : 'glass-select-placeholder'}}">{{selectedLabel || placeholder}}</text>
+      <image src="/images/interface/chevron-down-muted.svg" mode="aspectFit" aria-hidden="true" />
+    </view>
+  </button>
+  <view class="glass-select-space {{mounted ? '' : 'is-hidden'}}">
+    <view class="glass-select-panel {{expanded ? '' : 'is-closing'}}"
+      role="listbox" aria-label="{{label}}" aria-hidden="{{!mounted || !expanded}}">
+      <template wx:if="{{!webgl}}" is="dock-glass-surface" data="{{rim: true}}" />
+      <view class="glass-select-list">
+        <button wx:for="{{options}}" wx:key="key" data-key="{{item.key}}"
+          class="glass-select-option {{value === item.key ? 'is-selected' : ''}}"
+          style="{{webgl ? optionStyles[index] : ''}}" catchtap="choose" bindtouchstart="pressOption"
+          hover-class="glass-select-option-pressed" disabled="{{!interactive}}" aria-role="option" aria-selected="{{value === item.key}}">
+          <text>{{item.label}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,353 @@
+<import src="../../templates/xiaocui-icon.wxml" />
+<view class="ob-page {{transitionsReady ? 'is-ready' : ''}} {{finishing ? 'is-finishing' : ''}}"
+  style="{{viewportHeight ? '--ob-viewport-height:' + viewportHeight + 'px;' : ''}}--ob-nav-height:{{navHeight}}px;" bindtap="closeGenderSelect">
+  <!-- 公共顶部区域：与微信右上角胶囊同一行垂直居中对齐，右侧对称避让胶囊不重叠 -->
+  <view class="ob-header {{step === 3 ? 'is-complete' : ''}}" style="height: {{navHeight}}px;">
+    <view class="ob-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
+      <view class="ob-nav-side is-left" style="width: {{navSideWidth}}px;">
+        <button
+          class="ob-back-btn"
+          hover-class="ob-back-btn-pressed"
+          hover-stay-time="90"
+          bindtap="onBackTap"
+          disabled="{{finishing || submitting || step === 3}}"
+          aria-hidden="{{step === 3}}"
+          aria-label="{{step === -1 ? '退出引导' : '返回上一步'}}"
+        >
+          <image
+            class="ob-back-icon"
+            src="/images/interface/chevron-left.svg"
+            mode="aspectFit"
+            aria-hidden="true"
+          />
+        </button>
+      </view>
+
+      <view
+        class="ob-progress {{step < 0 ? 'is-hidden' : ''}} {{completeMorphActive ? 'is-morphed' : ''}}"
+        role="progressbar"
+        aria-hidden="{{step < 0 || completeMorphActive}}"
+        aria-valuemin="1"
+        aria-valuemax="4"
+        aria-valuenow="{{step >= 0 ? step + 1 : 0}}"
+        aria-label="{{step >= 0 ? '入驻进度：第' + (step + 1) + '步，共4步' : ''}}"
+      >
+        <view wx:for="{{steps}}" wx:key="key" class="ob-progress-seg">
+          <view class="ob-progress-fill {{index <= (step === 3 ? 2 : step) ? 'is-filled' : ''}}"></view>
+        </view>
+      </view>
+
+      <view class="ob-nav-side is-right" style="width: {{navSideWidth}}px;" aria-hidden="true"></view>
+    </view>
+  </view>
+
+  <!-- 完成入驻专用 2D 画布：仅覆盖顶部区域，承载进度条右端半圆折返、顶部绕圆、闭环、实心化与白色对勾 -->
+  <canvas
+    wx:if="{{step === 3}}"
+    id="ob-complete-canvas"
+    class="ob-complete-canvas {{completeCanvasVisible ? 'is-visible' : ''}} {{completeSwipeReady ? 'is-leaving' : ''}}"
+    style="height: {{completeCanvasHeight}}px;"
+    type="2d"
+    aria-hidden="true"
+  ></canvas>
+
+  <!-- 统一连续视觉舞台：开场引导与四个步骤在同容器内平滑滑动与淡入淡出 -->
+  <view class="ob-stage">
+    <!-- 开场引导：第一步之前 -->
+    <view
+      class="ob-panel ob-panel-welcome {{step === -1 ? 'is-active' : 'is-prev'}}"
+      aria-hidden="{{step !== -1}}"
+    >
+      <view class="ob-content ob-content-welcome">
+        <view class="ob-welcome-stage {{welcomeExiting ? 'is-exiting' : welcomeRevealActive ? 'is-revealing is-phase-' + welcomeRevealPhase : ''}}">
+          <view class="ob-welcome-mascot" aria-hidden="true">
+            <view class="ob-welcome-halo"></view>
+            <view class="ob-welcome-icon">
+              <template is="xiaocui-icon" />
+            </view>
+          </view>
+
+          <view class="ob-welcome-copy">
+            <text class="ob-title ob-welcome-title" aria-role="heading">准备好了吗？</text>
+            <text class="ob-subtitle ob-welcome-subtitle">我们将引导你完成基本信息的设置。</text>
+          </view>
+        </view>
+
+        <view class="ob-page-footer">
+          <button
+            class="ob-primary-btn"
+            hover-class="ob-primary-btn-pressed"
+            hover-stay-time="90"
+            bindtap="onPrimaryAction"
+            disabled="{{submitting || finishing}}"
+          >
+            <text>现在开始</text>
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 第一步：个人资料 -->
+    <view
+      class="ob-panel {{step === 0 ? 'is-active' : step > 0 ? 'is-prev' : 'is-next'}}"
+      aria-hidden="{{step !== 0}}"
+    >
+      <scroll-view
+        class="ob-scroll"
+        scroll-y="{{step === 0}}"
+        bindscroll="onProfileScroll"
+        enhanced
+        show-scrollbar="{{false}}"
+      >
+        <view class="ob-content">
+          <view class="ob-hero-head">
+            <text class="ob-title" aria-role="heading">让大家认识你。</text>
+            <text class="ob-subtitle">从一个独一无二的校园身份开始。</text>
+          </view>
+
+          <view class="ob-avatar-section">
+            <view
+              class="ob-avatar-trigger {{avatarChoosing ? 'is-choosing' : ''}}"
+              bindtap="chooseAvatar"
+              hover-class="ob-avatar-pressed"
+              hover-stay-time="100"
+              aria-role="button"
+              aria-label="设置个人头像"
+            >
+              <image
+                class="ob-avatar-img"
+                src="{{avatar}}"
+                mode="aspectFill"
+                binderror="onAvatarError"
+              />
+              <view class="ob-avatar-camera" aria-hidden="true">
+                <image src="/images/onboarding/camera-white.svg" mode="aspectFit" />
+              </view>
+            </view>
+            <text class="ob-avatar-hint" bindtap="chooseAvatar">设置个人头像</text>
+          </view>
+
+          <view class="ob-field-block ob-nickname-block">
+            <view class="ob-field-header">
+              <text class="ob-field-label">你的昵称</text>
+              <text class="ob-field-error {{nicknameError ? 'is-visible ob-error-shake-' + fieldErrorPhase : ''}}"
+                aria-role="alert" aria-hidden="{{!nicknameError}}">{{nicknameErrorText}}</text>
+            </view>
+            <nickname-glass id="ob-nickname-glass" active="{{step === 0 && ready && !finishing}}"
+              has-text="{{!!nickname}}" bind:clear="clearNickname">
+              <input
+                class="ob-input"
+                type="nickname"
+                value="{{nickname}}"
+                maxlength="20"
+                placeholder="给自己取一个好听的名字"
+                placeholder-class="ob-input-placeholder"
+                confirm-type="done"
+                adjust-position="{{false}}"
+                disabled="{{step !== 0 || finishing}}"
+                aria-label="你的昵称"
+                bindtouchstart="onNicknameTouch"
+                bindinput="onNicknameInput"
+                bindfocus="onNicknameFocus"
+                bindblur="onNicknameBlur"
+                bindconfirm="onPrimaryAction"
+                bindkeyboardheightchange="onKeyboardHeightChange"
+              />
+            </nickname-glass>
+            <view class="ob-input-meta">
+              <text class="ob-input-count {{nicknameLength >= nicknameMaxLength ? 'is-limit' : ''}}">{{nicknameLength}}/{{nicknameMaxLength}}</text>
+            </view>
+          </view>
+
+          <view class="ob-field-block ob-gender-block">
+            <view class="ob-field-header">
+              <text class="ob-field-label">你的性别</text>
+              <text class="ob-field-error {{genderError ? 'is-visible ob-error-shake-' + fieldErrorPhase : ''}}"
+                aria-role="alert" aria-hidden="{{!genderError}}">{{genderRequiredMessage}}</text>
+            </view>
+            <liquid-glass-select
+              id="ob-gender-select"
+              label="你的性别"
+              placeholder="选择性别"
+              options="{{genderOptions}}"
+              value="{{gender}}"
+              disabled="{{step !== 0 || finishing || submitting || keyboardHeight > 0}}"
+              bind:change="selectGender"
+            />
+          </view>
+
+          <view class="ob-page-footer">
+            <button
+              class="ob-primary-btn"
+              hover-class="ob-primary-btn-pressed"
+              hover-stay-time="90"
+              bindtap="onPrimaryAction"
+              disabled="{{submitting || finishing}}"
+            >
+              <text>继续</text>
+            </button>
+          </view>
+
+          <view class="ob-profile-keyboard-spacer" style="--ob-keyboard-height: {{keyboardHeight}}px;"></view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 第二步：兴趣选择 -->
+    <view
+      class="ob-panel {{step === 1 ? 'is-active' : step > 1 ? 'is-prev' : 'is-next'}}"
+      aria-hidden="{{step !== 1}}"
+    >
+      <scroll-view
+        class="ob-scroll"
+        scroll-y="{{step === 1}}"
+        enhanced
+        show-scrollbar="{{false}}"
+      >
+        <view class="ob-content ob-content-interests">
+          <view class="ob-hero-head ob-interest-head">
+            <text class="ob-title" aria-role="heading">你对什么感兴趣？</text>
+            <view class="ob-subtitle-row">
+              <text class="ob-subtitle">选择你喜欢的内容，让萃更懂你。</text>
+              <text class="ob-field-error ob-subtitle-error {{interestError ? 'is-visible ob-error-shake-' + interestErrorPhase : ''}}"
+                aria-role="alert" aria-hidden="{{!interestError}}">{{interestRequiredMessage}}</text>
+            </view>
+          </view>
+
+          <view class="ob-interest-stage">
+            <interest-accordion class="ob-interest-accordion" active="{{step === 1 && ready && !finishing}}"
+              enter-ready="{{pageReady && interestRevealActive}}" enter-phase="{{interestRevealPhase}}"
+              groups="{{interestGroups}}" selected="{{selectedInterestMap}}" bouncing="{{chipBounceId}}"
+              bind:pick="toggleInterest" />
+          </view>
+        </view>
+      </scroll-view>
+
+      <button
+        class="ob-primary-btn ob-interest-primary-btn"
+        hover-class="ob-primary-btn-pressed"
+        hover-stay-time="90"
+        bindtap="onPrimaryAction"
+        disabled="{{submitting || finishing}}"
+      >
+        <text>继续</text>
+      </button>
+    </view>
+
+    <!-- 第三步：推荐关注 -->
+    <view
+      class="ob-panel ob-panel-follow {{step === 2 ? 'is-active' : step > 2 ? 'is-prev' : 'is-next'}}"
+      aria-hidden="{{step !== 2}}"
+    >
+      <scroll-view
+        class="ob-scroll"
+        scroll-y="{{step === 2}}"
+        enhanced
+        show-scrollbar="{{false}}"
+      >
+        <view class="ob-content ob-content-follow">
+          <view class="ob-hero-head ob-follow-head">
+            <text class="ob-title" aria-role="heading">遇见有趣的人。</text>
+            <view class="ob-subtitle-row">
+              <text class="ob-subtitle">关注一些你可能感兴趣的人，开启你的校园社交生活。</text>
+              <text class="ob-field-error ob-subtitle-error {{followError ? 'is-visible ob-error-shake-' + followErrorPhase : ''}}"
+                aria-role="alert" aria-hidden="{{!followError}}">{{followRequiredMessage}}</text>
+            </view>
+          </view>
+
+          <view class="ob-user-list {{followRevealActive ? 'is-revealing is-reveal-' + followRevealPhase : ''}}"
+            style="{{followTrackTravel ? '--follow-travel:' + followTrackTravel + 'px;' : ''}}">
+            <view class="ob-user-track">
+              <view
+                wx:for="{{recommendations}}"
+                wx:key="accountId"
+                class="ob-user-card-wrap ob-user-card-{{index}}"
+              >
+                <view class="ob-user-row">
+                  <liquid-glass-field class="ob-user-glass" expanded-card="{{true}}" card-radius="{{20}}" />
+                  <cached-photo class="ob-user-avatar" src="{{item.avatar || '/images/avatar.png'}}" mode="aspectFill" />
+                  <view class="ob-user-body">
+                    <view class="ob-user-heading">
+                      <text class="ob-user-name">{{item.nickname}}</text>
+                      <image
+                        wx:if="{{item.officialVerified || item.isVerified}}"
+                        class="ob-user-badge {{item.officialVerified ? '' : 'is-student'}}"
+                        src="/images/verification/{{item.officialVerified ? 'verified.png' : 'student.svg'}}"
+                        mode="aspectFit"
+                        aria-label="{{item.officialVerified ? 'Cui官方' : '学生已认证'}}"
+                      />
+                    </view>
+                    <text class="ob-user-handle">@{{item.accountId}}</text>
+                    <text class="ob-user-bio">{{item.bio}}</text>
+                    <text wx:if="{{item.matchTag}}" class="ob-user-match">{{item.matchTag}}</text>
+                  </view>
+                  <follow-button
+                    class="ob-follow-control"
+                    followed="{{item.followed}}"
+                    nickname="{{item.nickname}}"
+                    active="{{step === 2}}"
+                    busy="{{followSaving}}"
+                    motion-token="{{followMotionTokens[item.accountId] || 0}}"
+                    data-id="{{item.accountId}}"
+                    bind:change="toggleFollow"
+                  />
+                </view>
+              </view>
+            </view>
+          </view>
+
+          <view class="ob-page-footer ob-follow-footer">
+            <button
+              class="ob-primary-btn"
+              hover-class="ob-primary-btn-pressed"
+              hover-stay-time="90"
+              bindtap="onPrimaryAction"
+              disabled="{{submitting || finishing || followSaving}}"
+            >
+              <text>继续</text>
+            </button>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 第四步：完成入驻 -->
+    <view
+      class="ob-panel {{step === 3 ? 'is-active' : 'is-next'}}"
+      aria-hidden="{{step !== 3}}"
+      bindtouchstart="onCompleteTouchStart"
+      bindtouchend="onCompleteTouchEnd"
+      bindtouchcancel="onCompleteTouchCancel"
+    >
+      <view wx:if="{{completeSwipeReady}}" class="ob-complete-glow" aria-hidden="true"></view>
+      <view class="ob-content ob-content-complete">
+        <view class="ob-complete-stage {{celebrationActive && completeCopyVisible ? 'is-celebrating is-phase-' + celebrationPhase : ''}}">
+          <view class="ob-complete-brand" aria-hidden="true">
+            <image class="ob-complete-wordmark" src="/images/ai/cui-wordmark.svg" mode="aspectFit" />
+          </view>
+
+          <view class="ob-complete-copy" bindanimationend="onCompleteCopyAnimationEnd">
+            <text class="ob-complete-title" aria-role="heading">{{completeCopy.title}}</text>
+            <text class="ob-complete-subtitle">{{completeCopy.subtitle}}</text>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{completeSwipeReady}}" class="ob-complete-swipe">
+        <view class="ob-complete-swipe-content">
+          <view class="ob-complete-arrows" aria-hidden="true">
+            <image class="ob-complete-arrow" src="/images/onboarding/swipe-up.svg" mode="aspectFit" />
+            <image class="ob-complete-arrow ob-complete-arrow-lower" src="/images/onboarding/swipe-up.svg" mode="aspectFit" />
+          </view>
+          <text class="ob-complete-swipe-label">轻扫进入</text>
+        </view>
+      </view>
+    </view>
+  </view>
+  <block wx:if="{{completeSweepMounted}}">
+    <canvas id="ob-sweep-gl" type="webgl" aria-hidden="true"
+      class="ob-sweep-canvas {{completeSweepMode === 'webgl' ? 'is-visible' : ''}}"></canvas>
+    <canvas id="ob-sweep-2d" type="2d" aria-hidden="true"
+      class="ob-sweep-canvas {{completeSweepMode === '2d' ? 'is-visible' : ''}}"></canvas>
+  </block>
+</view>
+<glass-toast />

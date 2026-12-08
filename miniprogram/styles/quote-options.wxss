@@ -33,8 +33,26 @@
   padding: 0;
   background: transparent;
 }
-.quote-options-grip > view { width: 58rpx; height: 5rpx; border-radius: 999rpx; background: rgba(53, 61, 72, .62); }
 .quote-options-title { margin: 0 0 28rpx; font-size: 32rpx; font-weight: 700; line-height: 1.25; text-align: center; }
+.quote-options-title.has-close { margin-right: 72rpx; margin-left: 72rpx; }
+.quote-options-close {
+  position: absolute;
+  top: 20rpx;
+  right: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60rpx;
+  min-width: 0;
+  height: 60rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(23, 27, 32, .08);
+}
+.quote-options-close.quote-options-close-pressed { background: rgba(23, 27, 32, .14); }
+.quote-options-close::after { border: 0; }
+.quote-options-close > image { display: block; width: 25rpx; height: 25rpx; }
 .quote-options-group {
   overflow: hidden;
   border-radius: 46rpx;
@@ -74,6 +92,15 @@
   content: '';
 }
 .quote-option > image { flex: none; width: 38rpx; height: 38rpx; }
+.quote-option-check {
+  flex: none;
+  width: 18rpx;
+  height: 10rpx;
+  margin-right: 6rpx;
+  border-left: 4rpx solid #4775fa;
+  border-bottom: 4rpx solid #4775fa;
+  transform: rotate(-45deg);
+}
 .quote-options-grip::after, .quote-option::after { border: 0; }
 .quote-options-layer.is-closing .quote-options-backdrop { animation: quote-options-fade-out 220ms ease both; }
 .quote-options-layer.is-closing .quote-options-sheet { animation: quote-options-slide-out 220ms cubic-bezier(.4, 0, 1, 1) both; }

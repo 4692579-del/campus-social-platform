@@ -1,0 +1,8 @@
+{
+  "navigationStyle": "custom",
+  "backgroundColor": "#FFFFFF",
+  "usingComponents": {
+    "security-verification": "/components/security-verification/index",
+    "email-bind-sheet": "/components/email-bind-sheet/index"
+  }
+}

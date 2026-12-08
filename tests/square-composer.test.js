@@ -811,19 +811,35 @@ test('发布textarea没有纵向滚动祖先、手势拦截祖先和行高回写
   }
   assert.ok(ancestors && ancestors.length);
   assert.ok(ancestors.every(node => node.tag !== 'scroll-view' && !node.attributes.includes('catchtouchmove')));
-  const textarea = markup.match(/<textarea\b[^>]*>/)[0];
-  assert.match(textarea, /auto-height="{{!!quotePostId}}"/); assert.ok(!textarea.includes('bindlinechange'));
-  assert.ok(!textarea.includes('editorHeight')); assert.match(textarea, /focus="{{editorFocusRequested}}"/);
+  const textareas = [...markup.matchAll(/<textarea\b[^>]*>/g)].map(m => m[0]);
+  assert.equal(textareas.length, 2, '紧凑 auto-height 与满高输入框分离为两个独立节点，避免同一 textarea 动态切换 auto-height 后遗留行内压扁高度');
+  assert.match(textareas[0], /wx:if="{{editorReady && \(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
+  assert.match(textareas[0], /auto-height="{{true}}"/);
+  assert.match(textareas[1], /wx:if="{{editorReady && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
+  assert.match(textareas[1], /auto-height="{{false}}"/);
+  for (const textarea of textareas) {
+    assert.match(textarea, /disable-default-padding="{{true}}"/);
+    assert.ok(!textarea.includes('bindlinechange'));
+    assert.ok(!textarea.includes('editorHeight'));
+    assert.match(textarea, /focus="{{editorFocusRequested}}"/);
+  }
   const css = fs.readFileSync('miniprogram/components/square-composer/index.wxss', 'utf8');
+  assert.match(markup, /class="compose-sheet[^"]*" style="top: \{\{sheetTop\}\}px; height: \{\{viewportHeight - sheetTop\}\}px;/);
+  assert.match(markup, /class="compose-footer" style="padding-bottom: \{\{keyboardHeight\}\}px;"/);
   assert.match(css, /\.compose-textarea[^}]*height: 100%/);
+  assert.match(css, /\.compose-attachments\s*\{[^}]*height:\s*0;/);
+  assert.match(css, /\.compose-footer\s*\{[^}]*padding-bottom var\(--keyboard-motion-duration\)/);
   assert.match(css, /\.compose-sheet[^}]*animation: compose-rise[^;]*backwards/);
 });
 
 
 test('发布正文回车键只换行并原生保持键盘，不绑定回车发布或重新唤起逻辑', () => {
-  const field = require('fs').readFileSync('miniprogram/components/square-composer/index.wxml', 'utf8').match(/<textarea\b[^>]*>/)[0];
-  assert.match(field, /confirm-type="return"/); assert.match(field, /confirm-hold="{{true}}"/);
-  assert.ok(!field.includes('bindconfirm="publish"'));
+  const fields = [...require('fs').readFileSync('miniprogram/components/square-composer/index.wxml', 'utf8').matchAll(/<textarea\b[^>]*>/g)].map(m => m[0]);
+  assert.equal(fields.length, 2);
+  for (const field of fields) {
+    assert.match(field, /confirm-type="return"/); assert.match(field, /confirm-hold="{{true}}"/);
+    assert.ok(!field.includes('bindconfirm="publish"'));
+  }
 });
 
 
@@ -838,7 +854,7 @@ test('引用发布的原生输入框不在引用滚动区域内，不再用隐�
   }
   assert.ok(ancestors.every(node => node.tag !== 'scroll-view' && !node.attributes.includes('catchtouchmove')));
   assert.ok(markup.indexOf('<textarea') < markup.indexOf('class="compose-attachments'));
-  assert.match(markup, /scroll-y="{{!!quotePostId}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
+  assert.match(markup, /scroll-y="{{!!\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
   assert.doesNotMatch(markup + css, /compose-editor-measure/);
   assert.doesNotMatch(css, /\.compose-body\.is-quoted[^}]*overflow-y/);
   assert.doesNotMatch(css, /\.has-quote \.compose-textarea[^}]*[;{]\s*height:\s*260rpx/);
@@ -902,11 +918,95 @@ test('设置声明与退出确认只覆盖和禁用编辑器，不卸载或替�
   assert.equal(c.data.content, '本次正文'); assert.equal(c.data.quote, currentQuote); assert.equal(c.data.quote.images, images);
   assert.ok(writes.every(value => !('editorReady' in value)), '面板往返不能重新走挂载流程');
   const fs = require('fs'), markup = fs.readFileSync('miniprogram/components/square-composer/index.wxml', 'utf8');
-  const field = markup.match(/<textarea\b[^>]*>/)[0];
-  assert.match(field, /wx:if="{{editorReady}}"/); assert.match(field, /disabled="{{[^}]*panel[^}]*exitConfirmVisible/);
+  const fields = [...markup.matchAll(/<textarea\b[^>]*>/g)].map(m => m[0]);
+  assert.equal(fields.length, 2);
+  for (const field of fields) {
+    assert.match(field, /wx:if="{{editorReady && /); assert.match(field, /disabled="{{[^}]*panel[^}]*exitConfirmVisible/);
+  }
   assert.doesNotMatch(markup, /compose-editor-preview/);
   const css = fs.readFileSync('miniprogram/components/square-composer/index.wxss', 'utf8');
   const rule = css.split('.has-quote .compose-textarea {')[1].split('}')[0];
   assert.ok(rule.includes('height: 53rpx;')); assert.ok(rule.includes('max-height: 260rpx;')); assert.ok(!rule.includes('height: auto;'));
+  f.detach();
+});
+
+test('发布页媒体紧随输入框下方，按动态卡片比例规则尺寸排列、复用统一圆角裁切与右上深色白叉按钮，具备入场与删除过渡且不引起输入框位移', async () => {
+  const fs = require('fs');
+  const markup = fs.readFileSync('miniprogram/components/square-composer/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/components/square-composer/index.wxss', 'utf8');
+  assert.ok(markup.indexOf('<textarea') < markup.indexOf('compose-selected-images'));
+  assert.ok(markup.indexOf('compose-selected-images') < markup.indexOf('compose-inline-quote'));
+  assert.match(markup, /disable-default-padding="{{true}}"/);
+  assert.match(markup, /selected-image post-media-clip/);
+  assert.match(markup, /catchtap="removeImage"[\s\S]*\/images\/interface\/x-white\.svg/);
+  assert.match(css, /@import "\.\.\/\.\.\/styles\/post-media-frame\.wxss";/);
+  assert.match(css, /\.has-media \.compose-textarea[^}]*height:\s*53rpx;[^}]*max-height:\s*260rpx;/);
+  assert.match(css, /\.remove-image\s*\{[^}]*top:\s*16rpx;[^}]*right:\s*16rpx;[^}]*background:\s*rgba\(0,\s*0,\s*0,\s*\.54\);/);
+  assert.match(css, /@keyframes compose-media-in/);
+  assert.match(css, /\.selected-image\.is-leaving/);
+  assert.ok(fs.existsSync('miniprogram/images/interface/x-white.svg'));
+
+  const first = { key: 'img-1', path: '/tmp/a.jpg', fileID: '', type: 'jpg', width: 1600, height: 900 };
+  const second = { key: 'img-2', path: '/tmp/b.jpg', fileID: '', type: 'jpg', width: 900, height: 1200 };
+  let batch = [first];
+  const f = composerFixture({ chooseImages: async () => batch });
+  await f.attach();
+  const c = f.component;
+
+  // 单张横图：与动态卡片 602rpx 单图比例一致，且新选入项带有入场过渡标记
+  await c.choosePostImages();
+  assert.equal(c.data.images.length, 1);
+  assert.equal(c.data.mediaGalleryWidth, 100);
+  assert.equal(c.data.mediaGalleryHeight, 338.63);
+  assert.equal(c.data.mediaFrames.length, 0);
+  assert.equal(c.data.mediaViewItems.length, 1);
+  assert.equal(c.data.mediaViewItems[0].entering, true);
+  assert.equal(c.data.mediaViewItems[0].widthRpx, 602);
+
+  // 追加第二张竖图：已有第一张不重播入场，仅新加入的第二张播入场动画，且两图共用同一列表节点平滑变尺寸
+  batch = [second];
+  await c.choosePostImages();
+  assert.equal(c.data.images.length, 2);
+  assert.equal(c.data.mediaGalleryHeight, 360);
+  assert.equal(c.data.mediaFrames.length, 2);
+  assert.equal(c.data.mediaViewItems[0].entering, false);
+  assert.equal(c.data.mediaViewItems[1].entering, true);
+  assert.ok(c.data.mediaFrames[0].widthRpx > c.data.mediaFrames[1].widthRpx);
+
+  // 动态加载解码尺寸后实时更新无预存尺寸的媒体（不污染全局缓存）
+  c.onSelectedMediaLoad({ currentTarget: { dataset: { key: 'img-2' } }, detail: { width: 1000, height: 1000 } });
+  assert.equal(c.data.mediaFrames[1].widthRpx, 360);
+
+  // 移除第一张：业务数组立即变为 1 张，视图投影中第一张带离场折叠动画，第二张无缝左移并平滑恢复单图尺寸
+  c.removeImage({ currentTarget: { dataset: { key: 'img-1', index: 0 } } });
+  assert.equal(c.data.images.length, 1);
+  assert.equal(c.data.mediaGalleryHeight, 602);
+  assert.equal(c.data.mediaViewItems.length, 2);
+  assert.equal(c.data.mediaViewItems[0].leaving, true);
+  assert.equal(c.data.mediaViewItems[0].widthRpx, 0);
+  assert.equal(c.data.mediaViewItems[1].hasGap, false);
+  assert.equal(c.data.mediaViewItems[1].widthRpx, 602);
+  f.flushClose();
+  assert.equal(c.data.mediaViewItems.length, 1);
+
+  // 移除最后一张：业务数组立即清空，轨道播离场收起后再清理节点，并切回独立满高非 auto-height 输入框
+  c.removeImage({ currentTarget: { dataset: { key: 'img-2', index: 0 } } });
+  assert.equal(c.data.images.length, 0);
+  assert.equal(c.data.mediaStripLeaving, true);
+  f.flushClose();
+  assert.equal(c.data.mediaViewItems.length, 0);
+  assert.equal(c.data.mediaStripLeaving, false);
+  assert.equal(c.data.editorFocusRequested, false);
+  assert.equal(c.data.keyboardHeight, 0);
+
+  // 若在最后一张离场收起期间输入框正处于聚焦，切回满高输入框时平滑接续焦点
+  batch = [first];
+  await c.choosePostImages();
+  c.editorDidFocus();
+  c.keyboard({ detail: { height: 300 } });
+  c.removeImage({ currentTarget: { dataset: { key: 'img-1', index: 0 } } });
+  f.flushClose();
+  assert.equal(c.data.mediaViewItems.length, 0);
+  assert.equal(c.data.editorFocusRequested, true);
   f.detach();
 });

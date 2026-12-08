@@ -13,7 +13,7 @@
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, .28);
-  animation: glass-dialog-fade-in 220ms ease both;
+  animation: glass-dialog-fade-in 200ms ease-out backwards;
 }
 .glass-dialog-card {
   position: relative;
@@ -23,7 +23,7 @@
   border-radius: 62rpx;
   background-color: rgba(255, 255, 255, var(--dock-material-fallback-opacity, .95));
   box-sizing: border-box;
-  animation: glass-dialog-in 240ms cubic-bezier(.22, 1.12, .36, 1) backwards;
+  animation: glass-dialog-in 600ms linear backwards, glass-dialog-fade-in 200ms ease-out backwards;
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .glass-dialog-card {
@@ -119,6 +119,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 10rpx;
   width: 100%;
   min-width: 0;
   height: 82rpx;
@@ -172,9 +173,31 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
+/* Liquid Glass UI's GlassDialog spring (MIT), converted to 21 evenly spaced scale keyframes.
+ * https://github.com/bilalgursen/liquid-glass/blob/main/src/components/liquid-glass/glass-dialog.tsx#L90-L99
+ */
 @keyframes glass-dialog-in {
-  from { transform: translateY(20rpx) scale(.94); }
-  to { transform: translateY(0) scale(1); }
+  0% { transform: scale(0.92); }
+  5% { transform: scale(0.92752); }
+  10% { transform: scale(0.94424); }
+  15% { transform: scale(0.9632); }
+  20% { transform: scale(0.98016); }
+  25% { transform: scale(0.99312); }
+  30% { transform: scale(1.0016); }
+  35% { transform: scale(1.00608); }
+  40% { transform: scale(1.00752); }
+  45% { transform: scale(1.00712); }
+  50% { transform: scale(1.0056); }
+  55% { transform: scale(1.00384); }
+  60% { transform: scale(1.00216); }
+  65% { transform: scale(1.00088); }
+  70% { transform: scale(1); }
+  75% { transform: scale(0.99944); }
+  80% { transform: scale(0.99928); }
+  85% { transform: scale(0.99928); }
+  90% { transform: scale(0.99944); }
+  95% { transform: scale(0.9996); }
+  100% { transform: scale(1); }
 }
 @keyframes glass-dialog-out {
   from { opacity: 1; transform: translateY(0) scale(1); }

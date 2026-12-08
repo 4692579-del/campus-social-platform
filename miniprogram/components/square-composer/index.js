@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const users = require('../../services/user');
 const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
@@ -8,17 +14,22 @@ const { declarations, declarationKey } = require('../../utils/content-declaratio
 const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_MEDIA_LIMIT_MESSAGE } = require('../../utils/post-media');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
+const { layoutFromSizes, cachedSize } = require('../../utils/post-image-layout');
 const publishQueue = require('../../services/publish-queue');
 const SETTINGS_MENU_CLOSE_MS = 200;
 const SETTINGS_SHEET_CLOSE_MS = 260;
 const KEYBOARD_MOTION_MS = 250;
 const KEYBOARD_RESIZE_GRACE_MS = 400;
+const MEDIA_ENTER_DELAY_MS = 60;
+const MEDIA_ENTER_STAGGER_MS = 45;
+const MEDIA_ENTER_CLEAR_MS = 560;
+const MEDIA_LEAVE_MS = 240;
 
 Component({
   properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
-  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
+  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 451.5, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
-    viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 92, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
+    viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 89, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
     panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
     menuGlassStyle: '',
     audiences: [{ key: 'anyone', label: '任何人' }, { key: 'friends', label: '我的萃友' },
@@ -32,6 +43,8 @@ Component({
       this.cancelOptimization();
       this._editorFocusUntil = 0;
       this._unloaded = true;
+      this.clearMediaMotionTimers();
+      this._mediaSizes?.clear();
       this._authVersion = (this._authVersion || 0) + 1;
       clearTimeout(this._closeTimer);
       clearTimeout(this._limitHintTimer);
@@ -47,6 +60,7 @@ Component({
       this.cancelOptimization();
       this.hideLimitHint();
       this.closeOptimizeHelp();
+      this.flushMediaMotion();
       if (this.data.panel === 'settings' || this.data.panel === 'destination' || this.data.settingsSheetClosing) this.finishPanelClose();
       this.setData({ keyboardHeight: 0, editorFocused: false, editorFocusRequested: false });
     },
@@ -60,7 +74,7 @@ Component({
         if (!current) { this._activeDraft = null; this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
-        else { this.cancelOptimization(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this.setData({ editorReady: false, user: null, content: '', images: [], mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
+        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this._mediaSizes?.clear(); this.setData({ editorReady: false, user: null, content: '', images: [], ...this.mediaLayoutState([]), mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
       }
     },
   },
@@ -83,7 +97,7 @@ Component({
         this._layoutWidth = width;
         const settingsMaxHeight = Math.max(0, height - top - 16);
         // 按内容撑高；短屏缩紧选项行，为标题、两组小标题、完成按钮及安全区留足空间。
-        const settingsRowHeight = Math.min(92, Math.max(52, Math.floor((settingsMaxHeight * 750 / width - 440) / 8)));
+        const settingsRowHeight = Math.min(89, Math.max(52, Math.floor((settingsMaxHeight * 750 / width - 458) / 8)));
         const next = { viewportHeight: height, sheetTop: top, settingsMaxHeight, settingsRowHeight };
         const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => this.data[key] !== value));
         if (Object.keys(patch).length) this.setData(patch);
@@ -113,8 +127,8 @@ Component({
         this.hideLimitHint();
         this._savedContent = '';
         this._savedDeclaration = 'none';
-        this._savedImages = []; this._knownUploads = new Set();
-        this.setData({ images: [], declaration: 'none', noticeOrder: [], optimizeHelpVisible: false });
+        this._savedImages = []; this._knownUploads = new Set(); this.clearMediaMotionTimers(); this._mediaSizes?.clear();
+        this.setData({ images: [], ...this.mediaLayoutState([]), declaration: 'none', noticeOrder: [], optimizeHelpVisible: false });
         this.setContent(''); this._requestId = null;
         this.setData({ replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none', settingsCustomized: false, panel: '', exitConfirmVisible: false, error: '', optimizeError: '', canUndoOptimization: false });
       }
@@ -142,6 +156,7 @@ Component({
         this.setData({
           editingPostId: editSource._id,
           images: editMedia,
+          ...this.mediaLayoutState(editMedia),
           declaration: editDecl,
           settingsCustomized: editDecl !== 'none',
           ...this.noticeState(false, editDecl),
@@ -162,7 +177,7 @@ Component({
           this._knownUploads = new Set(images.flatMap(image => [image.fileID, ...(image.poster ? [image.poster.fileID] : [])]));
           this._savedDeclaration = declarationKey(draft.declaration);
           this._savedQuoteId = /^p_[a-f0-9]{40}$/.test(draft.quotePostId || '') ? draft.quotePostId : '';
-          this.setData({ images, declaration: this._savedDeclaration, settingsCustomized: this._savedDeclaration !== 'none', ...this.noticeState(false, this._savedDeclaration) });
+          this.setData({ images, ...this.mediaLayoutState(images), declaration: this._savedDeclaration, settingsCustomized: this._savedDeclaration !== 'none', ...this.noticeState(false, this._savedDeclaration) });
           this._savedContent = draft.content;
           this._requestId = draft.requestId || token();
           this.setContent(draft.content);
@@ -176,7 +191,7 @@ Component({
           return { key, sourceFileID: item.fileID, fileID: '', type: publishedMediaType(item.fileID),
             ...(item.type === 'video' && posterType && posterType !== 'mp4' ? { poster: { key: `${key}-poster`, sourceFileID: item.poster, type: posterType } } : {}) };
         });
-        this.setData({ images });
+        this.setData({ images, ...this.mediaLayoutState(images) });
         this.setContent(this.data.content);
       }
       let id = this._savedQuoteId, preview;
@@ -227,7 +242,16 @@ Component({
     removeQuote() {
       if (this.busy()) return;
       this.cancelOptimization(); this._quoteSequence = (this._quoteSequence || 0) + 1; this._requestId = token();
-      this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '', error: '' });
+      const patch = { quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '', error: '' };
+      if (!this.data.images.length && !this.data.mediaViewItems.length) {
+        if (this.data.editorFocused) patch.editorFocusRequested = true;
+        else if (this.data.keyboardHeight) {
+          this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
+          patch.keyboardHeight = 0;
+          patch.editorFocusRequested = false;
+        }
+      }
+      this.setData(patch);
       this.refreshQuotePublish();
     },
     noticeState(canOptimize = this.data.canOptimize, declaration = this.data.declaration) {
@@ -382,7 +406,7 @@ Component({
     },
     async saveAndClose() {
       if (this.busy()) return;
-      if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId) { wx.showToast({ title: '请先写点内容或选择图片、视频', icon: 'none' }); return; }
+      if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId) { showAppToast({ title: '请先写点内容或选择图片、视频', icon: 'none' }); return; }
       this.cancelOptimization();
       this.closeEmoji();
       this.setData({ savingDraft: true, error: '' });
@@ -391,7 +415,7 @@ Component({
         if (this.data.images.length) await this.uploadSelectedImages();
         if (this._unloaded || version !== users.getSessionVersion()) return;
         if (!this.saveDraft()) throw new Error('草稿保存失败，请稍后重试');
-        wx.showToast({ title: '已保存为草稿', icon: 'none' });
+        showAppToast({ title: '已保存为草稿', icon: 'none' });
         this.finishClose();
       } catch (error) { if (!this._unloaded && version === users.getSessionVersion()) this.setData({ error: error.message || '图片草稿保存失败，请重试' }); }
       finally { if (!this._unloaded) this.setData({ savingDraft: false }); }
@@ -402,7 +426,7 @@ Component({
       if (!users.getCachedUser()) { this.requestLogin(); return; }
       const remaining = MAX_POST_MEDIA - this.data.images.length;
       const limitError = postMediaLimitError(this.data.images) || (remaining <= 0 ? POST_MEDIA_LIMIT_MESSAGE : '');
-      if (limitError) { wx.showToast({ title: limitError, icon: 'none' }); return; }
+      if (limitError) { showAppToast({ title: limitError, icon: 'none' }); return; }
       const remainingVideos = MAX_POST_VIDEOS - this.data.images.filter(item => item.type === 'mp4').length;
       this.cancelOptimization();
       this.closeEmoji();
@@ -415,7 +439,10 @@ Component({
         const images = [...this.data.images, ...selected];
         const error = postMediaLimitError(images);
         if (error) { this.setData({ error }); return; }
-        this.setData({ images });
+        const addedKeys = new Set(selected.map(item => item.key));
+        this.clearMediaMotionTimers();
+        this.setData({ images, ...this.mediaLayoutState(images, { addedKeys }) });
+        this.scheduleEnterClear(addedKeys);
         this.imagesDidChange();
         this._requestId = token(); this.setContent(this.data.content);
       } catch (error) { if (!this._unloaded && version === users.getSessionVersion() && !/cancel/.test(error.errMsg || '')) this.setData({ error: error.message || '选择媒体失败，请检查相册或相机权限' }); }
@@ -428,14 +455,167 @@ Component({
     },
     removeImage(event) {
       if (this.busy()) return;
-      const index = Number(event.currentTarget.dataset.index);
+      const key = event?.currentTarget?.dataset?.key;
+      const rawIndex = Number(event?.currentTarget?.dataset?.index);
+      const index = key
+        ? this.data.images.findIndex(item => item.key === key)
+        : rawIndex;
       if (!Number.isInteger(index) || index < 0 || index >= this.data.images.length) return;
-      this.setData({ images: this.data.images.filter((image, at) => at !== index) });
+      const removed = this.data.images[index];
+      const images = this.data.images.filter((image, at) => at !== index);
+      const nextLayout = this.mediaLayoutState(images);
+      const nextByKey = new Map(nextLayout.mediaViewItems.map(item => [item.key, item]));
+      const previousView = this.data.mediaViewItems.length ? this.data.mediaViewItems : this.mediaLayoutState(this.data.images).mediaViewItems;
+      const collapsingStrip = images.length === 0;
+      let seenActive = false;
+      const mediaViewItems = previousView
+        .map(item => {
+          if (item.key === removed.key) {
+            return { ...item, entering: false, leaving: true, hasGap: false, ...(collapsingStrip ? {} : { widthRpx: 0 }) };
+          }
+          if (item.leaving) return { ...item, hasGap: false };
+          const updated = nextByKey.get(item.key);
+          if (!updated) return null;
+          const hasGap = seenActive;
+          seenActive = true;
+          return { ...updated, hasGap, entering: false, leaving: false };
+        })
+        .filter(Boolean);
+      this.setData({
+        images,
+        mediaGalleryWidth: nextLayout.mediaGalleryWidth,
+        mediaGalleryHeight: collapsingStrip ? this.data.mediaGalleryHeight : nextLayout.mediaGalleryHeight,
+        mediaFrames: nextLayout.mediaFrames,
+        mediaViewItems,
+        mediaStripLeaving: collapsingStrip,
+      });
+      this.scheduleLeavePrune(removed.key);
       this.imagesDidChange();
       this._requestId = token(); this.setContent(this.data.content);
     },
+    clearMediaMotionTimers() {
+      if (this._mediaEnterTimer) { clearTimeout(this._mediaEnterTimer); this._mediaEnterTimer = null; }
+      if (this._mediaLeaveTimers) {
+        for (const timer of this._mediaLeaveTimers.values()) clearTimeout(timer);
+        this._mediaLeaveTimers.clear();
+      }
+    },
+    flushMediaMotion() {
+      this.clearMediaMotionTimers();
+      if (this._unloaded) return;
+      const hasTransient = this.data.mediaStripLeaving || this.data.mediaViewItems.some(item => item.entering || item.leaving);
+      if (hasTransient) this.setData(this.mediaLayoutState(this.data.images));
+    },
+    scheduleEnterClear(addedKeys) {
+      if (!addedKeys || !addedKeys.size) return;
+      if (this._mediaEnterTimer) clearTimeout(this._mediaEnterTimer);
+      this._mediaEnterTimer = setTimeout(() => {
+        this._mediaEnterTimer = null;
+        if (this._unloaded || !this.data.mediaViewItems.some(item => item.entering)) return;
+        this.setData({
+          mediaViewItems: this.data.mediaViewItems.map(item => (item.entering ? { ...item, entering: false } : item)),
+        });
+      }, MEDIA_ENTER_CLEAR_MS);
+    },
+    scheduleLeavePrune(removedKey) {
+      if (!this._mediaLeaveTimers) this._mediaLeaveTimers = new Map();
+      const prev = this._mediaLeaveTimers.get(removedKey);
+      if (prev) clearTimeout(prev);
+      const timer = setTimeout(() => {
+        this._mediaLeaveTimers?.delete(removedKey);
+        if (this._unloaded) return;
+        if (this.data.images.some(item => item.key === removedKey)) return;
+        const remaining = this.data.mediaViewItems.filter(item => item.key !== removedKey);
+        if (!this.data.images.length && !remaining.some(item => item.leaving)) {
+          const patch = { mediaViewItems: [], mediaStripLeaving: false, mediaGalleryHeight: 451.5 };
+          if (!this.data.quotePostId) {
+            if (this.data.editorFocused) patch.editorFocusRequested = true;
+            else if (this.data.keyboardHeight) {
+              this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
+              patch.keyboardHeight = 0;
+              patch.editorFocusRequested = false;
+            }
+          }
+          this.setData(patch);
+        } else {
+          this.setData({ mediaViewItems: remaining, ...(this.data.images.length ? { mediaStripLeaving: false } : {}) });
+        }
+      }, MEDIA_LEAVE_MS);
+      this._mediaLeaveTimers.set(removedKey, timer);
+    },
+    mediaLayoutState(images = this.data.images, { addedKeys = null } = {}) {
+      if (!images.length) {
+        return { mediaGalleryWidth: 100, mediaGalleryHeight: 451.5, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false };
+      }
+      const sizes = this._mediaSizes || (this._mediaSizes = new Map());
+      const dimensions = images.map(item => {
+        const local = sizes.get(item.key);
+        if (local) return local;
+        if (item.width > 0 && item.height > 0) return { width: item.width, height: item.height };
+        return cachedSize(item.sourceFileID || item.fileID || item.poster?.sourceFileID || item.poster?.fileID) || null;
+      });
+      const alignMediaHeight = images.some(item => item.type === 'mp4');
+      const layout = layoutFromSizes(dimensions, false, 602, { alignMediaHeight });
+      const frames = layout.photoFrames || [];
+      const singleWidthRpx = Math.max(1, Math.round(602 * layout.galleryWidth) / 100);
+      let newCount = 0;
+      const mediaViewItems = images.map((item, index) => {
+        const frame = frames[index];
+        const widthRpx = frame ? frame.widthRpx : singleWidthRpx;
+        const heightRpx = frame ? ((item.type !== 'mp4' && frame.imageHeight) || frame.height) : layout.galleryHeight;
+        const centered = Boolean(frame && item.type !== 'mp4' && frame.imageHeight);
+        const entering = Boolean(addedKeys && addedKeys.has(item.key));
+        const enterDelayMs = entering ? MEDIA_ENTER_DELAY_MS + Math.min(newCount++ * MEDIA_ENTER_STAGGER_MS, 180) : 0;
+        return { ...item, widthRpx, heightRpx, centered, hasGap: index > 0, entering, enterDelayMs, leaving: false };
+      });
+      return {
+        mediaGalleryWidth: layout.galleryWidth,
+        mediaGalleryHeight: layout.galleryHeight,
+        mediaFrames: frames,
+        mediaViewItems,
+        mediaStripLeaving: false,
+      };
+    },
+    onSelectedMediaLoad(event) {
+      if (this._unloaded) return;
+      const key = event?.currentTarget?.dataset?.key;
+      const width = Number(event?.detail?.width), height = Number(event?.detail?.height);
+      if (!key || !(width > 0 && height > 0)) return;
+      const sizes = this._mediaSizes || (this._mediaSizes = new Map());
+      const prev = sizes.get(key);
+      if (prev && prev.width === width && prev.height === height) return;
+      sizes.set(key, { width, height });
+      if (!this.data.images.some(item => item.key === key)) return;
+      const next = this.mediaLayoutState(this.data.images);
+      const nextByKey = new Map(next.mediaViewItems.map(item => [item.key, item]));
+      let seenActive = false;
+      const mergedView = (this.data.mediaViewItems.length ? this.data.mediaViewItems : next.mediaViewItems)
+        .map(item => {
+          if (item.leaving) return { ...item, hasGap: false };
+          const updated = nextByKey.get(item.key);
+          if (!updated) return null;
+          const hasGap = seenActive;
+          seenActive = true;
+          return { ...updated, hasGap, entering: item.entering, enterDelayMs: item.enterDelayMs, leaving: false };
+        })
+        .filter(Boolean);
+      const patch = {
+        mediaGalleryWidth: next.mediaGalleryWidth,
+        mediaGalleryHeight: next.mediaGalleryHeight,
+        mediaFrames: next.mediaFrames,
+        mediaViewItems: mergedView,
+      };
+      if (patch.mediaGalleryWidth !== this.data.mediaGalleryWidth ||
+          patch.mediaGalleryHeight !== this.data.mediaGalleryHeight ||
+          JSON.stringify(patch.mediaFrames) !== JSON.stringify(this.data.mediaFrames) ||
+          JSON.stringify(patch.mediaViewItems) !== JSON.stringify(this.data.mediaViewItems)) {
+        this.setData(patch);
+      }
+    },
     async previewSelectedImage(event) {
-      const index = Number(event.currentTarget.dataset.index);
+      const key = event?.currentTarget?.dataset?.key;
+      const rawIndex = Number(event?.currentTarget?.dataset?.index);
+      const index = key ? this.data.images.findIndex(item => item.key === key) : rawIndex;
       const files = this.data.images.map(image => image.sourceFileID || image.fileID || image.path), current = files[index];
       if (!current) return;
       try {
@@ -443,7 +623,7 @@ Component({
           await media.previewMedia(this.data.images.map((item, at) => ({ fileID: files[at], type: item.type === 'mp4' ? 'video' : 'image', poster: item.poster?.sourceFileID || item.poster?.fileID || item.poster?.path })), index);
         } else await media.previewImages(files, current);
       }
-      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') wx.showToast({ title: error.message || '媒体预览失败', icon: 'none' }); }
+      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '媒体预览失败', icon: 'none' }); }
       finally { if (!this._unloaded) this.triggerEvent('resumenavigation'); }
     },
     imagesDidChange() {
@@ -645,7 +825,7 @@ Component({
         draftRevision: this._activeDraft?.revision,
         knownUploads: this._knownUploads || [],
       });
-      if (job === '') { wx.showToast({ title: '有内容正在发布，请稍后再试', icon: 'none' }); return; }
+      if (job === '') { showAppToast({ title: '有内容正在发布，请稍后再试', icon: 'none' }); return; }
       this._published = true;
       this.finishClose(false, false);
     },
@@ -683,7 +863,8 @@ Component({
       if (this.busy() || !this.data.exitConfirmVisible || !this.clearDraft()) return;
       this._quoteSequence = (this._quoteSequence || 0) + 1;
       this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' });
-      this.setData({ images: [], error: '' });
+      this.clearMediaMotionTimers();
+      this.setData({ images: [], ...this.mediaLayoutState([]), error: '' });
       this.setContent('');
       this.finishClose();
     },

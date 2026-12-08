@@ -3,14 +3,15 @@
 <import src="../../custom-tab-bar/nav-glass.wxml" />
 <view class="composer-layer {{closing ? 'is-closing' : ''}}">
   <view class="composer-backdrop" bindtap="cancel" catchtouchmove="stopMenuEvent"></view>
-  <view class="compose-sheet {{largeTopCorners ? 'sheet-large-top-corners' : ''}}" style="top: {{sheetTop}}px; height: {{viewportHeight - sheetTop - keyboardHeight}}px; --keyboard-motion-duration: {{keyboardMotionMs}}ms;" aria-role="dialog" aria-modal="true" aria-label="发布动态">
+  <view class="compose-sheet {{largeTopCorners ? 'sheet-large-top-corners' : ''}}" style="top: {{sheetTop}}px; height: {{viewportHeight - sheetTop}}px; --keyboard-motion-duration: {{keyboardMotionMs}}ms;" aria-role="dialog" aria-modal="true" aria-label="发布动态">
     <view class="compose-header" catchtouchmove="stopMenuEvent">
+      <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
       <button class="compose-cancel" bindtap="cancel" disabled="{{publishing || savingDraft || choosingImages}}">取消</button>
       <text class="compose-title">{{editingPostId ? '编辑动态' : '发布动态'}}</text>
-      <button wx:if="{{!editingPostId}}" class="compose-save-draft" bindtap="saveAndClose" disabled="{{publishing || savingDraft || choosingImages || (!count && !images.length && !quotePostId)}}" aria-label="保存草稿并收起"><image src="/images/interface/file-lines.svg" mode="aspectFit" /></button>
+      <button wx:if="{{!editingPostId}}" class="compose-save-draft" bindtap="saveAndClose" disabled="{{publishing || savingDraft || choosingImages || (!count && !images.length && !quotePostId)}}" aria-label="保存草稿并收起"><image src="/images/interface/save-draft.svg" mode="aspectFit" /></button>
       <view wx:else class="compose-save-draft" aria-hidden="true"></view>
     </view>
-    <view class="compose-body {{quotePostId ? 'is-quoted' : ''}} {{panel === 'destination' ? 'has-destination-menu' : ''}}"><view class="compose-body-inner {{quotePostId ? 'has-quote' : ''}}">
+    <view class="compose-body {{quotePostId ? 'is-quoted' : ''}} {{panel === 'destination' ? 'has-destination-menu' : ''}}"><view class="compose-body-inner {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}">
       <view class="compose-author">
         <cached-photo class="compose-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
         <view class="compose-destination">
@@ -31,28 +32,29 @@
         </view>
       </view>
       <view class="compose-editor">
-        <textarea class="compose-textarea" wx:if="{{editorReady}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{!!quotePostId}}" bindtouchstart="editorTouchStart" disable-default-padding="{{!!quotePostId}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || loginSheetOpen || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
+        <textarea class="compose-textarea compose-textarea-compact" wx:if="{{editorReady && (quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{true}}" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || loginSheetOpen || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
+        <textarea class="compose-textarea compose-textarea-full" wx:if="{{editorReady && !(quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{false}}" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || loginSheetOpen || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
       </view>
-      <scroll-view class="compose-attachments {{quotePostId ? 'has-quote' : ''}}" scroll-y="{{!!quotePostId}}" enhanced show-scrollbar="{{false}}">
-      <view wx:if="{{quotePostId}}" class="compose-inline-quote"><quote-card quote="{{quote}}" removable="{{!editingPostId}}" disabled="{{publishing || savingDraft || choosingImages}}" bind:remove="removeQuote" /><view wx:if="{{quoteError}}" class="compose-quote-error">{{quoteError}}<button bindtap="retryQuote">重试</button></view></view>
-      <scroll-view wx:if="{{images.length}}" class="compose-selected-images" scroll-x enhanced show-scrollbar="{{false}}">
+      <scroll-view class="compose-attachments {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}" scroll-y="{{!!(quotePostId || images.length || mediaViewItems.length)}}" enhanced show-scrollbar="{{false}}">
+      <scroll-view wx:if="{{mediaViewItems.length}}" class="compose-selected-images {{mediaStripLeaving ? 'is-leaving' : ''}}" style="height: {{mediaStripLeaving ? 0 : mediaGalleryHeight}}rpx;" scroll-x="{{images.length > 1}}" enhanced show-scrollbar="{{false}}">
         <view class="selected-image-strip">
-          <view wx:for="{{images}}" wx:key="key" class="selected-image">
-            <view wx:if="{{item.type === 'mp4'}}" class="selected-video" data-index="{{index}}" bindtap="previewSelectedImage" aria-role="button" aria-label="预览视频">
-              <image wx:if="{{item.poster}}" src="{{item.poster.sourceFileID || item.poster.fileID || item.poster.path}}" mode="aspectFill" />
+          <view wx:for="{{mediaViewItems}}" wx:key="key" class="selected-image post-media-clip {{item.centered ? 'is-centered' : ''}} {{item.hasGap ? 'has-gap' : ''}} {{item.entering ? 'is-entering' : ''}} {{item.leaving ? 'is-leaving' : ''}}" style="width: {{item.widthRpx}}rpx; height: {{item.heightRpx}}rpx; {{item.entering ? '--media-enter-delay: ' + item.enterDelayMs + 'ms;' : ''}}">
+            <view wx:if="{{item.type === 'mp4'}}" class="selected-video" data-index="{{index}}" data-key="{{item.key}}" bindtap="previewSelectedImage" aria-role="button" aria-label="预览视频">
+              <cached-photo wx:if="{{item.poster}}" src="{{item.poster.path || item.poster.sourceFileID || item.poster.fileID}}" mode="aspectFit" data-key="{{item.key}}" bindload="onSelectedMediaLoad" />
               <view class="post-play-badge"></view>
             </view>
-            <image wx:else src="{{item.sourceFileID || item.fileID || item.path}}" mode="aspectFill" data-index="{{index}}" bindtap="previewSelectedImage" />
-            <button class="remove-image" data-index="{{index}}" bindtap="removeImage" disabled="{{publishing || savingDraft || choosingImages}}" aria-label="移除第{{index + 1}}项媒体"><image src="/images/interface/x.svg" /></button>
+            <cached-photo wx:else class="selected-photo" src="{{item.path || item.sourceFileID || item.fileID}}" mode="aspectFill" data-index="{{index}}" data-key="{{item.key}}" bindload="onSelectedMediaLoad" bindtap="previewSelectedImage" />
+            <button class="remove-image" data-index="{{index}}" data-key="{{item.key}}" catchtap="removeImage" disabled="{{publishing || savingDraft || choosingImages || item.leaving}}" aria-label="移除第{{index + 1}}项媒体"><image src="/images/interface/x-white.svg" mode="aspectFit" /></button>
           </view>
         </view>
       </scroll-view>
       <view wx:if="{{mediaLimitError}}" class="media-limit-hint">{{mediaLimitError}}，请移除多余附件。</view>
+      <view wx:if="{{quotePostId}}" class="compose-inline-quote"><quote-card quote="{{quote}}" removable="{{!editingPostId}}" disabled="{{publishing || savingDraft || choosingImages}}" bind:remove="removeQuote" /><view wx:if="{{quoteError}}" class="compose-quote-error">{{quoteError}}<button bindtap="retryQuote">重试</button></view></view>
       </scroll-view>
     </view></view>
-    <view class="compose-footer">
+    <view class="compose-footer" style="padding-bottom: {{keyboardHeight}}px;">
       <view wx:if="{{error}}" class="compose-error">{{error}}</view>
-      <view wx:if="{{(publishing || savingDraft) && uploadTotal}}" class="compose-upload-status">{{uploadDone < uploadTotal ? '正在上传图片 ' + uploadDone + ' / ' + uploadTotal : (savingDraft ? '正在保存图片草稿…' : '正在发布图文…')}}</view>
+      <view wx:if="{{(publishing || savingDraft) && uploadTotal}}" class="compose-upload-status"><loading-spinner tone="muted" size="{{24}}" /><text>{{uploadDone < uploadTotal ? '正在上传图片 ' + uploadDone + ' / ' + uploadTotal : (savingDraft ? '正在保存图片草稿' : '正在发布图文')}}</text></view>
       <scroll-view wx:if="{{noticeOrder.length}}" class="compose-notice-scroll" scroll-x enhanced show-scrollbar="{{false}}"><view class="compose-notices">
         <view wx:for="{{noticeOrder}}" wx:key="*this" class="compose-notice-entry">
           <block wx:if="{{item === 'optimize'}}">
@@ -102,17 +104,50 @@
     <view class="settings-backdrop" catchtap="closePanel" catchtouchmove="stopMenuEvent"></view>
     <view class="compose-settings" style="max-height: {{settingsMaxHeight}}px; --settings-row-height: {{settingsRowHeight}}rpx; {{menuGlassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{panel === 'options' ? '权限设置' : '添加内容声明'}}">
       <template is="dock-glass-surface" />
-      <view class="settings-heading"><text>{{panel === 'options' ? '权限设置' : '添加内容声明'}}</text><button bindtap="closePanel" aria-label="关闭选项"><image src="/images/interface/x.svg" /></button></view>
+      <view class="settings-heading">
+        <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
+        <view class="quote-options-title has-close">{{panel === 'options' ? '权限设置' : '添加内容声明'}}</view>
+        <view class="quote-options-close" bindtap="closePanel" aria-role="button" aria-label="关闭选项" hover-class="quote-options-close-pressed">
+          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+      </view>
       <view class="settings-content">
         <block wx:if="{{panel === 'options'}}">
           <view class="settings-caption">谁能回复和引用</view>
-          <view class="settings-card"><button wx:for="{{audiences}}" wx:key="key" class="settings-row" data-key="{{item.key}}" bindtap="selectAudience" aria-role="radio" aria-checked="{{replyAudience === item.key}}"><text>{{item.label}}</text><view class="settings-radio {{replyAudience === item.key ? 'is-selected' : ''}}"><view></view></view></button></view>
+          <view class="quote-options-group" aria-role="radiogroup" aria-label="谁能回复和引用">
+            <button wx:for="{{audiences}}" wx:key="key" class="quote-option" data-key="{{item.key}}" bindtap="selectAudience"
+              hover-class="quote-option-pressed" aria-role="radio" aria-checked="{{replyAudience === item.key}}">
+              <text>{{item.label}}</text>
+              <view wx:if="{{replyAudience === item.key}}" class="quote-option-check" aria-hidden="true"></view>
+            </button>
+          </view>
           <view class="settings-caption">谁能查看</view>
-          <view class="settings-card"><button wx:for="{{audiences}}" wx:key="key" class="settings-row" data-key="{{item.key}}" bindtap="selectViewAudience" aria-role="radio" aria-checked="{{viewAudience === item.key}}"><text>{{item.label}}</text><view class="settings-radio {{viewAudience === item.key ? 'is-selected' : ''}}"><view></view></view></button></view>
+          <view class="quote-options-group" aria-role="radiogroup" aria-label="谁能查看">
+            <button wx:for="{{audiences}}" wx:key="key" class="quote-option" data-key="{{item.key}}" bindtap="selectViewAudience"
+              hover-class="quote-option-pressed" aria-role="radio" aria-checked="{{viewAudience === item.key}}">
+              <text>{{item.label}}</text>
+              <view wx:if="{{viewAudience === item.key}}" class="quote-option-check" aria-hidden="true"></view>
+            </button>
+          </view>
         </block>
-        <block wx:else>
-          <view class="settings-card" aria-role="radiogroup"><button wx:for="{{declarationOptions}}" wx:key="key" class="settings-row" data-key="{{item.key}}" bindtap="selectDeclaration" aria-role="radio" aria-checked="{{declaration === item.key}}"><text>{{item.label}}</text><view class="settings-radio {{declaration === item.key ? 'is-selected' : ''}}"><view></view></view></button></view>
-        </block>
+        <view wx:else aria-role="radiogroup" aria-label="内容声明">
+          <view class="quote-options-group is-single">
+            <button class="quote-option" data-key="none" bindtap="selectDeclaration"
+              hover-class="quote-option-pressed" aria-role="radio" aria-checked="{{declaration === 'none'}}">
+              <text>无需声明</text>
+              <view wx:if="{{declaration === 'none'}}" class="quote-option-check" aria-hidden="true"></view>
+            </button>
+          </view>
+          <view class="quote-options-group">
+            <block wx:for="{{declarationOptions}}" wx:key="key">
+              <button wx:if="{{item.key !== 'none'}}" class="quote-option" data-key="{{item.key}}" bindtap="selectDeclaration"
+                hover-class="quote-option-pressed" aria-role="radio" aria-checked="{{declaration === item.key}}">
+                <text>{{item.label}}</text>
+                <view wx:if="{{declaration === item.key}}" class="quote-option-check" aria-hidden="true"></view>
+              </button>
+            </block>
+          </view>
+        </view>
       </view>
       <view class="settings-actions"><button class="settings-done" bindtap="closePanel" hover-class="glass-dialog-btn-pressed">完成</button></view>
     </view>
@@ -123,7 +158,7 @@
       <template is="dock-glass-surface" />
       <view class="glass-dialog-body">
         <view wx:if="{{error}}" class="compose-exit-error" aria-role="alert">{{error}}</view>
-        <button wx:if="{{!editingPostId}}" class="glass-dialog-btn is-primary" bindtap="saveAndClose" loading="{{savingDraft}}" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">{{savingDraft ? '正在保存…' : '保存为草稿'}}</button>
+        <button wx:if="{{!editingPostId}}" class="glass-dialog-btn is-primary" bindtap="saveAndClose" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed"><loading-spinner wx:if="{{savingDraft}}" tone="light" size="{{28}}" /><text>{{savingDraft ? '正在保存' : '保存为草稿'}}</text></button>
         <button class="glass-dialog-btn is-danger" bindtap="discardAndClose" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">{{editingPostId ? '放弃修改' : '不保存'}}</button>
         <button class="glass-dialog-btn is-cancel" bindtap="continueEditing" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">继续编辑</button>
       </view>

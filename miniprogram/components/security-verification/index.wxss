@@ -1,0 +1,12 @@
+.security-code-group { background: #fff; border-radius: 34rpx; padding: 0 30rpx; }
+.security-code-field { padding: 22rpx 0; }
+.security-code-field + .security-code-field { border-top: 1px solid #e7e7e8; }
+.security-code-label { display: block; margin-bottom: 12rpx; color: #545962; font-size: 25rpx; }
+.security-code-sent { margin: 10rpx 0 0; }
+.security-code-line { display: flex; align-items: center; gap: 16rpx; }
+.security-code-input { flex: 1; min-width: 0; height: 64rpx; font-size: 32rpx; color: #171b20; }
+.security-code-send { display: inline-flex; align-items: center; justify-content: center; gap: 8rpx; flex: 0 0 auto; margin: 0; padding: 0 20rpx; height: 64rpx; line-height: 64rpx; background: #edf2ff; color: #284fbc; font-size: 24rpx; border-radius: 32rpx; }
+.security-code-send[disabled] { color: #626878; }
+.security-code-submit { display: flex; align-items: center; justify-content: center; gap: 12rpx; margin: 32rpx 0 0; padding: 0 22rpx; min-height: 86rpx; line-height: 86rpx; border-radius: 43rpx; background: #365fd8; color: #fff; font-size: 29rpx; font-weight: 600; }
+.security-code-error { display: block; margin: 14rpx 16rpx 0; color: #b42932; font-size: 25rpx; line-height: 1.5; }
+.security-code-send::after, .security-code-submit::after { border: 0; }

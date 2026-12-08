@@ -1,11 +1,14 @@
 // 在微信开发者工具的管理员账号调试窗口 Console 中执行本文件全文。
-// 先创建私有 account_ids 集合并部署 userService。普通账号没有执行权限。
+// 先创建私有 account_ids 集合并部署当前账号服务。普通账号没有执行权限。
 (async () => {
   let cursor = '';
   let scanned = 0;
   let assigned = 0;
+  const proof = wx.getStorageSync('cui.security.session.v1');
+  const sessionToken = proof?.owner === wx.getStorageSync('campus.session.v1') ? proof?.token : undefined;
   for (;;) {
-    const response = await wx.cloud.callFunction({ name: 'userService', data: { action: 'backfillAccountIds', cursor } });
+    const data = { action: 'backfillAccountIds', cursor, ...(sessionToken ? { sessionToken } : {}) };
+    const response = await wx.cloud.callFunction({ name: 'userServiceNode20', data });
     const result = response.result;
     if (!result || !result.success) throw new Error((result && result.message) || '补齐失败，请检查云函数和集合配置');
     const progress = result.migration;

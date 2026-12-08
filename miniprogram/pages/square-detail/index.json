@@ -7,6 +7,7 @@
     "square-composer": "/components/square-composer/index",
     "square-post": "/components/square-post/index",
     "comments-sheet": "/components/comments-sheet/index",
-    "unfollow-confirm": "/components/unfollow-confirm/index"
+    "unfollow-confirm": "/components/unfollow-confirm/index",
+    "follow-button": "/components/follow-button/index"
   }
 }

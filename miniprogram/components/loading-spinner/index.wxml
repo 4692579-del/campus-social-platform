@@ -1,0 +1,7 @@
+<image
+  class="cui-spinner"
+  style="width: {{size}}rpx; height: {{size}}rpx;"
+  src="/images/interface/loading-spinner-{{tone === 'dark' || tone === 'light' || tone === 'primary' ? tone : 'muted'}}.svg"
+  mode="aspectFit"
+  aria-hidden="true"
+/>

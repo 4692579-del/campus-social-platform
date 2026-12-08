@@ -67,6 +67,30 @@ function fixture(options = {}) {
   };
 }
 
+test('详情切换最热时保留原回复和草稿，确认后同赞数先发布的在前，晚到的最新分页无效', async () => {
+  const older = { ...reply, _id: 'older', sortKey: '001', likeCount: 4 };
+  const newer = { ...reply, _id: 'newer', sortKey: '002', likeCount: 4 };
+  let latestMore, hotResult;
+  const f = fixture({ list: ({ sort, offset }) => sort === 'hot' ? new Promise(resolve => { hotResult = resolve; }) :
+    offset ? new Promise(resolve => { latestMore = resolve; }) : { items: [newer, older], hasMore: true, nextOffset: 2 } });
+  const c = f.component;
+  c.data.embedded = true;
+  await f.attach();
+  c.input({ detail: { value: '草稿' } });
+  const paging = c.loadMore(), switching = c.selectReplySort('hot');
+  assert.equal(c.data.replySort, 'latest');
+  assert.equal(c.data.pendingReplySort, 'hot');
+  assert.deepEqual(Array.from(c.data.items, row => row._id), ['newer', 'older']);
+  hotResult({ items: [newer, older], hasMore: false, nextOffset: 2 });
+  await switching;
+  latestMore({ items: [newer], hasMore: false, nextOffset: 3 });
+  await paging;
+  assert.equal(c.data.replySort, 'hot');
+  assert.equal(c.data.text, '草稿');
+  assert.deepEqual(Array.from(c.data.items, row => row._id), ['older', 'newer']);
+  f.detach();
+});
+
 test('评论面板插入标准 Emoji，保留小萃胶囊与光标并按码点限制发送', async () => {
   const f = fixture(); await f.attach();
   const c = f.component, emoji = { currentTarget: { dataset: { emoji: '👍' } } };
@@ -560,8 +584,9 @@ test('详情内嵌评论占据导航下方，键盘仅压缩正文区域，不�
   const css = fs.readFileSync('miniprogram/components/comments-sheet/index.wxss', 'utf8');
   assert.ok(markup.includes("height: {{embedded ? 'auto' : viewportHeight + 'px'}}"));
   assert.match(css, /\.comments-layer\.is-embedded\s*\{[^}]*bottom:\s*0;/);
-  assert.match(markup, /bottom: \{\{keyboardHeight - dismissOffset\}\}px/);
-  assert.match(css, /\.comments-panel\s*\{[^}]*bottom var\(--keyboard-motion-duration\)/);
+  assert.match(markup, /bottom: \{\{-dismissOffset\}\}px/);
+  assert.match(markup, /class="comments-footer" style="padding-bottom: \{\{keyboardHeight\}\}px;"/);
+  assert.match(css, /\.comments-footer\s*\{[^}]*padding-bottom var\(--keyboard-motion-duration\)/);
   const f = fixture({ cached: roots(0), list: () => roots(0) });
   const c = f.component;
   Object.assign(c.data, { embedded: true, topOffset: 92 });

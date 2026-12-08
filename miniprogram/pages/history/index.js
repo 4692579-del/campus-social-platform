@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const square = require('../../services/square');
@@ -487,7 +493,7 @@ Page({
       ids = this.data.searchKeyword
         ? this.matchingRows('visited').map(row => row._id)
         : (this._pages?.visited?.ids || history.read(this.data.user._id, 'visited', wx));
-    } catch (_) { wx.showToast({ title: '浏览记录读取失败', icon: 'none' }); return; }
+    } catch (_) { showAppToast({ title: '浏览记录读取失败', icon: 'none' }); return; }
     if (!ids.length) return;
     this._managedVisitIds = ids;
     this.setData({ ...clearVisitSelection(), managingVisits: true });
@@ -513,7 +519,7 @@ Page({
     const ownerId = this.data.user._id, session = this._session;
     const applyRemoved = remaining => {
       if (this._unloaded || !this._visible || session !== users.searchSessionKey()) return;
-      if (!remaining) { wx.showToast({ title: '删除失败，请重试', icon: 'none' }); return; }
+      if (!remaining) { showAppToast({ title: '删除失败，请重试', icon: 'none' }); return; }
 
       // 失效未完成的分页，按删除后的记录重新对齐已读取的前缀。
       delete this._requests.visited;
@@ -621,7 +627,7 @@ Page({
       ids = this.data.searchKeyword
         ? this.matchingRows('people').map(row => row.accountId)
         : (this._pages?.people?.ids || history.read(this.data.user._id, 'people', wx));
-    } catch (_) { wx.showToast({ title: '访问记录读取失败', icon: 'none' }); return; }
+    } catch (_) { showAppToast({ title: '访问记录读取失败', icon: 'none' }); return; }
     if (!ids.length) return;
     this._managedPeopleIds = ids;
     this.setData({ ...clearPeopleSelection(), managingPeople: true });
@@ -713,7 +719,7 @@ Page({
       this.setStatus('people', prevState);
       this.setData({ personRemovalHeights: {} });
       this.showRows('people', prevRows);
-      wx.showToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
+      showAppToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
     });
   },
   openPerson(event) {
@@ -828,7 +834,7 @@ Page({
   openCreateFolder() {
     if (this._unloaded || !this._visible || this.interactionBlocked() || this.data.postPopover) return;
     if (this.data.bookmarkFolders.length >= 5) {
-      wx.showToast({ title: '最多只能创建 5 个收藏夹', icon: 'none' });
+      showAppToast({ title: '最多只能创建 5 个收藏夹', icon: 'none' });
       return;
     }
     clearTimeout(this._folderDialogTimer);
@@ -1028,14 +1034,14 @@ Page({
         if (!sameOp()) return;
         this.clearFolderAnimations();
         this.setData({ bookmarkFolders: prevFolders });
-        wx.showToast({ title: error.message || '删除失败，已恢复', icon: 'none' });
+        showAppToast({ title: error.message || '删除失败，已恢复', icon: 'none' });
       });
       return;
     }
 
     const name = (dialog.name || '').trim();
     if (!name || Array.from(name).length > 16) {
-      wx.showToast({ title: '请输入 1—16 个字的收藏夹名称', icon: 'none' });
+      showAppToast({ title: '请输入 1—16 个字的收藏夹名称', icon: 'none' });
       return;
     }
 
@@ -1050,7 +1056,7 @@ Page({
       }).catch(error => {
         if (!sameOp()) return;
         this.setData({ bookmarkFolders: prevFolders });
-        wx.showToast({ title: error.message || '重命名失败，已恢复', icon: 'none' });
+        showAppToast({ title: error.message || '重命名失败，已恢复', icon: 'none' });
       });
       return;
     }
@@ -1069,7 +1075,7 @@ Page({
       if (!sameOp()) return;
       this.clearFolderAnimations();
       this.setData({ bookmarkFolders: prevFolders });
-      wx.showToast({ title: error.message || '创建失败，已恢复', icon: 'none' });
+      showAppToast({ title: error.message || '创建失败，已恢复', icon: 'none' });
     });
   },
   openFolderMenu(event) {
@@ -1098,7 +1104,7 @@ Page({
         if (this._unloaded || !this._visible || users.searchSessionKey() !== session || !choice) return;
         if (choice === 'default') {
           if (folder.isDefault) {
-            wx.showToast({ title: '该收藏夹已是默认收藏夹', icon: 'none' });
+            showAppToast({ title: '该收藏夹已是默认收藏夹', icon: 'none' });
             return;
           }
           const prevFolders = (this.data.bookmarkFolders || []).map(item => ({ ...item }));
@@ -1116,20 +1122,20 @@ Page({
             if (!sameOp()) return;
             this.clearFolderAnimations();
             this.setData({ bookmarkFolders: prevFolders });
-            wx.showToast({ title: error.message || '设置默认失败，已恢复', icon: 'none' });
+            showAppToast({ title: error.message || '设置默认失败，已恢复', icon: 'none' });
           });
         } else if (choice === 'rename') {
           this.openRenameFolder(folder);
         } else if (choice === 'delete') {
           if (this.data.bookmarkFolders.length <= 1) {
-            wx.showToast({ title: '至少保留一个收藏夹', icon: 'none' });
+            showAppToast({ title: '至少保留一个收藏夹', icon: 'none' });
             return;
           }
           this.openDeleteFolder(folder);
         }
       } catch (error) {
         if (!this._unloaded && users.searchSessionKey() === session) {
-          wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+          showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
         }
       } finally {
         this._folderMenuBusy = false;

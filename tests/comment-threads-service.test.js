@@ -17,6 +17,29 @@ async function setup(options) {
   return { f, postId, rootId, alice, bob };
 }
 
+test('最热在一级回复全集上分页，同赞数先发布的排前，最新和楼中回复保持原序', async () => {
+  const { f, postId, rootId } = await setup();
+  const first = f.squareReplies.get(rootId);
+  const rows = Array.from({ length: 25 }, (_, index) => {
+    const _id = 'r_' + index.toString(16).padStart(40, '0');
+    return { ...first, _id, sortKey: String(1000 + index).padStart(16, '0') + '_' + _id, likeCount: index % 4 };
+  });
+  f.squareReplies.clear();
+  for (const row of rows) f.squareReplies.set(row._id, row);
+  const request = (sort, offset = 0) => f.handle({ action: 'listSquareReplies', postId, sort, offset }, f.alice);
+  const expected = [3, 2, 1, 0].flatMap(count => rows.filter(row => row.likeCount === count).map(row => row._id));
+  const pageOne = (await request('hot')).square;
+  assert.equal(pageOne.sort, 'hot');
+  assert.equal(pageOne.hasMore, true);
+  const pageTwo = (await request('hot', pageOne.nextOffset)).square;
+  assert.equal(pageTwo.hasMore, false);
+  assert.deepEqual([...pageOne.items, ...pageTwo.items].map(row => row._id), expected);
+  assert.equal((await request('latest')).square.items[0]._id, rows.at(-1)._id);
+  assert.equal((await request('unknown')).code, 'INVALID_POST');
+  const children = await f.handle({ action: 'listSquareReplyChildren', postId, rootId: rows[0]._id, sort: 'hot' }, f.alice);
+  assert.equal(children.code, 'INVALID_POST');
+});
+
 test('评论删除校验本人权限；楼中回复只删本条，一级删除隐藏整组且计数幂等', async () => {
   const { f, postId, rootId } = await setup();
   f.hooks.serialTransactionReads = true;

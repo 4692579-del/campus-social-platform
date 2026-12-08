@@ -18,6 +18,7 @@ function fixture(options = {}) {
       if (value.operation === 'exists') return Object.hasOwn(row, key) === value.value;
       if (value.operation === 'elemMatch') return Array.isArray(row[key]) && row[key].some(item => item && matches(item, value.value));
       if (value.operation === 'lt') return row[key] < value.value;
+      if (value.operation === 'lte') return typeof row[key] === 'number' && row[key] <= value.value;
       if (value.operation === 'gt') return row[key] > value.value;
       if (value.operation === 'in') return value.value.includes(row[key]);
       throw new Error('未实现的查询条件');
@@ -81,7 +82,7 @@ function fixture(options = {}) {
           if (options.beforeConditionalUpdate) options.beforeConditionalUpdate(records, condition);
           let updated = 0;
           for (const [id, row] of records) {
-            if (!Object.entries(condition).every(([key, value]) => row[key] === value)) continue;
+            if (!matches(row, condition)) continue;
             records.set(id, { ...row, ...data });
             updated += 1;
           }
@@ -119,7 +120,7 @@ function fixture(options = {}) {
   }
   const db = {
     RegExp: options => ({ operation: 'regex', ...options }),
-    command: { exists: value => ({ operation: 'exists', value }), elemMatch: value => ({ operation: 'elemMatch', value }), lt: value => ({ operation: 'lt', value }), gt: value => ({ operation: 'gt', value }), in: value => ({ operation: 'in', value }),
+    command: { exists: value => ({ operation: 'exists', value }), elemMatch: value => ({ operation: 'elemMatch', value }), lt: value => ({ operation: 'lt', value }), lte: value => ({ operation: 'lte', value }), gt: value => ({ operation: 'gt', value }), in: value => ({ operation: 'in', value }),
       aggregate: { sum: field => ({ operation: 'sum', field }) } },
     collection: name => collection(name, tables),
     serverDate: () => options.serverTime || '2026-11-14T10:00:00.000Z',
@@ -141,6 +142,8 @@ function fixture(options = {}) {
     },
   };
   const handle = createUserService(db, {
+    security: options.security,
+    getPrivateMediaUrls: options.getPrivateMediaUrls,
     news: options.news && options.news(db),
     translateAI: options.translateAI,
     generateAI: options.generateAI, resolveAIImages: options.resolveAIImages, resolveAICommentImages: options.resolveAICommentImages, resolveComposeImages: options.resolveComposeImages, optimizeAI: options.optimizeAI, aiNow: options.aiNow,

@@ -9,7 +9,10 @@
     <text wx:if="{{card.title && (card.cover || card.video)}}" class="history-card-title">{{card.title}}</text>
     <view class="history-card-meta">
       <cached-photo class="history-card-avatar avatar-outline" src="{{card.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
-      <text class="history-card-author">{{card.author.nickname}}</text>
+      <view class="history-card-identity">
+        <text class="history-card-author">{{card.author.nickname}}</text>
+        <text wx:if="{{card.author.accountId}}" class="history-card-handle">@{{card.author.accountId}}</text>
+      </view>
       <button wx:if="{{draft}}" class="history-card-continue" data-id="{{card._id}}" catchtap="continueDraft" hover-class="none">继续编辑</button>
       <block wx:else>
         <image class="history-card-heart" src="/images/interface/heart-{{card.liked ? 'active' : 'muted'}}.svg" mode="aspectFit" />

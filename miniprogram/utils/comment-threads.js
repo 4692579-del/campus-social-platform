@@ -1,5 +1,5 @@
 const { postView } = require('./post-view');
-const { newestComments, oldestComments } = require('./comment-order');
+const { newestComments, oldestComments, hottestComments } = require('./comment-order');
 
 function rowView(row) {
   const value = postView(row);
@@ -7,8 +7,8 @@ function rowView(row) {
     timeText: /^\d+(分钟|小时)$/.test(value.timeText) ? `${value.timeText}前` : value.timeText,
     threadId: row.rootId || row._id, addressed: Boolean(row.rootId && row.replyToId !== row.rootId) };
 }
-function commentGroups(roots, threads, { retainFolded = false } = {}) {
-  return newestComments(roots).map(root => {
+function commentGroups(roots, threads, { retainFolded = false, sort = 'latest' } = {}) {
+  return (sort === 'hot' ? hottestComments : newestComments)(roots).map(root => {
     const thread = threads.get(root._id) || { items: [], fresh: new Set() };
     const folded = new Set(thread.items.filter(row => row.folded).map(row => row._id));
     const rows = oldestComments(thread.items).filter(row => retainFolded || !(row.ancestorIds || []).some(id => folded.has(id))).map(rowView);

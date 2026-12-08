@@ -53,7 +53,7 @@ const TABS_STYLE = Object.freeze({
   insetRpx: 6,
   canvasPadRpx: 36,
   fontSizeRpx: 28,
-  trackColor: [236, 238, 242], // #eceef2
+  trackColor: [242, 242, 246], // #f2f2f6
   idleTextColor: '#5b636e',
   activeTextColor: '#15191d',
   idleFontWeight: 600,

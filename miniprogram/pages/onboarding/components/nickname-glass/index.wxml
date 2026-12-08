@@ -1,0 +1,15 @@
+<import src="../../../../custom-tab-bar/nav-glass.wxml" />
+
+<view class="nickname-glass" style="{{glassStyle}}">
+  <view class="nickname-tint" wx:if="{{tintStyle}}" style="{{canvasStyle}} {{tintStyle}}" aria-hidden="true" />
+  <view class="nickname-backdrop dock-glass-no-elevation" wx:else aria-hidden="true">
+    <template is="dock-glass-surface" data="{{rim: true}}" />
+  </view>
+  <canvas wx:if="{{mode === 'webgl'}}" id="nickname-webgl" class="nickname-canvas {{painted ? 'is-painted' : ''}}" style="{{canvasStyle}}" type="webgl" aria-hidden="true" />
+  <canvas wx:elif="{{mode === '2d'}}" id="nickname-2d" class="nickname-canvas {{painted ? 'is-painted' : ''}}" style="{{canvasStyle}}" type="2d" aria-hidden="true" />
+  <view class="nickname-editor" style="{{editorStyle}}"><slot /></view>
+  <button wx:if="{{clearVisible}}" class="nickname-clear dock-glass-no-elevation" style="{{clearStyle}}" disabled="{{!clearEnabled}}"
+    catchtap="clear" hover-class="none" aria-label="清空昵称" aria-hidden="{{!clearEnabled}}">
+    <image class="nickname-clear-icon" src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+  </button>
+</view>

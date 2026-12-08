@@ -1,0 +1,16 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "",
+  "navigationBarBackgroundColor": "#F2F2F6",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#F2F2F6",
+  "enablePullDownRefresh": false,
+  "disableScroll": true,
+  "usingComponents": {
+    "interest-accordion": "./components/interest-accordion/index",
+    "liquid-glass-field": "./components/liquid-glass-field/index",
+    "nickname-glass": "./components/nickname-glass/index",
+    "liquid-glass-select": "./components/liquid-glass-select/index",
+    "follow-button": "/components/follow-button/index"
+  }
+}

@@ -6,7 +6,13 @@ const path = require('node:path');
 function fixture(options = {}) {
   let user = { _id: 'alice' }, version = 0, serial = 0;
   const calls = [], uploads = [], previews = [];
-  const users = { getCachedUser: () => user, getSessionVersion: () => version };
+  const users = {
+    getCachedUser: () => user, getSessionVersion: () => version,
+    getPrivateMediaUrls: async files => {
+      calls.push(['getPrivateMediaUrls', Array.from(files)]);
+      return files.map(fileID => ({ fileID, tempFileURL: 'https://image.test/' + fileID.split('/').pop() }));
+    },
+  };
   const wx = { cloud: {
     uploadFile: async args => { uploads.push(args); return options.upload ? options.upload(args) : { fileID: 'cloud://test.bucket/' + args.cloudPath }; },
     getTempFileURL: async ({ fileList }) => { calls.push(['getTempFileURL', fileList]); return { fileList: fileList.map(fileID => ({ fileID, status: 0, tempFileURL: 'https://image.test/' + fileID.split('/').pop() })) }; },
@@ -98,6 +104,8 @@ test('相册允许混合选择，云文件和封面解析后按原顺序打开�
   assert.equal(video.type, 'mp4'); assert.equal(video.poster.path, '/tmp/cover.jpg');
   const [photoID, videoID, poster] = await f.service.uploadImages([image, video, video.poster], () => {}, () => {}, true);
   await f.service.previewMedia([{ type: 'image', fileID: photoID }, { type: 'video', fileID: videoID, poster }], 1);
+  assert.deepEqual(f.calls.find(([name]) => name === 'getPrivateMediaUrls')[1], [photoID, videoID, poster]);
+  assert.equal(f.calls.some(([name]) => name === 'getTempFileURL'), false);
   const options = f.calls.find(([name]) => name === 'previewMedia')[1];
   assert.equal(options.current, 1);
   assert.equal(options.sources[0].type, 'image'); assert.match(options.sources[0].url, /\.jpg$/);
@@ -201,13 +209,13 @@ test('图文卡片往返页面与大图预览时不重建图片，保留当前�
   assert.equal(changes.length, count);
 });
 
-test('图片存储规则保留头像公开读取，限制原件为创建者访问，禁止客户端写公开成品及认证材料', () => {
+test('图片存储规则保留头像公开读取，原件只允许创建者写入，读取须经云函数', () => {
   const rules = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/square-images-storage.rules.json'), 'utf8'));
   assert.deepEqual(rules, JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/certification-storage.rules.json'), 'utf8')));
   const allow = (action, file, creator, viewer) => Boolean(vm.runInNewContext(rules[action], { resource: { path: file, openid: creator }, auth: { openid: viewer, uid: viewer } }));
   assert.equal(allow('read', 'square-media/alice/post/one.jpg', 'server', 'guest'), true);
   assert.equal(allow('write', 'square-media/alice/post/one.jpg', 'alice', 'alice'), false);
-  assert.equal(allow('read', 'square-uploads/alice/one.jpg', 'alice', 'alice'), true);
+  assert.equal(allow('read', 'square-uploads/alice/one.jpg', 'alice', 'alice'), false);
   assert.equal(allow('write', 'square-uploads/alice/one.jpg', 'alice', 'alice'), true);
   assert.equal(allow('read', 'square-uploads/alice/one.jpg', 'alice', 'bob'), false);
   assert.equal(allow('write', 'square-uploads/alice/one.jpg', 'alice', 'bob'), false);

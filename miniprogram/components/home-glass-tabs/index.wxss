@@ -10,7 +10,7 @@
   padding: 6rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #eceef2;
+  background: #f2f2f6;
   overflow: visible;
 }
 

@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "liquid-glass-field": "../liquid-glass-field/index"
+  }
+}

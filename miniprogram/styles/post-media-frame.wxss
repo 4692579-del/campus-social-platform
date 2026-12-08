@@ -1,0 +1,31 @@
+.post-media-clip {
+  --post-media-radius: 28rpx;
+  --media-image-inner-radius: 0;
+  --media-image-ready-background: transparent;
+  overflow: hidden;
+  border-radius: var(--post-media-radius);
+  isolation: isolate;
+}
+
+.post-media-clip.is-centered { align-self: center; }
+
+@supports ((clip-path: inset(0 round 1px)) or (-webkit-clip-path: inset(0 round 1px))) {
+  .post-media-clip {
+    border-radius: 0;
+    -webkit-clip-path: inset(0 round var(--post-media-radius));
+    clip-path: inset(0 round var(--post-media-radius));
+  }
+}
+
+.post-video-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: auto;
+  overflow: hidden;
+}
+
+.post-video-player { position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; }
+/* 多铺 1px，补偿原生播放器缩放取整；实际留白位于播放器外层。 */
+.post-video-player.is-fitted { top: -1px; left: -1px; width: calc(100% + 2px); height: calc(100% + 2px); }

@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../utils/tab-page-layout');
@@ -404,16 +410,16 @@ Page({
     const text = event.currentTarget.dataset.text || '';
     if (!text) return;
     this.setData({ promptInput: text });
-    wx.showToast({ title: '小萃智能客服即将上线', icon: 'none' });
+    showAppToast({ title: '小萃智能客服即将上线', icon: 'none' });
   },
 
   onSubmitPrompt() {
     const text = (this.data.promptInput || '').trim();
     if (!text) {
-      wx.showToast({ title: '输入你想询问的问题试试', icon: 'none' });
+      showAppToast({ title: '输入你想询问的问题试试', icon: 'none' });
       return;
     }
-    wx.showToast({ title: '小萃智能客服即将上线', icon: 'none' });
+    showAppToast({ title: '小萃智能客服即将上线', icon: 'none' });
   },
 
   measureFaqIndicator() {
@@ -474,7 +480,7 @@ Page({
 
   onComingSoon(event) {
     const label = event.currentTarget.dataset.label || '该功能';
-    wx.showToast({ title: `${label}即将上线`, icon: 'none' });
+    showAppToast({ title: `${label}即将上线`, icon: 'none' });
   },
 
   prepareReturn() {

@@ -1,0 +1,54 @@
+<view class="interest-accordion {{resetToClosed ? 'is-reset-to-closed' : ''}}" style="{{glassStyle}}">
+  <view class="interest-arrows {{openIndex >= 0 ? 'is-shown' : ''}}" style="{{arrowsStyle}}" aria-hidden="{{openIndex < 0}}">
+    <button class="interest-control" data-offset="-1" bindtap="moveGroup" hover-class="none"
+      disabled="{{openIndex <= 0}}" aria-label="上一组兴趣">
+      <view class="interest-control-glass" aria-hidden="true"></view>
+      <view class="interest-chevron is-up" aria-hidden="true"></view>
+    </button>
+    <button class="interest-control" data-offset="1" bindtap="moveGroup" hover-class="none"
+      disabled="{{openIndex < 0 || openIndex === groups.length - 1}}" aria-label="下一组兴趣">
+      <view class="interest-control-glass" aria-hidden="true"></view>
+      <view class="interest-chevron" aria-hidden="true"></view>
+    </button>
+  </view>
+
+  <view class="interest-list" role="list" aria-label="兴趣分类">
+    <view wx:for="{{groups}}" wx:key="id" wx:for-item="group" wx:for-index="groupIndex"
+      class="capsule-enter-wrap {{enterReady ? 'is-entered is-enter-' + enterPhase : ''}}"
+      style="--delay: {{enterDelays[groupIndex] || 171}}ms;" role="listitem">
+      <view class="interest-pill {{openIndex === groupIndex ? 'is-open' : ''}}" style="{{pillStyles[groupIndex]}}">
+        <liquid-glass-field class="interest-glass" active="{{active && !!livePills[groupIndex]}}" frame-driven="{{true}}" />
+        <view class="interest-heading">
+          <button class="interest-trigger" data-index="{{groupIndex}}" bindtap="openGroup"
+            hover-class="none" disabled="{{openIndex === groupIndex}}" aria-expanded="{{openIndex === groupIndex}}"
+            aria-hidden="{{openIndex === groupIndex}}">
+            <view class="interest-plus {{groupHasSelection[groupIndex] ? 'is-filled' : ''}}" aria-hidden="true"></view>
+            <text>{{group.title}}</text>
+          </button>
+        </view>
+        <view class="interest-panel" aria-hidden="{{openIndex !== groupIndex}}" aria-label="{{group.title}}">
+          <view class="interest-panel-content">
+            <view class="ob-chip-flow">
+              <view wx:for="{{group.items}}" wx:key="id"
+                class="ob-chip {{selected[item.id] ? 'is-selected' : ''}} {{bouncing === item.id ? 'is-bouncing' : ''}}"
+                data-id="{{item.id}}" data-group-index="{{groupIndex}}" catchtap="pickInterest"
+                hover-class="ob-chip-pressed" hover-stay-time="70"
+                aria-role="checkbox" aria-checked="{{!!selected[item.id]}}">
+                <text class="ob-chip-prefix" aria-hidden="true">#</text>
+                <text class="ob-chip-label">{{item.label}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="interest-close {{openIndex >= 0 ? 'is-shown' : ''}}" aria-hidden="{{openIndex < 0}}">
+    <button class="interest-control" bindtap="closeGroup" hover-class="none"
+      disabled="{{openIndex < 0}}" aria-label="收起兴趣分类">
+      <view class="interest-control-glass" aria-hidden="true"></view>
+      <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+    </button>
+  </view>
+</view>

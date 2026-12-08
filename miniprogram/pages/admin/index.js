@@ -32,5 +32,8 @@ Page({
   openCertifications() {
     if (this.data.dashboard) wx.navigateTo({ url: '/pages/admin-certifications/index' });
   },
+  openRecoveries() {
+    if (this.data.dashboard) wx.navigateTo({ url: '/pages/admin-security-recovery/index' });
+  },
   backToProfile() { wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) }); },
 });

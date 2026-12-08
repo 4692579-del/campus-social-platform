@@ -1,0 +1,80 @@
+<navigation-header theme="settings" title="开发者工具" bind:back="back" />
+<view wx:if="{{enabled}}" class="settings-layout settings-secondary dev-layout">
+  <view class="dev-banner">
+    <view class="dev-banner-badge">仅开发 / 体验环境可用</view>
+    <text class="dev-banner-desc">所有测试状态保存在本机独立存储中，与当前账号的真实资料、关注关系及入驻状态完全隔离。</text>
+  </view>
+
+  <view class="settings-section">
+    <text class="settings-section-label">新用户入驻引导</text>
+    <view class="settings-group">
+      <view class="settings-entry" bindtap="startFullOnboarding" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title dev-accent-title">完整体验入驻流程</text>
+          <text class="settings-description">从开场引导开始完整体验全部流程</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view class="settings-entry" data-step="-1" bindtap="previewStep" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">单独预览开场引导</text>
+          <text class="settings-description">开始前 · 小萃欢迎与准备引导</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view class="settings-entry" data-step="0" bindtap="previewStep" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">单独预览个人资料</text>
+          <text class="settings-description">第 1 步 · 头像、昵称与性别选择</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view class="settings-entry" data-step="1" bindtap="previewStep" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">单独预览兴趣选择</text>
+          <text class="settings-description">第 2 步 · 自动补齐前置资料数据</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view class="settings-entry" data-step="2" bindtap="previewStep" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">单独预览推荐关注</text>
+          <text class="settings-description">第 3 步 · 自动补齐前置资料与兴趣数据</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view class="settings-entry" data-step="3" bindtap="previewStep" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">单独预览完成入驻</text>
+          <text class="settings-description">第 4 步 · 自动补齐全部前置模拟数据并播放完成动画</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+    </view>
+  </view>
+
+  <view class="settings-section">
+    <text class="settings-section-label">测试数据与状态</text>
+    <view class="settings-group">
+      <view class="settings-entry" bindtap="inspectStatus" hover-class="settings-entry-pressed" aria-role="button">
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">查看当前测试状态</text>
+          <text class="settings-description">{{summary.statusLabel}}</text>
+        </view>
+        <text class="settings-status">{{statusExpanded ? '收起' : '展开'}}</text>
+      </view>
+      <view wx:if="{{statusExpanded}}" class="dev-status-detail">
+        <view class="dev-status-row"><text class="dev-status-key">当前进度</text><text class="dev-status-val">{{summary.statusLabel}}</text></view>
+        <view class="dev-status-row"><text class="dev-status-key">测试昵称</text><text class="dev-status-val">{{summary.nickname}}</text></view>
+        <view class="dev-status-row"><text class="dev-status-key">测试性别</text><text class="dev-status-val">{{summary.genderText}}</text></view>
+        <view class="dev-status-row"><text class="dev-status-key">已选兴趣</text><text class="dev-status-val">{{summary.interestCount}} 个（{{summary.interestPreview}}）</text></view>
+        <view class="dev-status-row"><text class="dev-status-key">已关注用户</text><text class="dev-status-val">{{summary.followedCount}} 位</text></view>
+      </view>
+      <view class="settings-entry" bindtap="resetOnboardingData" hover-class="settings-entry-pressed" aria-role="button">
+        <text class="settings-entry-title dev-danger-title">重置入驻测试数据</text>
+      </view>
+    </view>
+  </view>
+</view>
+<glass-dialog id="glass-dialog" />
+<glass-toast />

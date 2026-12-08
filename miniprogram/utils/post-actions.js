@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const users = require('../services/user');
 const square = require('../services/square');
 const { postPreview, token } = require('./post-view');
@@ -162,14 +168,17 @@ module.exports = {
     } catch (error) {
       if (intents.get(accountId) === ticket && current(this, account) && error.code !== 'SESSION_CHANGED') {
         this.paintFollowPresentation(accountId);
-        wx.showToast({ title: error.message || '关注操作保存失败，请重试', icon: 'none' });
+        showAppToast({ title: error.message || '关注操作保存失败，请重试', icon: 'none' });
       }
       return null;
     } finally { if (intents.get(accountId) === ticket) intents.delete(accountId); }
   },
   onFollowConfirmed(event) {
     if (this._unloaded || this._visible === false || !users.getCachedUser()) return;
-    if (this.data.followByAccount) this.setData({ [`followByAccount.${event.accountId}`]: event });
+    if (this.data.followByAccount) this.setData({
+      [`followByAccount.${event.accountId}`]: event,
+      ...this.localFollowMotionPatch?.(event),
+    });
     if (typeof this.refreshFollowPreviews === 'function') this.refreshFollowPreviews();
     if (this.data.authorMenu) {
       const post = findListed(this, this.data.authorMenu.id);
@@ -219,7 +228,7 @@ module.exports = {
     if (state ? state.following : this.data.profileFollowing) return this.requestUnfollowConfirmation(this.data.profileUser);
     return this.persistFollowIntent(id, true);
   },
-  openProfileMessage() { if (!this._unloaded && this._visible !== false && this.data.isVisitor && this.data.profileFollowing) wx.showToast({ title: '私信功能暂未开放', icon: 'none' }); },
+  openProfileMessage() { if (!this._unloaded && this._visible !== false && this.data.isVisitor && this.data.profileFollowing) showAppToast({ title: '私信功能暂未开放', icon: 'none' }); },
   followPostAuthor(event) {
     if (this._unloaded || this._visible === false || this.interactionBlocked && this.interactionBlocked() || !login(this)) return;
     const post = find(this, event.detail.id), id = post && post.author.accountId;
@@ -231,7 +240,7 @@ module.exports = {
   viewAuthorProfile(event) {
     if (this._openingAuthor || this._unloaded || this._visible === false || this.interactionBlocked && this.interactionBlocked()) return;
     const author = event && event.detail && event.detail.author, accountId = author && author.accountId;
-    if (!/^[1-9][0-9]{7}$/.test(accountId || '')) { wx.showToast({ title: '该账号暂不支持查看个人主页', icon: 'none' }); return; }
+    if (!/^[1-9][0-9]{7}$/.test(accountId || '')) { showAppToast({ title: '该账号暂不支持查看个人主页', icon: 'none' }); return; }
     const viewer = users.getCachedUser(), own = viewer && viewer.accountId === accountId;
     if (profileAccount(this, viewer) === accountId) return;
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
@@ -250,7 +259,7 @@ module.exports = {
       this._openingAuthor = false;
       const user = users.getCachedUser();
       if (!this._unloaded && this._visible !== false && navigation.account.version === users.getSessionVersion() && navigation.account.id === (user && user._id))
-        wx.showToast({ title: '个人主页打开失败，请重试', icon: 'none' });
+        showAppToast({ title: '个人主页打开失败，请重试', icon: 'none' });
     };
     if (targetIndex >= 0) {
       // 原生回到已有实例，保留目标页的标签、滚动位置和图片节点，不新增相同账号的主页。
@@ -312,7 +321,7 @@ module.exports = {
     if (options.sessionVersion !== users.getSessionVersion() || this.interactionBlocked?.() || !login(this)) return;
     const job = publishQueue.enqueuePostPublish({ userId: users.getCachedUser()._id, sessionVersion: options.sessionVersion,
       requestId: token(), content: '', repostPostId: options.postId });
-    if (!job) wx.showToast({ title: '有内容正在发布，请稍后再试', icon: 'none' });
+    if (!job) showAppToast({ title: '有内容正在发布，请稍后再试', icon: 'none' });
   },
   closeQuoteOptions() {
     if (!this.data.quoteOptions || this.data.quoteOptions.closing) return;
@@ -334,7 +343,7 @@ module.exports = {
     this._openingPost = true;
     wx.navigateTo({ url: `/pages/square-detail/index?id=${encodeURIComponent(id)}`, fail: () => {
       this._openingPost = false;
-      if (!this._unloaded && this._visible !== false) wx.showToast({ title: '动态打开失败，请重试', icon: 'none' });
+      if (!this._unloaded && this._visible !== false) showAppToast({ title: '动态打开失败，请重试', icon: 'none' });
     } });
   },
   startPostUpdates() {
@@ -386,11 +395,11 @@ module.exports = {
       if (!latest() || error.code === 'SESSION_CHANGED') return;
       if (current(this, account)) {
         paintReactions(this, id, square.cachedPost(id) || operation.original);
-        wx.showToast({ title: error.message || (isLike ? '点赞保存失败，请重试' : '书签保存失败，请重试'), icon: 'none' });
+        showAppToast({ title: error.message || (isLike ? '点赞保存失败，请重试' : '书签保存失败，请重试'), icon: 'none' });
       } else if (!this._unloaded && this._visible !== false && !users.getCachedUser() && this.data.user && this.data.user._id === account.id) {
         paintReactions(this, id, operation.original);
         this.applyUser(null);
-        wx.showToast({ title: error.message || '请重新登录', icon: 'none' });
+        showAppToast({ title: error.message || '请重新登录', icon: 'none' });
       }
     } finally { if (latest()) clicks.delete(id); }
   },
@@ -479,7 +488,7 @@ module.exports = {
         if (!current(this, account)) return;
         const saved = square.cachedOwnFeed('posts');
         if (saved && typeof this.showOwnPosts === 'function') this.showOwnPosts(saved);
-        wx.showToast({ title: pinnedId === id ? '已取消置顶' : '已置顶', icon: 'none' });
+        showAppToast({ title: pinnedId === id ? '已取消置顶' : '已置顶', icon: 'none' });
         return;
       }
       if (choice === 'delete' && own) {
@@ -510,15 +519,15 @@ module.exports = {
         if (!current(this, account) || !reason) return;
         const confirm = await showGlassModal(this, { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
         if (!confirm.confirm || !current(this, account)) return;
-        wx.showToast({ title: '举报已提交', icon: 'none' });
+        showAppToast({ title: '举报已提交', icon: 'none' });
         square.reportPost(id, reason.key).then(result => {
-          if (current(this, account) && result?.alreadyReported) wx.showToast({ title: '你已举报过这条动态', icon: 'none' });
+          if (current(this, account) && result?.alreadyReported) showAppToast({ title: '你已举报过这条动态', icon: 'none' });
         }).catch(error => {
-          if (current(this, account)) wx.showToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
+          if (current(this, account)) showAppToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
         });
       }
     } catch (error) {
-      if (current(this, account) && !/cancel/.test(error.errMsg || '')) wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+      if (current(this, account) && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
       if (current(this, account) && ['PIN_EXISTS', 'PIN_CHANGED'].includes(error.code) && typeof this.loadOwnPosts === 'function') await this.loadOwnPosts(true);
     } finally { this._postMenuBusy = false; }
   },

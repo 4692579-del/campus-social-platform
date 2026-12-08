@@ -17,14 +17,16 @@
 .history-cover-image { display: block; width: 100%; height: 100%; }
 .history-cover.is-text { display: flex; align-items: center; background: #eaf1ff; }
 .history-column:nth-child(2) .history-cover.is-text { background: #e9f4f7; }
-.history-text-cover { padding: 24rpx; color: #25395c; font-size: 33rpx; font-weight: 650; line-height: 1.37; }
+.history-text-cover { padding: 18rpx 24rpx; color: #171b20; font-size: 28rpx; line-height: 44rpx; }
 .history-text-cover text, .history-card-title { display: -webkit-box; overflow: hidden; word-break: break-word; -webkit-box-orient: vertical; }
 .history-text-cover text { -webkit-line-clamp: 4; }
 .history-video-badge { position: absolute; top: 12rpx; right: 12rpx; display: flex; width: 44rpx; height: 44rpx; align-items: center; justify-content: center; border-radius: 50%; background: rgba(23,27,32,.58); }
 .history-video-icon { margin-left: 4rpx; border-top: 8rpx solid transparent; border-bottom: 8rpx solid transparent; border-left: 12rpx solid #fff; }
-.history-card-body { padding: 16rpx 15rpx; }
-.history-card-title { margin-bottom: 15rpx; font-size: 27rpx; font-weight: 600; line-height: 1.38; -webkit-line-clamp: 2; }
-.history-card-meta { display: flex; min-width: 0; align-items: center; gap: 8rpx; color: #646d79; font-size: 22rpx; white-space: nowrap; }
+.history-card-body { padding: 12rpx 15rpx; }
+.history-card-title { margin-bottom: 8rpx; color: #171b20; font-size: 28rpx; line-height: 44rpx; -webkit-line-clamp: 2; }
+.history-card-meta { display: flex; min-width: 0; align-items: center; gap: 8rpx; color: #536271; font-size: 22rpx; line-height: 32rpx; white-space: nowrap; }
 .history-card-avatar { width: 32rpx; height: 32rpx; flex: 0 0 auto; border-radius: 50%; }
-.history-card-author { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.history-card-identity { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 8rpx; }
+.history-card-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #171b20; font-weight: 700; }
+.history-card-handle { flex-shrink: 0; color: #7b8490; }
 .history-card-heart { width: 26rpx; height: 26rpx; flex: 0 0 auto; }

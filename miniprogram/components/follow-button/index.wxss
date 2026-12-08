@@ -1,0 +1,107 @@
+@import "../../styles/compact-follow-button.wxss";
+
+:host {
+  position: relative;
+  z-index: 1;
+  display: block;
+  flex: 0 0 auto;
+}
+
+button.follow-button {
+  position: relative;
+  overflow: hidden;
+  font-family: sans-serif;
+  --follow-slide-ease: cubic-bezier(.35, .05, .35, 1);
+  transition: transform 140ms ease-out;
+}
+
+button.follow-button.is-pressed { transform: scale(.93); }
+
+.follow-label,
+.follow-sand,
+.follow-check {
+  pointer-events: none;
+}
+
+.follow-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.is-idle .label-original,
+.is-prepare .label-original,
+.is-idle.is-followed .label-followed { opacity: 1; }
+.is-idle.is-followed .label-original { opacity: 0; }
+
+.follow-sand {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.is-sand .follow-sand { opacity: 1; }
+.is-check .follow-sand { animation: follow-grains-out 95ms ease-out both; }
+
+.follow-check {
+  display: block;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36rpx;
+  height: 36rpx;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+.is-check .follow-check { animation: follow-check-in 95ms ease-out both; }
+.is-slide .follow-check { animation: follow-check-out var(--follow-slide-duration) var(--follow-slide-ease) both; }
+.is-slide .label-followed { animation: follow-label-in var(--follow-slide-duration) var(--follow-slide-ease) both; }
+.is-reverse .label-followed { animation: follow-label-out var(--follow-slide-duration) var(--follow-slide-ease) both; }
+.is-reverse .label-original { animation: follow-label-return var(--follow-slide-duration) var(--follow-slide-ease) both; }
+
+@keyframes follow-grains-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes follow-check-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes follow-check-out {
+  from { opacity: 1; transform: translate(-50%, -50%); }
+  to { opacity: .8; transform: translate(-50%, 100%); }
+}
+
+@keyframes follow-label-in {
+  from { opacity: 1; transform: translateY(-100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes follow-label-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: translateY(-100%); }
+}
+
+@keyframes follow-label-return {
+  from { opacity: 1; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.follow-button { transition: none; }
+  .follow-sand,
+  .follow-check { display: none; }
+  .follow-button .label-original { animation: none; opacity: 1; }
+  .follow-button .label-followed { animation: none; opacity: 0; }
+  .follow-button.is-followed .label-original { opacity: 0; }
+  .follow-button.is-followed .label-followed { opacity: 1; }
+}

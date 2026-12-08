@@ -1,0 +1,30 @@
+<navigation-header theme="settings" title="账号恢复审核" bind:back="back"/>
+<view class="settings-layout security-screen">
+  <text class="security-note security-intro">通过前，请核对申请编号及既有可信记录。当前微信身份、新邮箱和本次提交的资料不能单独证明原账号归属。无法核实归属时请驳回。</text>
+  <view wx:if="{{loading}}" class="security-note cui-loading-inline"><loading-spinner tone="muted" size="{{24}}" /><text>正在读取申请</text></view>
+  <text wx:elif="{{!items.length && !error}}" class="security-note">当前没有待处理申请。</text>
+  <view class="settings-group security-case" wx:for="{{items}}" wx:key="caseId">
+    <text class="security-case-status">萃 ID {{item.accountId || '—'}}</text>
+    <text class="security-note" user-select="{{true}}">申请编号 {{item.caseId}}</text>
+    <text class="security-note">{{item.maskedNewEmail}} · {{item.schoolVerified ? '学校认证已通过' : '无已通过的学校认证'}}</text>
+    <view class="security-case-actions" wx:if="{{!choice}}">
+      <button class="security-link" data-target-id="{{item.targetId}}" data-decision="approve" bindtap="choose">通过申请</button>
+      <button class="security-link" data-target-id="{{item.targetId}}" data-decision="reject" bindtap="choose">驳回申请</button>
+    </view>
+  </view>
+  <button wx:if="{{nextOffset !== null && !choice}}" class="security-link" bindtap="loadMore" disabled="{{loading}}">加载更多</button>
+  <block wx:if="{{choice}}">
+    <text class="security-note security-intro" user-select="{{true}}">{{choice.decision === 'approve' ? '通过申请' : '驳回申请'}} {{choice.caseId}}</text>
+    <view wx:if="{{choice.decision === 'approve'}}" class="settings-group security-email-row">
+      <picker range="{{methods}}" range-key="label" value="{{methodIndex < 0 ? 0 : methodIndex}}" bindchange="pickMethod" disabled="{{busy}}">
+        <view class="security-email-label">{{methodIndex < 0 ? '选择已执行的身份核验方式' : methods[methodIndex].label}}</view>
+      </picker>
+      <input class="security-email-input" placeholder="内部工单编号" aria-label="内部工单编号" maxlength="40" value="{{evidenceRef}}" bindinput="editEvidence" disabled="{{busy}}"/>
+    </view>
+    <security-verification flows="{{flows}}" context="{{choice}}" busy="{{busy}}" bind:verify="verify" submit-label="确认审核结果"/>
+    <button class="security-link" bindtap="cancel" disabled="{{busy}}">取消审核</button>
+  </block>
+  <text wx:if="{{error}}" class="security-error" aria-role="alert">{{error}}</text>
+  <button wx:if="{{error && !choice}}" class="security-link" bindtap="load">重新读取</button>
+</view>
+<glass-toast />

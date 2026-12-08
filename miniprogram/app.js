@@ -1,4 +1,5 @@
-// app.js
+const users = require('./services/user');
+
 App({
   onLaunch: function () {
     this.globalData = {
@@ -16,5 +17,16 @@ App({
         traceUser: true,
       });
     }
+    users.startSessionValidation().catch(() => {});
+  },
+  onShow() {
+    if (!wx.cloud) return;
+    users.restore({ force: true }).catch(error => {
+      if (!['SECURITY_REAUTH_REQUIRED', 'ACCOUNT_DISABLED', 'INVALID_ROLE'].includes(error.code)) return;
+      const top = getCurrentPages().slice(-1)[0];
+      if (top && top.route !== 'pages/home/index' && !top.route.startsWith('pages/login/')) {
+        wx.reLaunch({ url: '/pages/home/index' });
+      }
+    });
   },
 });

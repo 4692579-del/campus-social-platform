@@ -3,7 +3,7 @@ function dateOf(raw) {
   const value = raw && typeof raw === 'object' && '$date' in raw ? raw.$date : raw;
   return value ? new Date(value) : null;
 }
-function postView(post) {
+function postView(post, { detail = false } = {}) {
   const edited = Boolean(post.editedAt);
   const date = dateOf(edited ? post.editedAt : post.createdAt), valid = date && !Number.isNaN(date.getTime());
   const elapsed = valid ? Math.max(0, Date.now() - date.getTime()) : 0;
@@ -11,10 +11,12 @@ function postView(post) {
   const pad = n => String(n).padStart(2, '0');
   const relative = !valid ? '' : elapsed < 60000 ? '刚刚' : elapsed < 3600000 ? `${Math.floor(elapsed / 60000)}分钟` :
     elapsed < 86400000 ? `${Math.floor(elapsed / 3600000)}小时` : `${local.getUTCMonth() + 1}月${local.getUTCDate()}日`;
-  const exact = valid ? `${local.getUTCFullYear()}年${local.getUTCMonth() + 1}月${local.getUTCDate()}日 ${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}` : '';
+  const clock = valid ? `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}` : '';
+  const exact = valid ? `${local.getUTCFullYear()}年${local.getUTCMonth() + 1}月${local.getUTCDate()}日 ${clock}` : '';
   return { ...post, declarationText: declarationText(post.declaration),
     timeText: !valid ? '' : edited ? `编辑于${relative}` : relative,
-    exactTime: !valid ? '' : edited ? `编辑于${exact}` : exact };
+    exactTime: !valid ? '' : edited ? `编辑于${exact}` : exact,
+    ...(detail ? { detailTime: valid ? `${edited ? '编辑于 ' : ''}${clock} · ${local.getUTCFullYear()}/${local.getUTCMonth() + 1}/${local.getUTCDate()}` : '' } : {}) };
 }
 function token() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`; }
 function postPreview(post) {

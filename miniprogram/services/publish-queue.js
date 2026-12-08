@@ -178,7 +178,7 @@ async function runPostJob(job) {
   const mixed = hasMedia && images.some(item => item.type === 'mp4');
   const capRef = { value: hasMedia ? 68 : 88 };
   const startedAt = Date.now();
-  const publishLabel = editingId ? '正在保存修改…' : repostPostId ? '正在转发动态…' : '正在发布动态…';
+  const publishLabel = editingId ? '正在保存修改' : repostPostId ? '正在转发动态' : '正在发布动态';
   const failureLabel = editingId ? '修改未确认，请重试' : repostPostId ? '转发未确认，请重试' : '发布未确认，请重试';
 
   clearTimers();
@@ -186,7 +186,7 @@ async function runPostJob(job) {
     visible: true,
     closing: false,
     status: 'running',
-    label: hasMedia && !editingId ? '正在上传素材…' : publishLabel,
+    label: hasMedia && !editingId ? '正在上传素材' : publishLabel,
     percent: 10,
     error: '',
     canRetry: false,
@@ -259,7 +259,7 @@ async function runProfileJob(job) {
     visible: true,
     closing: false,
     status: 'running',
-    label: '正在保存资料…',
+    label: '正在保存资料',
     percent: 14,
     error: '',
     canRetry: false,

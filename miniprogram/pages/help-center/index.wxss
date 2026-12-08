@@ -229,11 +229,12 @@
 .hc-page .hc-dock-send.is-active { background: linear-gradient(145deg, #4b7aff 0%, #3462ee 100%); }
 .hc-page .hc-dock-send-pressed { transform: scale(0.92); opacity: 0.9; }
 .hc-dock-send image { display: block; width: 30rpx; height: 30rpx; }
-.hc-page .hc-sheet-body { padding-top: 36rpx; padding-right: 34rpx; padding-left: 34rpx; overscroll-behavior-y: contain; }
-.hc-sheet-head { display: flex; align-items: center; gap: 20rpx; }
-.hc-sheet-close { flex: 0 0 56rpx; height: 56rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f2f4f8; }
+.hc-page .hc-sheet-body { padding-top: 16rpx; padding-right: 34rpx; padding-left: 34rpx; overscroll-behavior-y: contain; }
+.hc-sheet-grip { margin: 0 auto 12rpx; }
+.hc-sheet-head { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56rpx; padding: 0 68rpx; }
+.hc-sheet-close { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 56rpx; height: 56rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f2f4f8; }
 .hc-sheet-close image { display: block; width: 24rpx; height: 24rpx; opacity: 0.7; }
-.hc-sheet-title { flex: 1; min-width: 0; color: #141920; font-size: 36rpx; font-weight: 700; line-height: 1.3; }
+.hc-sheet-title { min-width: 0; color: #141920; font-size: 36rpx; font-weight: 700; line-height: 1.3; text-align: center; }
 .hc-sheet-summary { display: block; margin-top: 10rpx; color: #6b7685; font-size: 25rpx; line-height: 1.6; }
 .hc-sheet-steps { display: grid; grid-template-rows: 1fr 1fr auto; margin-top: 30rpx; }
 .hc-sheet-step { position: relative; display: flex; align-items: flex-start; gap: 20rpx; }

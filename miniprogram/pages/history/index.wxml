@@ -9,13 +9,13 @@
     <text>{{status.error}}</text>
     <button class="history-button" bindtap="retry">重试</button>
   </view>
-  <view wx:elif="{{(status.loading || searching) && empty}}" class="history-state">{{query ? '正在搜索…' : '正在加载…'}}</view>
+  <view wx:elif="{{(status.loading || searching) && empty}}" class="history-state cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>{{query ? '正在搜索' : '正在加载'}}</text></view>
   <view wx:elif="{{status.ready && empty && !status.more}}" class="history-state">{{query ? '没有匹配的记录' : message}}</view>
-  <button wx:elif="{{status.more}}" class="history-button history-more" data-kind="{{kind}}" bindtap="loadMore" disabled="{{status.loading || searching}}">{{status.loading || searching ? '正在加载…' : '加载更多'}}</button>
+  <button wx:elif="{{status.more}}" class="history-button history-more cui-loading-center" data-kind="{{kind}}" bindtap="loadMore" disabled="{{status.loading || searching}}"><loading-spinner wx:if="{{status.loading || searching}}" tone="muted" size="{{24}}" /><text>{{status.loading || searching ? '正在加载' : '加载更多'}}</text></button>
 </template>
 
 <template name="history-reaction-posts">
-  <square-post wx:for="{{items}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion compact-actions seven-line-preview
+  <square-post wx:for="{{items}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion seven-line-preview
     bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
   <template is="history-status" data="{{status, empty:!items.length, kind, message, query, searching}}" />
 </template>
@@ -162,7 +162,7 @@
             <text>{{folderError}}</text>
             <button class="history-button" bindtap="retryFolders">重试</button>
           </view>
-          <view wx:elif="{{folderLoading && !bookmarkFolders.length}}" class="history-state">正在加载收藏夹…</view>
+          <view wx:elif="{{folderLoading && !bookmarkFolders.length}}" class="history-state cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>正在加载收藏夹</text></view>
           <view wx:else class="bookmark-folder-list-wrap">
             <view class="bookmark-folder-toolbar">
               <view
@@ -299,3 +299,4 @@
 <template is="post-popover" data="{{menu:postPopover, closing:postPopover.closing, label:postPopover.label, options:postPopover.options, kind:postPopover.kind || 'post', selectedKey:postPopover.selectedKey || ''}}" />
 <template is="quote-options" data="{{quoteOptions: quoteOptions}}" />
 <publish-progress-bar />
+<glass-toast />

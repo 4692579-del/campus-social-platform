@@ -7,13 +7,14 @@ const { loadPostActions, applyPageData, postMenuAnchor } = require('./helpers/po
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const video = fileID => ({ fileID, type: 'video', width: 320, height: 180 });
 
-function fixture(resolve = async file => 'https://example.test/' + file) {
+function fixture(resolve = async file => 'https://example.test/' + file, previewMedia) {
   let definition;
   const requests = [], paused = [], playback = [];
   vm.runInNewContext(fs.readFileSync('miniprogram/components/square-post/index.js', 'utf8'), {
     Component: value => { definition = value; },
     require: name => name.endsWith('/post-images') ? {
       resolveVideoPlayback(file) { requests.push(file); return resolve(file); },
+      previewMedia,
     } : require('../miniprogram/utils/' + name.split('/').pop()),
     wx: { createVideoContext: (id, component) => ({
       pause() { paused.push({ id, component }); },
@@ -47,7 +48,7 @@ function fixture(resolve = async file => 'https://example.test/' + file) {
     c.syncMedia({ media });
     definition.lifetimes.ready.call(c);
     return {
-      c, observers, see: ratio => observers.at(-1).emit({ intersectionRatio: ratio }),
+      c, observers, see: (ratio, rects) => observers.at(-1).emit({ intersectionRatio: ratio, ...rects }),
       hide: () => definition.pageLifetimes.hide.call(c),
       show: () => definition.pageLifetimes.show.call(c),
       detach: () => definition.lifetimes.detached.call(c),
@@ -74,7 +75,7 @@ test('首页视频在视野内单条循环，滑出暂停，返回后从本轮�
   a.c.feedVideoTime(a.event({ currentTime: 1 }));
   assert.equal(a.c.data.feedVideo.file, 'a');
   assert.equal(b.c.data.feedVideo, null);
-  a.see(.2);
+  a.see(.2, { boundingClientRect: { height: 200 }, intersectionRect: { height: 40 } });
   await flush();
   assert.equal(f.paused[0].component, a.c);
   assert.equal(b.c.data.feedVideo.file, 'b');
@@ -117,11 +118,17 @@ test('首页动态菜单和各底部面板开合时保留播放器、进度和�
   assert.equal(player.ready, true);
 
   let time = 3;
-  const overlays = [{ postPopover }, { postPopover: { ...postPopover, closing: true } },
+  const overlays = [{ menuOpen: true }, { authorMenu: { id: post._id } },
+    { postPopover }, { postPopover: { ...postPopover, closing: true } },
     { quoteOptions: { postId: 'a' } }, { commentPostId: 'a' }, { composerOpen: true }];
   for (const overlay of overlays) {
     for (const next of [{ ...state, ...overlay }, state]) {
       card.enable(playback.runInNewContext(next));
+      if (next.menuOpen) {
+        card.see(.26, { boundingClientRect: { height: 200 }, intersectionRect: { height: 160 } });
+      } else {
+        card.see(.8);
+      }
       await flush();
       assert.equal(scrolling.runInNewContext(next), next === state);
       assert.equal(card.c.data.feedVideo, player);
@@ -132,11 +139,37 @@ test('首页动态菜单和各底部面板开合时保留播放器、进度和�
   assert.deepEqual(f.requests, ['a']);
   assert.deepEqual(f.paused, []);
   assert.equal(card.observers.length, 1);
-  assert.equal(playback.runInNewContext({ ...state, menuOpen: true }), false);
+  assert.equal(playback.runInNewContext({ ...state, menuOpen: true, loginSheetOpen: true }), false);
   assert.equal(playback.runInNewContext({ ...state, activeTab: 'following' }), false);
   card.enable(playback.runInNewContext({ ...state, homeActive: false }));
   assert.equal(card.c.data.feedVideo, null);
   assert.equal(f.paused.length, 1);
+});
+
+test('首页关注流在取关确认打开、取消和关闭时继续原位播放', async () => {
+  const markup = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
+  const playback = new vm.Script(markup.match(/\bvideoEnabled:\s*([^}]+)\s*}}/)[1]);
+  const state = { homeActive: true, activeTab: 'following', tab: { key: 'following' }, postPopover: null,
+    unfollowTarget: null, unfollowClosing: false, storyViewerMode: '', loginSheetOpen: false, authChecking: false };
+  const f = fixture();
+  const card = f.card([video('a')], playback.runInNewContext(state));
+  card.see(.8);
+  await flush();
+  card.c.feedVideoTime(card.event({ currentTime: 3, duration: 30 }));
+  const player = card.c.data.feedVideo;
+  const unfollowTarget = { accountId: '87654321' };
+
+  let time = 3;
+  for (const overlay of [{ unfollowTarget }, { unfollowTarget, unfollowClosing: true }, {}]) {
+    card.enable(playback.runInNewContext({ ...state, ...overlay }));
+    assert.equal(card.c.data.feedVideo, player);
+    card.c.feedVideoTime(card.event({ currentTime: ++time, duration: 30 }));
+    assert.equal(card.c._feedVideoHistory.get('a'), time);
+  }
+  assert.deepEqual(f.requests, ['a']);
+  assert.deepEqual(f.paused, []);
+  assert.deepEqual(f.playback, []);
+  assert.equal(card.observers.length, 1);
 });
 
 test('详情和个人主页的动态菜单开合保留播放器，其他菜单仍按原规则停播', async () => {
@@ -219,6 +252,25 @@ test('当前视频加载失败时恢复封面并允许下一条播放', async ()
   assert.equal(b.c.data.feedVideo, null);
   assert.equal(c.c.data.feedVideo.file, 'c');
   assert.deepEqual(f.requests, ['a', 'b', 'c']);
+});
+
+test('旧视频首次解码同步真实比例，停止后的元数据不会再修改画框', async () => {
+  const f = fixture();
+  const a = f.card([{ fileID: 'legacy-video-metadata', type: 'video' }]);
+  a.see(.8);
+  await flush();
+  const files = a.c.data.imageFiles, token = a.c.data.feedVideo.token;
+  assert.equal(a.c.data.feedVideo.surfaceStyle, '');
+  a.c.feedVideoMetadata(a.event({ width: 1920, height: 1080 }, token - 1));
+  assert.equal(a.c.data.galleryHeight, 451.5);
+  a.c.feedVideoMetadata(a.event({ width: 1920, height: 1080 }));
+  assert.equal(a.c.data.galleryHeight, 338.63);
+  assert.equal(a.c.data.feedVideo.surfaceStyle, 'width:100%;height:100%;');
+  assert.equal(a.c.data.imageFiles, files);
+  a.hide();
+  a.c.feedVideoMetadata(a.event({ width: 1080, height: 1920 }, token));
+  assert.equal(a.c.data.galleryHeight, 338.63);
+  assert.equal(a.c.data.feedVideo, null);
 });
 
 test('首页未播放时只显示封面，循环由结束事件处理，播放器隐藏播放控件', () => {
@@ -342,6 +394,41 @@ test('首页视频解析地址时开始显示加载动画，等待实际播放�
   assert.equal(c.data.feedVideo.ready, false);
   c.feedVideoTime(event({ currentTime: .6 }));
   assert.equal(c.data.feedVideo.ready, true);
+});
+
+test('点开视频预览等待火箭移除，预览后的首次续播不闪出火箭', async () => {
+  let previewCount = 0;
+  const f = fixture(undefined, async () => { previewCount++; });
+  const { c, see, event } = f.card([video('a')]);
+  see(.8);
+  await flush();
+  c.feedVideoTime(event({ currentTime: 4, duration: 30 }));
+  const markup = fs.readFileSync('miniprogram/components/square-post/index.wxml', 'utf8');
+  const condition = markup.match(/wx:if="{{([^}]+)}}"\s+class="video-loading/)[1];
+  const showRocket = () => vm.runInNewContext(condition, { ...c.data, item: { fileID: 'a' } });
+  assert.equal(showRocket(), true);
+
+  const callbacks = [];
+  const setData = c.setData.bind(c);
+  c.setData = (values, done) => {
+    setData(values);
+    if (done) callbacks.push(done);
+  };
+  const opening = c.previewImage({ currentTarget: { dataset: { index: 0 } } });
+  assert.equal(previewCount, 0);
+  assert.equal(showRocket(), false);
+  while (callbacks.length) callbacks.shift()();
+  await opening;
+  await flush();
+  assert.equal(previewCount, 1);
+  assert.equal(c.data.feedVideo.start, 4);
+  assert.equal(showRocket(), false);
+
+  c.setData = setData;
+  see(0);
+  see(.8);
+  await flush();
+  assert.equal(showRocket(), true);
 });
 
 test('首页视频续播忽略 seek 前回退和亚帧抖动，可见状态停止时先盖回封面不闪加载圈再卸载', async () => {

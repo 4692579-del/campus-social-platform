@@ -1,6 +1,8 @@
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/tab-reveal.wxss";
 @import "../../styles/history-card.wxss";
+@import "../../styles/video-loading.wxss";
+@import "../../styles/post-media-frame.wxss";
 .history-card-meta .history-card-continue { flex: 0 0 auto; margin: -8rpx -6rpx -8rpx 0; padding: 8rpx 6rpx; background: transparent; color: #4775fa; font-size: 22rpx; font-weight: 500; line-height: 32rpx; }
 page { height: 100%; overflow: hidden; background: #fff; }
 page .post-popover-layer { z-index: 310; }
@@ -104,7 +106,7 @@ page .post-popover-layer { z-index: 310; }
 .menu-item::after, .menu-logout::after { border: 0; }
 .profile-page { padding-bottom: calc(32rpx + env(safe-area-inset-bottom)); }
 .profile-album { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6rpx; padding: 16rpx; }
-.profile-album .profile-album-photo { display: block; width: 100%; height: calc((100vw - 44rpx) / 3); border-radius: 6rpx; background: #eef1f4; }
+.profile-album .profile-album-photo { display: block; width: 100%; height: calc((100vw - 44rpx) / 3); }
 .profile-page .album-more { width: auto; margin: 0; padding: 24rpx; border-radius: 0; background: transparent; color: #4775fa; font-size: 26rpx; }
 
 /* 关注即时响应，私信宽度在左侧操作组内过渡，分享圆钮保持固定位置。 */
@@ -122,15 +124,11 @@ page .post-popover-layer { z-index: 310; }
 @media (prefers-reduced-motion: reduce) { .visitor-message-slot, .profile-page .visitor-follow { transition:none; } }
 .profile-videos { padding: 14rpx 20rpx 0; }
 .profile-video-row { display: flex; align-items: stretch; gap: 24rpx; padding-bottom: 26rpx; }
-.profile-video-cover { position: relative; flex: 0 0 34%; height: 134rpx; box-sizing: border-box; overflow: hidden; border: 1rpx solid #dce1e7; border-radius: 22rpx; background: #e7ebef; }
+.profile-video-cover { position: relative; flex: 0 0 34%; height: 134rpx; box-sizing: border-box; background: #f0f2f4; }
 .profile-video-cover .post-play-badge { width: 48rpx; height: 48rpx; }
 .profile-video-cover .post-play-badge::after { margin-left: 4rpx; border-top-width: 8rpx; border-bottom-width: 8rpx; border-left-width: 12rpx; }
-.profile-video-player { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.profile-video-player.is-ready { opacity: 1; }
-.profile-video-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.profile-video-loading image { width: 40rpx; height: 40rpx; animation: profile-video-loading 1s linear infinite; }
-@keyframes profile-video-loading { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .profile-video-loading image { animation: none; } }
+.profile-video-surface { opacity: 0; }
+.profile-video-surface.is-ready { opacity: 1; }
 .profile-video-caption { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: space-between; padding: 5rpx 0 14rpx; }
 .profile-video-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; font-size: 29rpx; line-height: 1.45; font-weight: 650; color: #171b20; }
 .profile-video-time { margin-top: auto; padding-top: 6rpx; font-size: 24rpx; color: #687580; line-height: 1.35; }

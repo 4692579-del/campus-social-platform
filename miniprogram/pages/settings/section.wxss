@@ -1,1 +1,70 @@
 @import "./settings.wxss";
+
+.settings-security-error { margin: 24rpx 10rpx 0; color: #b42932; font-size: 25rpx; line-height: 1.6; background: transparent; }
+.settings-security-error::after { border: 0; }
+
+.settings-secondary .settings-section-label,
+.settings-section-description {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.settings-secondary .settings-section-label {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 21px;
+}
+
+.settings-section-description {
+  display: block;
+  margin: 14rpx 34rpx 0 30rpx;
+  color: #6e6e73;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.story-visibility-sheet .quote-options-body { padding-top: 36rpx; }
+
+.wechat-binding-sheet .quote-options-body {
+  padding-top: 36rpx;
+}
+
+.wechat-binding-message {
+  display: block;
+  margin: 0 0 32rpx;
+  color: #5e6066;
+  font-size: 27rpx;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.wechat-binding-sheet .wechat-binding-confirm {
+  width: 100%;
+  height: 84rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: 999rpx;
+  background: #4775fa;
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 84rpx;
+}
+
+.wechat-binding-confirm::after { border: 0; }
+
+.wechat-binding-confirm.wechat-binding-confirm-pressed { background: #3d67e1; }
+
+.settings-secondary .settings-group {
+  overflow: visible;
+}
+
+.settings-secondary .settings-group > .settings-entry:first-child {
+  border-top-left-radius: 46rpx;
+  border-top-right-radius: 46rpx;
+}
+
+.settings-secondary .settings-group > .settings-entry:last-child {
+  border-bottom-left-radius: 46rpx;
+  border-bottom-right-radius: 46rpx;
+}

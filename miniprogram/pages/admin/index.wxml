@@ -1,6 +1,6 @@
 <navigation-header title="管理工作台" bind:back="backToProfile" />
 <view class="cs-page admin-page">
-  <view class="cs-card" wx:if="{{loading}}"><view class="cs-muted">正在确认管理权限…</view></view>
+  <view class="cs-card" wx:if="{{loading}}"><view class="cs-muted cui-loading-inline"><loading-spinner tone="muted" size="{{24}}" /><text>正在确认管理权限</text></view></view>
   <view wx:elif="{{error}}">
     <view class="cs-error">{{error}}</view>
     <button class="cs-primary" bindtap="loadDashboard">重新验证</button>
@@ -23,8 +23,14 @@
       <button class="cs-primary review-entry" bindtap="openCertifications">进入学校认证审核</button>
     </view>
     <view class="cs-card">
+      <view class="cs-title">账号恢复审核</view>
+      <view class="cs-muted permission-note">核对已提交的邮箱恢复申请。处理申请需要管理员启用邮箱两步验证。</view>
+      <button class="cs-primary review-entry" bindtap="openRecoveries">进入账号恢复审核</button>
+    </view>
+    <view class="cs-card">
       <view class="module-heading"><view class="cs-title">内容与用户管理</view><text class="cs-tag">后续开放</text></view>
       <view class="cs-muted">内容审核、举报申诉与用户管理将在对应业务阶段逐步接入。</view>
     </view>
   </block>
 </view>
+<glass-toast />

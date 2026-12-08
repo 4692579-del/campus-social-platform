@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const schools = require('./schools');
@@ -275,7 +281,7 @@ Page({
       const result = await userService.submitCertification({ schoolName, realName, studentNumber,
         proofBase64: this._proofBase64, requestId: this._submission.requestId });
       this.showCertification(result);
-      if (!this._unloaded) wx.showToast({ title: '申请已提交' });
+      if (!this._unloaded) showAppToast({ title: '申请已提交' });
     } catch (failure) {
       if (this._unloaded) return;
       // 网络超时不能证明提交失败：再查询一次，避免用户反复提交同一份材料。
@@ -318,7 +324,7 @@ Page({
       if (this._unloaded) return;
       this.showCertification(result);
       this.clearWithdrawalDraft();
-      wx.showToast({ title: pending ? '申请已取消' : '认证已撤回' });
+      showAppToast({ title: pending ? '申请已取消' : '认证已撤回' });
     } catch (failure) {
       if (this._unloaded) return;
       if (['FORBIDDEN', 'ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE'].includes(failure.code)) {
@@ -335,7 +341,7 @@ Page({
         this.showCertification(latest);
         if (!latest.application && latest.user.certificationStatus === 'unverified') {
           this.clearWithdrawalDraft();
-          wx.showToast({ title: pending ? '申请已取消' : '认证已撤回' });
+          showAppToast({ title: pending ? '申请已取消' : '认证已撤回' });
         } else {
           this.setData({ error: failure.message || '操作未完成，已刷新认证状态，请核对后重试' });
         }
@@ -368,7 +374,7 @@ Page({
     const fallbackUrl = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
     const fallback = () => openTab({ url: fallbackUrl, fail: () => {
       this._returning = false;
-      if (!this._unloaded) wx.showToast({ title: '返回失败，请重试', icon: 'none' });
+      if (!this._unloaded) showAppToast({ title: '返回失败，请重试', icon: 'none' });
     } });
     const navigate = () => {
       if (this._unloaded) return;

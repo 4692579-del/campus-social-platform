@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const stories = require('../../services/stories');
 const users = require('../../services/user');
 const { showGlassModal } = require('../../utils/glass-dialog');
@@ -23,6 +29,7 @@ function flattenSlides(groups) {
         imageFileID: item.imageFileID,
         videoFileID: item.videoFileID || '',
         caption: item.caption || '',
+        expiresAt: item.expiresAt,
       });
     }
   }
@@ -111,6 +118,21 @@ Component({
     },
   },
   observers: {
+    groups(list) {
+      const { mode, closing, currentItem, slides } = this.data;
+      if (mode !== 'view' || closing || !currentItem || !this.isCurrentStorySession()) return;
+      const now = Date.now();
+      if (!(currentItem.expiresAt <= now) && !slides.some(slide => slide.expiresAt <= now)) return;
+      const updated = flattenSlides(list);
+      const slideIndex = updated.findIndex(slide => slide._id === currentItem._id);
+      if (slideIndex < 0 || currentItem.expiresAt <= now) {
+        this.stopTimer();
+        this.triggerEvent('close');
+        return;
+      }
+      const { groupIndex, itemIndex } = updated[slideIndex];
+      this.setData({ slides: updated, slideIndex, slideAnimate: false, groupIndex, itemIndex, currentGroup: list[groupIndex] });
+    },
     'paused, viewersOpen, closing': function (paused, viewersOpen, closing) {
       if (!this.data.videoURL || this.data.mode !== 'view') return;
       const ctx = wx.createVideoContext('story-player', this);
@@ -206,7 +228,7 @@ Component({
       }
       const group = list[target.groupIndex];
       const item = group && group.items && group.items[target.itemIndex];
-      if (!group || !item) {
+      if (!group || !item || item.expiresAt <= Date.now()) {
         this.close();
         return;
       }
@@ -230,7 +252,7 @@ Component({
       if (item.videoFileID) {
         require('../../services/post-images').resolveVideoPlayback(item.videoFileID).then(url => {
           if (this.data.mode === 'view' && !this.data.closing && this.data.currentItem?._id === item._id) this.setData({ videoURL: url });
-        }).catch(() => { if (this.data.currentItem?._id === item._id) wx.showToast({ title: '视频暂时无法播放', icon: 'none' }); });
+        }).catch(() => { if (this.data.currentItem?._id === item._id) showAppToast({ title: '视频暂时无法播放', icon: 'none' }); });
       } else this.startTimer();
     },
     startTimer() {
@@ -274,7 +296,7 @@ Component({
     onVideoEnded(event) {
       if (!this.data.closing && !this.data.paused && event.currentTarget.dataset.id === this.data.currentItem?._id) this.nextStory();
     },
-    onVideoError() { wx.showToast({ title: '时刻视频暂时无法播放', icon: 'none' }); },
+    onVideoError() { showAppToast({ title: '时刻视频暂时无法播放', icon: 'none' }); },
     onSlideImageLoad(event) {
       const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
       if (!id || (this.data.loadedMap && this.data.loadedMap[id])) return;
@@ -471,7 +493,7 @@ Component({
         this.triggerEvent('deleted', { storyId });
       });
       stories.remove(storyId).catch(err => {
-        wx.showToast({ title: err?.message || '删除失败，请重试', icon: 'none' });
+        showAppToast({ title: err?.message || '删除失败，请重试', icon: 'none' });
         this.triggerEvent('refresh');
       });
     },
@@ -509,7 +531,7 @@ Component({
         this.flyIntoAvatarAndClose();
       } catch (err) {
         this.setData({ publishing: false });
-        wx.showToast({ title: err?.message || '发布失败，请重试', icon: 'none' });
+        showAppToast({ title: err?.message || '发布失败，请重试', icon: 'none' });
       }
     },
     flyIntoAvatarAndClose() {

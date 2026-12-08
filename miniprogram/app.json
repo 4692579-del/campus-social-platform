@@ -16,13 +16,22 @@
     "pages/xiaocui-about/index",
     "pages/settings/index",
     "pages/settings/section",
+    "pages/settings/blocked-users",
+    "pages/developer-tools/index",
+    "pages/account-security/verify",
     "pages/edit-profile/index",
     "pages/certification/index",
     "pages/admin/index",
     "pages/admin-certifications/index",
-    "pages/admin-certification-detail/index"
+    "pages/admin-certification-detail/index",
+    "pages/admin-security-recovery/index"
   ],
   "subpackages": [
+    {
+      "root": "pages/onboarding",
+      "name": "onboarding",
+      "pages": ["index"]
+    },
     {
       "root": "pages/login",
       "name": "login",
@@ -61,7 +70,8 @@
     "navigation-header": "/components/navigation-header/index",
     "glass-dialog": "/components/glass-dialog/index",
     "publish-progress-bar": "/components/publish-progress-bar/index",
-    "cached-photo": "/components/cached-photo/index"
+    "cached-photo": "/components/cached-photo/index",
+    "loading-spinner": "/components/loading-spinner/index"
   },
   "sitemapLocation": "sitemap.json",
   "style": "v2",

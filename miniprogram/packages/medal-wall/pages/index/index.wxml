@@ -45,7 +45,7 @@
             <text class="medal-name">{{item.name}}</text>
           </view>
         </view>
-        <view wx:else class="medal-section-empty">{{loading ? '正在读取勋章…' : '暂未获得勋章'}}</view>
+        <view wx:else class="medal-section-empty {{loading ? 'cui-loading-center' : ''}}"><loading-spinner wx:if="{{loading}}" tone="muted" size="{{24}}" /><text>{{loading ? '正在读取勋章' : '暂未获得勋章'}}</text></view>
       </view>
 
       <view wx:if="{{lockedMedals.length}}" class="medal-section">
@@ -116,3 +116,4 @@
     </view>
   </view>
 </view>
+<glass-toast />

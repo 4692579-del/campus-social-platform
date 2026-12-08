@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { postView } = require('../../utils/post-view');
 const { imageLayout, rememberSize, patchImageLayout } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
@@ -68,12 +74,12 @@ Component({
       if (this.data.removable || this._dead || this._hidden || this._opening) return;
       const id = event.currentTarget.dataset.id, row = this.data.frames.find(item => item._id === id);
       if (!row || row.loading) return;
-      if (row.failed) { wx.showToast({ title: '原动态暂时无法读取，请稍后重试', icon: 'none' }); return; }
-      if (row.unavailable) { wx.showToast({ title: '原动态已删除或不可见', icon: 'none' }); return; }
+      if (row.failed) { showAppToast({ title: '原动态暂时无法读取，请稍后重试', icon: 'none' }); return; }
+      if (row.unavailable) { showAppToast({ title: '原动态已删除或不可见', icon: 'none' }); return; }
       this._opening = true;
       wx.navigateTo({ url: `/pages/square-detail/index?id=${id}`, fail: () => {
         this._opening = false;
-        if (!this._dead && !this._hidden) wx.showToast({ title: '原动态打开失败，请重试', icon: 'none' });
+        if (!this._dead && !this._hidden) showAppToast({ title: '原动态打开失败，请重试', icon: 'none' });
       } });
     },
     photoLoaded(event) {

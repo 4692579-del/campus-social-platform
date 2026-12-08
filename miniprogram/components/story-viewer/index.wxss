@@ -1,4 +1,5 @@
 @import "../../styles/loading-shimmer.wxss";
+@import "../../styles/bottom-sheet-handle.wxss";
 @import "../../custom-tab-bar/nav-glass.wxss";
 
 .sv-layer {
@@ -311,6 +312,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 8rpx;
   height: 68rpx;
   padding: 0 28rpx;
   border-radius: 999rpx;
@@ -393,6 +395,7 @@
   to { transform: translateY(0); }
 }
 .sv-viewers-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -419,6 +422,12 @@
   text-align: center;
   color: #8c95a3;
   font-size: 26rpx;
+}
+.sv-viewers-empty.is-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
 }
 .sv-viewer-row {
   display: flex;

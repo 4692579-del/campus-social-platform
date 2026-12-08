@@ -34,7 +34,7 @@ test('转发提交立即显示顶部进度，失败重试沿用请求标识且�
   queue.onPublished(detail => published.push(detail));
   const payload = { userId: 'alice', sessionVersion: 1, requestId: 'repost-job-00000001', content: '', repostPostId: postId };
   assert.ok(queue.enqueuePostPublish(payload));
-  assert.equal(queue.snapshot().label, '正在转发动态…');
+  assert.equal(queue.snapshot().label, '正在转发动态');
   assert.equal(queue.snapshot().status, 'running');
   assert.deepEqual(calls.map(args => [args[1], args[6]]), [[payload.requestId, postId]]);
   assert.equal(queue.enqueuePostPublish(payload), '');

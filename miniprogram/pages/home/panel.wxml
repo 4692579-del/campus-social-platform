@@ -28,7 +28,7 @@
     <button wx:if="{{!following}}" size="mini" class="empty-publish" bindtap="openComposer">发布第一条动态</button>
     <button wx:elif="{{!user}}" size="mini" class="empty-publish" bindtap="openMenu">登录</button>
   </view>
-  <view wx:if="{{appending}}" class="feed-end">正在加载…</view>
+  <view wx:if="{{appending}}" class="feed-end is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
   <view wx:elif="{{items.length && !hasMore}}" class="feed-end">已经看到这里了</view>
   <button wx:if="{{hasMore && !appending && (following || !items.length)}}" class="following-more" data-feed="{{following ? 'following' : 'square'}}" bindtap="loadMoreFeed">{{following ? '加载更多关注动态' : '加载更多动态'}}</button>
 </template>
@@ -66,7 +66,7 @@
             <view class="empty-caption">{{identity.isStudent ? '校园圈将在后续开放' : '完成学校认证后，即可加入校园圈'}}</view>
             <button wx:if="{{!identity.isStudent}}" size="mini" class="empty-publish" bindtap="openCampusCertification">去认证</button>
           </view>
-          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && !menuOpen && !authorMenu && (!postPopover || postPopover.kind === 'post-actions') && !unfollowTarget && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
+          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && (!postPopover || postPopover.kind === 'post-actions') && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
           <view slot="refresher" class="home-refresh-space" aria-hidden="true"></view>
         </scroll-view>
@@ -75,7 +75,7 @@
     <publish-progress-bar top="{{navHeight + 55}}" anchored="{{true}}" suspended="{{menuOpen}}" />
   </view>
   <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems}}" />
-  <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
+  <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill"><loading-spinner tone="muted" size="{{26}}" /><text>正在确认登录状态</text></view></view>
   <glass-dialog id="glass-dialog" />
 </view>
 

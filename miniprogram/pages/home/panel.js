@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const userService = require('../../services/user');
 const { describeUser } = require('../../utils/user-role');
 const { menuItems, utilityMenuItems, accountMenuRoutes } = require('../../utils/account-menu');
@@ -239,7 +245,7 @@ require('../../shell/panel')(0, {
     const cached = userService.getCachedUser();
     if (cached) this.applyUser(cached);
     else if (this.data.user) this.applyUser(null);
-    patchState(this, { loading: !cached, error: '', accountHint: cached ? '' : '正在读取账号…' });
+    patchState(this, { loading: !cached, error: '', accountHint: cached ? '' : '正在读取账号' });
     try {
       const user = await userService.restore({ force: force !== false });
       if (this.currentView(version)) this.applyUser(user);
@@ -350,7 +356,7 @@ require('../../shell/panel')(0, {
       if (!user || !user._id) throw new Error('登录信息读取失败，请重试');
       this.applyUser(user);
       this.setData({ loading: false });
-      wx.showToast({ title: '登录成功' });
+      showAppToast({ title: '登录成功' });
     } catch (error) {
       if (this.currentView(version)) this.setData({ loginSheetOpen: true, error: error.message || '登录失败，请重试' });
     } finally {
@@ -704,7 +710,7 @@ require('../../shell/panel')(0, {
     } catch (err) {
       const msg = err && err.errMsg ? String(err.errMsg) : '';
       if (session === this.followSessionKey() && !msg.includes('cancel')) {
-        wx.showToast({ title: err && err.message ? err.message : '选择时刻素材失败，请重试', icon: 'none' });
+        showAppToast({ title: err && err.message ? err.message : '选择时刻素材失败，请重试', icon: 'none' });
       }
     } finally {
       this._pickingStoryImage = false;

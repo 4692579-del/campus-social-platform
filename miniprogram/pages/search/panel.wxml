@@ -26,7 +26,15 @@
           <view wx:for="{{boardTabs}}" wx:key="*this" class="board-tab {{boardIndex === index ? 'selected' : ''}}" data-index="{{index}}" catchtap="selectBoardTab" aria-role="tab" aria-selected="{{boardIndex === index}}">
             <view class="board-tab-label">
               <view class="board-tab-icon-slot tab-reveal" aria-hidden="true"><image class="board-tab-icon tab-reveal-content" src="/images/search-tabs/{{index === hotBoardIndex ? 'explore' : index === 0 ? 'hotboard' : 'campus'}}.svg" mode="aspectFit" /></view>
-              <text class="board-tab-text">{{item}}</text>
+              <view class="board-tab-name">
+                <text class="board-tab-text">{{item}}</text>
+                <view wx:if="{{index === hotBoardIndex && boardIndex !== index}}" class="explore-platforms {{searchActive && !menuOpen ? '' : 'is-paused'}}" aria-hidden="true">
+                  <image class="explore-platform explore-weibo" src="/images/search-tabs/weibo.svg" mode="aspectFit" />
+                  <image class="explore-platform explore-zhihu" src="/images/search-tabs/zhihu.svg" mode="aspectFit" />
+                  <image class="explore-platform explore-bilibili" src="/images/search-tabs/bilibili.svg" mode="aspectFit" />
+                  <image class="explore-platform explore-baidu" src="/images/search-tabs/baidu.svg" mode="aspectFit" />
+                </view>
+              </view>
               <view wx:if="{{index === hotBoardIndex && boardIndex === index}}" class="board-arrow" catchtap="togglePlatformMenu" aria-role="button" aria-label="选择热榜平台" aria-haspopup="menu" aria-expanded="{{!!postPopover && !postPopover.closing}}"><image class="board-chevron {{postPopover && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" /></view>
             </view>
           </view>
@@ -52,7 +60,7 @@
                   </view>
                 </block>
                 <button wx:elif="{{cuiPromoError}}" class="cui-promo-retry" bindtap="loadCuiPromo">重新加载宣传片</button>
-                <text wx:elif="{{cuiPromoLoading}}" class="cui-promo-status" role="status">正在加载宣传片…</text>
+                <view wx:elif="{{cuiPromoLoading}}" class="cui-promo-status cui-loading-inline" role="status"><loading-spinner tone="light" size="{{24}}" /><text>正在加载宣传片</text></view>
               </view>
               <view wx:if="{{recommendations.length}}" class="cui-recommendations">
                 <view class="cui-recommendations-title" aria-role="heading">推荐关注</view>
@@ -130,7 +138,7 @@
 </view>
 <template is="account-menu" data="{{user: user, accountHint: accountHint, menuOpen: menuOpen, navHeight: navHeight, menuLikeCount: menuLikeCount, followerCount: followerCount, followingCount: followingCount, menuItems: menuItems, utilityMenuItems: utilityMenuItems}}" />
 <membership-sheet wx:if="{{membershipOpen}}" top="{{navHeight}}" capsule-height="{{navButtonHeight}}" bind:close="closeMembership" />
-<view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill">正在确认登录状态…</view></view>
+<view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill"><loading-spinner tone="muted" size="{{26}}" /><text>正在确认登录状态</text></view></view>
 <glass-dialog id="glass-dialog" />
 </view>
 <template is="post-popover" data="{{menu: postPopover, closing: postPopover.closing, options: postPopover.options, label: postPopover.label, kind: 'platform', centered: true, selectedKey: hotType}}" />

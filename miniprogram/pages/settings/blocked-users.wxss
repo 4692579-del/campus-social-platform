@@ -1,0 +1,36 @@
+@import "./settings.wxss";
+
+.blocked-user-row + .blocked-user-row { position: relative; }
+.blocked-user-row + .blocked-user-row::before {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 114rpx;
+  right: 34rpx;
+  height: 1px;
+  background: #e7e7e8;
+  content: '';
+  pointer-events: none;
+}
+.blocked-user-avatar {
+  flex: none;
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  background: #f0f2f4;
+  overflow: hidden;
+}
+.blocked-user-id { display: block; margin-top: 4rpx; color: #6e6e73; font-size: 23rpx; }
+.blocked-users-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  padding: 36rpx 0;
+  color: #6e6e73;
+  font-size: 26rpx;
+  text-align: center;
+}
+.blocked-users-action { min-width: 0; margin: 0; padding: 0 24rpx; color: #4775fa; background: #fff; }
+.blocked-users-action::after { border: 0; }
+.blocked-users-more { display: block; margin: 24rpx auto 0; }

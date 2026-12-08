@@ -1,0 +1,12 @@
+<import src="../../../../custom-tab-bar/nav-glass.wxml" />
+
+<view class="glass-field dock-glass-no-elevation {{active && webgl ? 'is-drawing' : ''}} {{frameDriven ? 'is-frame-driven' : ''}} {{frameDriven || expandedCard ? 'is-card' : ''}} {{expandedCard ? 'has-static-fill' : ''}} {{frameDriven && (resting || !active) ? 'is-resting' : ''}}"
+  style="{{glassStyle}} --glass-field-card-radius:{{cardRadius}}px; {{expandedCard ? '--dock-glass-rim-side-strength:' + expandedSideEdgeStrength + ';' : ''}}" aria-hidden="true">
+  <view wx:if="{{frameDriven}}" class="glass-field-resting">
+    <image class="glass-field-rim-left" src="/pages/onboarding/components/liquid-glass-field/pill-rim-left.png" mode="scaleToFill" />
+    <image class="glass-field-rim-center" src="/pages/onboarding/components/liquid-glass-field/pill-rim-center.png" mode="scaleToFill" />
+    <image class="glass-field-rim-right" src="/pages/onboarding/components/liquid-glass-field/pill-rim-right.png" mode="scaleToFill" />
+  </view>
+  <template is="dock-glass-surface" data="{{rim: true}}" />
+  <canvas wx:if="{{active}}" id="glass-field-canvas" type="webgl" class="glass-field-canvas" style="{{canvasStyle}}" />
+</view>

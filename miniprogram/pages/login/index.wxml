@@ -39,8 +39,28 @@
         disabled="{{loading}}"
         aria-label="微信登录"
       >
-        <image class="login-wechat-icon" src="/images/login/wechat-icon.png" mode="aspectFit" aria-hidden="true" />
-        <text class="login-wechat-label">{{loading ? '正在登录…' : '微信登录'}}</text>
+        <image wx:if="{{!(loading && loadingMethod !== 'email')}}" class="login-wechat-icon" src="/images/login/wechat-icon.png" mode="aspectFit" aria-hidden="true" />
+        <loading-spinner wx:if="{{loading && loadingMethod !== 'email'}}" tone="dark" size="{{32}}" />
+        <text class="login-wechat-label">{{loading && loadingMethod !== 'email' ? '正在登录' : '微信登录'}}</text>
+      </button>
+    </view>
+    <view class="login-divider" aria-hidden="true">
+      <view class="login-divider-line"></view>
+      <text class="login-divider-text">或</text>
+      <view class="login-divider-line"></view>
+    </view>
+    <view class="login-action-wrap">
+      <button
+        class="login-email-button"
+        hover-class="is-pressed"
+        hover-stay-time="100"
+        bindtap="loginWithEmail"
+        disabled="{{loading}}"
+        aria-label="邮箱登录"
+      >
+        <image wx:if="{{!(loading && loadingMethod === 'email')}}" class="login-email-icon" src="/images/login/qq-icon.png" mode="aspectFit" aria-hidden="true" />
+        <loading-spinner wx:if="{{loading && loadingMethod === 'email'}}" tone="light" size="{{32}}" />
+        <text class="login-email-label">{{loading && loadingMethod === 'email' ? '正在前往邮箱登录' : '邮箱登录'}}</text>
       </button>
     </view>
     <view class="login-agreement {{agreementShaking ? 'is-shaking' : ''}}" bindanimationend="finishAgreementShake">
@@ -63,3 +83,4 @@
   </view>
 </view>
 <glass-dialog id="glass-dialog" />
+<glass-toast />

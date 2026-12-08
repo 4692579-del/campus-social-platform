@@ -1,0 +1,346 @@
+<view class="email-bind-layer {{fullScreen ? 'is-fullscreen' : ''}} {{closing ? 'is-closing' : ''}}">
+  <view wx:if="{{!fullScreen}}" class="email-bind-backdrop" catchtap="onBackdropTap" catchtouchmove="stopMove" aria-hidden="true"></view>
+  <view
+    class="email-bind-sheet {{fullScreen ? 'is-fullscreen' : 'sheet-large-top-corners'}}"
+    style="{{fullScreen ? '' : 'top: ' + sheetTop + 'px;'}}"
+    aria-role="{{fullScreen ? 'region' : 'dialog'}}"
+    aria-modal="{{!fullScreen}}"
+    aria-label="{{mode === 'unbind' ? '解绑 QQ 邮箱' : mode === 'enableTwoStep' ? '开启两步验证' : mode === 'disableTwoStep' ? '关闭两步验证' : mode === 'loginTwoStep' ? '登录两步验证' : mode === 'emailLogin' ? '邮箱登录' : mode === 'recovery' ? '无法访问原邮箱' : '绑定 QQ 邮箱'}}"
+  >
+    <view wx:if="{{!fullScreen}}" class="email-bind-header">
+      <button
+        class="email-bind-nav-btn email-bind-back-btn {{step > 0 && step < doneStep ? 'is-visible' : ''}}"
+        bindtap="goBack"
+        disabled="{{step <= 0 || step >= doneStep || verifying}}"
+        hover-class="email-bind-nav-btn-pressed"
+        aria-label="返回上一步"
+        aria-hidden="{{step <= 0 || step >= doneStep}}"
+      >
+        <image class="email-bind-nav-icon is-back" src="/images/interface/chevron-left.svg" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <button
+        class="email-bind-nav-btn email-bind-close-btn"
+        bindtap="close"
+        disabled="{{verifying || checkingCurrentEmail}}"
+        hover-class="email-bind-nav-btn-pressed"
+        aria-label="关闭面板"
+      >
+        <image class="email-bind-nav-icon is-close" src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+      </button>
+    </view>
+
+    <view class="email-bind-viewport">
+      <view class="email-bind-track {{suppressSlide ? 'is-instant' : ''}}" style="transform: translate3d({{-step * 100}}%, 0, 0);">
+        <!-- 第 0 步：开启 / 关闭两步验证 / 登录两步验证 / 邮箱登录引导页 -->
+        <view
+          wx:if="{{mode === 'enableTwoStep' || mode === 'disableTwoStep' || mode === 'loginTwoStep' || mode === 'emailLogin'}}"
+          class="email-bind-step {{step === 0 ? 'is-current' : ''}}"
+          aria-hidden="{{step !== 0}}"
+        >
+          <view class="email-bind-main">
+            <view class="email-bind-hero" aria-hidden="true">
+              <image class="email-bind-hero-ring is-outer" src="/images/interface/apple-dot-ring-outer.svg" mode="aspectFit" />
+              <image class="email-bind-hero-ring is-inner" src="/images/interface/apple-dot-ring-inner.svg" mode="aspectFit" />
+              <image
+                class="email-bind-hero-icon"
+                src="{{mode === 'emailLogin' ? '/images/interface/mail-ring.svg' : mode === 'disableTwoStep' ? '/images/interface/shield-alert-ring.svg' : '/images/interface/shield-ring.svg'}}"
+                mode="aspectFit"
+              />
+            </view>
+            <text class="email-bind-title" aria-role="heading">{{mode === 'enableTwoStep' ? '开启两步验证' : mode === 'disableTwoStep' ? '关闭两步验证' : mode === 'emailLogin' ? '使用邮箱验证登录' : '需要两步验证'}}</text>
+            <text class="email-bind-subtitle">{{mode === 'enableTwoStep' ? '即使他人获得了你的登录权限，也需要通过额外的身份验证。' : mode === 'disableTwoStep' ? '关闭后，重新登录将不再要求进行邮箱二次身份验证。' : mode === 'emailLogin' ? '我们将向你已绑定的 QQ 邮箱发送验证码，确认身份后即可安全登录萃 Cui。' : '你的微信身份已确认，请通过已绑定的 QQ 邮箱完成二次身份验证。'}}</text>
+            <view class="email-bind-feature-card">
+              <view class="email-bind-feature-item">
+                <image
+                  class="email-bind-feature-icon"
+                  src="{{mode === 'disableTwoStep' ? '/images/interface/alert-circle-blue.svg' : (mode === 'loginTwoStep' || mode === 'emailLogin') ? '/images/interface/mail-blue.svg' : '/images/interface/check-circle-blue.svg'}}"
+                  mode="aspectFit"
+                  aria-hidden="true"
+                />
+                <text class="email-bind-feature-text">{{mode === 'enableTwoStep' ? '保护账号登录' : mode === 'disableTwoStep' ? '登录时仅校验微信身份' : '验证邮箱 ' + maskedEmail}}</text>
+              </view>
+              <view class="email-bind-feature-item">
+                <image
+                  class="email-bind-feature-icon"
+                  src="{{(mode === 'loginTwoStep' || mode === 'emailLogin') ? '/images/interface/shield-check-blue.svg' : '/images/interface/check-circle-blue.svg'}}"
+                  mode="aspectFit"
+                  aria-hidden="true"
+                />
+                <text class="email-bind-feature-text">{{mode === 'enableTwoStep' ? '验证敏感操作' : mode === 'disableTwoStep' ? '解绑邮箱仍需邮箱验证' : mode === 'emailLogin' ? '验证通过后将直接完成登录' : '验证通过后即可安全登录萃 Cui'}}</text>
+              </view>
+            </view>
+            <text wx:if="{{emailError}}" class="email-bind-error" aria-role="alert">{{emailError}}</text>
+          </view>
+          <view class="email-bind-footer">
+            <button
+              class="email-bind-primary"
+              bindtap="continueTwoStep"
+              disabled="{{step !== 0 || verifying}}"
+              hover-class="email-bind-primary-pressed"
+            ><loading-spinner wx:if="{{verifying && mode === 'enableTwoStep'}}" tone="light" size="{{32}}" /><text>{{mode === 'enableTwoStep' ? (verifying ? '开启中' : '开启两步验证') : mode === 'disableTwoStep' ? '关闭两步验证' : mode === 'emailLogin' ? '继续' : '继续验证'}}</text></button>
+          </view>
+        </view>
+
+        <!-- 第 0 步：初次绑定（输入 QQ 号）、解绑（核验当前 QQ 号）或 账号恢复（输入新 QQ 号） -->
+        <view wx:else class="email-bind-step {{step === 0 ? 'is-current' : ''}}" aria-hidden="{{step !== 0}}">
+          <view class="email-bind-main">
+            <view class="email-bind-hero" aria-hidden="true">
+              <image class="email-bind-hero-ring is-outer" src="/images/interface/apple-dot-ring-outer.svg" mode="aspectFit" />
+              <image class="email-bind-hero-ring is-inner" src="/images/interface/apple-dot-ring-inner.svg" mode="aspectFit" />
+              <image class="email-bind-hero-icon" src="/images/interface/mail-ring.svg" mode="aspectFit" />
+            </view>
+            <text class="email-bind-title" aria-role="heading">{{mode === 'unbind' ? '验证你的邮箱' : mode === 'recovery' ? '恢复账号邮箱' : '绑定你的邮箱'}}</text>
+            <text class="email-bind-subtitle">{{mode === 'unbind' ? '请输入当前 ' + maskedEmail + ' 邮箱以进行验证' : mode === 'recovery' ? (originalMaskedEmail ? '原邮箱 ' + originalMaskedEmail + ' 无法访问时，请验证可正常使用的新 QQ 邮箱。' : '请验证可正常接收验证码的新 QQ 邮箱，再提交人工审核。') : '为你的萃账号添加一份安全保障。'}}</text>
+            <view class="email-bind-qq-row">
+              <view class="email-bind-input-box {{emailFocused ? 'is-focused' : ''}} {{emailError ? 'has-error' : ''}}">
+                <input
+                  class="email-bind-input"
+                  type="number"
+                  maxlength="15"
+                  value="{{qqNumber}}"
+                  focus="{{emailFocus}}"
+                  placeholder="{{mode === 'unbind' ? '请输入当前 QQ 号' : mode === 'recovery' ? '请输入新的 QQ 号' : '请输入 QQ 号'}}"
+                  placeholder-class="email-bind-input-placeholder"
+                  confirm-type="next"
+                  adjust-position="{{false}}"
+                  disabled="{{step !== 0 || checkingCurrentEmail}}"
+                  aria-label="{{mode === 'unbind' ? '当前已绑定的 QQ 号' : mode === 'recovery' ? '可访问的新 QQ 号' : 'QQ 号'}}"
+                  bindinput="onEmailInput"
+                  bindfocus="onEmailFocus"
+                  bindblur="onEmailBlur"
+                  bindconfirm="continueToVerify"
+                  bindkeyboardheightchange="onKeyboardHeightChange"
+                />
+                <button
+                  wx:if="{{qqNumber && !checkingCurrentEmail}}"
+                  class="email-bind-input-clear"
+                  bindtap="clearEmail"
+                  aria-label="清空 QQ 号"
+                >
+                  <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+                </button>
+              </view>
+              <text class="email-bind-qq-suffix">@qq.com</text>
+            </view>
+            <text wx:if="{{emailError}}" class="email-bind-error" aria-role="alert">{{emailError}}</text>
+          </view>
+          <view
+            class="email-bind-footer {{step === 0 && keyboardHeight > 0 ? 'is-keyboard-open' : ''}}"
+            style="{{step === 0 && keyboardHeight > 0 ? 'padding-bottom: ' + (keyboardHeight + 16) + 'px;' : ''}}"
+          >
+            <button
+              class="email-bind-primary"
+              bindtap="continueToVerify"
+              disabled="{{step !== 0 || checkingCurrentEmail}}"
+              hover-class="email-bind-primary-pressed"
+            ><loading-spinner wx:if="{{checkingCurrentEmail}}" tone="light" size="{{32}}" /><text>{{checkingCurrentEmail ? '验证中' : mode === 'unbind' ? '确认解绑' : '继续'}}</text></button>
+          </view>
+        </view>
+
+        <!-- 第 1 步：六位邮箱验证码校验（绑定 / 解绑 / 关闭两步验证 / 登录两步验证共用） -->
+        <view
+          wx:if="{{mode !== 'enableTwoStep'}}"
+          class="email-bind-step {{step === 1 ? 'is-current' : ''}}"
+          aria-hidden="{{step !== 1}}"
+        >
+          <view class="email-bind-main">
+            <view class="email-bind-hero" aria-hidden="true">
+              <image class="email-bind-hero-ring is-outer" src="/images/interface/apple-dot-ring-outer.svg" mode="aspectFit" />
+              <image class="email-bind-hero-ring is-inner" src="/images/interface/apple-dot-ring-inner.svg" mode="aspectFit" />
+              <image class="email-bind-hero-icon" src="/images/interface/shield-check-ring.svg" mode="aspectFit" />
+            </view>
+            <text class="email-bind-title" aria-role="heading">确认是你本人</text>
+            <text class="email-bind-subtitle">请输入发送至 {{maskedEmail}} 的验证码。</text>
+            <view class="email-bind-otp-row" bindtap="focusCodeInput">
+              <view
+                wx:for="{{codeSlots}}"
+                wx:key="index"
+                class="email-bind-otp-box {{item.active ? 'is-active' : ''}} {{item.filled ? 'is-filled' : ''}}"
+              >
+                <text wx:if="{{item.filled}}" class="email-bind-otp-digit">{{item.value}}</text>
+                <view wx:elif="{{item.active}}" class="email-bind-otp-caret" aria-hidden="true"></view>
+                <view wx:else class="email-bind-otp-dot" aria-hidden="true"></view>
+              </view>
+              <input
+                wx:if="{{step === 1}}"
+                class="email-bind-otp-native"
+                type="number"
+                maxlength="6"
+                value="{{code}}"
+                focus="{{codeFocus}}"
+                adjust-position="{{false}}"
+                disabled="{{verifying}}"
+                aria-label="六位邮箱验证码"
+                bindinput="onCodeInput"
+                bindfocus="onCodeFocus"
+                bindblur="onCodeBlur"
+                bindkeyboardheightchange="onKeyboardHeightChange"
+              />
+            </view>
+            <view class="email-bind-resend-row">
+              <button
+                class="email-bind-resend {{(resending || resendSeconds > 0) ? 'is-muted' : ''}}"
+                bindtap="resendCode"
+                disabled="{{verifying || resending || resendSeconds > 0}}"
+              ><loading-spinner wx:if="{{resending}}" tone="muted" size="{{26}}" /><text>{{resending ? '正在发送验证码' : resendSeconds > 0 ? '重新发送验证码 (' + resendSeconds + 's)' : '重新发送验证码'}}</text></button>
+              <button
+                wx:if="{{mode === 'loginTwoStep' || mode === 'emailLogin'}}"
+                class="email-bind-recovery-link"
+                bindtap="openRecovery"
+                disabled="{{verifying}}"
+              >无法访问原邮箱</button>
+            </view>
+            <text wx:if="{{codeError}}" class="email-bind-error" aria-role="alert">{{codeError}}</text>
+          </view>
+          <view
+            class="email-bind-footer {{step === 1 && keyboardHeight > 0 ? 'is-keyboard-open' : ''}}"
+            style="{{step === 1 && keyboardHeight > 0 ? 'padding-bottom: ' + (keyboardHeight + 16) + 'px;' : ''}}"
+          >
+            <button
+              class="email-bind-primary"
+              bindtap="verifyAndSubmit"
+              disabled="{{verifying || step !== 1}}"
+              hover-class="email-bind-primary-pressed"
+            ><loading-spinner wx:if="{{verifying}}" tone="light" size="{{32}}" /><text>{{verifying ? (mode === 'recovery' ? '提交中' : '验证中') : (mode === 'loginTwoStep' || mode === 'emailLogin') ? '验证并登录' : mode === 'recovery' ? '提交恢复申请' : '验证身份'}}</text></button>
+          </view>
+        </view>
+
+        <!-- 最终完成页 / 恢复申请状态页（登录两步验证及邮箱登录核验通过直接进入应用，不显示额外完成页） -->
+        <view
+          wx:if="{{mode !== 'loginTwoStep' && mode !== 'emailLogin'}}"
+          class="email-bind-step {{step === doneStep ? 'is-current' : ''}}"
+          aria-hidden="{{step !== doneStep}}"
+        >
+          <block wx:if="{{mode === 'recovery' && recovery}}">
+            <view class="email-bind-main">
+              <view class="email-bind-hero" aria-hidden="true">
+                <image class="email-bind-hero-ring is-outer" src="/images/interface/apple-dot-ring-outer.svg" mode="aspectFit" />
+              <image class="email-bind-hero-ring is-inner" src="/images/interface/apple-dot-ring-inner.svg" mode="aspectFit" />
+                <image
+                  class="email-bind-hero-icon"
+                  src="{{(recovery.status === 'approved' || (recovery.status === 'pending' && recoveryJustSubmitted)) ? '/images/interface/check-circle-ring.svg' : recovery.status === 'pending' ? '/images/interface/shield-ring.svg' : recovery.status === 'rejected' ? '/images/interface/shield-alert-ring.svg' : '/images/interface/alert-circle-ring.svg'}}"
+                  mode="aspectFit"
+                />
+              </view>
+              <text class="email-bind-title" aria-role="heading">{{recovery.status === 'pending' ? (recoveryJustSubmitted ? '恢复申请已提交' : '等待人工审核') : recovery.status === 'approved' ? '邮箱恢复已通过' : recovery.status === 'rejected' ? '恢复申请未通过' : '恢复申请已过期'}}</text>
+              <text class="email-bind-subtitle">{{recovery.status === 'pending' ? (recoveryJustSubmitted ? '请复制申请编号并联系微信客服核验账号归属，申请 7 天内有效。' : '你已提交邮箱恢复申请，请联系微信客服提供申请编号并核验归属。') : recovery.status === 'approved' ? '账号已换绑至新 QQ 邮箱，旧登录会话已失效，请重新登录确认。' : recovery.status === 'rejected' ? '原绑定邮箱与安全设置保持不变，核对信息后可重新提交申请。' : '申请已超过 7 天有效期或安全设置已变更，可重新提交申请。'}}</text>
+
+              <view class="email-bind-feature-card email-bind-case-card">
+                <view class="email-bind-case-row">
+                  <view class="email-bind-case-meta">
+                    <text class="email-bind-case-label">申请编号</text>
+                    <text class="email-bind-case-id" user-select="{{true}}">{{recovery.caseId}}</text>
+                  </view>
+                  <button
+                    wx:if="{{recovery.status === 'pending'}}"
+                    class="email-bind-case-copy"
+                    bindtap="copyCase"
+                    disabled="{{step !== doneStep}}"
+                    hover-class="email-bind-case-copy-pressed"
+                    aria-label="复制申请编号"
+                  >复制</button>
+                </view>
+                <view class="email-bind-case-divider" aria-hidden="true"></view>
+                <block wx:if="{{recovery.status === 'pending'}}">
+                  <view class="email-bind-feature-item">
+                    <image class="email-bind-feature-icon" src="/images/interface/shield-check-blue.svg" mode="aspectFit" aria-hidden="true" />
+                    <text class="email-bind-feature-text">审核期间原邮箱与安全设置保持不变</text>
+                  </view>
+                  <view wx:if="{{recoveryExpiresText}}" class="email-bind-feature-item">
+                    <image class="email-bind-feature-icon" src="/images/interface/alert-circle-blue.svg" mode="aspectFit" aria-hidden="true" />
+                    <text class="email-bind-feature-text">有效期至 {{recoveryExpiresText}}</text>
+                  </view>
+                </block>
+                <view wx:elif="{{recovery.status === 'approved'}}" class="email-bind-feature-item">
+                  <image class="email-bind-feature-icon" src="/images/interface/check-circle-blue.svg" mode="aspectFit" aria-hidden="true" />
+                  <text class="email-bind-feature-text">已更换为新 QQ 邮箱，两步验证状态不变</text>
+                </view>
+                <view wx:elif="{{recovery.status === 'rejected'}}" class="email-bind-feature-item">
+                  <image class="email-bind-feature-icon" src="/images/interface/alert-circle-blue.svg" mode="aspectFit" aria-hidden="true" />
+                  <text class="email-bind-feature-text">可联系客服确认核验材料后重新提交</text>
+                </view>
+                <view wx:else class="email-bind-feature-item">
+                  <image class="email-bind-feature-icon" src="/images/interface/alert-circle-blue.svg" mode="aspectFit" aria-hidden="true" />
+                  <text class="email-bind-feature-text">原绑定邮箱与安全设置未发生变化</text>
+                </view>
+              </view>
+            </view>
+
+            <view class="email-bind-footer email-bind-footer-stack">
+              <block wx:if="{{recovery.status === 'pending'}}">
+                <button
+                  class="email-bind-primary"
+                  open-type="contact"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-primary-pressed"
+                >联系微信客服</button>
+                <button
+                  class="email-bind-secondary"
+                  bindtap="copyCase"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-secondary-pressed"
+                >复制申请编号</button>
+              </block>
+              <block wx:elif="{{recovery.status === 'approved'}}">
+                <button
+                  class="email-bind-primary"
+                  bindtap="completeApprovedRecovery"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-primary-pressed"
+                >{{isRecoveryLogin ? '返回微信登录' : '完成'}}</button>
+                <button
+                  class="email-bind-secondary"
+                  bindtap="startNewRecovery"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-secondary-pressed"
+                >提交新的恢复申请</button>
+              </block>
+              <block wx:elif="{{recovery.status === 'rejected'}}">
+                <button
+                  class="email-bind-primary"
+                  bindtap="startNewRecovery"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-primary-pressed"
+                >重新提交申请</button>
+                <button
+                  class="email-bind-secondary"
+                  open-type="contact"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-secondary-pressed"
+                >联系微信客服</button>
+              </block>
+              <block wx:else>
+                <button
+                  class="email-bind-primary"
+                  bindtap="startNewRecovery"
+                  disabled="{{step !== doneStep}}"
+                  hover-class="email-bind-primary-pressed"
+                >重新提交申请</button>
+              </block>
+            </view>
+          </block>
+
+          <block wx:else>
+            <view class="email-bind-main">
+              <view class="email-bind-hero" aria-hidden="true">
+                <image class="email-bind-hero-ring is-outer" src="/images/interface/apple-dot-ring-outer.svg" mode="aspectFit" />
+              <image class="email-bind-hero-ring is-inner" src="/images/interface/apple-dot-ring-inner.svg" mode="aspectFit" />
+                <image class="email-bind-hero-icon" src="/images/interface/check-circle-ring.svg" mode="aspectFit" />
+              </view>
+              <text class="email-bind-title" aria-role="heading">{{mode === 'unbind' ? 'QQ 邮箱已解绑' : mode === 'disableTwoStep' ? '已关闭两步验证' : '你的账号更安全了'}}</text>
+              <text class="email-bind-subtitle">{{mode === 'unbind' ? '已解除当前 QQ 邮箱绑定，登录两步验证也已同时关闭。' : mode === 'enableTwoStep' ? '两步验证已成功开启。我们将为你的账号提供额外的安全保护。' : mode === 'disableTwoStep' ? '登录两步验证已关闭。你随时可以在账号与安全中重新开启保护。' : '你可以随时为你的账号添加额外的安全保护'}}</text>
+            </view>
+            <view class="email-bind-footer">
+              <button
+                class="email-bind-primary"
+                bindtap="finish"
+                disabled="{{step !== doneStep}}"
+                hover-class="email-bind-primary-pressed"
+              >完成</button>
+            </view>
+          </block>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

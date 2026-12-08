@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const display = require('./display-cache');
 const users = require('./user');
 const media = require('./post-images');
@@ -7,12 +13,13 @@ let cachedGroups = null;
 let cachedAt = 0, revision = 0;
 let inFlight = null;
 let mutations = 0;
+let expiryTimer = null;
 const FRESH_MS = 20000;
 const changeListeners = new Set();
 
 function emitChange() {
   revision++;
-  const snap = cachedGroups || [];
+  const snap = cached() || [];
   for (const fn of changeListeners) {
     try { fn(snap); } catch (_) {}
   }
@@ -21,7 +28,14 @@ function emitChange() {
 function onChange(fn) {
   if (typeof fn !== 'function') return () => {};
   changeListeners.add(fn);
-  return () => changeListeners.delete(fn);
+  cached();
+  return () => {
+    changeListeners.delete(fn);
+    if (!changeListeners.size && expiryTimer !== null) {
+      clearTimeout(expiryTimer);
+      expiryTimer = null;
+    }
+  };
 }
 
 function sessionKey() {
@@ -47,15 +61,37 @@ function ensureSession() {
 }
 
 function cached() {
-  ensureSession();
+  const key = ensureSession();
+  const now = Date.now();
+  const expired = row => !row.pending && row.expiresAt <= now;
   if (cachedGroups?.some(group => require('./square').isBlocked(group.accountId))) {
     cachedGroups = cachedGroups.filter(group => !require('./square').isBlocked(group.accountId));
   }
-  if (cachedGroups?.some(group => group.items.some(row => row.expiresAt <= Date.now()))) {
+  if (cachedGroups?.some(group => group.items.some(expired))) {
     cachedGroups = sortGroups(cachedGroups.map(group => {
-      const items = group.items.filter(row => row.expiresAt > Date.now());
+      const items = group.items.filter(row => !expired(row));
       return { ...group, items, latestAt: items[0]?.createdAt, hasUnseen: items.some(row => !row.viewed) };
     }).filter(group => group.items.length));
+  }
+  if (expiryTimer !== null) {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+  if (changeListeners.size && cachedGroups) {
+    let nextExpiry = Infinity;
+    for (const group of cachedGroups) {
+      for (const item of group.items) {
+        if (!item.pending && Number.isFinite(item.expiresAt)) nextExpiry = Math.min(nextExpiry, item.expiresAt);
+      }
+    }
+    if (Number.isFinite(nextExpiry)) {
+      expiryTimer = setTimeout(() => {
+        expiryTimer = null;
+        if (key !== sessionKey()) return;
+        const previous = cachedGroups;
+        if (cached() !== previous) emitChange();
+      }, Math.max(1, nextExpiry - Date.now()));
+    }
   }
   return cachedGroups;
 }
@@ -68,12 +104,13 @@ function invalidate() {
 async function callStory(action, data = {}) {
   requireStoryUser();
   const key = ensureSession(), mutation = action !== 'listStories' && action !== 'listStoryViewers';
+  const auth = users.cloudSession?.();
   if (mutation) { mutations++; revision++; }
   try {
-    const { result } = await wx.cloud.callFunction({ name: 'userService', data: { action, ...data } });
+    const { result } = await wx.cloud.callFunction({ name: users.USER_SERVICE_FUNCTION, data: { action, ...data, ...auth } });
     if (key !== sessionKey()) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
     if (!result?.success) {
-      if (['ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE'].includes(result?.code)) users.logout();
+      if (!auth?.sessionToken || auth.sessionToken === users.cloudSession?.()?.sessionToken) users.rejectSession?.(result?.code);
       if (/NOT_FOUND|FORBIDDEN|BLOCKED/.test(result?.code || '')) {
         display.clear(undefined, 'stories'); cachedGroups = null; cachedAt = 0; emitChange();
       }
@@ -220,7 +257,6 @@ function publishOptimistic(localImage, caption = '') {
     imageFileID: localImage.path,
     caption: (caption || '').trim(),
     createdAt: now,
-    expiresAt: now + 24 * 60 * 60 * 1000,
     viewCount: 0,
     likeCount: 0,
     viewed: true,
@@ -253,7 +289,7 @@ function publishOptimistic(localImage, caption = '') {
         emitChange();
       }
       if (sessionKey() === key && typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
-        wx.showToast({ title: (err && err.message) || '时刻发布失败，请重试', icon: 'none' });
+        showAppToast({ title: (err && err.message) || '时刻发布失败，请重试', icon: 'none' });
       }
       throw err;
     }

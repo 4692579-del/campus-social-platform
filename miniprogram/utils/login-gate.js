@@ -27,18 +27,32 @@ module.exports = {
   async login() {
     if (this.data.loginLoading) return;
     const version = this._authVersion || 0;
-    this.setData({ loginLoading: true, loginError: '' });
-    try {
-      const user = await users.login();
-      if (this._unloaded || version !== (this._authVersion || 0)) return;
-      if (!user || !user._id) throw new Error('登录失败，请重试');
+    const current = () => !this._unloaded && version === (this._authVersion || 0);
+    const complete = user => {
+      if (!current()) return;
       this.setData({ loginSheetOpen: false });
       if (this.onLoggedIn) this.onLoggedIn(user);
       else this.setData({ user });
+    };
+    this.setData({ loginLoading: true, loginError: '' });
+    try {
+      const user = await users.login();
+      if (!user || !user._id) throw new Error('登录失败，请重试');
+      complete(user);
     } catch (error) {
-      if (!this._unloaded && version === (this._authVersion || 0)) this.setData({ loginError: error.message });
+      if (!current()) return;
+      if (error.code === 'SECURITY_LOGIN_CHALLENGE') {
+        wx.navigateTo({
+          url: '/pages/account-security/verify?mode=login',
+          events: { securityLoginSuccess: complete },
+          fail: () => {
+            users.cancelLoginChallenge(users.getLoginChallenge());
+            if (current()) this.setData({ loginError: '无法打开两步验证，请重新登录' });
+          },
+        });
+      } else this.setData({ loginError: error.message });
     } finally {
-      if (!this._unloaded && version === (this._authVersion || 0)) this.setData({ loginLoading: false });
+      if (current()) this.setData({ loginLoading: false });
     }
   },
   cancelLogin() {

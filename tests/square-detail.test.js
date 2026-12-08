@@ -13,12 +13,27 @@ const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
 function fixture(options = {}) {
   let definition, account = options.guest ? null : user, version = 0, cached = options.cached || null;
   const calls = [], routes = [], updates = [], toasts = [], listeners = new Set();
+  const followListeners = new Set();
+  let followState;
   const translations = new Map();
   const users = { getCachedUser: () => account, getSessionVersion: () => version,
     logout() { account = null; version++; cached = null; },
     login: async () => { account = user; version++; cached = null; return account; } };
   const square = {
     cachedPost: () => cached,
+    cachedFollowState: () => followState,
+    subscribeFollow(fn) { followListeners.add(fn); return () => followListeners.delete(fn); },
+    async setFollow(accountId, following) {
+      const before = followState;
+      publishFollow({ accountId, following, pending: true });
+      try {
+        await options.saveFollow?.();
+        publishFollow({ accountId, following, pending: false });
+      } catch (error) {
+        publishFollow({ accountId, following: Boolean(before?.following), pending: false, rollback: true });
+        throw error;
+      }
+    },
     cachedNewsTranslation: (id, key) => translations.get(`${version}:${id}:${key}`),
     async translateNews(id, key) {
       calls.push({ type: 'translation', id, key });
@@ -41,6 +56,10 @@ function fixture(options = {}) {
     },
     deletePost: async postId => { calls.push({ type: 'delete', postId }); cached = null; },
   };
+  function publishFollow(state) {
+    followState = state;
+    for (const listener of followListeners) listener(state);
+  }
   const wx = { getWindowInfo: () => ({ windowHeight: 812, statusBarHeight: 44 }),
     getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), hideKeyboard() {},
     showToast: args => toasts.push(args.title),
@@ -59,11 +78,48 @@ function fixture(options = {}) {
   const page = { ...definition, data: structuredClone(definition.data),
     setData(values, callback) { updates.push(values); applyPageData(this.data, values); callback?.(); },
     selectComponent: () => options.comments || null };
-  return { page, calls, routes, toasts, updates, listeners,
+  return { page, calls, routes, toasts, updates, listeners, publishFollow,
     start(postId = id) { page.onLoad({ id: postId }); return page.onShow(); },
     setUser(next) { account = next; version++; cached = null; },
     setCached(next) { cached = next; } };
 }
+
+test('详情关注即时播放，确认取关才反向播放，后台同步和回退不重播', async () => {
+  const authorId = '87654321';
+  const otherPost = { ...post, isOwn: false, author: { ...post.author, accountId: authorId } };
+  let rejectSave;
+  const f = fixture({
+    cached: otherPost,
+    detail: () => otherPost,
+    saveFollow: () => new Promise((_, reject) => { rejectSave = reject; }),
+  });
+  await f.start();
+  f.publishFollow({ accountId: authorId, following: true, pending: true });
+  assert.equal(f.page.data.detailFollowMotion, null);
+
+  const unfollowPrompt = f.page.followDetailAuthor();
+  assert.equal(f.page.data.unfollowTarget.accountId, authorId);
+  assert.equal(f.page.data.detailFollowMotion, null);
+  const unfollow = f.page.confirmUnfollowPrompt();
+  assert.ok(f.page.data.detailFollowMotion.token < 0);
+  assert.equal(f.page.data.followByAccount[authorId].following, false);
+  assert.equal(await unfollowPrompt, true);
+  rejectSave(new Error('保存失败'));
+  await unfollow;
+  assert.equal(f.page.data.followByAccount[authorId].following, true);
+  assert.ok(f.page.data.detailFollowMotion.token < 0);
+  assert.equal(f.toasts.at(-1), '保存失败');
+
+  f.page.closeUnfollowPrompt(true);
+  f.publishFollow({ accountId: authorId, following: false, pending: false });
+  const follow = f.page.followDetailAuthor();
+  assert.ok(f.page.data.detailFollowMotion.token > 0);
+  assert.equal(f.page.data.followByAccount[authorId].following, true);
+  f.page.onHide();
+  rejectSave(new Error('保存失败'));
+  await follow;
+  assert.equal(f.page.data.detailFollowMotion, null);
+});
 
 const news = { ...post, _id: 'n_' + 'a'.repeat(40), contentType: 'news', title: 'English headline', content: 'First.\n\nSecond.',
   translationVersion: '1'.repeat(40), images: ['https://images.example.com/a.jpg'] };
@@ -115,6 +171,7 @@ test('详情首帧展示真实缓存全文，复用会话，不等待后台，�
   f.page.onLoad({ id });
   assert.equal(f.page.data.posts[0].content, post.content);
   assert.equal(f.page.data.posts[0].exactTime, '2026年11月18日 11:20');
+  assert.equal(f.page.data.posts[0].detailTime, '11:20 · 2026/11/18');
   assert.equal(f.page.data.user._id, user._id); assert.equal(f.calls.length, 0);
   const reading = f.page.onShow(), duplicate = f.page.loadPost();
   assert.equal(reading, duplicate); assert.equal(f.page.data.loading, false);

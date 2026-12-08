@@ -1,0 +1,369 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+.interest-accordion {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  min-height: 328px;
+  align-items: center;
+}
+
+.interest-arrows {
+  position: absolute;
+  top: calc(50% - 46px);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  width: 36px;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.interest-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  margin-left: 52px;
+  gap: 12px;
+}
+
+.capsule-enter-wrap {
+  width: max-content;
+  max-width: 100%;
+  opacity: 0;
+  transform: translate3d(0, 20rpx, 0);
+  will-change: transform, opacity;
+}
+
+.capsule-enter-wrap.is-entered.is-enter-a {
+  animation: capsuleSoftFloat 2057ms cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 171ms) forwards;
+}
+
+.capsule-enter-wrap.is-entered.is-enter-b {
+  animation: capsuleSoftFloatB 2057ms cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 171ms) forwards;
+}
+
+.interest-pill {
+  position: relative;
+  width: max-content;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 28px;
+}
+
+.interest-heading {
+  position: relative;
+  z-index: 1;
+  width: max-content;
+  height: 56px;
+}
+
+button.interest-trigger,
+button.interest-trigger[disabled] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  height: 56px;
+  margin: 0;
+  padding: 0 32px 0 14px;
+  box-sizing: border-box;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ob-text, #0f1419);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: left center;
+  transition: opacity 300ms ease-out 200ms, transform 300ms ease-out 200ms, visibility 0s;
+}
+
+.interest-pill.is-open button.interest-trigger {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(.9);
+  transition: opacity 150ms ease-out, transform 150ms ease-out, visibility 0s 150ms;
+}
+
+.interest-plus {
+  position: relative;
+  flex: 0 0 25px;
+  height: 25px;
+  border: 1.75px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.interest-plus.is-filled {
+  background: currentColor;
+}
+
+.interest-plus::before,
+.interest-plus::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 1.75px;
+  border-radius: 1px;
+  background: currentColor;
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+.interest-plus::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.interest-plus.is-filled::before,
+.interest-plus.is-filled::after {
+  background: #fff;
+}
+
+.interest-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: min(400px, calc(100vw - 88rpx - 52px));
+  visibility: hidden;
+  pointer-events: none;
+  transition: visibility 0s 450ms;
+}
+
+.interest-pill.is-open > .interest-panel {
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.interest-panel-content {
+  padding: 20px 16px;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+
+.is-open > .interest-panel > .interest-panel-content {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 400ms ease-out 150ms, transform 400ms ease-out 150ms;
+}
+
+.interest-close {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  z-index: 3;
+}
+
+.interest-arrows,
+.interest-close {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(.9);
+  transition: opacity 150ms ease-out, transform 150ms ease-out, visibility 0s 150ms;
+}
+
+.interest-arrows.is-shown,
+.interest-close.is-shown {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 150ms ease-out, transform 250ms ease-out, visibility 0s;
+}
+
+.interest-accordion.is-reset-to-closed button.interest-trigger,
+.interest-accordion.is-reset-to-closed .interest-panel,
+.interest-accordion.is-reset-to-closed .interest-panel-content,
+.interest-accordion.is-reset-to-closed .interest-arrows,
+.interest-accordion.is-reset-to-closed .interest-close {
+  transition: none;
+}
+
+button.interest-control,
+button.interest-control[disabled] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: #171b20;
+}
+
+button.interest-control[disabled] .interest-chevron { opacity: .4; }
+button.interest-control::after, button.interest-trigger::after { border: 0; }
+.interest-control-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: rgba(255, 255, 255, var(--dock-material-opacity, .60));
+  border: 0.5px solid rgba(0, 0, 0, .08);
+  box-sizing: border-box;
+  box-shadow:
+    inset 0 1.45px 0.9px rgba(255, 255, 255, .94),
+    inset 0 -1.45px 0.9px rgba(255, 255, 255, .88),
+    inset 0 0 6px 0.5px rgba(18, 28, 48, .024);
+}
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .interest-control-glass { border: 0; }
+  .interest-control-glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 0.65px;
+    border-radius: inherit;
+    box-sizing: border-box;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        90deg,
+        rgba(0, 0, 0, .046) 0%,
+        rgba(0, 0, 0, .036) 12%,
+        rgba(0, 0, 0, .018) 26%,
+        rgba(0, 0, 0, 0) 50%,
+        rgba(0, 0, 0, .018) 74%,
+        rgba(0, 0, 0, .036) 88%,
+        rgba(0, 0, 0, .046) 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(0, 0, 0, .042) 0%,
+        rgba(0, 0, 0, .055) 50%,
+        rgba(0, 0, 0, .068) 100%
+      );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+}
+.interest-control image, .interest-chevron {
+  position: relative;
+  z-index: 1;
+}
+.interest-control image { width: 18px; height: 18px; }
+.interest-chevron {
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.8px 1.8px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.interest-chevron.is-up { transform: translateY(2px) rotate(225deg); }
+
+.ob-chip-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx 16rpx;
+}
+
+.ob-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 76rpx;
+  padding: 0 30rpx;
+  box-sizing: border-box;
+  border-radius: 999rpx;
+  background: var(--ob-chip-bg, #eceef1);
+  color: var(--ob-chip-text, #171b20);
+  transition: background-color 200ms ease, transform 140ms cubic-bezier(.22, 1.35, .36, 1);
+}
+
+.ob-chip-pressed { transform: scale(.94); }
+.ob-chip.is-selected {
+  background: var(--ob-chip-selected-bg, #d8dbe0);
+}
+.ob-chip.is-bouncing { animation: ob-chip-pop 230ms cubic-bezier(.22, 1.45, .36, 1) both; }
+
+.ob-chip-prefix {
+  flex-shrink: 0;
+  margin-right: 10rpx;
+  font-size: 30rpx;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ob-chip-label {
+  font-size: 27rpx;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@keyframes capsuleSoftFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20rpx, 0);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes capsuleSoftFloatB {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20rpx, 0);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ob-chip-pop {
+  0% { transform: scale(.94); }
+  55% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capsule-enter-wrap {
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+  }
+  .capsule-enter-wrap.is-entered.is-enter-a,
+  .capsule-enter-wrap.is-entered.is-enter-b {
+    animation: none;
+  }
+  button.interest-trigger,
+  .interest-pill.is-open button.interest-trigger,
+  .interest-panel,
+  .interest-panel-content,
+  .is-open > .interest-panel > .interest-panel-content,
+  .interest-arrows,
+  .interest-close,
+  .ob-chip {
+    transition: none;
+  }
+  .ob-chip.is-bouncing { animation: none; }
+}

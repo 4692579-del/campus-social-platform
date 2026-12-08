@@ -1,5 +1,6 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
 <navigation-header theme="settings" title="{{section.title || '设置'}}" bind:back="back" />
-<view class="settings-layout" wx:if="{{section}}">
+<view class="settings-layout settings-secondary" wx:if="{{section}}" aria-hidden="{{storyVisibilityOpen || emailBindOpen || !!wechatBinding}}">
   <view class="settings-section" wx:for="{{section.groups}}" wx:key="title" wx:for-item="group">
     <text wx:if="{{!group.hideTitle}}" class="settings-section-label" aria-role="heading">{{group.title}}</text>
     <view class="settings-group">
@@ -10,15 +11,105 @@
         </navigator>
         <button wx:elif="{{item.action === 'logout'}}" class="settings-entry settings-logout"
           bindtap="logout" disabled="{{!canLogout || confirmingLogout}}" hover-class="settings-entry-pressed">{{item.title}}</button>
+        <view wx:elif="{{item.action === 'storyVisibility'}}" class="settings-entry" bindtap="openStoryVisibility"
+          hover-class="settings-entry-pressed" aria-role="button" aria-expanded="{{storyVisibilityOpen}}">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <text wx:if="{{storyVisibilityLabel}}" class="settings-status">{{storyVisibilityLabel}}</text>
+          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+        <view wx:elif="{{item.action === 'wechatBinding'}}" class="settings-entry wechat-binding-entry" bindtap="openWechatBinding"
+          hover-class="{{canLogout ? 'settings-entry-pressed' : 'none'}}" aria-role="{{canLogout ? 'button' : ''}}" aria-expanded="{{!!wechatBinding}}">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <text class="settings-status">{{canLogout ? '已关联' : '未登录'}}</text>
+          <image wx:if="{{canLogout}}" class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+        <view wx:elif="{{item.action === 'loginNotices'}}" class="settings-entry settings-entry-switch">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <liquid-glass-switch
+            checked="{{!!(security && security.loginNotices)}}"
+            initialized="{{!!security}}"
+            disabled="{{!security || !security.maskedEmail}}"
+            blocked="{{savingNotices || emailBindOpen || storyVisibilityOpen || !!wechatBinding || confirmingLogout}}"
+            aria-label="登录成功邮件"
+            data-action="loginNotices"
+            bind:change="setLoginNotices"
+            bind:disabledtap="openSecurity"
+          />
+        </view>
+        <view wx:elif="{{item.action === 'loginTwoStep'}}" class="settings-entry settings-entry-switch" bindtap="openSecurity" data-action="loginTwoStep">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <liquid-glass-switch
+            checked="{{!!(security && (security.twoStep || (emailBindOpen && emailBindMode === 'enableTwoStep')))}}"
+            initialized="{{!!security}}"
+            disabled="{{!security || !security.maskedEmail}}"
+            deferred="{{true}}"
+            blocked="{{emailBindOpen || storyVisibilityOpen || !!wechatBinding || confirmingLogout}}"
+            aria-label="登录两步验证"
+            bind:change="onTwoStepSwitchChange"
+            bind:disabledtap="onTwoStepSwitchChange"
+          />
+        </view>
+        <view wx:elif="{{item.action === 'emailBinding' || item.action === 'recoverEmail'}}"
+          class="settings-entry" bindtap="openSecurity" data-action="{{item.action}}" role="button" hover-class="settings-entry-pressed">
+          <text class="settings-entry-title">{{item.title}}</text>
+          <text wx:if="{{item.action === 'emailBinding'}}" class="settings-status">{{security.maskedEmail || (security ? '未绑定' : securityLoading ? '读取中' : '')}}</text>
+          <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
         <view wx:else class="settings-entry">
           <text class="settings-entry-title">{{item.title}}</text>
           <text class="settings-status">待开放</text>
         </view>
       </block>
     </view>
+    <text wx:if="{{group.description}}" class="settings-section-description">{{group.description}}</text>
   </view>
+  <button wx:if="{{securityError}}" class="settings-security-error" bindtap="loadSecurity">{{securityError}} · 重试</button>
 </view>
 <view wx:else class="settings-layout">
   <text class="settings-description">找不到此设置项。</text>
 </view>
 <glass-dialog wx:if="{{showLogout}}" id="glass-dialog" />
+<email-bind-sheet
+  wx:if="{{emailBindOpen}}"
+  id="email-bind-sheet"
+  mode="{{emailBindMode}}"
+  current-masked-email="{{emailBindCurrentEmail}}"
+  bind:bound="onEmailBound"
+  bind:close="closeEmailBind"
+  bind:statechange="onEmailBindStateChange"
+  bind:reauth="onEmailBindReauth"
+/>
+<view wx:if="{{wechatBinding}}" class="quote-options-layer {{wechatBindingClosing ? 'is-closing' : ''}}">
+  <view class="quote-options-backdrop" catchtap="closeWechatBinding" catchtouchmove="stopBackdropTouch" aria-hidden="true"></view>
+  <view class="quote-options-sheet wechat-binding-sheet" style="{{wechatBinding.glass}}" aria-role="dialog" aria-modal="true" aria-label="微信账号">
+    <template is="dock-glass-surface" data="{{rim: true}}" />
+    <view class="quote-options-body">
+      <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
+      <view class="quote-options-title">微信账号</view>
+      <text class="wechat-binding-message">已关联当前微信账号</text>
+      <button class="wechat-binding-confirm" bindtap="closeWechatBinding" hover-class="wechat-binding-confirm-pressed">确认</button>
+    </view>
+  </view>
+</view>
+<view wx:if="{{storyVisibilityOpen}}" class="quote-options-layer {{storyVisibilityClosing ? 'is-closing' : ''}}">
+  <view class="quote-options-backdrop" catchtap="closeStoryVisibility" catchtouchmove="stopBackdropTouch" aria-hidden="true"></view>
+  <view class="quote-options-sheet story-visibility-sheet" style="{{storyVisibilityGlass}}" aria-role="dialog" aria-modal="true" aria-label="可见范围">
+    <template is="dock-glass-surface" data="{{rim: true}}" />
+    <view class="quote-options-body">
+      <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
+      <view class="quote-options-title has-close">可见范围</view>
+      <view class="quote-options-close" bindtap="closeStoryVisibility" aria-role="button"
+        aria-label="关闭可见范围" hover-class="quote-options-close-pressed">
+        <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+      <view class="quote-options-group" aria-role="radiogroup" aria-label="可见范围时长">
+        <button wx:for="{{storyVisibilityOptions}}" wx:key="hours" class="quote-option" data-hours="{{item.hours}}"
+          bindtap="chooseStoryVisibility" hover-class="quote-option-pressed" aria-role="radio" aria-checked="{{storyVisibilityHours === item.hours}}">
+          <text>{{item.label}}</text>
+          <view wx:if="{{storyVisibilityHours === item.hours}}" class="quote-option-check" aria-hidden="true"></view>
+        </button>
+      </view>
+    </view>
+  </view>
+</view>
+<glass-toast />

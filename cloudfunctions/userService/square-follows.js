@@ -1,8 +1,30 @@
 const crypto = require('crypto');
-const ACTIONS = ['getSquareFollowProfile', 'getSquareFollowStates', 'setSquareFollow', 'setSquareBlock', 'listSquareFollowing'];
+const { profileAppearance } = require('./xiaocui-profile');
+const ACTIONS = ['getSquareFollowProfile', 'getSquareFollowStates', 'setSquareFollow', 'setSquareBlock', 'listSquareFollowing', 'listSquareBlockedUsers'];
 const CODES = ['INVALID_FOLLOW', 'FOLLOW_SELF', 'FOLLOW_CHANGED', 'USER_BLOCKED'];
 const edgeId = (from, to) => 'f_' + crypto.createHash('sha256').update(`${from}:${to}`).digest('hex');
 const count = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
+const BLOCK_PAGE_SIZE = 20;
+
+async function listBlockedUsers(db, viewer, cursor) {
+  const rows = (await db.collection('user_follows').where({
+    followerId: viewer._id, blocked: true, ...(cursor ? { _id: db.command.gt(cursor) } : {}),
+  }).orderBy('_id', 'asc').limit(BLOCK_PAGE_SIZE + 1).get()).data;
+  const page = rows.slice(0, BLOCK_PAGE_SIZE);
+  const ids = [...new Set(page.map(row => row.targetId).filter(Boolean))];
+  const people = ids.length ? (await db.collection('users').where({ _id: db.command.in(ids) }).limit(ids.length).get()).data : [];
+  const targets = new Map(people.map(user => [user._id, user]));
+  const items = page.map(row => {
+    const accountId = row.targetAccountId;
+    const target = targets.get(row.targetId);
+    if (target?.accountId === accountId && target.status === 'active' && ['user', 'student', 'admin'].includes(target.role)) {
+      return { accountId, ...profileAppearance(target), available: true };
+    }
+    return { accountId, nickname: '账号暂不可用', avatarFileID: '', available: false };
+  });
+  const hasMore = rows.length > BLOCK_PAGE_SIZE;
+  return { items, hasMore, nextCursor: hasMore ? page[page.length - 1]._id : '' };
+}
 
 async function readEdges(db, viewer, ids) {
   const rows = [];
@@ -15,6 +37,13 @@ function createFollows(db, { active, fail, profileOwner, recheckProfile, present
   const states = (viewer, ids) => readEdges(db, viewer, ids);
   return async (action, event, viewer) => {
     active(viewer);
+    if (action === 'listSquareBlockedUsers') {
+      const cursor = event.cursor === undefined ? '' : event.cursor;
+      if (typeof cursor !== 'string' || cursor && !/^f_[0-9a-f]{64}$/.test(cursor)) fail('INVALID_FOLLOW', '分页参数不正确');
+      const result = await listBlockedUsers(db, viewer, cursor);
+      active((await db.collection('users').doc(viewer._id).get()).data);
+      return result;
+    }
     if (action === 'getSquareFollowStates') {
       const ids = event.accountIds;
       if (!Array.isArray(ids) || ids.length > 50 || ids.some(id => !/^[1-9][0-9]{7}$/.test(id))) fail('INVALID_FOLLOW', '关注账号参数不正确');

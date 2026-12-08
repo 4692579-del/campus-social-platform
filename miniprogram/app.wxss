@@ -1,9 +1,11 @@
 @import "./styles/avatar.wxss";
 @import "./styles/post-popover.wxss";
+@import "./styles/bottom-sheet-handle.wxss";
 @import "./styles/quote-options.wxss";
 @import "./styles/glass-dialog.wxss";
 @import "./styles/post-removal.wxss";
 @import "./styles/label-indicator.wxss";
+@import "./styles/tab-dropdown.wxss";
 /**app.wxss**/
 .container {
   display: flex;
@@ -56,16 +58,27 @@ page {
 .tab-placeholder-icon { width: 88rpx; height: 88rpx; margin-bottom: 28rpx; opacity: 0.65; }
 .tab-placeholder-title { font-size: 32rpx; font-weight: 600; margin-bottom: 12rpx; }
 
-/* 首页与个人主页统一的紧凑下拉菜单。 */
-.tab-dropdown-chevron { display: block; flex-shrink: 0; width: 24rpx; height: 24rpx; transition: transform .18s ease; }
-.tab-dropdown-chevron.expanded { transform: rotate(180deg); }
-
 /* 首次冷启动检查登录态轻量遮罩。 */
 .auth-checking-layer {
   position: fixed; z-index: 2500; inset: 0; display: flex; align-items: center; justify-content: center;
   background: transparent;
 }
 .auth-checking-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12rpx;
   padding: 18rpx 28rpx; border-radius: 18rpx; background: #fff; color: #687580; font-size: 26rpx;
   box-shadow: 0 8rpx 28rpx rgba(15, 23, 37, .08); white-space: nowrap;
+}
+
+.cui-loading-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}
+
+.cui-loading-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
 }

@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 
-const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const STORY_VISIBILITY_HOURS = [24, 72, 168];
+const STORY_EXPIRY_TRIGGER = 'expireStories';
+const HOUR_MS = 60 * 60 * 1000;
 const STORY_ACTIONS = [
   'listStories',
   'publishStory',
@@ -15,6 +17,28 @@ const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 
 function fail(code, message) {
   throw Object.assign(new Error(message), { code });
+}
+
+function storyVisibilityHours(user) {
+  const hours = user.storyVisibilityHours;
+  return STORY_VISIBILITY_HOURS.includes(hours) ? hours : STORY_VISIBILITY_HOURS[0];
+}
+
+async function expireStories(db, now = Date.now()) {
+  const posts = db.collection('square_posts');
+  const due = { scope: 'story', status: 'published', expiresAt: db.command.lte(now) };
+  const batchSize = 100;
+  let deleted = 0;
+  // 每次触发限制工作量，剩余记录在下一轮继续处理。
+  for (let batch = 0; batch < 5; batch++) {
+    const { data } = await posts.where(due).orderBy('expiresAt', 'asc').limit(batchSize).get();
+    if (!data.length) break;
+    const { stats } = await posts.where({ ...due, _id: db.command.in(data.map(row => row._id)) })
+      .update({ data: { status: 'deleted', deletedAt: now } });
+    deleted += stats.updated;
+    if (data.length < batchSize) break;
+  }
+  return { deleted };
 }
 
 function validateStoryId(value) {
@@ -183,7 +207,8 @@ function createStories(db, deps) {
     if (previous) return result(previous);
     const [imageFileID = ''] = rawImages.length ? await publishImages(rawImages, user._id, storyId, identity) : [];
     const row = await db.runTransaction(async tx => {
-      active((await tx.collection('users').doc(user._id).get()).data);
+      const owner = (await tx.collection('users').doc(user._id).get()).data;
+      active(owner);
       const records = tx.collection('square_posts');
       const ref = records.doc(storyId);
       const existing = (await ref.get()).data;
@@ -196,8 +221,10 @@ function createStories(db, deps) {
         videoFields = { videoFileID: prepared.video.fileID, width: prepared.video.width, height: prepared.video.height, videoSource: video.fileID };
         await receipt.remove();
       }
+      const createdAt = Date.now();
       const doc = { scope: 'story', status: 'published', authorId: user._id, authorAccountId: user.accountId || '',
-        imageFileID, images: video ? [] : [imageFileID], ...videoFields, caption, createdAt: now, expiresAt: now + STORY_TTL_MS, viewCount: 0, likeCount: 0 };
+        imageFileID, images: video ? [] : [imageFileID], ...videoFields, caption, createdAt,
+        expiresAt: createdAt + storyVisibilityHours(owner) * HOUR_MS, viewCount: 0, likeCount: 0 };
       await ref.set({ data: doc });
       return { ...doc, _id: storyId };
     });
@@ -273,7 +300,8 @@ function createStories(db, deps) {
     if (row.authorId !== user._id) {
       fail('FORBIDDEN', '只能删除自己的时刻');
     }
-    await posts.doc(id).update({ data: { status: 'deleted', deletedAt: Date.now() } });
+    await posts.where({ _id: id, authorId: user._id, scope: 'story', status: 'published' })
+      .update({ data: { status: 'deleted', deletedAt: Date.now() } });
     return { deleted: true, storyId: id };
   }
 
@@ -309,4 +337,4 @@ function createStories(db, deps) {
   };
 }
 
-module.exports = { STORY_ACTIONS, STORY_CODES, createStories };
+module.exports = { STORY_ACTIONS, STORY_CODES, STORY_VISIBILITY_HOURS, STORY_EXPIRY_TRIGGER, storyVisibilityHours, expireStories, createStories };

@@ -1,6 +1,14 @@
 const display = require('./display-cache');
 // 小程序只通过云函数访问 users，不直接读写用户集合。
 const SESSION_KEY = 'campus.session.v1';
+const USER_SERVICE_FUNCTION = 'userServiceNode20';
+const SESSION_PROOF_KEY = 'cui.security.session.v1';
+const AUTH_ERRORS = ['ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE', 'SECURITY_REAUTH_REQUIRED'];
+let sessionChecked = true;
+let managedSession = false;
+let loginChallenge = null;
+let securityCache = null;
+let securityRead = null;
 let pendingLogin = null;
 let pendingRestore = null;
 let sessionVersion = 0;
@@ -11,6 +19,8 @@ let certificationCache = null;
 let pendingAccountInfo = null;
 let pendingCertification = null;
 let dataVersion = 0;
+let storyVisibilityCache = null, pendingStoryVisibility = null;
+let pendingStoryVisibilityWrite = null;
 let aiUsageCache = null, pendingAIUsage = null, aiUsageRevision = 0;
 const publicProfiles = new Map(), publicProfileReads = new Map();
 const publicAccountInfos = new Map(), publicAccountInfoReads = new Map();
@@ -131,8 +141,11 @@ async function getAIUsage({ force = false } = {}) {
 
 // 本地资料仅用于展示，受保护操作由云端校验实际身份。
 function getCachedUser() {
+  if (!sessionChecked) return null;
   const marker = wx.getStorageSync(SESSION_KEY);
   if (!marker) return null;
+  const proof = wx.getStorageSync(SESSION_PROOF_KEY);
+  if (proof && (proof.owner !== marker || proof.expiresAt <= Date.now())) return null;
   const app = getApp().globalData;
   if (typeof marker === 'string' && app.currentUser?._id !== marker) {
     const previous = display.read(marker, 'account', 'profile');
@@ -153,23 +166,42 @@ function getCachedCertification() {
 }
 function fresh(time) { return time > 0 && Date.now() - time < CACHE_MAX_AGE; }
 
+function cloudSession(storage = wx) {
+  const proof = storage.getStorageSync?.(SESSION_PROOF_KEY);
+  return proof && proof.owner === storage.getStorageSync(SESSION_KEY) && typeof proof.token === 'string'
+    ? { sessionToken: proof.token } : {};
+}
+
+function rememberSession(user, proof) {
+  if (proof) wx.setStorageSync(SESSION_PROOF_KEY, { ...proof, owner: user._id });
+  sessionChecked = true;
+  return remember(user);
+}
+
+function rejectSession(code) {
+  if (AUTH_ERRORS.includes(code)) logout();
+}
+
 async function request(action, extra, resultKey = 'user') {
   const version = sessionVersion;
+  const auth = action === 'login' || action === 'completeSecurityLogin' ? {} : cloudSession();
   let response;
   try {
-    response = await wx.cloud.callFunction({ name: 'userService', data: { action, ...extra } });
+    response = await wx.cloud.callFunction({ name: USER_SERVICE_FUNCTION, data: { action, ...extra, ...auth } });
   } catch (error) {
-    console.error('用户服务调用失败', error);
+    console.error('用户服务调用失败');
     throw new Error('连接失败，请稍后重试');
   }
   const result = response.result;
   if (!result || !result.success) {
-    if (version === sessionVersion && result && ['ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE'].includes(result.code)) logout();
+    if (version === sessionVersion && result && !extra?.loginTicket &&
+        (!auth.sessionToken || auth.sessionToken === cloudSession().sessionToken)) rejectSession(result.code);
     const error = new Error((result && result.message) || '服务暂时不可用，请稍后重试');
     error.code = (result && result.code) || 'SERVICE_ERROR';
+    if (result?.detail) error.detail = result.detail;
     throw error;
   }
-  return result[resultKey];
+  return resultKey === null ? result : result[resultKey];
 }
 
 function remember(user) {
@@ -203,29 +235,127 @@ function remember(user) {
 function login() {
   if (pendingLogin) return pendingLogin;
   const version = sessionVersion;
-  const promise = request('login').then(user => {
+  const promise = request('login', {}, null).then(result => {
     if (version !== sessionVersion) throw new Error('登录已取消，请重试');
+    if (result.challenge) {
+      logout();
+      loginChallenge = result.challenge;
+      throw Object.assign(new Error('请完成邮箱两步验证'), { code: 'SECURITY_LOGIN_CHALLENGE' });
+    }
+    const user = result.user;
+    if (!user?._id) return user;
     dataVersion += 1;
-    return remember(user);
+    loginChallenge = null;
+    if (!result.session) wx.removeStorageSync(SESSION_PROOF_KEY);
+    return rememberSession(user, result.session);
+  }).finally(() => { if (pendingLogin === promise) pendingLogin = null; });
+  pendingLogin = promise;
+  return pendingLogin;
+}
+
+function loginWithEmail() {
+  if (pendingLogin) return pendingLogin;
+  const version = sessionVersion;
+  const promise = request('login', { method: 'email' }, null).then(result => {
+    if (version !== sessionVersion) throw new Error('登录已取消，请重试');
+    if (!result.challenge) throw new Error('无法发起邮箱登录，请重试');
+    logout();
+    loginChallenge = result.challenge;
+    return result.challenge;
   }).finally(() => { if (pendingLogin === promise) pendingLogin = null; });
   pendingLogin = promise;
   return pendingLogin;
 }
 
 function restore({ force = true } = {}) {
-  if (!wx.getStorageSync(SESSION_KEY)) return Promise.resolve(null);
+  const owner = wx.getStorageSync(SESSION_KEY);
+  if (!owner) return Promise.resolve(null);
   const cached = getCachedUser();
   if (!force && cached && fresh(profileCheckedAt)) return Promise.resolve(cached);
   if (pendingRestore) return pendingRestore;
   const version = sessionVersion;
   const revision = dataVersion;
-  const promise = request('getProfile').then(user => {
+  const promise = request('getProfile', managedSession ? { securityClient: true, restoreOwner: owner } : {}, null).then(result => {
     if (version !== sessionVersion) return null;
     if (revision !== dataVersion) return getCachedUser();
-    return remember(user);
+    const user = result.user;
+    if (managedSession && (!user || user._id !== owner)) {
+      logout();
+      throw Object.assign(new Error('微信账号已变更，请重新登录'), { code: 'SECURITY_REAUTH_REQUIRED' });
+    }
+    return rememberSession(user, result.session);
   }).finally(() => { if (pendingRestore === promise) pendingRestore = null; });
   pendingRestore = promise;
   return pendingRestore;
+}
+
+function startSessionValidation() {
+  managedSession = true;
+  sessionChecked = !wx.getStorageSync(SESSION_KEY);
+  return restore({ force: false });
+}
+
+async function completeSecurityLogin(challenge, verification, isCurrent = () => true) {
+  if (challenge !== loginChallenge) throw new Error('登录请求已失效，请重新登录');
+  const version = sessionVersion;
+  const result = await request('completeSecurityLogin', { loginTicket: challenge.token, verification }, null);
+  if (version !== sessionVersion || challenge !== loginChallenge || !isCurrent()) throw new Error('登录已取消，请重试');
+  if (!result.user?._id || !result.session?.token) throw new Error('登录信息读取失败，请重试');
+  loginChallenge = null;
+  dataVersion++;
+  return rememberSession(result.user, result.session);
+}
+
+async function securityRequest(action, input = {}) {
+  const version = sessionVersion;
+  const proof = cloudSession().sessionToken;
+  const owner = getCachedUser();
+  const result = await request(action, input, 'security');
+  if (sessionVersion !== version || proof !== cloudSession().sessionToken) {
+    throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+  }
+  if (result?.session && owner) rememberSession(owner, result.session);
+  if (action === 'updateAccountSecurity' && result?.settings && owner) {
+    securityCache = { owner: owner._id, value: result.settings, time: Date.now() };
+  }
+  return result;
+}
+
+function getCachedAccountSecurity() {
+  return securityCache?.owner === getCachedUser()?._id ? securityCache?.value : null;
+}
+
+function getAccountSecurity({ force = false } = {}) {
+  const owner = getCachedUser()?._id;
+  if (!owner) return Promise.resolve(null);
+  if (!force && securityCache?.owner === owner && fresh(securityCache.time)) return Promise.resolve(securityCache.value);
+  if (securityRead?.owner === owner) return securityRead.promise;
+  const previous = securityCache;
+  const promise = securityRequest('getAccountSecurity').then(value => {
+    if (securityCache !== previous && securityCache?.owner === owner) return securityCache.value;
+    securityCache = { owner, value, time: Date.now() };
+    return value;
+  }).finally(() => { if (securityRead?.promise === promise) securityRead = null; });
+  securityRead = { owner, promise };
+  return promise;
+}
+
+async function getPrivateMediaUrls(fileList) {
+  const owner = getCachedUser()?._id;
+  if (!owner) throw new Error('请登录后查看草稿媒体');
+  const version = sessionVersion;
+  const files = await request('getPrivateMediaUrls', { fileList }, 'privateMedia');
+  if (version !== sessionVersion || owner !== getCachedUser()?._id) throw new Error('登录状态已变更');
+  return files;
+}
+
+async function signOut() {
+  const version = sessionVersion;
+  if (cloudSession().sessionToken) {
+    try { await securityRequest('revokeSecuritySession'); }
+    catch (error) { if (version === sessionVersion) throw error; }
+  }
+  if (version === sessionVersion) logout();
 }
 
 async function updateProfile(profile) {
@@ -236,7 +366,63 @@ async function updateProfile(profile) {
   return remember(user);
 }
 
+function getCachedStoryVisibility() {
+  const session = searchSessionKey();
+  if (pendingStoryVisibilityWrite?.session === session) return pendingStoryVisibilityWrite.hours;
+  return storyVisibilityCache?.session === session ? storyVisibilityCache.hours : null;
+}
+
+function getStoryVisibility() {
+  if (!getCachedUser()) return Promise.resolve(null);
+  const session = searchSessionKey();
+  const write = pendingStoryVisibilityWrite;
+  if (write?.session === session) {
+    const refresh = () => session === searchSessionKey() ? getStoryVisibility() : null;
+    return write.promise.then(refresh, refresh);
+  }
+  const cached = storyVisibilityCache;
+  if (cached?.session === session && fresh(cached.time)) return Promise.resolve(cached.hours);
+  if (pendingStoryVisibility?.session === session) return pendingStoryVisibility.promise;
+  const promise = request('getStoryVisibility', {}, 'storyVisibilityHours').then(hours => {
+    if (session !== searchSessionKey()) return null;
+    if (storyVisibilityCache !== cached && storyVisibilityCache?.session === session) return storyVisibilityCache.hours;
+    if (![24, 72, 168].includes(hours)) throw new Error('可见范围读取失败，请重试');
+    storyVisibilityCache = { session, hours, time: Date.now() };
+    return hours;
+  }).finally(() => { if (pendingStoryVisibility?.promise === promise) pendingStoryVisibility = null; });
+  pendingStoryVisibility = { session, promise };
+  return promise;
+}
+
+async function setStoryVisibility(hours) {
+  if (!getCachedUser()) throw new Error('请先登录后设置可见范围');
+  if (![24, 72, 168].includes(hours)) throw new Error('可见范围无效');
+  const session = searchSessionKey();
+  const previous = pendingStoryVisibilityWrite;
+  const write = { session, hours };
+  pendingStoryVisibilityWrite = write;
+  write.promise = (async () => {
+    try {
+      if (previous?.session === session) await previous.promise.catch(() => {});
+      if (session !== searchSessionKey()) throw new Error('登录状态已变更');
+      const saved = await request('setStoryVisibility', { hours }, 'storyVisibilityHours');
+      if (session !== searchSessionKey()) throw new Error('登录状态已变更');
+      if (saved !== hours) throw new Error('可见范围保存失败，请重试');
+      storyVisibilityCache = { session, hours: saved, time: Date.now() };
+      return saved;
+    } finally {
+      if (pendingStoryVisibilityWrite === write) pendingStoryVisibilityWrite = null;
+    }
+  })();
+  return write.promise;
+}
+
 function logout() {
+  loginChallenge = null;
+  sessionChecked = true;
+  securityRead = null;
+  securityCache = null;
+  wx.removeStorageSync(SESSION_PROOF_KEY);
   require('./image-cache').clear();
   display.clear();
   sessionVersion += 1;
@@ -245,6 +431,9 @@ function logout() {
   pendingRestore = null;
   pendingAccountInfo = null;
   pendingCertification = null;
+  storyVisibilityCache = null;
+  pendingStoryVisibility = null;
+  pendingStoryVisibilityWrite = null;
   aiUsageCache = null;
   invalidateAIUsage();
   remember(null);
@@ -412,5 +601,8 @@ async function setEquippedMedals(medalIds) {
   return result;
 }
 
-module.exports = { stageProfileSearch, cancelSearchEntry, consumeSearchEntry, searchSessionKey, getCachedPublicAccountInfo, getPublicAccountInfo, invalidatePublicProfile, getCachedPublicProfile, seedPublicProfile, getPublicProfile, getCachedMedals, getMedals, setEquippedMedals, login, restore, getSessionVersion: () => sessionVersion, getCachedUser, getCachedAIUsage, getAIUsage, invalidateAIUsage, getCachedAccountInfo, getCachedCertification, updateProfile, updateCover, logout, getAccountInfo, findUserByAccountId, getAdminDashboard, getCertification, submitCertification, withdrawCertification,
-  listCertifications, getCertificationDetail, getCertificationProof, reviewCertification };
+module.exports = { stageProfileSearch, cancelSearchEntry, consumeSearchEntry, searchSessionKey, getCachedPublicAccountInfo, getPublicAccountInfo, invalidatePublicProfile, getCachedPublicProfile, seedPublicProfile, getPublicProfile, getCachedMedals, getMedals, setEquippedMedals, login, loginWithEmail, restore, getSessionVersion: () => sessionVersion, getCachedUser, getCachedAIUsage, getAIUsage, invalidateAIUsage, getCachedAccountInfo, getCachedCertification, updateProfile, updateCover, logout, getAccountInfo, findUserByAccountId, getAdminDashboard, getCertification, submitCertification, withdrawCertification,
+  listCertifications, getCertificationDetail, getCertificationProof, reviewCertification,
+  getCachedStoryVisibility, getStoryVisibility, setStoryVisibility, USER_SERVICE_FUNCTION, cloudSession, rejectSession,
+  startSessionValidation, signOut, securityRequest, completeSecurityLogin, getPrivateMediaUrls, getCachedAccountSecurity, getAccountSecurity,
+  getLoginChallenge: () => loginChallenge, cancelLoginChallenge: challenge => { if (loginChallenge === challenge) loginChallenge = null; } };

@@ -1,3 +1,9 @@
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
 const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
@@ -6,13 +12,14 @@ const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
 const postActions = require('../../utils/post-actions');
 const { nav, postView } = require('../../utils/post-view');
+const replySortOptions = [{ key: 'latest', label: '最新' }, { key: 'hot', label: '最热' }];
 
 Page({
   ...gate,
   ...postActions,
   data: {
     unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
-    followByAccount: {}, followKnown: false, profileFollowing: false, followBusy: false, followError: '',
+    followByAccount: {}, followKnown: false, profileFollowing: false, followBusy: false, followError: '', detailFollowMotion: null,
     user: null, postId: '', isNews: false, posts: [], commentMounts: [], focusReplyId: '', loading: false, error: '', unavailable: false, composerOpen: false, quoteOptions: null,
     navTop: 28, navButtonHeight: 32, navHeight: 72,
     loginSheetOpen: false, loginLoading: false, loginError: '',
@@ -44,7 +51,7 @@ Page({
     this._request = null;
     this._loadSequence = (this._loadSequence || 0) + 1;
     this._authVersion = (this._authVersion || 0) + 1;
-    this.setData({ loading: false, loginSheetOpen: false, loginLoading: false, translatingNews: false });
+    this.setData({ loading: false, loginSheetOpen: false, loginLoading: false, translatingNews: false, detailFollowMotion: null });
   },
   onUnload() {
     this._unloaded = true;
@@ -67,7 +74,7 @@ Page({
       this._loadSequence = (this._loadSequence || 0) + 1;
       // 换账号才重建评论区，避免旧账号的私有折叠状态或草稿被继续展示。
       this.setData({ user: users.getCachedUser(), followByAccount: {}, posts: [], commentMounts: [{ key: version }], error: '', loading: Boolean(this.data.postId),
-        newsTranslation: null, translatingNews: false });
+        newsTranslation: null, translatingNews: false, detailFollowMotion: null });
     } else this.setData({ user: users.getCachedUser() });
     const cached = this.data.postId && square.cachedPost(this.data.postId);
     if (cached) this.showPost(cached);
@@ -82,7 +89,7 @@ Page({
     this.hydrateFollowAuthors([post]);
     const changed = this.data.isNews && post.translationVersion !== this.data.posts[0]?.translationVersion;
     if (changed) this._translationRequest = null;
-    patchDisplay(this, { posts: [postView({ ...post, content: post.fullContent || post.content })], unavailable: false, loading: false,
+    patchDisplay(this, { posts: [postView({ ...post, content: post.fullContent || post.content }, { detail: true })], unavailable: false, loading: false,
       ...(changed ? { newsTranslation: null, translatingNews: false } : {}) });
   },
   async toggleNewsTranslation() {
@@ -105,7 +112,7 @@ Page({
       if (current()) this.setData({ newsTranslation: translation, translatingNews: false });
     } catch (error) {
       if (current()) {
-        wx.showToast({ title: error.message || '小萃翻译失败，请重试', icon: 'none' });
+        showAppToast({ title: error.message || '小萃翻译失败，请重试', icon: 'none' });
         if (error.code === 'NEWS_TRANSLATION_CHANGED') this.loadPost(true);
       }
     } finally {
@@ -147,6 +154,22 @@ Page({
   },
   retry() { return this.loadPost(true); },
   followDetailAuthor() { return this.followPostAuthor({ detail: { id: this.data.postId } }); },
+  persistFollowIntent(accountId, following) {
+    this._detailFollowIntent = { accountId, following };
+    try {
+      // 服务层在发起保存时同步广播乐观状态。
+      return postActions.persistFollowIntent.call(this, accountId, following);
+    } finally {
+      this._detailFollowIntent = null;
+    }
+  },
+  localFollowMotionPatch({ accountId, following, pending }) {
+    const intent = this._detailFollowIntent;
+    if (!pending || intent?.accountId !== accountId || intent.following !== following ||
+        this.data.posts[0]?.author?.accountId !== accountId || this._sessionVersion !== users.getSessionVersion()) return;
+    const sequence = Math.abs(this.data.detailFollowMotion?.token || 0) + 1;
+    return { detailFollowMotion: { accountId, token: following ? sequence : -sequence } };
+  },
   interactionBlocked() { return this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || Boolean(this.data.unfollowTarget || this.data.quoteOptions); },
   closeComposer() { this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' }); square.consumePublication(); },
   requestLogin() { this.syncViewer(); gate.requestLogin.call(this); },
@@ -154,6 +177,20 @@ Page({
   cancelLogin() { gate.cancelLogin.call(this); this.syncViewer(); return this.loadPost(); },
   applyUser() { this.syncViewer(); return this.loadPost(); },
   commentLogin() { this.requestLogin(); },
+  async openReplySortMenu(event) {
+    if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.postPopover) return;
+    const { trigger, anchor, sort } = event.detail;
+    const version = users.getSessionVersion(), id = this.data.postId;
+    const choice = await this.openPostPopover(anchor, replySortOptions, '回复排序', {
+      kind: 'reply-sort', centered: true, selectedKey: sort, safeTop: this.data.navHeight,
+      placement: { center: trigger.left + trigger.width / 2, bottom: trigger.bottom,
+        originY: anchor.top + anchor.height / 2, widthScale: 2 / 3, constrainToViewport: true },
+    });
+    if (choice && !this._unloaded && this._visible !== false && !this.interactionBlocked() &&
+        version === users.getSessionVersion() && this.data.postId === id) {
+      return this.selectComponent('#detail-comments')?.selectReplySort(choice);
+    }
+  },
   onCommentsClose() { if (this.syncViewer()) return this.loadPost(); },
   focusComments() {
     if (this.interactionBlocked()) return;

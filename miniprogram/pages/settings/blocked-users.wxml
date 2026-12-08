@@ -1,0 +1,32 @@
+<navigation-header theme="settings" title="黑名单" bind:back="back" />
+<view class="settings-layout">
+  <view wx:if="{{items.length}}" class="settings-group">
+    <view wx:for="{{items}}" wx:key="accountId" class="blocked-user-row">
+      <navigator wx:if="{{item.available}}" class="settings-entry"
+        url="{{'/pages/profile/index?accountId=' + item.accountId}}" hover-class="settings-entry-pressed">
+        <cached-photo class="blocked-user-avatar" src="{{item.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">{{item.nickname}}</text>
+          <text class="blocked-user-id">ID {{item.accountId}}</text>
+        </view>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </navigator>
+      <view wx:else class="settings-entry">
+        <cached-photo class="blocked-user-avatar" src="/images/avatar.png" mode="aspectFill" />
+        <view class="settings-entry-main">
+          <text class="settings-entry-title">{{item.nickname}}</text>
+          <text class="blocked-user-id">ID {{item.accountId}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="blocked-users-status">
+    <text>{{error}}</text>
+    <button size="mini" class="blocked-users-action" bindtap="retry">重试</button>
+  </view>
+  <view wx:elif="{{loading}}" class="blocked-users-status cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取黑名单</text></view>
+  <view wx:elif="{{loaded && !items.length && !hasMore}}" class="blocked-users-status">暂无拉黑用户</view>
+  <button wx:elif="{{hasMore}}" size="mini" class="blocked-users-action blocked-users-more cui-loading-inline" bindtap="loadMore"
+    disabled="{{loadingMore}}"><loading-spinner wx:if="{{loadingMore}}" tone="muted" size="{{24}}" /><text>{{loadingMore ? '正在加载' : '加载更多'}}</text></button>
+</view>
+<glass-toast />

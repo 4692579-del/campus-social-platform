@@ -1,0 +1,800 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/utils/interests');
+const { validateNickname, normalizeGender, isDeveloperToolsEnabled } = require('../miniprogram/utils/onboarding-profile');
+
+function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit = {} } = {}) {
+  const storage = new Map(Object.entries(storageInit));
+  const calls = [];
+  const timers = [];
+
+  const wxMock = {
+    getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
+    getWindowInfo: () => ({ statusBarHeight: 44, windowHeight: 844, windowWidth: 390 }),
+    getMenuButtonBoundingClientRect: () => ({ top: 48, height: 32, left: 296, right: 383, width: 87 }),
+    getStorageSync: key => (storage.has(key) ? structuredClone(storage.get(key)) : ''),
+    setStorageSync: (key, value) => storage.set(key, structuredClone(value)),
+    removeStorageSync: key => storage.delete(key),
+    hideKeyboard: () => calls.push(['hideKeyboard']),
+    showToast: opts => calls.push(['toast', opts.title]),
+    navigateTo: opts => calls.push(['navigateTo', opts.url]),
+    navigateBack: () => calls.push(['navigateBack']),
+    redirectTo: opts => calls.push(['redirectTo', opts.url]),
+    chooseMedia: opts => opts.success({ tempFiles: [{ tempFilePath: '/tmp/picked-avatar.png' }] }),
+    getImageInfo: opts => opts.success({ width: 512, height: 512 }),
+  };
+
+  const realUserRef = cachedUser ? structuredClone(cachedUser) : null;
+  const userServiceMock = {
+    getCachedUser: () => (realUserRef ? structuredClone(realUserRef) : null),
+    restore: async () => (realUserRef ? structuredClone(realUserRef) : null),
+    updateProfile() { throw new Error('测试模式禁止修改真实用户资料'); },
+  };
+
+  const moduleCache = new Map();
+  function loadModule(absPath) {
+    const resolved = absPath.endsWith('.js') ? absPath : absPath + '.js';
+    if (moduleCache.has(resolved)) return moduleCache.get(resolved).exports;
+    const mod = { exports: {} };
+    moduleCache.set(resolved, mod);
+    const code = fs.readFileSync(resolved, 'utf8');
+    const dir = path.dirname(resolved);
+    vm.runInNewContext(code, {
+      module: mod,
+      exports: mod.exports,
+      wx: wxMock,
+      console,
+      setTimeout: (fn, ms) => {
+        const entry = { fn, ms, cleared: false };
+        timers.push(entry);
+        return entry;
+      },
+      clearTimeout: entry => { if (entry) entry.cleared = true; },
+      require(spec) {
+        const target = path.resolve(dir, spec);
+        if (target.endsWith(path.join('services', 'user'))) return userServiceMock;
+        if (target.endsWith(path.join('shell', 'navigation'))) return { openTab: opts => calls.push(['openTab', opts.url]) };
+        if (target.endsWith(path.join('utils', 'glass-dialog'))) {
+          return { showGlassModal: async opts => { calls.push(['modal', opts.title]); return { confirm: true }; } };
+        }
+        return loadModule(target);
+      },
+    });
+    return mod.exports;
+  }
+
+  function loadPage(relPath) {
+    const absPath = path.resolve(__dirname, '..', relPath);
+    const dir = path.dirname(absPath);
+    let definition;
+    vm.runInNewContext(fs.readFileSync(absPath, 'utf8'), {
+      Page(def) { definition = def; },
+      wx: wxMock,
+      console,
+      getApp: () => ({ showGlassToast: opts => calls.push(['toast', opts.title]) }),
+      getCurrentPages: () => [{}],
+      setTimeout: (fn, ms) => {
+        const entry = { fn, ms, cleared: false };
+        timers.push(entry);
+        return entry;
+      },
+      clearTimeout: entry => { if (entry) entry.cleared = true; },
+      require(spec) {
+        const target = path.resolve(dir, spec);
+        if (target.endsWith(path.join('services', 'user'))) return userServiceMock;
+        if (target.endsWith(path.join('shell', 'navigation'))) return { openTab: opts => calls.push(['openTab', opts.url]) };
+        if (target.endsWith(path.join('utils', 'glass-dialog'))) {
+          return { showGlassModal: async opts => { calls.push(['modal', opts.title]); return { confirm: true }; } };
+        }
+        return loadModule(target);
+      },
+    });
+    const page = {
+      ...definition,
+      data: structuredClone(definition.data),
+      setData(patch, cb) {
+        for (const [k, v] of Object.entries(patch)) {
+          if (k.includes('.') || k.includes('[')) {
+            const parts = k.replace(/\[(\d+)\]/g, '.$1').split('.');
+            let cur = this.data;
+            for (let i = 0; i < parts.length - 1; i++) cur = cur[parts[i]];
+            cur[parts[parts.length - 1]] = v;
+          } else {
+            this.data[k] = v;
+          }
+        }
+        if (typeof cb === 'function') cb();
+      },
+    };
+    return page;
+  }
+
+  function flushTimers() {
+    while (timers.length) {
+      const next = timers.shift();
+      if (!next.cleared) next.fn();
+    }
+  }
+
+  return { wxMock, storage, calls, loadModule, loadPage, flushTimers, realUserRef };
+}
+
+test('兴趣标签体系覆盖五个分类 42 项，昵称校验复用服务端 1-20 码点规则', () => {
+  assert.deepEqual(INTEREST_GROUPS.map(g => g.title), ['校园生活', '兴趣爱好', '社交与生活', '自我成长', '热点与资讯']);
+  assert.deepEqual(INTEREST_GROUPS.map(g => g.items.length), [6, 12, 6, 9, 9]);
+  assert.equal(ALL_INTERESTS.length, 42);
+  assert.deepEqual(
+    normalizeInterestIds(['gaming', 'invalid', 'self_discipline', 'campus_news', 'gaming']),
+    ['gaming', 'self_discipline', 'campus_news'],
+  );
+
+  assert.equal(validateNickname('').ok, false);
+  assert.equal(validateNickname('   ').ok, false);
+  assert.equal(validateNickname('林清晏').ok, true);
+  assert.equal(validateNickname('😀'.repeat(20)).ok, true);
+  assert.equal(validateNickname('😀'.repeat(21)).ok, false);
+  assert.equal(validateNickname('非法\n昵称').ok, false);
+  assert.equal(normalizeGender('male'), 'male');
+  assert.equal(normalizeGender('unknown'), '');
+});
+
+test('设置页底部提供开发者工具入口且在 release 环境自动关闭，不接管正式登录页', () => {
+  const appConfig = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'));
+  assert.ok(appConfig.pages.includes('pages/developer-tools/index'));
+  assert.ok(appConfig.subpackages.some(pkg => pkg.root === 'pages/onboarding' && pkg.pages.includes('index')));
+
+  const settingsWxml = fs.readFileSync('miniprogram/pages/settings/index.wxml', 'utf8');
+  assert.match(settingsWxml, /wx:if="\{\{showDeveloperTools\}\}"/);
+  assert.match(settingsWxml, /url="\/pages\/developer-tools\/index"/);
+  assert.match(settingsWxml, />开发者工具</);
+
+  const loginJs = fs.readFileSync('miniprogram/pages/login/index.js', 'utf8');
+  assert.doesNotMatch(loginJs, /pages\/onboarding/, '当前阶段不得接管正式登录流程');
+
+  assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }) }), true);
+  assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'trial' } }) }), true);
+  assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'release' } }) }), false);
+
+  const releaseEnv = createRuntime({ envVersion: 'release' });
+  const devPage = releaseEnv.loadPage('miniprogram/pages/developer-tools/index.js');
+  devPage.onLoad();
+  assert.equal(devPage.data.enabled, false);
+});
+
+test('完整入驻测试流程支持前进、返回保留数据、防连点、完成动画重播及返回开发者工具，且绝不污染真实账号', async () => {
+  const realUser = { _id: 'u_real_1', nickname: '真实昵称', avatarFileID: 'cloud://real-avatar.jpg' };
+  const env = createRuntime({
+    cachedUser: realUser,
+    storageInit: { 'campus.session.v1': { user: realUser } },
+  });
+
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'test', step: '-1', fresh: '1' });
+  assert.equal(page.data.pageReady, false);
+  assert.equal(page.data.step, -1);
+  assert.equal(page.data.welcomeRevealActive, false, '开场引导首帧前不应立即闪现');
+  page.onReady();
+  assert.equal(page.data.pageReady, false, 'onReady 应通过 30ms 延迟触发 pageReady 防止丢帧');
+  env.flushTimers();
+  assert.equal(page.data.pageReady, true);
+  assert.equal(page.data.welcomeRevealActive, true);
+  assert.equal(page.data.navTop, 48);
+  assert.equal(page.data.navButtonHeight, 32);
+  assert.equal(page.data.navHeight, 88);
+  assert.equal(page.data.navSideWidth, 123, '顶栏右侧留白应同时避让胶囊占位（94px）与右端 180° 半圆半径（23px）+ 6px 间距');
+  const welcomePhase1 = page.data.welcomeRevealPhase;
+
+  // 点击「现在开始」先播放小萃向上、文字向下的离场动画，离场完成后再进入第一步（个人资料）
+  page.onPrimaryAction();
+  assert.equal(page.data.step, -1, '离场动画播放期间不应立刻切页');
+  assert.equal(page.data.welcomeExiting, true);
+  page.onPrimaryAction(); // 离场期间重复点击不重复触发
+  page.onBackTap(); // 离场期间返回键不中断离场
+  assert.equal(page.data.step, -1);
+  env.flushTimers();
+  assert.equal(page.data.step, 0);
+  assert.equal(page.data.welcomeExiting, false);
+
+  // 返回开场引导应重播进场动效，再次点击「现在开始」同样先离场再进入第一步
+  await page.onBackTap();
+  assert.equal(page.data.step, -1);
+  assert.equal(page.data.welcomeRevealActive, false);
+  env.flushTimers();
+  assert.equal(page.data.welcomeRevealActive, true);
+  assert.notEqual(page.data.welcomeRevealPhase, welcomePhase1);
+  page.onPrimaryAction();
+  assert.equal(page.data.welcomeExiting, true);
+  env.flushTimers();
+  assert.equal(page.data.step, 0);
+  assert.equal(page.data.welcomeExiting, false);
+
+  assert.equal(page.data.ready, true);
+  assert.equal(page.data.step, 0);
+  assert.equal(page.data.selectedInterestCount, 0);
+  assert.equal(page.data.followedCount, 0);
+
+  // 两个空字段都在原地显示各自的提醒。
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 0);
+  assert.ok(page.data.nicknameError.length > 0);
+  assert.equal(page.data.genderError, '请选择性别');
+
+  // 选择头像、填写昵称与性别
+  await page.chooseAvatar();
+  assert.equal(page.data.avatar, '/tmp/picked-avatar.png');
+  page.onNicknameInput({ detail: { value: '星河同学' } });
+  page.clearNickname();
+  assert.equal(page.data.nickname, '');
+  assert.equal(page.data.nicknameLength, 0);
+  assert.equal(page.data.nicknameError, '');
+  assert.equal(env.storage.get('cui.onboarding.test.v1').profile.nickname, '');
+  page.onNicknameInput({ detail: { value: '星河同学' } });
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 0);
+  assert.equal(page.data.nicknameError, '');
+  assert.equal(page.data.genderError, '请选择性别');
+
+  page.selectGender({ detail: { value: 'female' } });
+  page.selectGender({ detail: { value: 'female' } });
+  assert.equal(page.data.nickname, '星河同学');
+  assert.equal(page.data.nicknameLength, 4);
+  assert.equal(page.data.gender, 'female');
+  assert.equal(page.data.genderError, '');
+
+  // 前进到第二步，并验证防连点保护与入场状态延迟触发
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 1);
+  assert.equal(page.data.interestRevealActive, false, '切到第二步首帧前不应立即闪现');
+  page.onPrimaryAction(); // 过渡锁期内再次点击不应跳过第二步
+  assert.equal(page.data.step, 1);
+  env.flushTimers();
+  assert.equal(page.data.interestRevealActive, true);
+
+  // 少于 3 个兴趣时点击继续应在副标题旁显示红字提醒并阻止前进，选满 3 个自动消除提醒
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 1);
+  assert.equal(page.data.interestError, '请至少选择 3 个');
+  const firstPhase = page.data.interestErrorPhase;
+
+  page.toggleInterest({ detail: { id: 'photography' } });
+  page.toggleInterest({ detail: { id: 'music' } });
+  assert.equal(page.data.selectedInterestCount, 2);
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 1);
+  assert.equal(page.data.interestError, '请至少选择 3 个');
+  assert.notEqual(page.data.interestErrorPhase, firstPhase);
+
+  // 连续点击多个兴趣标签（支持多选和取消），选满 3 个时自动清除红字提醒
+  for (const id of ['tech_digital', 'music', 'gaming', 'artificial_intelligence']) {
+    page.toggleInterest({ detail: { id } });
+  }
+  assert.deepEqual([...page.data.selectedInterests], ['photography', 'tech_digital', 'gaming', 'artificial_intelligence']);
+  assert.equal(page.data.selectedInterestCount, 4);
+  assert.equal(page.data.interestError, '');
+
+  // 第三步整列从继续按钮上方滚出，位移以实际列表和按钮位置为准。
+  const followRects = {
+    '.ob-user-list': { top: 250, height: 425 },
+    '.ob-follow-footer .ob-primary-btn': { top: 765 },
+  };
+  env.wxMock.createSelectorQuery = () => {
+    const results = [];
+    const select = selector => ({ boundingClientRect: () => results.push(followRects[selector]) });
+    const query = { select, selectAll: select, in: () => query, exec: callback => callback(results) };
+    return query;
+  };
+  await page.onPrimaryAction();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.followRevealActive, false, '切到第三步首帧前不应闪现卡片');
+  env.flushTimers();
+  assert.equal(page.data.followRevealActive, true);
+  assert.equal(page.data.followTrackTravel, 507);
+  assert.deepEqual(
+    [...page.data.recommendations.map(u => u.accountId)],
+    ['10000001', '19090448', '58732480', '45214114'],
+  );
+  assert.ok(page.data.recommendations.every(u => u.officialVerified === true));
+  assert.ok(page.data.recommendations.some(u => u.matchTag.includes('共同兴趣')));
+
+  const firstId = page.data.recommendations[0].accountId;
+  const secondId = page.data.recommendations[1].accountId;
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.followError, true);
+  const firstFollowErrorPhase = page.data.followErrorPhase;
+  await page.toggleFollow({ currentTarget: { dataset: { id: firstId } } });
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.followError, true);
+  assert.notEqual(page.data.followErrorPhase, firstFollowErrorPhase);
+  await page.toggleFollow({ currentTarget: { dataset: { id: secondId } } });
+  assert.equal(page.data.followedCount, 2);
+  assert.equal(page.data.followError, false);
+  const unfollowing = page.toggleFollow({ currentTarget: { dataset: { id: secondId } } });
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 2);
+  await unfollowing;
+  assert.equal(page.data.followedCount, 1);
+  page.onPrimaryAction();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.followError, true);
+
+  // 返回第一步，再通过各页主操作前进，验证选择保留和完成页数量。
+  await page.onBackTap();
+  env.flushTimers();
+  assert.equal(page.data.step, 1);
+  await page.onBackTap();
+  env.flushTimers();
+  assert.equal(page.data.step, 0);
+  assert.equal(page.data.nickname, '星河同学');
+  assert.equal(page.data.gender, 'female');
+  assert.equal(page.data.avatar, '/tmp/picked-avatar.png');
+
+  await page.onPrimaryAction();
+  env.flushTimers();
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.followedCount, 1);
+  assert.equal(page.data.followError, false);
+  await page.toggleFollow({ currentTarget: { dataset: { id: secondId } } });
+  let finishSweepMeasurement;
+  env.wxMock.createOffscreenCanvas = () => { throw new Error('Test runtime has no canvas'); };
+  page.createSelectorQuery = () => {
+    const selector = { boundingClientRect() {}, fields() {} };
+    let morph = false;
+    return {
+      select: () => selector,
+      selectAll() {
+        morph = true;
+        return selector;
+      },
+      exec(callback) {
+        if (morph) callback([]);
+        else finishSweepMeasurement = callback;
+      },
+    };
+  };
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 3);
+  assert.equal(page.data.celebrationActive, true);
+  assert.equal(page.data.displayNickname, '星河同学');
+  assert.equal(page.data.selectedInterestCount, 4);
+  assert.equal(page.data.followedCount, 2);
+
+  // 返回第三步再进入第四步，动画相序切换确保可重播
+  const phase1 = page.data.celebrationPhase;
+  await page.onBackTap();
+  assert.equal(page.data.step, 3, '完成页隐藏返回键后不得触发返回');
+  await page.goToStep(2);
+  env.flushTimers();
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.notEqual(page.data.celebrationPhase, phase1);
+
+  // 波纹结束后停在完成页，直到用户有效上滑。
+  const point = (clientX, clientY) => ({ identifier: 1, clientX, clientY });
+  const startSwipe = () => page.onCompleteTouchStart({ touches: [point(180, 700)] });
+  const endSwipe = (x, y) => page.onCompleteTouchEnd({ touches: [], changedTouches: [point(x, y)] });
+  assert.equal(page.data.completeSweepMounted, true);
+  assert.equal(page.data.completeSwipeReady, false);
+  startSwipe();
+  finishSweepMeasurement([]);
+  assert.equal(page.data.completeSwipeReady, true);
+  assert.equal(page.data.completeSweepMounted, false);
+  endSwipe(180, 610); // 动画期间开始的手势无效。
+  startSwipe();
+  endSwipe(180, 675);
+  startSwipe();
+  endSwipe(295, 620);
+  startSwipe();
+  page.onCompleteTouchCancel();
+  endSwipe(180, 610);
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.finishing, false);
+  assert.equal(env.storage.get('cui.onboarding.test.v1').completed, false);
+  assert.equal(env.calls.some(c => c[0] === 'openTab' || c[0] === 'navigateBack'), false);
+
+  startSwipe();
+  await endSwipe(180, 610);
+  assert.equal(page.data.finishing, true);
+  env.flushTimers();
+  assert.deepEqual(env.calls.filter(c => c[0] === 'openTab'), [['openTab', '/pages/home/index']]);
+  assert.equal(env.storage.get('cui.onboarding.test.v1').completed, true);
+  assert.ok(env.storage.get('cui.onboarding.test.v1').interests.includes('artificial_intelligence'));
+  assert.deepEqual(env.storage.get('campus.session.v1'), { user: realUser }, '真实账号存储绝不能被测试流程修改');
+});
+
+test('单独预览任意步骤自动准备前置模拟数据，开发者工具支持重置与查看状态', async () => {
+  const env = createRuntime({ cachedUser: { _id: 'u_1', nickname: '测试同学', avatarFileID: '' } });
+  const devPage = env.loadPage('miniprogram/pages/developer-tools/index.js');
+  devPage.onLoad();
+  assert.equal(devPage.data.summary.statusLabel, '未开始');
+
+  // 完整体验与开场引导预览均从开场页（step=-1）进入
+  devPage.startFullOnboarding();
+  assert.ok(env.calls.some(c => c[0] === 'navigateTo' && c[1] === '/pages/onboarding/index?mode=test&step=-1&fresh=1'));
+  devPage.syncState();
+  assert.equal(devPage.data.summary.statusLabel, '进行中 · 开场引导');
+
+  devPage.previewStep({ currentTarget: { dataset: { step: '-1' } } });
+  assert.ok(env.calls.some(c => c[0] === 'navigateTo' && c[1] === '/pages/onboarding/index?mode=test&step=-1'));
+
+  // 直接预览第 4 步（完成入驻）：自动补齐前置资料、兴趣与关注数据
+  devPage.previewStep({ currentTarget: { dataset: { step: '3' } } });
+  assert.ok(env.calls.some(c => c[0] === 'navigateTo' && c[1] === '/pages/onboarding/index?mode=test&step=3'));
+
+  const obPage = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await obPage.onLoad({ mode: 'test', step: '3' });
+  env.flushTimers();
+  assert.equal(obPage.data.step, 3);
+  assert.equal(obPage.data.displayNickname, '测试同学');
+  assert.equal(obPage.data.gender, 'secret');
+  assert.ok(obPage.data.selectedInterestCount >= 3);
+  assert.ok(obPage.data.followedCount >= 1);
+
+  // 查看状态与重置测试数据
+  devPage.inspectStatus();
+  assert.equal(devPage.data.statusExpanded, true);
+  assert.equal(devPage.data.summary.nickname, '测试同学');
+
+  await devPage.resetOnboardingData();
+  assert.equal(devPage.data.summary.statusLabel, '未开始');
+  assert.equal(devPage.data.summary.interestCount, 0);
+  assert.equal(devPage.data.summary.followedCount, 0);
+});
+
+test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源完整', () => {
+  const wxml = fs.readFileSync('miniprogram/pages/onboarding/index.wxml', 'utf8');
+  const wxss = fs.readFileSync('miniprogram/pages/onboarding/index.wxss', 'utf8');
+  const interestsWxml = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.wxml', 'utf8');
+  const interestsWxss = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.wxss', 'utf8');
+
+  for (const text of [
+    '准备好了吗？',
+    '我们将引导你完成基本信息的设置。',
+    '现在开始',
+    '让大家认识你。',
+    '从一个独一无二的校园身份开始。',
+    '设置个人头像',
+    '你的昵称',
+    '给自己取一个好听的名字',
+    '你的性别',
+    '你对什么感兴趣？',
+    '选择你喜欢的内容，让萃更懂你。',
+    '遇见有趣的人。',
+    '关注一些你可能感兴趣的人，开启你的校园社交生活。',
+  ]) {
+    assert.ok(wxml.includes(text), `缺少文案：${text}`);
+  }
+  const { COPY } = require('../miniprogram/pages/onboarding/complete-sweep-scene');
+  assert.deepEqual(COPY, {
+    title: '一切准备就绪！',
+    subtitle: '欢迎成为Cui 萃的一员 荟萃从这里开始',
+  });
+  assert.match(wxml, /bindanimationend="onCompleteCopyAnimationEnd"/);
+  for (const key of Object.keys(COPY)) assert.ok(wxml.includes(`{{completeCopy.${key}}}`));
+  assert.doesNotMatch(wxml, /跳过|ob-follow-status|ob-selection-status/);
+  assert.match(wxml, /class="ob-field-error ob-subtitle-error[^"]*followError[^"]*"\s+aria-role="alert"[^>]*>\{\{followRequiredMessage\}\}/);
+  assert.doesNotMatch(wxml, /为你精选/);
+  assert.match(wxss, /\.ob-user-list\s*\{[^}]*visibility:\s*hidden;/);
+  const followGlass = wxml.match(/<liquid-glass-field class="ob-user-glass"[^>]*>/)?.[0] || '';
+  assert.match(followGlass, /expanded-card="\{\{true\}\}" card-radius="\{\{20\}\}"/);
+  assert.doesNotMatch(followGlass, /\bactive=|\bwx:if=/, '关注卡片入场前后共用同一静态玻璃层');
+  for (const phase of ['a', 'b']) {
+    const track = wxss.match(new RegExp(`@keyframes ob-follow-track-${phase}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] || '';
+    const depth = wxss.match(new RegExp(`@keyframes ob-follow-depth-${phase}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] || '';
+    assert.match(track, /translate3d\(0, var\(--follow-travel, 100%\), 0\)[\s\S]*transform:\s*none;/);
+    assert.match(depth, /opacity:\s*0;[^}]*scale\(var\(--card-start-scale\)\)[\s\S]*opacity:\s*1;[\s\S]*scale\(1\)/);
+    assert.doesNotMatch(depth, /translate/, '整列只共享一次向上位移');
+  }
+  assert.doesNotMatch(wxml, /…/, '不应包含静态省略号');
+  assert.match(wxss, /--ob-bg:\s*#f2f2f6;/);
+  assert.match(wxss, /--ob-surface:\s*#ffffff;/);
+  assert.match(wxss, /--ob-chip-bg:\s*#eceef1;/);
+  assert.match(wxml, /<nickname-glass\b[^>]*bind:clear="clearNickname">\s*<input\b/);
+  assert.doesNotMatch(wxml, /is-dark|is-system-theme/);
+  assert.doesNotMatch(wxss, /prefers-color-scheme|\.ob-page\.is-dark/);
+  assert.match(wxml, /<interest-accordion\b[\s\S]*?bind:pick="toggleInterest"/);
+  assert.doesNotMatch(wxml, /建议至少选\s*3\s*个|已选择[\s\S]*?个兴趣/, '第二页底部不再显示兴趣数量提示行');
+  assert.match(wxml, /class="ob-subtitle-row"[\s\S]*?class="ob-field-error ob-subtitle-error/);
+  assert.match(wxml, /<import src="\.\.\/\.\.\/templates\/xiaocui-icon\.wxml" \/>/);
+  assert.match(wxml, /<template is="xiaocui-icon" \/>/);
+  assert.match(wxml, /class="ob-header[^"]*" style="height: \{\{navHeight\}\}px;"/);
+  assert.match(wxml, /class="ob-nav-row" style="top: \{\{navTop\}\}px; height: \{\{navButtonHeight\}\}px;"/);
+  assert.match(wxml, /class="ob-nav-side is-right" style="width: \{\{navSideWidth\}\}px;"/);
+  assert.match(wxml, /class="ob-progress \{\{step < 0 \? 'is-hidden' : ''\}\} \{\{completeMorphActive \? 'is-morphed' : ''\}\}"/);
+  assert.match(wxml, /class="ob-welcome-stage \{\{welcomeExiting \? 'is-exiting' :/);
+  assert.match(wxml, /class="ob-title ob-welcome-title"[^>]*>准备好了吗？<\/text>/);
+  assert.match(wxml, /class="ob-subtitle ob-welcome-subtitle">我们将引导你完成基本信息的设置。<\/text>/);
+  assert.match(wxss, /@import "\.\.\/\.\.\/styles\/xiaocui-icon\.wxss";/);
+  assert.match(wxss, /\.ob-progress\.is-hidden\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;/);
+  for (const phase of ['a', 'b']) {
+    const drop = wxss.match(new RegExp(`@keyframes ob-welcome-drop-${phase}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] || '';
+    const rise = wxss.match(new RegExp(`@keyframes ob-welcome-rise-${phase}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] || '';
+    assert.match(drop, /opacity:\s*0;\s*transform:\s*translate3d\(0,\s*-\d+rpx,\s*0\);[\s\S]*opacity:\s*1;\s*transform:\s*translate3d\(0,\s*0,\s*0\);/);
+    assert.match(rise, /opacity:\s*0;\s*transform:\s*translate3d\(0,\s*\d+rpx,\s*0\);[\s\S]*opacity:\s*1;\s*transform:\s*translate3d\(0,\s*0,\s*0\);/);
+  }
+  const exitUp = wxss.match(/@keyframes ob-welcome-exit-up\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+  const exitDown = wxss.match(/@keyframes ob-welcome-exit-down\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+  assert.match(exitUp, /opacity:\s*1;\s*transform:\s*translate3d\(0,\s*0,\s*0\);[\s\S]*opacity:\s*0;\s*transform:\s*translate3d\(0,\s*-\d+rpx,\s*0\);/);
+  assert.match(exitDown, /opacity:\s*1;\s*transform:\s*translate3d\(0,\s*0,\s*0\);[\s\S]*opacity:\s*0;\s*transform:\s*translate3d\(0,\s*\d+rpx,\s*0\);/);
+  assert.match(wxml, /id="ob-complete-canvas"/);
+  assert.doesNotMatch(wxml, /ob-complete-hero/, '圆圈位于顶部正中，无需中间占位空洞');
+  assert.doesNotMatch(wxml, /ob-emblem|ob-halo|ob-particle|ob-summary-card|你的校园身份已准备就绪|已选兴趣|已关注用户/, '第 4 页应删除旧圆环粒子与汇总卡片');
+  assert.doesNotMatch(wxss, /\.ob-emblem|\.ob-halo|\.ob-particle|\.ob-summary-card/, '旧完成页样式应同步清理');
+  assert.equal((wxml.match(/\sclass="ob-primary-btn(?:"|\s)/g) || []).length, 4, '完成页通过上滑进入首页，其余页面各自保留主按钮');
+  assert.doesNotMatch(wxml, /进入萃 Cui|ob-complete-submit/);
+  assert.match(wxml, /class="ob-primary-btn ob-interest-primary-btn"/, '第二页主按钮应固定在第二页底部不随卡片展开下推');
+  assert.doesNotMatch(wxss, /\.ob-page\s*>\s*button\.ob-primary-btn/, '主按钮不得直接挂在 .ob-stage 外部作为独立底栏');
+  assert.match(wxss, /\.ob-hero-head\s*\{[\s\S]*\.ob-hero-head\.ob-interest-head\s*\{[^}]*margin-bottom:\s*0;/, '第二页副标题下方零外边距须覆盖通用 .ob-hero-head');
+  assert.match(interestsWxss, /\.interest-accordion\s*\{[^}]*flex:\s*1 0 auto;[^}]*align-items:\s*center;/, '胶囊列表应占满灰字与按钮之间空间并动态居中');
+  assert.match(interestsWxss, /\.interest-arrows\s*\{[^}]*position:\s*absolute;/, '侧边上下按钮绝对定位并锁定纵坐标，不随卡片展开移动');
+  assert.match(interestsWxss, /\.interest-close\s*\{[^}]*top:\s*8px;/, '关闭按钮固定在胶囊区右上上方避免遮挡展开卡片');
+  assert.match(interestsWxml, /class="capsule-enter-wrap[^"]*"[\s\S]*?style="--delay:\s*\{\{enterDelays\[groupIndex\]\s*\|\|\s*171\}\}ms;"/);
+  assert.match(interestsWxss, /\.capsule-enter-wrap\s*\{[^}]*opacity:\s*0;[^}]*transform:\s*translate3d\(0,\s*20rpx,\s*0\);/);
+  assert.match(interestsWxss, /animation:\s*capsuleSoftFloat\s+2057ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+var\(--delay,\s*171ms\)\s+forwards;/);
+  for (const animation of interestsWxss.matchAll(/@keyframes capsuleSoftFloatB?\s*\{([\s\S]*?)\n\}/g)) {
+    assert.match(animation[1], /100%\s*\{[^}]*transform:\s*translate3d\(0,\s*0,\s*0\);/);
+    assert.doesNotMatch(animation[1], /scale\(|filter:/, '胶囊入场应保留稳定形态与质感');
+  }
+  const interestsJs = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.js', 'utf8');
+  assert.match(interestsJs, /CAPSULE_ENTER_DELAYS\s*=\s*\[171,\s*343,\s*529,\s*729,\s*943\]/);
+  assert.match(interestsWxml, /<liquid-glass-field\b[^>]*active="\{\{active && !!livePills\[groupIndex\]\}\}"[^>]*frame-driven="\{\{true\}\}"/);
+  assert.match(interestsWxss, /\.ob-chip\s*\{[^}]*padding:\s*0 30rpx;/);
+  assert.doesNotMatch(interestsWxss, /\.ob-chip\.is-selected\s*\{[^}]*padding:/);
+  assert.match(interestsWxml, /class="ob-chip-prefix"[^>]*>#<\/text>/);
+  assert.doesNotMatch(interestsWxml, /ob-chip-emoji|ob-chip-check/);
+
+  for (const file of [
+    'miniprogram/images/settings/14_developer_tools.svg',
+    'miniprogram/images/onboarding/camera-white.svg',
+    'miniprogram/images/onboarding/gender-male-muted.svg',
+    'miniprogram/images/onboarding/gender-male-active.svg',
+    'miniprogram/images/onboarding/gender-female-muted.svg',
+    'miniprogram/images/onboarding/gender-female-active.svg',
+    'miniprogram/images/onboarding/gender-secret-muted.svg',
+    'miniprogram/images/onboarding/gender-secret-active.svg',
+    'miniprogram/images/onboarding/sparkle-blue.svg',
+    'miniprogram/images/onboarding/avatar-1.svg',
+    'miniprogram/images/onboarding/avatar-7.svg',
+    'miniprogram/pages/onboarding/components/liquid-glass-field/pill-rim-left.png',
+    'miniprogram/pages/onboarding/components/liquid-glass-field/pill-rim-center.png',
+    'miniprogram/pages/onboarding/components/liquid-glass-field/pill-rim-right.png',
+  ]) {
+    assert.ok(fs.existsSync(file), `${file} 必须存在`);
+  }
+});
+
+test('兴趣手风琴圆形控制按钮使用纯 CSS 避免未展开时原生 canvas 透出，展开左右灰边平滑减淡但不消失', () => {
+  const interestsWxml = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.wxml', 'utf8');
+  const popupRenderer = fs.readFileSync('miniprogram/pages/onboarding/components/liquid-glass-select/popup-renderer.js', 'utf8');
+  const { createPill, aimPill, advancePill, pillSideEdgeStrength } = require('../miniprogram/pages/onboarding/components/interest-accordion/pill-motion');
+
+  const controlButtons = interestsWxml.match(/<button class="interest-control"[\s\S]*?<\/button>/g) || [];
+  assert.equal(controlButtons.length, 3);
+  for (const buttonMarkup of controlButtons) {
+    assert.doesNotMatch(buttonMarkup, /<liquid-glass-field\b/, '圆形控制按钮不得内嵌原生 WebGL canvas');
+    assert.match(buttonMarkup, /class="interest-control-glass"/);
+  }
+
+  assert.match(popupRenderer, /float baseEdge = mix\(0\.042, 0\.068, y\);/);
+  assert.match(popupRenderer, /float sideEdge = 0\.105 \* abs\(normal\.x\) \* \(1\.0 - uMaterial\.y\) \* uSideEdgeStrength;/);
+  assert.match(popupRenderer, /float darkEdge = baseEdge \+ sideEdge;/);
+
+  const pill = createPill({ width: 120, height: 56 }, { width: 292, height: 220 }, false);
+  assert.equal(pillSideEdgeStrength(pill), 1);
+
+  aimPill(pill, true);
+  advancePill(pill, 0.225);
+  const midStrength = pillSideEdgeStrength(pill);
+  assert.ok(midStrength < 1 && midStrength > 0.35, `展开中途强度应在 (0.35, 1) 内，实际为 ${midStrength}`);
+
+  advancePill(pill, 0.5);
+  assert.equal(pillSideEdgeStrength(pill), 0.35);
+
+  aimPill(pill, false);
+  advancePill(pill, 0.5);
+  assert.equal(pillSideEdgeStrength(pill), 1);
+});
+
+test('第 4 页进度条形变动效严格按顶部右端半圆折返、顶部绕圆（88rpx）、四段闭环、实心圆、白色对勾顺序绘制', async () => {
+  const {
+    ACCENT_COLOR,
+    CHECK_COLOR,
+    AVATAR_DIAMETER_RPX,
+    PHASE_TIMINGS,
+    getTotalDuration,
+    buildMorphTrack,
+    drawCompleteMorphFrame,
+  } = require('../miniprogram/utils/onboarding-complete-motion');
+
+  assert.equal(AVATAR_DIAMETER_RPX, 88, '围成圆的直径应与推荐关注头像（88rpx）一致');
+  const radius = (AVATAR_DIAMETER_RPX * 390) / 750 / 2;
+  const layout = {
+    segments: [
+      { left: 123, right: 155, width: 32, y: 64, height: 4 },
+      { left: 161, right: 193, width: 32, y: 64, height: 4 },
+      { left: 199, right: 231, width: 32, y: 64, height: 4 },
+      { left: 237, right: 267, width: 30, y: 64, height: 4 },
+    ],
+    target: { cx: 195, radius },
+    viewport: { width: 390, height: 170 },
+  };
+
+  // 验证轨道：右端 180° 顺时针半圆（无折角）-> 底部水平折返 -> 顶部正中目标圆（上缘紧贴进度条）
+  const ringR = 20.6;
+  const track = buildMorphTrack(layout, ringR);
+  const rightEnd = track.samplePoint(track.barLength);
+  assert.ok(Math.abs(rightEnd.x - 267) < 0.01 && Math.abs(rightEnd.y - 64) < 0.01);
+  // 半圆中点（90° 处）恰好在右端正右方一个半径处，且不越过微信胶囊（left = 296）
+  const semiMid = track.samplePoint(track.barLength + track.semiLength / 2);
+  assert.ok(Math.abs(semiMid.x - (267 + ringR)) < 0.05 && Math.abs(semiMid.y - (64 + ringR)) < 0.05);
+  assert.ok(semiMid.x < 296, '右端半圆最外侧不应与微信胶囊按钮重叠');
+  // 半圆终点恰好在右端正下方 2*ringR 处，随后沿 y = 64 + 2*ringR 水平向左折返至圆底 6 点钟
+  const semiEnd = track.samplePoint(track.semiEndS);
+  assert.ok(Math.abs(semiEnd.x - 267) < 0.05 && Math.abs(semiEnd.y - (64 + 2 * ringR)) < 0.05);
+  const circleEntry = track.samplePoint(track.circleStartS);
+  assert.ok(Math.abs(circleEntry.x - 195) < 0.05 && Math.abs(circleEntry.y - (64 + 2 * ringR)) < 0.05);
+  // 入圆后继续顺时针经过 9 点钟与 12 点钟（顶部恰好回到 y = 64 进度条水平线）
+  const quarterCircle = track.samplePoint(track.circleStartS + track.circumference / 4);
+  assert.ok(Math.abs(quarterCircle.x - (195 - ringR)) < 0.05 && Math.abs(quarterCircle.y - (64 + ringR)) < 0.05);
+  const topOfCircle = track.samplePoint(track.circleStartS + track.circumference / 2);
+  assert.ok(Math.abs(topOfCircle.x - 195) < 0.05 && Math.abs(topOfCircle.y - 64) < 0.05);
+
+  const ops = [];
+  const ctx = {
+    clearRect: () => ops.push(['clear']),
+    save: () => {},
+    restore: () => {},
+    beginPath: () => ops.push(['begin']),
+    moveTo: (x, y) => ops.push(['moveTo', x, y]),
+    lineTo: (x, y) => ops.push(['lineTo', x, y]),
+    arc: (x, y, r, a0, a1, ccw) => ops.push(['arc', x, y, r, a0, a1, Boolean(ccw)]),
+    stroke() { ops.push(['stroke', this.strokeStyle, this.lineWidth, this.lineCap]); },
+    fill() { ops.push(['fill', this.fillStyle]); },
+  };
+
+  // Phase 0: 补满第 4 段
+  ops.length = 0;
+  const f0 = drawCompleteMorphFrame(ctx, layout, 60, { fillLastSegment: true });
+  assert.equal(f0.phase, 'fill');
+  assert.equal(f0.copyReady, false);
+
+  // Phase 1: 四段小蓝条从右端顺时针首尾相连绕圆
+  ops.length = 0;
+  const f1 = drawCompleteMorphFrame(ctx, layout, PHASE_TIMINGS.fillDuration + 500, { fillLastSegment: true });
+  assert.equal(f1.phase, 'orbit');
+  assert.equal(ops.filter(op => op[0] === 'stroke' && op[1] === ACCENT_COLOR).length, 4);
+
+  // Phase 2: 四段在持续顺时针滑行中平滑延长合拢成闭环（同一轨道连续绘制，无速度归零中顿）
+  ops.length = 0;
+  const tBoundary = PHASE_TIMINGS.fillDuration + PHASE_TIMINGS.orbitDuration;
+  const fBefore = drawCompleteMorphFrame(ctx, layout, tBoundary - 20, { fillLastSegment: true });
+  const beforeMove = ops.find(op => op[0] === 'moveTo');
+  ops.length = 0;
+  const fAfter = drawCompleteMorphFrame(ctx, layout, tBoundary + 20, { fillLastSegment: true });
+  const afterMove = ops.find(op => op[0] === 'moveTo');
+  assert.equal(fBefore.phase, 'orbit');
+  assert.equal(fAfter.phase, 'merge');
+  assert.equal(ops.filter(op => op[0] === 'stroke' && op[1] === ACCENT_COLOR).length, 4);
+  assert.ok(
+    Math.hypot(afterMove[1] - beforeMove[1], afterMove[2] - beforeMove[2]) > 2,
+    '绕圆到闭环交界处应保持连续滑行速度，不得停顿归零',
+  );
+
+  // Phase 3: 闭环圆圈向内填满变成实心圆
+  ops.length = 0;
+  const f3 = drawCompleteMorphFrame(
+    ctx,
+    layout,
+    PHASE_TIMINGS.fillDuration + PHASE_TIMINGS.orbitDuration + PHASE_TIMINGS.mergeDuration + PHASE_TIMINGS.solidDuration * 0.5,
+    { fillLastSegment: true },
+  );
+  assert.equal(f3.phase, 'solid');
+  assert.equal(f3.copyReady, true);
+  assert.ok(ops.some(op => op[0] === 'fill' && op[1] === ACCENT_COLOR));
+
+  // Phase 4 & Done: 实心蓝圆中间绘制圆头白色对勾
+  ops.length = 0;
+  const f4 = drawCompleteMorphFrame(ctx, layout, getTotalDuration({ fillLastSegment: true }), { fillLastSegment: true });
+  assert.equal(f4.phase, 'done');
+  assert.equal(f4.copyReady, true);
+  assert.ok(ops.some(op => op[0] === 'fill' && op[1] === ACCENT_COLOR));
+  assert.ok(ops.some(op => op[0] === 'stroke' && op[1] === CHECK_COLOR && op[3] === 'round'));
+
+  // 验证页面级 this.createSelectorQuery() 能成功获取 2D 画布节点并点亮动效画布
+  const env = createRuntime({ cachedUser: { _id: 'u_1', nickname: '测试同学', avatarFileID: '' } });
+  const obPage = env.loadPage('miniprogram/pages/onboarding/index.js');
+  let rafCalled = 0;
+  let canvasPainted = 0;
+  const fakeCanvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      scale: () => {},
+      clearRect: () => { canvasPainted += 1; },
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      arc: () => {},
+      stroke: () => {},
+      fill: () => {},
+    }),
+    requestAnimationFrame: () => { rafCalled += 1; return rafCalled; },
+    cancelAnimationFrame: () => {},
+  };
+  obPage.createSelectorQuery = () => {
+    const out = [];
+    return {
+      select(sel) {
+        return {
+          boundingClientRect() {
+            if (sel === '.ob-page') out.push({ left: 0, top: 0, width: 390, height: 844 });
+          },
+          fields() {
+            if (sel === '#ob-complete-canvas') out.push({ node: fakeCanvas, width: 390, height: 170 });
+          },
+        };
+      },
+      selectAll(sel) {
+        return {
+          boundingClientRect() {
+            if (sel === '.ob-progress-seg') {
+              out.push(layout.segments.map(s => ({ left: s.left, right: s.right, top: s.y - 2, width: s.width, height: s.height })));
+            }
+          },
+        };
+      },
+      exec(cb) { cb(out); },
+    };
+  };
+  await obPage.onLoad({ mode: 'test', step: '3' });
+  obPage.onReady();
+  env.flushTimers();
+  assert.equal(obPage.data.completeCanvasVisible, true, '2D 画布必须成功初始化并显示');
+  assert.equal(obPage.data.completeMorphActive, true);
+  assert.ok(canvasPainted >= 1, '首帧应完成绘制');
+  assert.ok(rafCalled >= 1, '应启动 requestAnimationFrame 循环');
+});
+
+test('完成页等标题和对勾都就绪后播放，隐藏取消测量并忽略迟到回调', async () => {
+  const env = createRuntime();
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  env.wxMock.createOffscreenCanvas = () => { throw new Error('隐藏后不应创建画布'); };
+  let completeQuery;
+  let queries = 0;
+  const selection = { boundingClientRect() {}, fields() {} };
+  page.createSelectorQuery = () => ({
+    select: () => selection,
+    exec(callback) {
+      queries += 1;
+      completeQuery = callback;
+    },
+  });
+  await page.onLoad({ mode: 'test', step: '3' });
+  page.revealCompleteCopy();
+  page.onCompleteCopyAnimationEnd({ detail: { animationName: 'ob-rise-in-b' } });
+  assert.equal(page.data.completeSweepMounted, false);
+  page.onCompleteCopyAnimationEnd({ detail: { animationName: 'ob-rise-in-a' } });
+  assert.equal(page.data.completeSweepMounted, false);
+  page._completeMorphFinished = true;
+  page.maybePlayCompleteSweep();
+  page.maybePlayCompleteSweep();
+  assert.equal(page.data.completeSweepMounted, true);
+  assert.equal(queries, 1);
+  page.onHide();
+  completeQuery([]);
+  assert.equal(page.data.completeSweepMounted, false);
+  assert.equal(page.data.completeSweepMode, '');
+  assert.equal(page.data.completeSwipeReady, false);
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.finishing, false);
+});

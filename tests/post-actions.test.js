@@ -394,5 +394,5 @@ test('引用蓝色状态只更新对应字段，三类列表同步且未确认�
   assert.match(template, /post\.quoted \? '-active' : ''/);
   const normal = fs.readFileSync(path.join(__dirname, '../miniprogram/images/post-actions/quote.svg'), 'utf8');
   const active = fs.readFileSync(path.join(__dirname, '../miniprogram/images/post-actions/quote-active.svg'), 'utf8');
-  assert.equal(active.trim(), normal.replace('#454745', '#4775FA').trim());
+  assert.equal(active.trim(), normal.replace('#536471', '#4775FA').trim());
 });

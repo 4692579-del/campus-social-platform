@@ -1,4 +1,10 @@
-const { rememberSize, imageLayout, patchImageLayout } = require('../../utils/post-image-layout');
+function showAppToast(options) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
+  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
+}
+
+const { rememberSize, imageLayout, patchImageLayout, cachedSize, postContentWidth, videoSurfaceStyle } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
 
 const FEED_VIDEO_VISIBILITY = .6;
@@ -29,8 +35,8 @@ function selectFeedVideo(card, file) {
 
 Component({
   options: { multipleSlots: true },
-  properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, compactActions: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
-  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 471, photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, avatarPulsing: false, morePulsing: false,
+  properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
+  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 451.5, photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, mediaPreviewOpening: false, avatarPulsing: false, morePulsing: false,
     bookmarkSparks: [
       { angle: 0, color: '#4775fa', accent: '#38bdf8' },
       { angle: 45, color: '#6366f1', accent: '#fbbf24' },
@@ -126,6 +132,7 @@ Component({
       this.syncMedia({ ...this.data.post, images });
     },
     'post.media': function (media) { this.syncMedia({ ...this.data.post, media }); },
+    'galleryWidth, galleryHeight, photoFrames.**': function () { this.updateFeedVideoSurface(); },
     detail() {
       if (this._unloaded) return;
       this.updateImageLayout();
@@ -184,7 +191,14 @@ Component({
         const observer = this._videoVisibility = this.createIntersectionObserver({ thresholds: [0, threshold] });
         observer.relativeToViewport().observe('.post-image-gallery', result => {
           if (this._videoVisibility !== observer) return;
-          this._videoVisible = result.intersectionRatio >= threshold;
+          let ratio = result.intersectionRatio;
+          const mediaHeight = result.boundingClientRect?.height;
+          const visibleHeight = result.intersectionRect?.height;
+          // 首页侧栏横向推移列表，视频仍按纵向可见比例播放。
+          if (this.data.homeFeed && ratio > 0 && mediaHeight > 0 && Number.isFinite(visibleHeight)) {
+            ratio = visibleHeight / mediaHeight;
+          }
+          this._videoVisible = ratio >= threshold;
           if (!this._videoVisible) this._failedFeedVideo = '';
           this.updateFeedVideo();
         });
@@ -203,6 +217,7 @@ Component({
       this.disconnectFeedVideo();
       this._feedVideoHistory = null;
       this._failedFeedVideo = '';
+      this._skipFeedVideoLoadingFor = null;
     },
     feedVideoCandidate() {
       if (!this._videoVisible || this._unloaded || this._pageHidden || !this.data.feedVideoEnabled || this._previewing) return '';
@@ -214,7 +229,10 @@ Component({
     async startFeedVideo(file) {
       const token = this._feedVideoToken = (this._feedVideoToken || 0) + 1;
       const ticket = this._feedVideoTicket = { file, token };
-      this.setData({ feedVideo: { file, token, start: this._feedVideoHistory?.get(file) || 0, src: '', ready: false } });
+      const hideLoading = this._skipFeedVideoLoadingFor === file;
+      this._skipFeedVideoLoadingFor = null;
+      this.setData({ feedVideo: { file, token, start: this._feedVideoHistory?.get(file) || 0, src: '', ready: false, hideLoading,
+        surfaceStyle: this.feedVideoSurfaceStyle(file) } });
       try {
         const src = await require('../../services/post-images').resolveVideoPlayback(file);
         if (this._feedVideoTicket !== ticket || this.feedVideoCandidate() !== file) return;
@@ -245,6 +263,26 @@ Component({
     currentFeedVideo(event) {
       const ticket = this._feedVideoTicket;
       return ticket && ticket.token === Number(event.currentTarget.dataset.token) ? ticket : null;
+    },
+    feedVideoSurfaceStyle(file) {
+      const { detail, imageFiles, mediaStrip, photoFrames, galleryWidth, galleryHeight } = this.data;
+      const frame = mediaStrip ? photoFrames[imageFiles.indexOf(file)] : null;
+      const width = frame?.widthRpx ?? postContentWidth(detail) * galleryWidth / 100;
+      return videoSurfaceStyle(width, frame?.height ?? galleryHeight, cachedSize(file));
+    },
+    updateFeedVideoSurface() {
+      const player = this.data.feedVideo;
+      if (!player || this._unloaded || this._pageHidden || this._feedVideoTicket?.token !== player.token) return;
+      const style = this.feedVideoSurfaceStyle(player.file);
+      if (style !== player.surfaceStyle) this.setData({ 'feedVideo.surfaceStyle': style });
+    },
+    feedVideoMetadata(event) {
+      const ticket = this.currentFeedVideo(event);
+      if (!ticket || this._unloaded || this._pageHidden || !this.data.imageFiles.includes(ticket.file) || cachedSize(ticket.file)) return;
+      const { width, height } = event.detail;
+      if (!rememberSize(ticket.file, width, height)) return;
+      this.updateImageLayout();
+      this.updateFeedVideoSurface();
     },
     feedVideoTime(event) {
       const ticket = this.currentFeedVideo(event);
@@ -390,7 +428,7 @@ Component({
       const post = this.data.post;
       const news = post.contentType === 'news';
       if ((news || post.author?.commentsDisabled) && !post.replyCount) {
-        wx.showToast({ title: news ? '全球动态暂不支持评论' : '该账号已关闭评论', icon: 'none' });
+        showAppToast({ title: news ? '全球动态暂不支持评论' : '该账号已关闭评论', icon: 'none' });
         return;
       }
       this.playReplyMotion();
@@ -409,7 +447,7 @@ Component({
     like() {
       if (this._unloaded || this._pageHidden) return;
       if (this.data.post.contentType === 'news') {
-        wx.showToast({ title: '全球动态暂不支持点赞', icon: 'none' });
+        showAppToast({ title: '全球动态暂不支持点赞', icon: 'none' });
         return;
       }
       this._likeIntent = this.data.likeMotion && this.data.viewer ? { id: this.data.post._id, from: Boolean(this.data.post.liked), expires: Date.now() + 750 } : null;
@@ -459,16 +497,27 @@ Component({
       if (this._previewing || this._unloaded || this._pageHidden) return;
       const index = Number(event.currentTarget.dataset.index), files = this.data.imageFiles, current = files[index];
       if (!current) return;
+      const items = this.data.mediaItems, hasVideo = items.some(item => item.type === 'video');
+      const playerFile = this.data.feedVideo?.file;
       this._previewing = true;
       if (this._videoVisibility) this.updateFeedVideo();
       try {
         const service = require('../../services/post-images');
-        if (this.data.mediaItems.some(item => item.type === 'video')) await service.previewMedia(this.data.mediaItems, index);
-        else await service.previewImages(files, current);
+        if (hasVideo) {
+          // 等列表移除火箭后再打开原生预览，避免转场截取到正起飞的图标。
+          this._skipFeedVideoLoadingFor = playerFile || (items[index]?.type === 'video' ? current : null);
+          const viewer = this.data.viewer?._id;
+          await new Promise(resolve => this.setData({ mediaPreviewOpening: true }, resolve));
+          if (this._unloaded || this._pageHidden || this.data.mediaItems !== items || this.data.viewer?._id !== viewer) return;
+          await service.previewMedia(items, index);
+        } else {
+          await service.previewImages(files, current);
+        }
       }
-      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') wx.showToast({ title: error.message || '媒体预览失败，请重试', icon: 'none' }); }
+      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '媒体预览失败，请重试', icon: 'none' }); }
       finally {
         this._previewing = false;
+        if (hasVideo && !this._unloaded) this.setData({ mediaPreviewOpening: false });
         if (this._videoVisibility) this.updateFeedVideo();
       }
     },

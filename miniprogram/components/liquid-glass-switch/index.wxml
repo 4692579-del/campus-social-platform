@@ -1,0 +1,32 @@
+<view
+  class="lgs-root {{disabled ? 'is-disabled' : ''}}"
+  style="{{trackStyle}}"
+  role="switch"
+  aria-checked="{{visualChecked}}"
+  aria-disabled="{{disabled}}"
+  aria-label="{{ariaLabel}}"
+>
+  <canvas
+    wx:if="{{canvasMounted}}"
+    id="switch-webgl"
+    type="webgl"
+    aria-hidden="true"
+    class="lgs-gl-canvas {{motionVisible ? 'is-gl-visible' : ''}}"
+    style="{{canvasStyle}}"
+  />
+  <view
+    class="lgs-track {{motionVisible ? 'is-motion-hidden' : ''}}"
+    style="background:{{restingChecked ? activeColor : offColor}}"
+    aria-hidden="true"
+  >
+    <view class="lgs-thumb-fallback" style="{{thumbStyle}}left:{{restingChecked ? thumbRight : thumbLeft}}px;"></view>
+  </view>
+  <view
+    class="lgs-hit"
+    catchtap="onSwitchTap"
+    catchtouchstart="onTouchStart"
+    catchtouchmove="onTouchMove"
+    catchtouchend="onTouchEnd"
+    catchtouchcancel="onTouchCancel"
+  ></view>
+</view>

@@ -23,7 +23,7 @@
       <square-post wx:for="{{posts}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion="{{true}}" seven-line-preview="{{true}}"
         bind:open="openPost" bind:author="viewAuthorProfile" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" />
       <view wx:if="{{!posts.length && !feedError && !feedHasMore}}" class="feed-empty"><view class="empty-heading">暂时没有新闻</view><view class="empty-caption">下拉刷新看看最新动态</view></view>
-      <view wx:if="{{feedMoreLoading}}" class="feed-end">正在加载…</view>
+      <view wx:if="{{feedMoreLoading}}" class="feed-end is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
       <view wx:elif="{{posts.length && !feedHasMore && !feedError}}" class="feed-end">已经看到这里了</view>
       <button wx:elif="{{feedHasMore && !feedError}}" size="mini" class="news-more retry-link" bindtap="loadMoreFeed">加载更多</button>
     </block>
@@ -35,3 +35,4 @@
 </view>
 <glass-dialog id="glass-dialog" />
 <template is="post-popover" data="{{menu: postPopover, closing: postPopover.closing, label: postPopover.label, options: postPopover.options, kind: 'post'}}" />
+<glass-toast />

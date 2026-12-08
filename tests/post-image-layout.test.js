@@ -4,15 +4,25 @@ const fs = require('node:fs'), vm = require('node:vm');
 const layout = require('../miniprogram/utils/post-image-layout');
 const { applyPageData } = require('./helpers/post-actions-fixture');
 
+test('视频播放面铺满细小取整缝隙，但保留横竖比例明显不同的画框留白', () => {
+  const size = { width: 1920, height: 1080 };
+  assert.equal(layout.videoSurfaceStyle(628, 353.25, size), 'width:100%;height:100%;');
+  assert.equal(layout.videoSurfaceStyle(628, 352, size), 'width:100%;height:100%;');
+  assert.equal(layout.videoSurfaceStyle(540, 405, size), 'width:100%;height:75%;');
+  assert.equal(layout.videoSurfaceStyle(540, 405, { width: 1080, height: 1920 }), 'width:42.19%;height:100%;');
+  assert.equal(layout.videoSurfaceStyle(540, 405, { width: 200, height: 0 }), '');
+  assert.equal(layout.videoSurfaceStyle(540, 405), '');
+});
+
 test('单图按真实比例展示：横图矮、方图适中、竖图较高，长图收窄且保留完整比例', () => {
   const sizes = [['layout-wide', 1600,900], ['layout-square',1000,1000], ['layout-portrait',900,1200], ['layout-long',900,1600]];
   const values = sizes.map(([file,w,h]) => { layout.rememberSize(file,w,h); return layout.imageLayout([file]); });
-  assert.equal(values[0].galleryWidth, 100); assert.equal(values[1].galleryHeight, 628);
+  assert.equal(values[0].galleryWidth, 100); assert.equal(values[1].galleryHeight, 602);
   assert.ok(values[0].galleryHeight < values[1].galleryHeight && values[1].galleryHeight < values[2].galleryHeight);
   assert.equal(values[3].galleryHeight, 840); assert.ok(values[3].galleryWidth < 100);
-  for (let i=0;i<sizes.length;i++) assert.ok(Math.abs(628 * values[i].galleryWidth / 100 / values[i].galleryHeight - sizes[i][1] / sizes[i][2]) < .001);
+  for (let i=0;i<sizes.length;i++) assert.ok(Math.abs(602 * values[i].galleryWidth / 100 / values[i].galleryHeight - sizes[i][1] / sizes[i][2]) < .001);
   const detail = layout.imageLayout(['layout-square'], true);
-  assert.equal(detail.galleryHeight, 718); assert.equal(detail.galleryWidth, 100);
+  assert.equal(detail.galleryHeight, 702); assert.equal(detail.galleryWidth, 100);
 });
 
 test('多图轮播高度稳定，横图和竖图分别以各自的长宽比确定帧尺寸', () => {
@@ -35,14 +45,14 @@ test('多图轮播高度稳定，横图和竖图分别以各自的长宽比确�
 test('无效尺寸不污染缓存，极端图片有可见边界，尺寸缓存有数量上限', () => {
   for (const size of [[0,1],[-1,10],[NaN,100],[100,Infinity],['100',100],[1000001,1]])
     assert.equal(layout.rememberSize('invalid-size',...size),false);
-  assert.deepEqual(layout.imageLayout(['invalid-size']), {galleryWidth:100,galleryHeight:471});
+  assert.deepEqual(layout.imageLayout(['invalid-size']), {galleryWidth:100,galleryHeight:451.5});
   for (const [w,h] of [[1,1000000],[1000000,1]]) {
     layout.rememberSize('extreme-size',w,h); const value=layout.imageLayout(['extreme-size']);
     assert.ok(value.galleryWidth>0 && value.galleryHeight>0 && value.galleryHeight<=840);
   }
   layout.rememberSize('evict-first',1,1);
   for(let i=0;i<256;i++)layout.rememberSize('cache-'+i,100,100);
-  assert.equal(layout.imageLayout(['evict-first']).galleryHeight,471);
+  assert.equal(layout.imageLayout(['evict-first']).galleryHeight,451.5);
 });
 
 function fixture(files) {
@@ -115,6 +125,30 @@ test('图视频混排以共同高度完整显示，滑动维持组高和媒体�
   assert.equal(f.writes.at(-1).imageIndex, 1);
 });
 
+test('混排保持滚动宽度和组高，超宽照片按原比例提供独立的圆角裁切高度', () => {
+  const f = fixture([]);
+  const media = [
+    { type: 'image', fileID: 'mixed-panorama-photo' },
+    { type: 'video', fileID: 'mixed-wide-video', width: 1280, height: 720 },
+  ];
+  f.definition.observers['post.media'].call(f.c, media);
+  const files = f.c.data.imageFiles;
+  f.load(media[0].fileID, 4096, 256);
+  const { galleryHeight, photoFrames: [panorama, video] } = f.c.data;
+  assert.equal(galleryHeight, 280);
+  assert.equal(panorama.widthRpx, 546);
+  assert.equal(panorama.height, galleryHeight);
+  assert.equal(panorama.imageHeight, 34.13);
+  assert.equal(video.height, galleryHeight);
+  assert.equal(f.c.data.imageFiles, files);
+
+  // 宽度和组高保持不变时，新尺寸也应单独更新照片的裁切高度。
+  f.load(media[0].fileID, 2048, 256);
+  assert.equal(f.c.data.photoFrames[0].imageHeight, 68.25);
+  assert.equal(f.c.data.galleryHeight, galleryHeight);
+  assert.deepEqual(Object.keys(f.writes.at(-1)), ['photoFrames[0]']);
+});
+
 test('多视频从首帧按真实宽高排版，极宽媒体在稳定位高内留白', () => {
   const f = fixture([]);
   const media = [
@@ -130,6 +164,6 @@ test('多视频从首帧按真实宽高排版，极宽媒体在稳定位高内�
   layout.rememberSize('panoramic-media', 4096, 256);
   const panorama = layout.imageLayout(['panoramic-media', media[0].fileID], false, undefined, { alignMediaHeight: true });
   assert.equal(panorama.galleryHeight, 280);
-  assert.equal(panorama.photoFrames[0].widthRpx, 572);
+  assert.equal(panorama.photoFrames[0].widthRpx, 546);
   assert.equal(panorama.photoFrames[0].height, panorama.photoFrames[1].height);
 });

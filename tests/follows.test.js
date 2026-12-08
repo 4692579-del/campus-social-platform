@@ -80,6 +80,35 @@ test('关注事务重新校验双方身份；事务内串行读取兼容真实�
   assert.equal(f.users.get(alice._id).followingCount, 1);
 });
 
+test('黑名单分页只读取本人已拉黑关系，返回公开资料并保留失效账号的关系', async () => {
+  const f = fixture(), alice = await f.login(), bob = await f.login(f.bob);
+  assert.equal((await send(f, 'listSquareBlockedUsers', {}, { openid: 'unknown', env: 'test' })).code, 'NOT_REGISTERED');
+  assert.equal((await send(f, 'listSquareBlockedUsers', { cursor: 'bad' })).code, 'INVALID_FOLLOW');
+  await send(f, 'setSquareBlock', { accountId: bob.accountId, blocked: true });
+  await send(f, 'setSquareFollow', { accountId: alice.accountId, following: true }, f.bob);
+  for (let i = 0; i < 20; i++) {
+    const accountId = String(80000000 + i), key = edgeId(alice._id, accountId);
+    f.follows.set(key, { _id: key, followerId: alice._id, targetId: `missing-${i}`, targetAccountId: accountId, blocked: true });
+  }
+  const first = (await send(f, 'listSquareBlockedUsers', { followerId: bob._id })).square;
+  assert.equal(first.items.length, 20);
+  assert.equal(first.hasMore, true);
+  const next = (await send(f, 'listSquareBlockedUsers', { cursor: first.nextCursor })).square;
+  assert.equal(next.hasMore, false);
+  assert.equal(next.items.length, 1);
+  const all = [...first.items, ...next.items];
+  assert.equal(new Set(all.map(row => row.accountId)).size, 21);
+  assert.deepEqual(all.find(row => row.accountId === bob.accountId), {
+    accountId: bob.accountId, nickname: bob.nickname, avatarFileID: bob.avatarFileID, available: true,
+  });
+  assert.equal(all.filter(row => !row.available).length, 20);
+  assert.deepEqual((await send(f, 'listSquareBlockedUsers', { followerId: alice._id }, f.bob)).square.items, []);
+  await send(f, 'setSquareBlock', { accountId: bob.accountId, blocked: false });
+  const remaining = (await send(f, 'listSquareBlockedUsers')).square;
+  assert.equal(remaining.hasMore, false);
+  assert.ok(remaining.items.every(row => row.accountId !== bob.accountId));
+});
+
 test('批量关系只返回当前浏览者自己的状态；退出后的读取不能绕过登录', async () => {
   const f = fixture(); await f.login(); const bob = await f.login(f.bob);
   await send(f, 'setSquareFollow', { accountId: bob.accountId, following: true });
