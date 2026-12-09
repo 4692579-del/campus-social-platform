@@ -1,4 +1,0 @@
-{
-  "permissions": { "openapi": ["security.msgSecCheck"] },
-  "triggers": [{ "name": "expireStories", "type": "timer", "config": "0 * * * * * *" }]
-}

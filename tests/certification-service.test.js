@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createUserService, userIdFor } = require('../cloudfunctions/userService/service');
+const { createUserService, userIdFor } = require('../cloudfunctions/userServiceNode20/service');
 
 // 材料为合成的 PNG 文件头与测试字节，不包含任何真实学生信息。
 const proofBase64 = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(32)]).toString('base64');

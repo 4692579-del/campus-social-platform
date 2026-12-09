@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createAIImageResolver } = require('../cloudfunctions/userService/ai-images');
+const { createAIImageResolver } = require('../cloudfunctions/userServiceNode20/ai-images');
 const postId = 'p_' + 'a'.repeat(40), authorId = 'u_' + 'b'.repeat(32);
 const file = i => `cloud://test.bucket/square-media/${authorId}/${postId}/${i}-${'c'.repeat(24)}.jpg`;
 const url = i => `https://test.bucket.tcb.qcloud.la/square-media/${authorId}/${postId}/${i}.jpg?sign=synthetic-only`;

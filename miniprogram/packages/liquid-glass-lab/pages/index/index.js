@@ -10,12 +10,12 @@ const { DEFAULT_BLUR, readBlur, transparencyForBlur } = require('../../../../uti
 const { patchState } = require('../../../../utils/tab-page-layout');
 const { createDirectionTracker } = require('../../../../utils/home-scroll-chrome');
 const { createProbe } = require('./webgl-probe');
-const { loadDockTexture } = require('./dock-texture');
+const { loadDockTexture } = require('../../../../custom-tab-bar/dock-texture');
 const { defaults, groups, valueForTick, ticksForSettings } = require('./glass-controls');
-const { backdropClip } = require('./dock-clip');
-const { DOCK_PRESS_RISE_MS, DOCK_PRESS_RELEASE_MS, lensGeometry, containsLensPoint, createLensLift, createLensReflection, createFrameStats } = require('./dock-motion');
-const { createDockDrag, nearestTab } = require('./dock-drag');
-const { createTapFlight } = require('./dock-tap-flight');
+const { backdropClip } = require('../../../../custom-tab-bar/dock-clip');
+const { DOCK_PRESS_RISE_MS, DOCK_PRESS_RELEASE_MS, lensGeometry, containsLensPoint, createLensLift, createLensReflection, createFrameStats } = require('../../../../custom-tab-bar/dock-motion');
+const { createDockDrag, nearestTab } = require('../../../../custom-tab-bar/dock-drag');
+const { createTapFlight } = require('../../../../custom-tab-bar/dock-tap-flight');
 
 const RESTORE_SCROLL_GRACE_MS = 120;
 const DOCK_SETTLE_MS = 300;

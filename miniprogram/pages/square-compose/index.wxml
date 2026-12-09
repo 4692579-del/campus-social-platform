@@ -1,2 +1,1 @@
 <square-composer bind:close="closeComposer" />
-<glass-toast />

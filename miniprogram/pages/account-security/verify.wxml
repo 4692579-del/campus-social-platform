@@ -100,4 +100,3 @@
     <button wx:if="{{needsLogin}}" class="security-link" bindtap="retryLogin">返回微信登录</button>
   </view>
 </block>
-<glass-toast />

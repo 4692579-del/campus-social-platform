@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createDeepseek } = require('../cloudfunctions/userService/deepseek');
+const { createDeepseek } = require('../cloudfunctions/userServiceNode20/deepseek');
 function mock(options = {}) {
   const calls = [];
   const request = (url, config, callback) => {

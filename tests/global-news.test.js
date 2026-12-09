@@ -5,9 +5,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
-const { createNewsService, TTL } = require('../cloudfunctions/userService/news-service');
-const { createWorldNewsClient, newsError } = require('../cloudfunctions/userService/world-news');
-const { articleOf, newsView } = require('../cloudfunctions/userService/news-adapter');
+const { createNewsService, TTL } = require('../cloudfunctions/userServiceNode20/news-service');
+const { createWorldNewsClient, newsError } = require('../cloudfunctions/userServiceNode20/world-news');
+const { articleOf, newsView } = require('../cloudfunctions/userServiceNode20/news-adapter');
 
 const tables = ['news_articles', 'news_cache', 'news_interactions', 'news_replies', 'news_reply_children', 'news_comment_states', 'news_reports'];
 function upstreamArticle(id, fields = {}) {

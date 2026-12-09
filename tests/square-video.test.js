@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { fixture } = require('./helpers/certification-fixture');
-const { createSquareVideoProcessor, videoSize } = require('../cloudfunctions/userService/square-videos');
+const { createSquareVideoProcessor, videoSize } = require('../cloudfunctions/userServiceNode20/square-videos');
 
 function atom(type, ...parts) {
   const header = Buffer.alloc(8);

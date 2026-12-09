@@ -5,6 +5,9 @@ project.private.config.json
 node_modules/
 miniprogram/miniprogram_npm/
 
+# 由 scripts/prepare-user-service-rollback.cjs 生成的旧函数目录。
+/cloudfunctions/userService/
+
 # 本地环境变量与私钥，避免随代码上传。
 .env
 .env.*

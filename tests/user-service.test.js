@@ -1,7 +1,7 @@
 // 运行：node --test tests/user-service.test.js（仅使用 Node 内置模块，不连接真实云环境）
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createUserService, userIdFor } = require('../cloudfunctions/userService/service');
+const { createUserService, userIdFor } = require('../cloudfunctions/userServiceNode20/service');
 
 function fixture(options = {}) {
   const f = require('./helpers/certification-fixture').fixture({ ...options, serverTime: 'server-time' });

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./helpers/certification-fixture');
-const { createSquareImageProcessor, imageType, MAX_IMAGE_BYTES } = require('../cloudfunctions/userService/square-images');
+const { createSquareImageProcessor, imageType, MAX_IMAGE_BYTES } = require('../cloudfunctions/userServiceNode20/square-images');
 const source = (user, n = 0) => `cloud://test.bucket/square-uploads/${user._id}/picture_${n}.jpg`;
 const publish = (f, images, content = '图文动态', requestId = 'images-request-00001') => f.handle({ action: 'publishSquarePost', post: { scope: 'square', content, images, requestId } }, f.alice);
 const processor = async (files, { userId, postId }) => files.map((file, i) => `cloud://test.bucket/square-media/${userId}/${postId}/${i}.jpg`);

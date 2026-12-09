@@ -77,4 +77,3 @@
   </view>
 </view>
 <glass-dialog id="glass-dialog" />
-<glass-toast />

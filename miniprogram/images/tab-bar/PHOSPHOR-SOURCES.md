@@ -30,6 +30,5 @@ Market/storefront and tasks/clipboard-text navigation assets were removed
 with their pages.
 
 
-The separate compose action uses `plus-blue.svg`, derived from the existing
-local `images/interface/plus-white.svg` geometry with theme-blue strokes.
+The separate compose action uses `plus.svg` with the existing plus geometry and rounded strokes.
 It is not a Phosphor navigation asset.

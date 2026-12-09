@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const schools = require('../miniprogram/pages/certification/schools');
-const serverSchoolNames = require('../cloudfunctions/userService/school-names');
+const serverSchoolNames = require('../cloudfunctions/userServiceNode20/school-names');
 
 const user = (extra = {}) => ({ _id: 'test-user', role: 'user', certificationStatus: 'unverified', ...extra });
 const pending = () => ({ user: user({ certificationStatus: 'pending' }), application: {

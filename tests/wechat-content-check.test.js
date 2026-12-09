@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createWeChatTextChecker, safeCheckCode, checkUnavailableMessage } = require('../cloudfunctions/userService/wechat-content-check');
+const { createWeChatTextChecker, safeCheckCode, checkUnavailableMessage } = require('../cloudfunctions/userServiceNode20/wechat-content-check');
 const APPID = 'wx0123456789abcdef';
 function fixture(options = {}) {
   const calls = []; let clock = 100000, cloudCalls = 0, secret = 'synthetic-secret';

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./helpers/certification-fixture');
-const { edgeId } = require('../cloudfunctions/userService/square-follows');
+const { edgeId } = require('../cloudfunctions/userServiceNode20/square-follows');
 const id = n => 'p_' + n.toString(16).padStart(40, '0');
 const send = (f, action, data = {}, identity = f.alice) => f.handle({ action, ...data }, identity);
 

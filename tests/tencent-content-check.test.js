@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createTextChecker } = require('../cloudfunctions/userService/content-check');
-const { checkUnavailableMessage } = require('../cloudfunctions/userService/wechat-content-check');
+const { createTextChecker } = require('../cloudfunctions/userServiceNode20/content-check');
+const { checkUnavailableMessage } = require('../cloudfunctions/userServiceNode20/wechat-content-check');
 const { fixture: serviceFixture } = require('./helpers/certification-fixture');
 function fixture(options = {}) {
   const env = { TEXT_CHECK_PROVIDER: 'tencent_tms', TMS_SECRET_ID: 'synthetic-secret-id', TMS_SECRET_KEY: 'synthetic-secret-key', TMS_BIZ_TYPE: 'campus_social_text', ...options.env };

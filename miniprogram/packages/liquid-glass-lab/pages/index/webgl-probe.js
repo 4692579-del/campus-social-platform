@@ -1,4 +1,4 @@
-const { createLens } = require('./liquid-glass-renderer');
+const { createLens } = require('../../../../custom-tab-bar/liquid-glass-renderer');
 
 const OPTIONS = {
   alpha: true,

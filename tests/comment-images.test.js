@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./helpers/certification-fixture');
-const { createSquareImageProcessor } = require('../cloudfunctions/userService/square-images');
-const { createAIImageResolver, createAICommentImageResolver } = require('../cloudfunctions/userService/ai-images');
+const { createSquareImageProcessor } = require('../cloudfunctions/userServiceNode20/square-images');
+const { createAIImageResolver, createAICommentImageResolver } = require('../cloudfunctions/userServiceNode20/ai-images');
 const source = (user, i) => `cloud://test.bucket/square-uploads/${user._id}/comment_${i}.png`;
 const png = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(40)]);
 async function setup(options = {}) {

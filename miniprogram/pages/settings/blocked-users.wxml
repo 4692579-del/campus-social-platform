@@ -29,4 +29,3 @@
   <button wx:elif="{{hasMore}}" size="mini" class="blocked-users-action blocked-users-more cui-loading-inline" bindtap="loadMore"
     disabled="{{loadingMore}}"><loading-spinner wx:if="{{loadingMore}}" tone="muted" size="{{24}}" /><text>{{loadingMore ? '正在加载' : '加载更多'}}</text></button>
 </view>
-<glass-toast />

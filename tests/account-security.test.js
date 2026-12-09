@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./helpers/certification-fixture');
-const { SECURITY, AUDIT, RECOVERIES } = require('../cloudfunctions/userService/account-security');
-const { createSecurityMailer, deliverSecurityMail, mailFailureCategory, queueSecurityMail, renderMail } = require('../cloudfunctions/userService/security-mail');
+const { SECURITY, AUDIT, RECOVERIES } = require('../cloudfunctions/userServiceNode20/account-security');
+const { createSecurityMailer, deliverSecurityMail, mailFailureCategory, queueSecurityMail, renderMail } = require('../cloudfunctions/userServiceNode20/security-mail');
 
 const OUTBOX = 'security_mail_outbox';
 const QQ = '123456789@qq.com';

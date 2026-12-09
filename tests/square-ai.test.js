@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./helpers/certification-fixture');
-const { BOT_ID } = require('../cloudfunctions/userService/square-ai');
-const { XIAOCUI_ACCOUNT_ID, XIAOCUI_PROFILE } = require('../cloudfunctions/userService/xiaocui-profile');
+const { BOT_ID } = require('../cloudfunctions/userServiceNode20/square-ai');
+const { XIAOCUI_ACCOUNT_ID, XIAOCUI_PROFILE } = require('../cloudfunctions/userServiceNode20/xiaocui-profile');
 async function setup(options = {}) {
   const f = fixture(options); const user = await f.login(); await f.login(f.bob);
   const published = await f.handle({ action: 'publishSquarePost', post: { scope: 'square', content: '校园食堂今天的饭很好吃', requestId: 'ai-post-request00001',
@@ -146,7 +146,7 @@ test('配图解析缺失、部分丢图或失败时明确提示，不退回猜�
 });
 
 test('识图同样受共享额度和真实任务权限约束，额度耗尽或其他账号处理时不读取图片', async () => {
-  const { usageDay, usageId } = require('../cloudfunctions/userService/ai-usage');
+  const { usageDay, usageId } = require('../cloudfunctions/userServiceNode20/ai-usage');
   const now = Date.parse('2026-11-20T01:00:00Z');
   const f = await visionSetup({ aiNow: () => now, resolveAIImages: async () => assert.fail('不能读取图片'), generateAI: async () => assert.fail('不能调用模型') });
   const row = (await f.send()).square.reply;

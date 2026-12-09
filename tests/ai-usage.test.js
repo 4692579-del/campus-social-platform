@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./helpers/certification-fixture');
-const { createAIUsage, usageId, usageDay } = require('../cloudfunctions/userService/ai-usage');
+const { createAIUsage, usageId, usageDay } = require('../cloudfunctions/userServiceNode20/ai-usage');
 const get = (f, identity = f.alice, extra = {}) => f.handle({ action: 'getAIUsage', ...extra }, identity);
 const polish = (f, identity = f.alice) => f.handle({ action: 'optimizeSquareContent', content: '待优化正文' }, identity);
 async function setup(options = {}) {
@@ -119,7 +119,7 @@ test('生成期间封禁账号或删除评论，回复和扣额一同取消', as
 
 
 test('小时与每日按实际输出同时计费，小时耗尽阻断模型并在下一整点恢复，每日计数保留', async () => {
-  const { usageHour } = require('../cloudfunctions/userService/ai-usage');
+  const { usageHour } = require('../cloudfunctions/userServiceNode20/ai-usage');
   let calls = 0; const f = await setup({ optimizeAI: async () => { calls++; return '润'.repeat(150); } });
   const hour = usageHour(f.clock.now), id = usageId(f.user._id, hour);
   f.aiJobs.set(id, { type: 'hourly_usage', userId: f.user._id, day: hour, usedChars: 4950, reservations: {} });
@@ -132,7 +132,7 @@ test('小时与每日按实际输出同时计费，小时耗尽阻断模型并�
 });
 
 test('小时最后余额并发预留不超发，失败及过期同时释放两个周期，跨整点只结算发起周期', async () => {
-  const { usageHour } = require('../cloudfunctions/userService/ai-usage');
+  const { usageHour } = require('../cloudfunctions/userServiceNode20/ai-usage');
   const f = await setup(), usage = createAIUsage(f.db, { aiNow: () => f.clock.now });
   f.clock.now = Date.parse('2026-11-20T04:59:59Z');
   const hour = usageHour(f.clock.now), id = usageId(f.user._id, hour);

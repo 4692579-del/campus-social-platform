@@ -4,7 +4,7 @@ const { fixture } = require('./helpers/certification-fixture');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createUserService } = require('../cloudfunctions/userService/service');
+const { createUserService } = require('../cloudfunctions/userServiceNode20/service');
 const publish = (f, content = '今天也有值得分享的小事。', identity = f.alice, requestId = 'post-request-00000001') =>
   f.handle({ action: 'publishSquarePost', post: { scope: 'square', content, requestId } }, identity);
 const reaction = (f, id, active = true, kind = 'like', identity = f.alice) =>
@@ -12,11 +12,11 @@ const reaction = (f, id, active = true, kind = 'like', identity = f.alice) =>
 
 test('真实云函数入口兼容微信自动附带的userInfo，发帖回复仍使用可信上下文身份', async () => {
   const f = fixture(); const alice = await f.login(); await f.login(f.bob);
-  const context = { exports: {}, process: { env: {} }, require: name => name === './service' ? { createUserService } : name.startsWith('./') ? require('../cloudfunctions/userService/' + name.slice(2)) : {
+  const context = { exports: {}, process: { env: {} }, require: name => name === './service' ? { createUserService } : name.startsWith('./') ? require('../cloudfunctions/userServiceNode20/' + name.slice(2)) : {
     init() {}, database: () => f.db, getWXContext: () => ({ OPENID: f.alice.openid, ENV: f.alice.env }),
     openapi: { security: { msgSecCheck: async () => ({ result: { suggest: 'pass' } }) } },
   } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloudfunctions/userService/index.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloudfunctions/userServiceNode20/index.js'), 'utf8'), context);
   const injected = { appId: 'runtime-app', openId: f.bob.openid };
   const result = await context.exports.main({ action: 'publishSquarePost', post: { scope: 'square', content: '你好呀', requestId: 'runtime-request-00001' },
     userInfo: injected, wxCloudApiToken: 'synthetic-runtime-metadata', platformMetadata: { opaque: true } });
@@ -46,9 +46,9 @@ test('真实入口将已发布配图通过云SDK接入Flash识图，身份仍取
     if (name === './deepseek') return { createDeepseek: () => async (input, attachments) => {
       assert.equal(input.imageCount, 1); assert.deepEqual(attachments.images, [imageURL]); return '图中是一份食堂菜单。';
     } };
-    return require('../cloudfunctions/userService/' + name.slice(2));
+    return require('../cloudfunctions/userServiceNode20/' + name.slice(2));
   } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloudfunctions/userService/index.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloudfunctions/userServiceNode20/index.js'), 'utf8'), context);
   const question = await context.exports.main({ action: 'publishSquareReply', post: { scope: 'square', postId: id,
     content: '@小萃 图中是什么？', askAI: true, requestId: 'runtime-vision-question-001' } });
   assert.equal(question.success, true, question.message);
@@ -73,9 +73,9 @@ test('真实入口发布仅图片文案经私有下载校验、短效地址、�
       assert.equal(options.purpose, 'polish'); assert.equal(input.content, ''); assert.equal(input.imageCount, 1);
       assert.deepEqual(attachments.images, [imageURL]); return '把好心情装进镜头里。';
     } };
-    return require('../cloudfunctions/userService/' + name.slice(2));
+    return require('../cloudfunctions/userServiceNode20/' + name.slice(2));
   } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloudfunctions/userService/index.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloudfunctions/userServiceNode20/index.js'), 'utf8'), context);
   const result = await context.exports.main({ action: 'optimizeSquareContent', content: '', images: [image], userInfo: { openId: 'forged' } });
   assert.equal(result.success, true, result.message); assert.equal(result.square.content, '把好心情装进镜头里。');
   assert.deepEqual(reads, [image]); assert.equal(checks.length, 1); assert.equal(f.squarePosts.size, 0);

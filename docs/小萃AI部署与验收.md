@@ -16,7 +16,7 @@
    | `TMS_BIZ_TYPE` | `campus_social_text` |
 
    这四项已由用户在云端配置，无需把值交给开发工具或写入源码。默认地域 `ap-guangzhou`，如需其他支持地域可设 `TMS_REGION`。子用户只需自定义策略 `CampusTextModerationOnly`：允许 `tms:TextModeration`，资源 `*`；不需要管理员权限。
-2. 执行超时改为 **60秒**并保存。微信开发者工具右键整个 `cloudfunctions/userService` → **上传并部署：云端安装依赖**。必须包含新的 `content-check.js`、`tencent-content-check.js`、更新的 `index.js`、`wechat-content-check.js` 及目录中其余文件。本接入使用Node内置HTTPS/crypto，无新增npm依赖。
+2. 执行超时改为 **60秒**并保存。微信开发者工具右键整个 `cloudfunctions/userServiceNode20` → **上传并部署：云端安装依赖**。必须包含新的 `content-check.js`、`tencent-content-check.js`、更新的 `index.js`、`wechat-content-check.js` 及目录中其余文件。本接入使用Node内置HTTPS/crypto，无新增npm依赖。
 3. 部署后重新编译，分别测试发布短动态、普通评论、“问问小萃”及正文优化。到腾讯云内容安全控制台的文本审核明细查看新记录；之前控制台“在线审核”通过只证明策略可用，不能证明云函数已接入。本地模拟测试未使用真实凭证，不能代替部署后的真实验收。
 4. 请求固定发送到 `https://tms.tencentcloudapi.com/`，版本 `2020-12-29`，Action `TextModeration`，Type `TEXT`（内容安全，非AI生成识别）。原文按UTF8/Base64编码；不附带openid或账号资料。仅 `Suggestion: Pass` 继续提交；`Review/Block` 拒绝。未知结果、超时、鉴权、余额及额度故障均停止提交，不跳过检查、不自动重试或回退微信。`TEXT_CHECK_PROVIDER` 拼错或缺少TMS配置也不静默回退。
 5. 发帖、评论和优化故障提示会标明腾讯云及安全错误码；服务日志 `userService text check: tencent_tms check code: ...` 仅输出经过筛选的错误码，不打印上游错误原文、正文、凭证或签名。`AuthFailure/UnauthorizedOperation` 核对CAM凭证与权限；`ResourceUnavailable` 核对服务和余额；`LimitExceeded/RequestLimitExceeded` 核对腾讯云额度和频率。小萃回复失败仍保留已成功提交的用户评论。
@@ -32,7 +32,7 @@
 仅在provider为 `wechat` 或未设置时使用 `wechat-content-check.js`。当云调用报45009，但HTTPS查得 `/wxa/msg_sec_check` 日额度仍有余额时，不能直接认定该接口日额度耗尽，也不能跳过审核发布。可配置同一微信文本检查接口的HTTPS调用方式，以验证并排除云调用路径上的问题：
 
 1. 云开发 → 云函数 → `userService` → 版本与配置 → `$LATEST` → 配置 → 环境变量，新增 `WECHAT_APP_SECRET`，值为当前小程序的AppSecret。保留原有DeepSeek和认证变量；密钥只在云端填写，不提交Git或发到聊天。小程序AppID自动来自可信的 `cloud.getWXContext().APPID`，不使用客户端传入值。当前项目配置AppID为 `wx59fca34f41bcd10b`，请确认AppSecret属于这个小程序。
-2. 保存后右键整个 `cloudfunctions/userService` → 上传并部署：云端安装依赖，必须包含新增 `wechat-content-check.js`；执行超时继续设为60秒。重新编译后各测试一次发帖、回复和优化。
+2. 保存后右键整个 `cloudfunctions/userServiceNode20` → 上传并部署：云端安装依赖，必须包含新增 `wechat-content-check.js`；执行超时继续设为60秒。重新编译后各测试一次发帖、回复和优化。
 3. 配置后使用官方HTTPS `stable_token`（`force_refresh: false`）和 `/wxa/msg_sec_check`，沿用版本2、场景3和服务端认证的openid；稳定凭证在有效期内缓存，同实例并发获取合并，不强制刷新。不配置变量时继续使用原有云调用。
 4. 通过才继续业务提交；`review / risky / block` 和87014均拒绝。网络失败、45009及配置问题不自动重试，不切换路径放行、不伪造成功。发布和回复会显示具体安全错误码。日志 `userService text check:` 只包含 `https/cloud`、`token/check` 和错误码，区分凭证接口受限与内容接口受限，不记录密钥、token、正文或openid。
 5. 若显示40164，需核对微信后台的服务端IP白名单与云函数实际出口IP；不能盲目填本电脑IP或删除已有白名单。若直连仍报45009，应依据日志中的 `token/check` 阶段核对对应接口额度；本地模拟测试不能证明云端限流原因或实际恢复情况。
@@ -44,7 +44,7 @@
 - 服务端规则（不放入产品页面）：每个真实账号每天15000个Unicode码点，评论AI回答和正文润色共用；累计每150字消耗1%，空格、换行、emoji及标点均计数，短输出按实际字数累加。只结算通过检查并成功保存/返回的最终输出，失败、未通过检查和评论保存回滚不计入用量；同一已完成评论任务重复查询不重复扣额。已有20次/天和10秒限制不恢复，旧quota/polish_quota记录继续忽略。
 - `ai-usage.js` 使用可信服务端时间按北京时间自然日分桶，0点无需定时任务即可使用新周期。复用管理员专属 `square_ai_jobs`，新记录类型 `daily_usage`，仅含账号、日期、累计字数与随机预留令牌，不保存润色正文。`getAIUsage` 只查当前登录账号，客户端账号、百分比或日期不能控制实际额度；返回值不含字数换算参数和其他账号信息。
 - 调用模型前通过事务预留最多150字，防止并发超用，完成后按实际输出结算；不足150字的余额作为该次最终输出的上限。异常请求释放预留，云函数中断的预留120秒后失效。AI回复落库和扣额共用事务，保存失败两者一同回滚。跨午夜在途请求结算到发起日期，不污染新一天；耗尽时停止调用模型，普通评论仍正常提交，额度不足不会消耗模型重试次数。
-- 部署：上传整个 `cloudfunctions/userService`（含 `ai-usage.js`、更新的 `service.js`、`ai-errors.js`、`square-ai.js`、`square-polish.js`），保留现有60秒超时和腾讯云/DeepSeek变量；无需新增集合、索引或环境变量。重新编译前端。旧版本生成且尚未记录的新用量不补算，不扫描历史AI回复。
+- 部署：上传整个 `cloudfunctions/userServiceNode20`（含 `ai-usage.js`、更新的 `service.js`、`ai-errors.js`、`square-ai.js`、`square-polish.js`），保留现有60秒超时和腾讯云/DeepSeek变量；无需新增集合、索引或环境变量。重新编译前端。旧版本生成且尚未记录的新用量不补算，不扫描历史AI回复。
 - 验收：同账号依次问答与润色，确认百分比真实累计；多端并发不能超过100%，额度不足不调用模型；失败不扣、重复任务不重复扣、封禁/删除时不落库扣额；北京时间0点查询新额度，跨日停留页面真实刷新。数据库权限保持仅管理员读写，页面展示缓存不能作为服务端调用授权。
 
 ## 胶囊小萃动态图标
@@ -53,7 +53,7 @@
 
 ## 发布正文优化
 
-右键整个 `cloudfunctions/userService` → **上传并部署：云端安装依赖**，然后重新编译小程序。此次需包含新增 `square-polish.js` 和更新的 `deepseek.js`、`square.js`、`index.js`。继续复用云端 `DEEPSEEK_API_KEY` 与管理员专属集合 `square_ai_jobs`，不新增集合或索引；不需要重新填写密钥。
+右键整个 `cloudfunctions/userServiceNode20` → **上传并部署：云端安装依赖**，然后重新编译小程序。此次需包含新增 `square-polish.js` 和更新的 `deepseek.js`、`square.js`、`index.js`。继续复用云端 `DEEPSEEK_API_KEY` 与管理员专属集合 `square_ai_jobs`，不新增集合或索引；不需要重新填写密钥。
 
 - 有有效文字或已选择图片，且正文在150字以内时，在发布工具栏上方显示浅蓝小萃胶囊“使用小萃优化内容”，与内容声明胶囊保持52rpx等高，并按出现先后排列；隐藏再出现排到末尾。恢复原文入口展开、收回均通过宽度过渡推移后方按钮，不销毁动画节点；空间不足时该行可横向滑动。优化中保持浅蓝底和蓝字，显示“小萃正在优化内容”，边缘持续渐变发光。仅点击后提交当前正文与所选图片；无图时保持原意润色，仅图片时据图撰写，图文同时存在时围绕画面修改原文，不替用户发布。
 - 沿用 `deepseek-flash` 非思考模式，使用独立的润色系统指令，优先生成140字以内的简洁正文；云端最终按Unicode码点截取至150字并检查文本，客户端再次限制150字。空格、换行、emoji和标点均占字数；静默填入结果，即使恰好150字也不能出现“已达到输入上限”气泡。
@@ -65,7 +65,7 @@
 
 1. 在 `campus-social-dev` 的云开发控制台 → 数据库，新建集合 **`square_ai_jobs`**，权限选择 **仅管理员可读写**。复用现有 `square_posts`、`square_replies`、`square_reply_children` 和用户集合，无需新增索引或手工注册 AI 微信账号。
 2. 云函数 → `userService` → 版本与配置 → `$LATEST` → 配置：保留已有变量，确认 `DEEPSEEK_API_KEY` 已设置为自己的完整密钥。将执行超时设为 **60 秒**并保存，以覆盖模型、内容检查和数据库提交的耗时。
-3. 微信开发者工具中右键整个 `cloudfunctions/userService`，选择 **上传并部署：云端安装依赖**。必须上传整个目录，包含 `square-ai.js`、`deepseek.js`、`square.js`、`service.js`、`index.js` 等文件。无需安装额外大模型 SDK。
+3. 微信开发者工具中右键整个 `cloudfunctions/userServiceNode20`，选择 **上传并部署：云端安装依赖**。必须上传整个目录，包含 `square-ai.js`、`deepseek.js`、`square.js`、`service.js`、`index.js` 等文件。无需安装额外大模型 SDK。
 4. 重新编译小程序，确认新头像 `miniprogram/images/ai/xiaocui.jpg` 和评论组件一起打包。评论组件按 AI 身份使用本地头像并加灰色细边框，旧响应和缓存也能立即显示新头像。
 5. 在任意动态评论输入框中，点击图片图标左侧浅蓝胶囊“问问小萃”，看到输入框前方的 `@小萃` 胶囊后输入问题并发送。调用会消耗 DeepSeek API 余额；仅保存密钥或普通浏览不会调用模型。此版修改了前后端唤起协议，需部署整个 userService 后重新编译前端。
 
@@ -205,7 +205,7 @@ confirm-hold补齐后用户真机仍反馈每次换行收键盘，不能把参�
 
 生成结果仍执行共用文字检查、150码点截断、小时/日额度事务结算和确定性回复ID去重。失败释放预留，用户评论保留；读取失败仅向触发者显示安全提示，可按原有规则重试，最多两次。新增诊断阶段images及安全错误码AI_IMAGES_UNAVAILABLE，不保存原始SDK错误。
 
-部署：右键整个cloudfunctions/userService → 上传并部署：云端安装依赖，必须包含新增ai-images.js及更新的index.js、deepseek.js、square-ai.js、square.js、ai-errors.js。复用已有密钥、集合、存储规则和索引，无新增环境变量；确认云函数执行超时为60秒。仅编译前端不能更新云端识图能力。
+部署：右键整个cloudfunctions/userServiceNode20 → 上传并部署：云端安装依赖，必须包含新增ai-images.js及更新的index.js、deepseek.js、square-ai.js、square.js、ai-errors.js。复用已有密钥、集合、存储规则和索引，无新增环境变量；确认云函数执行超时为60秒。仅编译前端不能更新云端识图能力。
 
 验收：带一张图提问、九图指定“图二”、纯图片动态、多图对比、截图文字以及无图动态正常问答；图片不可读取、额度耗尽、其他账号处理、执行期间删除动态/评论或封禁账号、审核拒绝、重复处理都不能伪造成功或重复扣额。自动测试使用合成图片地址和模拟模型，未使用真实密钥调用线上API；部署后仍需用真实动态图片完成联调。
 
@@ -216,7 +216,7 @@ confirm-hold补齐后用户真机仍反馈每次换行收键盘，不能把参�
 - `ai-compose-images.js`是发布专用解析器，与评论的公开成品解析器分开。只接受当前真实账号在当前环境`square-uploads/本人/`下的上传，校验文件签名及单张5MB限制，最多同时下载两张，8秒解析超时；SDK换取120秒有效HTTPS地址，限制云存储域名。不会为了识图将未发布图片复制到公开目录；临时地址、签名及未发布正文不写任务、日志或前端响应。
 - 非空原文先经现有文字审核，所有生成结果都经同一审核后才返回；无审核配置时不调用模型。图文模型30秒超时，保持320 tokens及150个Unicode码点上限。调用前与结算事务内校验账号，沿用问答/润色共用小时及每日额度，成功按实际输出结算、失败释放预留。图片输入仍适用上游模型计费。
 - 优化中动画从点击开始（含上传时间）至少5秒；结果静默填入，可恢复原文（图片生成可恢复为空），不会自动存草稿或发布。改文案、增删图片、关闭、保存、发布或换账号后旧结果不回填；上传回调按原图片key匹配，不能误写到删除后换位的图片。
-- 部署：在微信开发者工具右键**整个`cloudfunctions/userService` → 上传并部署：云端安装依赖**，包含新增`ai-compose-images.js`及更新的`index.js`、`square.js`、`square-polish.js`、`deepseek.js`；保留已有`DEEPSEEK_API_KEY`及审核变量、60秒执行超时，然后重新编译小程序。无需新增密钥、集合、索引或调整存储权限。本地测试通过不代表云端已经更新。
+- 部署：在微信开发者工具右键**整个`cloudfunctions/userServiceNode20` → 上传并部署：云端安装依赖**，包含新增`ai-compose-images.js`及更新的`index.js`、`square.js`、`square-polish.js`、`deepseek.js`；保留已有`DEEPSEEK_API_KEY`及审核变量、60秒执行超时，然后重新编译小程序。无需新增密钥、集合、索引或调整存储权限。本地测试通过不代表云端已经更新。
 - 验收：仅选一图、仅选九图、图加原文、仅文字分别生成；确认与图片相关、≤150字且可恢复原文。原图上传/解析失败保留图文；超限、重复、跨账号、跨环境及非图片文件被拒绝；修改/移除图片期间的迟到上传和模型结果不覆盖当前编辑；小时/每日进度真实变化，审核失败不计用量，只有明确点击保存/发布才写入草稿/动态。
 
 

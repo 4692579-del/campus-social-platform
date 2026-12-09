@@ -38,4 +38,3 @@
   <button class="cs-secondary" wx:if="{{!loading}}" bindtap="loadDetail" disabled="{{saving || confirming}}">重新读取申请</button>
 </view>
 <glass-dialog id="glass-dialog" />
-<glass-toast />

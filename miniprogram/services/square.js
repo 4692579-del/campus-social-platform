@@ -152,10 +152,66 @@ function subscribeAI(listener) { aiListeners.add(listener); return () => aiListe
 function session() {
   const current = users.getCachedUser();
   const key = `${current ? current._id : 'guest'}:${users.getSessionVersion()}`;
-  if (key !== owner) { bookmarkWrites.clear(); bookmarkFoldersCache = null; bookmarkFoldersRevision++; }
-  if (key !== owner) { blockedAccounts.clear(); blockWrites.clear(); blockRevision++; blockedUsers = null; blockedUsersRevision++; }
-  if (key !== owner) { ownHistory = null; historyRevision++; profilePin = null; pinRevision++; pinWrite = null; newsFeeds.clear(); newsTranslations.clear(); profileVideos.clear(); videosRevision++; }
-  if (key !== owner) { for (const write of followWrites.values()) write.reject(Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' })); followWorker = null; followStates.clear(); followProfiles.clear(); followWrites.clear(); followRevision++; followingFeed = null; owner = key; generation += 1; searchFeeds.clear(); profileFeeds.clear(); publicContent.clear(); publicHistories.clear(); publicEpoch.clear(); unavailablePublicAccounts.clear(); ownStats = null; statsRevision += 1; feed = null; ownFeed = null; albumFeed = null; published = false; posts.clear(); postTimes.clear(); replies.clear(); hotReplies.clear(); children.clear(); comments.clear(); commentVersions.clear(); commentWrites.clear(); aiWrites.clear(); pending.clear(); revisions.clear(); deleted.clear(); deletedComments.clear(); commentRemovals = 0; likeWrites.clear(); }
+  if (key === owner) return key;
+
+  bookmarkWrites.clear();
+  bookmarkFoldersCache = null;
+  bookmarkFoldersRevision++;
+  blockedAccounts.clear();
+  blockWrites.clear();
+  blockRevision++;
+  blockedUsers = null;
+  blockedUsersRevision++;
+
+  ownHistory = null;
+  historyRevision++;
+  profilePin = null;
+  pinRevision++;
+  pinWrite = null;
+  newsFeeds.clear();
+  newsTranslations.clear();
+  profileVideos.clear();
+  videosRevision++;
+
+  for (const write of followWrites.values()) {
+    write.reject(Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' }));
+  }
+  followWorker = null;
+  followStates.clear();
+  followProfiles.clear();
+  followWrites.clear();
+  followRevision++;
+  followingFeed = null;
+
+  owner = key;
+  generation += 1;
+  searchFeeds.clear();
+  profileFeeds.clear();
+  publicContent.clear();
+  publicHistories.clear();
+  publicEpoch.clear();
+  unavailablePublicAccounts.clear();
+  ownStats = null;
+  statsRevision += 1;
+  feed = null;
+  ownFeed = null;
+  albumFeed = null;
+  published = false;
+  posts.clear();
+  postTimes.clear();
+  replies.clear();
+  hotReplies.clear();
+  children.clear();
+  comments.clear();
+  commentVersions.clear();
+  commentWrites.clear();
+  aiWrites.clear();
+  pending.clear();
+  revisions.clear();
+  deleted.clear();
+  deletedComments.clear();
+  commentRemovals = 0;
+  likeWrites.clear();
   return key;
 }
 function subscribeFollow(listener) { followListeners.add(listener); return () => followListeners.delete(listener); }
@@ -294,7 +350,7 @@ function listFollowing({ force = false, cursor = '' } = {}) {
     const rows = result.items.filter(post => !deleted.has(post._id)).map(post => pendingReactions(before.get(post._id) !== revisions.get(post._id) && posts.has(post._id) ? previewPost(posts.get(post._id)) : post));
     const items = [...new Map([...(cursor && followingFeed ? followingFeed.value.items : []), ...rows].map(post => [post._id, post])).values()];
     followingFeed = { time: Date.now(), revision, value: { ...result, items } };
-    for (const post of rows) { posts.set(post._id, { ...post, content: post.fullContent || post.content, truncated: false }); postTimes.set(post._id, Date.now()); }
+    for (const post of rows) cacheCompletePost(post);
     return projectFollowing(followingFeed);
   });
 }
@@ -476,6 +532,11 @@ function pendingReactions(post) {
   return visiblePostSources(value);
 }
 function subscribePost(listener) { postListeners.add(listener); return () => postListeners.delete(listener); }
+function cacheCompletePost(post) {
+  posts.set(post._id, { ...post, content: post.fullContent || post.content, truncated: false });
+  postTimes.set(post._id, Date.now());
+}
+
 function updatePost(post, prepend = false) {
   if (deleted.has(post._id)) return;
   post = pendingReactions(post);
@@ -812,7 +873,7 @@ function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}
     }
     else feed = saved;
     for (const post of items) if (!post.truncated || typeof post.fullContent === 'string') {
-      posts.set(post._id, { ...post, content: post.fullContent || post.content, truncated: false }); postTimes.set(post._id, Date.now());
+      cacheCompletePost(post);
     }
     return saved.value;
   });
@@ -828,8 +889,7 @@ function listLikedPosts({ cursor = '' } = {}) {
       const local = posts.get(post._id);
       const current = pendingReactions(local && before.get(post._id) !== revisions.get(post._id) ? { ...previewPost(local), likedAt: post.likedAt } : post);
       if (before.get(post._id) === revisions.get(post._id) && !likeWrites.has(post._id) && !bookmarkWrites.has(post._id)) {
-        posts.set(post._id, { ...current, content: current.fullContent || current.content, truncated: false });
-        postTimes.set(post._id, Date.now());
+        cacheCompletePost(current);
       }
       return current;
     })).filter(post => post.liked);
@@ -862,8 +922,7 @@ function listBookmarkedPosts({ cursor = '', folderId = '' } = {}) {
       if (changed && local) return pendingReactions(previewPost(local));
       const current = pendingReactions(post);
       if (!likeWrites.has(id) && !bookmarkWrites.has(id) && !deleted.has(id)) {
-        posts.set(id, { ...current, content: current.fullContent || current.content, truncated: false });
-        postTimes.set(id, Date.now());
+        cacheCompletePost(current);
       }
       return current;
     })).filter(post => post.bookmarked);
@@ -933,7 +992,7 @@ function searchContent({ keyword = '', accountId = '', kind = 'square', cursor =
     const items = [...new Map([...(cursor && previous ? previous.value.items : []), ...rows].map(row => [id(row), row])).values()];
     searchFeeds.set(key, { value: { ...result, items }, time: Date.now() });
     if (searchFeeds.size > 32) searchFeeds.delete(searchFeeds.keys().next().value);
-    if (kind === 'square') for (const row of rows) { posts.set(row._id, { ...row, content: row.fullContent || row.content, truncated: false }); postTimes.set(row._id, Date.now()); }
+    if (kind === 'square') for (const row of rows) cacheCompletePost(row);
     return cachedSearch({ keyword, accountId, kind });
   });
 }

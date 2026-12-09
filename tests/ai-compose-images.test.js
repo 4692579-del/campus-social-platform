@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createComposeImageResolver } = require('../cloudfunctions/userService/ai-compose-images');
-const { MAX_IMAGE_BYTES } = require('../cloudfunctions/userService/square-images');
+const { createComposeImageResolver } = require('../cloudfunctions/userServiceNode20/ai-compose-images');
+const { MAX_IMAGE_BYTES } = require('../cloudfunctions/userServiceNode20/square-images');
 const user = { _id: 'alice' }, identity = { env: 'test' };
 const file = i => `cloud://test.bucket/square-uploads/alice/photo_${i}.png`;
 const url = i => `https://test.bucket.tcb.qcloud.la/square-uploads/alice/photo_${i}.png?sign=synthetic`;

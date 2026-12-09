@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { userIdFor } = require('../cloudfunctions/userService/service');
+const { userIdFor } = require('../cloudfunctions/userServiceNode20/service');
 const { fixture, application } = require('./helpers/certification-fixture');
 
 async function setup(options) {

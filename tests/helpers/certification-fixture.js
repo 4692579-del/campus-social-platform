@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createUserService } = require('../../cloudfunctions/userService/service');
+const { createUserService } = require('../../cloudfunctions/userServiceNode20/service');
 
 // 合成材料只用于验证流程，绝不包含真实证件信息。
 const proofBase64 = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(32)]).toString('base64');

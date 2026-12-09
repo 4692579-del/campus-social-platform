@@ -19,4 +19,3 @@
     <view class="cs-muted end-note" wx:elif="{{items.length}}">已显示当前列表。可下拉刷新查看变化。</view>
   </block>
 </view>
-<glass-toast />

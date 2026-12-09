@@ -55,4 +55,3 @@
   bind:confirm="onSearchConfirm"
   bind:clear="clearSearch"
 />
-<glass-toast />

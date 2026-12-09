@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
-const { userIdFor } = require('../cloudfunctions/userService/service');
+const { userIdFor } = require('../cloudfunctions/userServiceNode20/service');
 
 function oldAccount(f, openid, extra = {}) {
   const user = { _id: userIdFor(openid), openid, nickname: '旧昵称', avatarFileID: '',
