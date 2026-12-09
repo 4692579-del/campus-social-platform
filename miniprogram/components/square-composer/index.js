@@ -567,7 +567,7 @@ Component({
         const badge = item.type === 'mp4' ? '' : (frame ? frame.badge || '' : layout.singleBadge || '');
         const entering = Boolean(addedKeys && addedKeys.has(item.key));
         const enterDelayMs = entering ? MEDIA_ENTER_DELAY_MS + Math.min(newCount++ * MEDIA_ENTER_STAGGER_MS, 180) : 0;
-        return { ...item, widthRpx, heightRpx, centered: false, badge, hasGap: index > 0, entering, enterDelayMs, leaving: false };
+        return { ...item, widthRpx, heightRpx, badge, hasGap: index > 0, entering, enterDelayMs, leaving: false };
       });
       return {
         mediaGalleryWidth: layout.galleryWidth,

@@ -24,7 +24,6 @@
   pointer-events: none;
 }
 
-.post-media-clip.is-centered { align-self: center; }
 
 @supports ((clip-path: inset(0 round 1px)) or (-webkit-clip-path: inset(0 round 1px))) {
   .post-media-clip {
