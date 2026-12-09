@@ -505,7 +505,7 @@ test('玻璃预览及帮助中心按需分包，城市图片只在预览分包�
   const help = app.subpackages.find(entry => entry.name === 'helpCenter');
   const glassPages = glass.pages.map(page => `/${glass.root}/${page}`);
   const helpPages = help.pages.map(page => `/${help.root}/${page}`);
-  assert.ok(glassPages.includes(sections.appearance.groups[0].items[0].url));
+  assert.deepEqual(glassPages, [sections.appearance.groups[0].items[0].url]);
   assert.ok(helpPages.includes('/pages/help-center/index'));
   assert.ok(!app.pages.includes('pages/liquid-glass/index') && !app.pages.includes('pages/help-center/index'));
   for (const page of glassPages) {

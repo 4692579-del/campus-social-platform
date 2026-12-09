@@ -471,18 +471,17 @@ function createLens(gl, atlas) {
     }
   }
 
-  function drawPass(width, height, scene, refract, options = {}) {
+  function drawPass(width, height, scene, refract) {
     const pass = refract ? lens : reference;
     gl.useProgram(pass.program);
     const u = pass.uniforms;
-    gl.uniform1i(u.uBg, options.source ?? 0);
+    gl.uniform1i(u.uBg, 0);
     gl.uniform1i(u.uOutline, 2);
     gl.uniform2f(u.uRes, width, height);
     if (refract) {
-      gl.uniform1i(u.uActive, options.active ?? 1);
-      gl.uniform1i(u.uProbeOutput, options.output ?? 0);
-      const optics = setLensUniforms(u, width, height, scene);
-      if (!options.diagnostic) report.optics = optics;
+      gl.uniform1i(u.uActive, 1);
+      gl.uniform1i(u.uProbeOutput, 0);
+      report.optics = setLensUniforms(u, width, height, scene);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -550,76 +549,8 @@ function createLens(gl, atlas) {
       liftOptics, dispersion: iconDispersion, glassMix, reflection, reflectionBlur };
   }
 
-  function verifyCoverage(width, height, layout, dispersion, glassSettings = defaults) {
-    if (!textureKey || gl.isContextLost()) return { status: '待绘制' };
-    const framebuffer = gl.createFramebuffer();
-    const buffer = gl.createRenderbuffer();
-    const uploadsBefore = report.textureUploads;
-    try {
-      if (!framebuffer || !buffer) throw new Error('像素检查缓冲区创建失败');
-      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, buffer);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('像素检查缓冲区不完整');
-      gl.viewport(0, 0, width, height);
-      gl.bindVertexArray(vao);
-      textures.forEach((texture, index) => {
-        gl.activeTexture(gl.TEXTURE0 + index);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-      });
-      const inset = 10 * layout.rpx;
-      const slot = (layout.layoutWidth - 2 * inset) / (layout.items.length + 1);
-      const scene = { ...layout, glassSettings, iconDispersion: 0, geometry: {
-        x: inset + slot, y: layout.layoutHeight / 2, width: slot, height: layout.layoutHeight - 2 * inset,
-      } };
-      const read = (refract, options, sample = scene) => {
-        drawPass(width, height, sample, refract, { ...options, diagnostic: true });
-        const pixels = new Uint8Array(width * height * 4);
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-        checkError(gl);
-        return pixels;
-      };
-      const idle = read(false, { source: 0 });
-      const active = read(false, { source: 1 });
-      const final = read(true, {});
-      const mask = read(true, { output: 1 });
-      const inside = read(true, { output: 2 });
-      const idleInside = read(true, { active: 0, output: 2 });
-      const warped = read(true, { output: 3 });
-      const coverage = compareCoverage({ idle, active, final, mask, inside, idleInside, warped });
-      const expanded = { ...scene, lift: 1, geometry: { ...scene.geometry, width: slot * 1.36,
-        height: (layout.layoutHeight - 2 * inset) * 1.38, scaleX: 1.36, scaleY: 1.38 } };
-      const outline = read(true, { output: 4 }, expanded);
-      const expandedMask = read(true, { output: 1 }, expanded);
-      const center = height - (scene.geometry.y + layout.padY) * height / layout.canvasHeight;
-      const column = Math.floor((scene.geometry.x + layout.padX) * width / layout.canvasWidth);
-      const border = compareOutline(idle, outline, expandedMask, width, center, layout.layoutHeight * height / layout.canvasHeight, column);
-      const iconDispersion = glassSettings.iconDispersion ?? defaults.iconDispersion;
-      const colorSplit = iconDispersion > 0 ? {
-        strength: iconDispersion,
-        composite: compareDispersion(final, read(true, {}, { ...scene, iconDispersion }), mask),
-        liftedOutline: { insideChanged: 0, outsideChanged: 0, alphaChanged: 0 },
-      } : { strength: 0 };
-      const dispersionPassed = !iconDispersion ||
-        (colorSplit.composite.insideChanged > 0 && !colorSplit.composite.outsideChanged && !colorSplit.composite.invalidPremultiplied);
-      const passed = border.upperInsetPx > 1 && border.lowerInsetPx > 1 && !border.outsideChanged && dispersionPassed;
-      return { ...coverage, status: passed ? coverage.status : '像素检查失败',
-        outline: border, dispersion: colorSplit, textureUploads: report.textureUploads - uploadsBefore };
-    } catch (error) {
-      return { status: '失败', reason: error.message || String(error) };
-    } finally {
-      gl.bindVertexArray(null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-      if (framebuffer) gl.deleteFramebuffer(framebuffer);
-      if (buffer) gl.deleteRenderbuffer(buffer);
-    }
-  }
-
   return {
     draw,
-    verifyCoverage,
     report: () => ({ ...report }),
     dispose() {
       if (vao) gl.deleteVertexArray(vao);
@@ -734,90 +665,9 @@ function createDockWebgl(node) {
   };
 }
 
-function compareDispersion(baseline, color, mask) {
-  const result = { insideChanged: 0, outsideChanged: 0, alphaChanged: 0, invalidPremultiplied: 0 };
-  for (let i = 0; i < color.length; i += 4) {
-    if (Math.max(color[i], color[i + 1], color[i + 2]) > color[i + 3] + 1) result.invalidPremultiplied++;
-    if (baseline[i + 3] !== color[i + 3]) result.alphaChanged++;
-    if (baseline[i] === color[i] && baseline[i + 1] === color[i + 1] && baseline[i + 2] === color[i + 2]) continue;
-    if (mask[i + 3]) result.insideChanged++;
-    else result.outsideChanged++;
-  }
-  return result;
-}
-
-function compareOutline(original, refracted, mask, width, center, dockHeight, column) {
-  const result = { upperChanged: 0, lowerChanged: 0, outsideChanged: 0 };
-  const upper = [0, 0], lower = [0, 0], upperWeight = [0, 0], lowerWeight = [0, 0];
-  for (let i = 3; i < refracted.length; i += 4) {
-    // Exclude the icon band from the reference pass, which also contains icons.
-    const dy = Math.floor(i / (4 * width)) + .5 - center;
-    if (Math.abs(dy) <= dockHeight * .25) continue;
-    if (((i - 3) / 4) % width === column) {
-      const moments = dy > 0 ? upper : lower;
-      const weights = dy > 0 ? upperWeight : lowerWeight;
-      moments[0] += Math.abs(dy) * original[i];
-      moments[1] += Math.abs(dy) * refracted[i];
-      weights[0] += original[i];
-      weights[1] += refracted[i];
-    }
-    if (Math.abs(original[i] - refracted[i]) <= 3) continue;
-    if (mask[i] === 0) result.outsideChanged++;
-    else if (dy > 0) result.upperChanged++;
-    else result.lowerChanged++;
-  }
-  const inset = (moments, weights) => weights.every(Boolean)
-    ? Number((moments[0] / weights[0] - moments[1] / weights[1]).toFixed(2)) : null;
-  result.upperInsetPx = inset(upper, upperWeight);
-  result.lowerInsetPx = inset(lower, lowerWeight);
-  return result;
-}
-
-function compareCoverage({ idle, active, final, mask, inside, idleInside, warped }) {
-  let exteriorPixels = 0, interiorPixels = 0, antialiasedPixels = 0;
-  let exteriorIconPixels = 0, interiorIconPixels = 0, warpedIconPixels = 0, mixedEdgePixels = 0;
-  let mismatches = 0, invalidPremultiplied = 0, maxChannelError = 0;
-  const differs = (a, b, offset) => {
-    for (let c = 0; c < 4; c++) if (Math.abs(a[offset + c] - b[offset + c]) > 5) return true;
-    return false;
-  };
-  for (let i = 0; i < final.length; i += 4) {
-    const coverage = mask[i + 3];
-    if (coverage === 0) {
-      exteriorPixels++;
-      if (differs(idle, active, i)) exteriorIconPixels++;
-    } else if (coverage === 255) {
-      interiorPixels++;
-      if (differs(inside, idleInside, i)) {
-        interiorIconPixels++;
-        if (differs(warped, active, i)) warpedIconPixels++;
-      }
-    } else {
-      antialiasedPixels++;
-      if (differs(idle, inside, i)) mixedEdgePixels++;
-    }
-    let pixelError = 0;
-    for (let channel = 0; channel < 4; channel++) {
-      const offset = i + channel;
-      const expected = (idle[offset] * (255 - coverage) + inside[offset] * coverage) / 255;
-      pixelError = Math.max(pixelError, Math.abs(final[offset] - expected));
-    }
-    maxChannelError = Math.max(maxChannelError, pixelError);
-    if (pixelError > 3) mismatches++;
-    if (Math.max(final[i], final[i + 1], final[i + 2]) > final[i + 3] + 1) invalidPremultiplied++;
-  }
-  const passed = exteriorIconPixels && interiorIconPixels && warpedIconPixels && mixedEdgePixels && !mismatches && !invalidPremultiplied;
-  return {
-    status: passed ? '像素检查通过' : '像素检查失败',
-    exteriorPixels, interiorPixels, antialiasedPixels, exteriorIconPixels, interiorIconPixels,
-    warpedIconPixels, mixedEdgePixels, mismatches, invalidPremultiplied,
-    maxChannelError: Number(maxChannelError.toFixed(2)),
-  };
-}
-
 function checkError(gl) {
   const error = gl.getError();
   if (error !== gl.NO_ERROR) throw new Error('GL 错误 0x' + error.toString(16));
 }
 
-module.exports = { createLens, createDockWebgl, CONTEXT_OPTIONS };
+module.exports = { createDockWebgl, CONTEXT_OPTIONS };

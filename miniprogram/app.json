@@ -44,7 +44,6 @@
       "root": "packages/liquid-glass-lab",
       "name": "liquidGlassLab",
       "pages": [
-        "pages/index/index",
         "pages/settings/index"
       ]
     },

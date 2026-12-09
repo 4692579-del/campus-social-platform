@@ -133,33 +133,8 @@ function createLensReflection(now) {
   };
 }
 
-function createFrameStats(now) {
-  let frames = 0, start = 0, end = 0, maxGap = 0, sum = 0, max = 0;
-  return {
-    record(ms) {
-      const time = now();
-      if (frames) maxGap = Math.max(maxGap, time - end);
-      else start = time;
-      end = time;
-      frames++;
-      sum += ms;
-      max = Math.max(max, ms);
-    },
-    report() {
-      const round = value => Number(value.toFixed(2));
-      return {
-        frames,
-        drawFps: end > start ? round((frames - 1) * 1000 / (end - start)) : null,
-        meanSubmitMs: frames ? round(sum / frames) : null,
-        maxSubmitMs: frames ? round(max) : null,
-        maxFrameGapMs: frames > 1 ? round(maxGap) : null,
-      };
-    },
-  };
-}
-
 module.exports = {
   DOCK_PRESS_RISE_MS, DOCK_PRESS_RELEASE_MS, REFLECTION_RELEASE_MS,
   dockSlotWidth, lensGeometry, containsLensPoint,
-  createLensLift, createLensReflection, createFrameStats,
+  createLensLift, createLensReflection,
 };

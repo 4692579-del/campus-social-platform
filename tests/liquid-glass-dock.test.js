@@ -17,7 +17,6 @@ const dockDrag = require('../miniprogram/custom-tab-bar/dock-drag');
 const dockTapFlight = require('../miniprogram/custom-tab-bar/dock-tap-flight');
 const { createDockSession } = require('../miniprogram/custom-tab-bar/dock-session');
 const renderer = require('../miniprogram/custom-tab-bar/liquid-glass-renderer');
-const labControls = require('../miniprogram/packages/liquid-glass-lab/pages/index/glass-controls');
 
 const EXPECTED_USER_PARAMS = {
   iconZoom: 1,
@@ -434,9 +433,8 @@ function createDockHarness(options = {}) {
   };
 }
 
-test('正式底栏与实验页共用完全一致的 41 项验收光学与材质参数', () => {
+test('正式底栏保留全部 41 项验收光学与材质参数', () => {
   assert.deepEqual({ ...glassSettings.GLASS_DEFAULTS }, EXPECTED_USER_PARAMS);
-  assert.deepEqual({ ...labControls.defaults }, EXPECTED_USER_PARAMS);
   assert.equal(glassSettings.GLASS_DEFAULTS.iconZoom, 1);
   assert.equal(glassSettings.GLASS_DEFAULTS.iconDomeHeight, 30);
   assert.equal(glassSettings.GLASS_DEFAULTS.iconCurve, 3);
@@ -744,20 +742,6 @@ test('四个入口快速切换共用画布和纹理，中断从实际绘制位�
     assert.equal(home.bar.data.webglActive, true);
     assert.deepEqual(h.routes, []);
   }
-  // 验证实验页脚本在共享模块架构下依然正常加载并读取最新默认参数
-  let labPageDef;
-  vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../miniprogram/packages/liquid-glass-lab/pages/index/index.js'), 'utf8'),
-    {
-      Page: def => { labPageDef = def; },
-      require: rel => require(path.join(__dirname, '../miniprogram/packages/liquid-glass-lab/pages/index', rel)),
-      wx: { getStorageSync: () => 8, getWindowInfo: () => ({ windowHeight: 812, windowWidth: 375, pixelRatio: 2 }) },
-      setTimeout,
-      clearTimeout,
-    }
-  );
-  assert.deepEqual({ ...labPageDef.data.glassSettings }, EXPECTED_USER_PARAMS);
-
   home.detach();
   dockTexture.clearDockTextureCache();
 });
