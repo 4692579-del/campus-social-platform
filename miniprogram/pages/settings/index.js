@@ -1,6 +1,5 @@
 const { openTab } = require('../../shell/navigation');
 const { groups, sections } = require('./content');
-const { isDeveloperToolsEnabled } = require('../../utils/onboarding-profile');
 
 const { title, icon } = sections.account;
 
@@ -33,18 +32,8 @@ function buildSearchIndex() {
       }
     }
   }
-    if (isDeveloperToolsEnabled()) {
-      index.push({
-        key: 'section:developer-tools',
-        title: '开发者工具',
-        subtitle: '新用户入驻引导测试',
-        icon: '14_developer_tools',
-        url: '/pages/developer-tools/index',
-        searchText: '开发者工具 新用户入驻引导 onboarding 测试',
-      });
-    }
-    return index;
-  }
+  return index;
+}
 
 const searchIndex = buildSearchIndex();
 
@@ -52,7 +41,6 @@ Page({
   data: {
     groups,
     account: { title, icon },
-    showDeveloperTools: isDeveloperToolsEnabled(),
     searchQuery: '',
     searchKeyword: '',
     searchResults: [],

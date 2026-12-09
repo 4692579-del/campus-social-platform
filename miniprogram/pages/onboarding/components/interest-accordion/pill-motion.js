@@ -115,4 +115,4 @@ function pillSideEdgeStrength({ closed, open, height }) {
   return 1 - (1 - EXPANDED_SIDE_EDGE_STRENGTH) * progress;
 }
 
-module.exports = { MORPH_SECONDS, PILL_RADIUS, createPill, aimPill, advancePill, pillLight, pillSideEdgeStrength };
+module.exports = { PILL_RADIUS, createPill, aimPill, advancePill, pillLight, pillSideEdgeStrength };

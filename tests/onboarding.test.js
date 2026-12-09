@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/utils/interests');
-const { validateNickname, normalizeGender, isDeveloperToolsEnabled } = require('../miniprogram/utils/onboarding-profile');
+const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/pages/onboarding/interests');
+const { validateNickname, normalizeGender } = require('../miniprogram/pages/onboarding/onboarding-profile');
 
 function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit = {}, previousPage } = {}) {
   const storage = new Map(Object.entries(storageInit));
@@ -157,35 +157,50 @@ test('兴趣标签体系覆盖五个分类 42 项，昵称校验复用服务端 
   assert.equal(normalizeGender('unknown'), '');
 });
 
-test('设置页底部提供开发者工具入口且在 release 环境自动关闭', () => {
+test('正式构建保留首次登录引导并排除开发者测试入口', () => {
   const appConfig = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'));
-  assert.ok(appConfig.pages.includes('pages/developer-tools/index'));
   assert.ok(appConfig.subpackages.some(pkg => pkg.root === 'pages/onboarding' && pkg.pages.includes('index')));
-
-  const settingsWxml = fs.readFileSync('miniprogram/pages/settings/index.wxml', 'utf8');
-  assert.match(settingsWxml, /wx:if="\{\{showDeveloperTools\}\}"/);
-  assert.match(settingsWxml, /url="\/pages\/developer-tools\/index"/);
-  assert.match(settingsWxml, />开发者工具</);
-
-  assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }) }), true);
-  assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'trial' } }) }), true);
-  assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'release' } }) }), false);
-
-  const releaseEnv = createRuntime({ envVersion: 'release' });
-  const devPage = releaseEnv.loadPage('miniprogram/pages/developer-tools/index.js');
-  devPage.onLoad();
-  assert.equal(devPage.data.enabled, false);
+  assert.ok(!appConfig.pages.includes('pages/developer-tools/index'));
+  assert.doesNotMatch(fs.readFileSync('miniprogram/pages/settings/index.wxml', 'utf8'), /开发者工具/);
+  assert.ok(!fs.existsSync('miniprogram/services/onboarding-mock.js'));
 });
 
-test('完整入驻测试流程支持前进、返回保留数据、防连点、完成动画重播及返回开发者工具，且绝不污染真实账号', async () => {
-  const realUser = { _id: 'u_real_1', nickname: '真实昵称', avatarFileID: 'cloud://real-avatar.jpg' };
-  const env = createRuntime({
-    cachedUser: realUser,
-    storageInit: { 'campus.session.v1': { user: realUser } },
-  });
-
+test('完整入驻流程支持前进、返回保留数据、防连点、完成动画重播及上滑进入首页', async () => {
+  const user = { _id: 'u_real_1', accountId: '12345678', nickname: '校园新同学', avatarFileID: '' };
+  const env = createRuntime();
+  env.userServiceMock.stageLogin(user);
+  const following = new Set();
+  env.userServiceMock.requestOnboarding = async (_, action, data) => {
+    if (action === 'getSquarePublicProfile') {
+      return { profile: { accountId: data.accountId, nickname: '推荐账号 ' + data.accountId, officialVerified: true } };
+    }
+    if (action === 'getSquareFollowStates') {
+      return { items: data.accountIds.map(accountId => ({ accountId, following: following.has(accountId) })) };
+    }
+    if (action === 'setSquareFollow') {
+      if (data.following) following.add(data.accountId);
+      else following.delete(data.accountId);
+      return { state: { ...data } };
+    }
+    if (action === 'getProfile') return user;
+    assert.equal(action, 'updateProfile');
+    return { ...user, ...data.profile };
+  };
+  env.wxMock.cloud = { uploadFile: async ({ filePath }) => {
+    assert.equal(filePath, '/tmp/picked-avatar.png');
+    return { fileID: 'cloud://bucket/picked-avatar.png' };
+  } };
+  env.wxMock.canvasToTempFilePath = options => options.success({ tempFilePath: '/tmp/picked-avatar.png' });
   const page = env.loadPage('miniprogram/pages/onboarding/index.js');
-  await page.onLoad({ mode: 'test', step: '-1', fresh: '1' });
+  page.createSelectorQuery = () => {
+    const canvas = {
+      createImage: () => ({ width: 512, height: 512, set src(_) { this.onload(); } }),
+      getContext: () => ({ drawImage() {} }),
+    };
+    const query = { select: () => query, fields: () => query, exec: done => done([{ node: canvas }]) };
+    return query;
+  };
+  await page.onLoad();
   assert.equal(page.data.pageReady, false);
   assert.equal(page.data.step, -1);
   assert.equal(page.data.welcomeRevealActive, false, '开场引导首帧前不应立即闪现');
@@ -243,7 +258,7 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   assert.equal(page.data.nickname, '');
   assert.equal(page.data.nicknameLength, 0);
   assert.equal(page.data.nicknameError, '');
-  assert.equal(env.storage.get('cui.onboarding.test.v1').profile.nickname, '');
+  assert.equal(env.userServiceMock.getCachedUser(), null);
   page.onNicknameInput({ detail: { value: '星河同学' } });
   page.onPrimaryAction();
   assert.equal(page.data.step, 0);
@@ -393,16 +408,9 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   assert.equal(page.data.selectedInterestCount, 4);
   assert.equal(page.data.followedCount, 2);
 
-  // 返回第三步再进入第四步，动画相序切换确保可重播
-  const phase1 = page.data.celebrationPhase;
+  // 完成页隐藏返回键，重复进入动画由页面生命周期用例覆盖。
   await page.onBackTap();
   assert.equal(page.data.step, 3, '完成页隐藏返回键后不得触发返回');
-  await page.goToStep(2);
-  assert.equal(page.data.followRevealActive, false, '再次进入推荐关注时重播卡片入场');
-  env.flushTimers();
-  await page.onPrimaryAction();
-  env.flushTimers();
-  assert.notEqual(page.data.celebrationPhase, phase1);
 
   // 波纹结束后停在完成页，直到用户有效上滑。
   const point = (clientX, clientY) => ({ identifier: 1, clientX, clientY });
@@ -424,7 +432,7 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   endSwipe(180, 610);
   assert.equal(page.data.submitting, false);
   assert.equal(page.data.finishing, false);
-  assert.equal(env.storage.get('cui.onboarding.test.v1').completed, false);
+  assert.equal(env.userServiceMock.getCachedUser().nickname, '星河同学');
   assert.equal(env.calls.some(c => c[0] === 'openTab' || c[0] === 'navigateBack'), false);
 
   startSwipe();
@@ -432,9 +440,8 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   assert.equal(page.data.finishing, true);
   env.flushTimers();
   assert.deepEqual(env.calls.filter(c => c[0] === 'openTab'), [['openTab', '/pages/home/index']]);
-  assert.equal(env.storage.get('cui.onboarding.test.v1').completed, true);
-  assert.ok(env.storage.get('cui.onboarding.test.v1').interests.includes('artificial_intelligence'));
-  assert.deepEqual(env.storage.get('campus.session.v1'), { user: realUser }, '真实账号存储绝不能被测试流程修改');
+  assert.deepEqual([...following], [firstId, secondId]);
+  assert.ok(env.storage.get('cui.onboarding.preferences.v1.' + user._id).interests.includes('artificial_intelligence'));
 });
 
 test('首次登录引导读取真实推荐和已有关注，到达末页后确认登录', async () => {
@@ -567,7 +574,7 @@ test('正式引导屏蔽会话变更后返回的推荐与头像上传结果', as
   const user = { _id: 'u_old', accountId: '12345678', nickname: '旧账号' };
   const env = createRuntime();
   env.userServiceMock.stageLogin(user);
-  const { createOnboardingAdapter } = env.loadModule(path.resolve('miniprogram/services/onboarding.js'));
+  const { createOnboardingAdapter } = env.loadModule(path.resolve('miniprogram/pages/onboarding/onboarding-service.js'));
   const adapter = createOnboardingAdapter({ mode: 'production' });
   let sessionVersion = 1;
   env.userServiceMock.getSessionVersion = () => sessionVersion;
@@ -691,43 +698,15 @@ test('末页尚未显示，返回兴趣后忽略迟到的正式会话', async ()
   assert.deepEqual(env.calls, []);
 });
 
-test('单独预览任意步骤自动准备前置模拟数据，开发者工具支持重置与查看状态', async () => {
-  const env = createRuntime({ cachedUser: { _id: 'u_1', nickname: '测试同学', avatarFileID: '' } });
-  const devPage = env.loadPage('miniprogram/pages/developer-tools/index.js');
-  devPage.onLoad();
-  assert.equal(devPage.data.summary.statusLabel, '未开始');
-
-  // 完整体验与开场引导预览均从开场页（step=-1）进入
-  devPage.startFullOnboarding();
-  assert.ok(env.calls.some(c => c[0] === 'navigateTo' && c[1] === '/pages/onboarding/index?mode=test&step=-1&fresh=1'));
-  devPage.syncState();
-  assert.equal(devPage.data.summary.statusLabel, '进行中 · 开场引导');
-
-  devPage.previewStep({ currentTarget: { dataset: { step: '-1' } } });
-  assert.ok(env.calls.some(c => c[0] === 'navigateTo' && c[1] === '/pages/onboarding/index?mode=test&step=-1'));
-
-  // 直接预览第 4 步（完成入驻）：自动补齐前置资料、兴趣与关注数据
-  devPage.previewStep({ currentTarget: { dataset: { step: '3' } } });
-  assert.ok(env.calls.some(c => c[0] === 'navigateTo' && c[1] === '/pages/onboarding/index?mode=test&step=3'));
-
-  const obPage = env.loadPage('miniprogram/pages/onboarding/index.js');
-  await obPage.onLoad({ mode: 'test', step: '3' });
-  env.flushTimers();
-  assert.equal(obPage.data.step, 3);
-  assert.equal(obPage.data.displayNickname, '测试同学');
-  assert.equal(obPage.data.gender, 'secret');
-  assert.ok(obPage.data.selectedInterestCount >= 3);
-  assert.ok(obPage.data.followedCount >= 1);
-
-  // 查看状态与重置测试数据
-  devPage.inspectStatus();
-  assert.equal(devPage.data.statusExpanded, true);
-  assert.equal(devPage.data.summary.nickname, '测试同学');
-
-  await devPage.resetOnboardingData();
-  assert.equal(devPage.data.summary.statusLabel, '未开始');
-  assert.equal(devPage.data.summary.interestCount, 0);
-  assert.equal(devPage.data.summary.followedCount, 0);
+test('直接打开旧测试预览路径不会建立会话或写入入驻资料', async () => {
+  const env = createRuntime();
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'test', step: '3' });
+  assert.equal(page.data.ready, false);
+  assert.equal(page.data.step, -1);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+  assert.equal(env.storage.size, 0);
+  assert.ok(env.calls.some(call => call[0] === 'toast' && call[1].includes('登录')));
 });
 
 test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源完整', () => {
@@ -840,17 +819,7 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   assert.doesNotMatch(interestsWxml, /ob-chip-emoji|ob-chip-check/);
 
   for (const file of [
-    'miniprogram/images/settings/14_developer_tools.svg',
     'miniprogram/images/onboarding/camera-white.svg',
-    'miniprogram/images/onboarding/gender-male-muted.svg',
-    'miniprogram/images/onboarding/gender-male-active.svg',
-    'miniprogram/images/onboarding/gender-female-muted.svg',
-    'miniprogram/images/onboarding/gender-female-active.svg',
-    'miniprogram/images/onboarding/gender-secret-muted.svg',
-    'miniprogram/images/onboarding/gender-secret-active.svg',
-    'miniprogram/images/onboarding/sparkle-blue.svg',
-    'miniprogram/images/onboarding/avatar-1.svg',
-    'miniprogram/images/onboarding/avatar-7.svg',
     'miniprogram/pages/onboarding/components/liquid-glass-field/pill-rim-left.png',
     'miniprogram/pages/onboarding/components/liquid-glass-field/pill-rim-center.png',
     'miniprogram/pages/onboarding/components/liquid-glass-field/pill-rim-right.png',
@@ -900,7 +869,7 @@ test('第 4 页进度条形变动效严格按顶部右端半圆折返、顶部�
     getTotalDuration,
     buildMorphTrack,
     drawCompleteMorphFrame,
-  } = require('../miniprogram/utils/onboarding-complete-motion');
+  } = require('../miniprogram/pages/onboarding/onboarding-complete-motion');
 
   assert.equal(AVATAR_DIAMETER_RPX, 88, '围成圆的直径应与推荐关注头像（88rpx）一致');
   const radius = (AVATAR_DIAMETER_RPX * 390) / 750 / 2;
@@ -1044,7 +1013,7 @@ test('第 4 页进度条形变动效严格按顶部右端半圆折返、顶部�
       exec(cb) { cb(out); },
     };
   };
-  await obPage.onLoad({ mode: 'test', step: '3' });
+  obPage.setData({ ready: true, step: 3 });
   obPage.onReady();
   env.flushTimers();
   assert.equal(obPage.data.completeCanvasVisible, true, '2D 画布必须成功初始化并显示');
@@ -1067,7 +1036,7 @@ test('完成页等标题和对勾都就绪后播放，隐藏取消测量并忽�
       completeQuery = callback;
     },
   });
-  await page.onLoad({ mode: 'test', step: '3' });
+  page.setData({ ready: true, step: 3 });
   page.revealCompleteCopy();
   page.onCompleteCopyAnimationEnd({ detail: { animationName: 'ob-rise-in-b' } });
   assert.equal(page.data.completeSweepMounted, false);

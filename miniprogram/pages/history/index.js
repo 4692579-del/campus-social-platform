@@ -7,12 +7,12 @@ function showAppToast(options) {
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const square = require('../../services/square');
-const history = require('../../services/browsing-history');
+const history = require('./browsing-history');
 const postActions = require('../../utils/post-actions');
 const gate = require('../../utils/login-gate');
 const { postPreview } = require('../../utils/post-view');
 const { rememberSize } = require('../../utils/post-image-layout');
-const { emptyColumns, cardFor, columnsFor, pressMotionStyle, pressPeakDelay, RENDER_GRACE_MS } = require('../../utils/history-card');
+const { emptyColumns, cardFor, columnsFor, pressMotionStyle, pressPeakDelay, RENDER_GRACE_MS } = require('./history-card');
 const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 

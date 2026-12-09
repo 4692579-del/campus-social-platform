@@ -90,4 +90,4 @@ function drawLogo(ctx, width, height, { progress = 0, refill = false, elapsed = 
   }
   ctx.restore();
 }
-module.exports = { BLUE, GRAY, CYCLE, REFILL, THRESHOLD, clamp, ease, splitProgress, waveOffset, C_PATH, U_PATH, drawLogo };
+module.exports = { BLUE, CYCLE, REFILL, THRESHOLD, clamp, ease, splitProgress, waveOffset, C_PATH, U_PATH, drawLogo };

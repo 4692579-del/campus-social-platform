@@ -20,7 +20,7 @@ function fixture(options = {}) {
     deleteReply: async (postId, id) => { calls.push({ type: 'delete', postId, id }); if (options.remove) return options.remove();
       cached.items = cached.items.filter(item => item._id !== id); listener({}); },
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/profile-replies/index.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/profile/components/profile-replies/index.js'), 'utf8'), {
     Component: value => { definition = value; },
     require: name => name.includes('services/user') ? { getCachedUser: () => current, getSessionVersion: () => version }
       : name.includes('services/square') ? square : name.includes('post-images') ? { previewImages: async (files, selected) => calls.push({ type: 'preview', files, selected }) }

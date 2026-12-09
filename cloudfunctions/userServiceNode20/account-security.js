@@ -525,4 +525,4 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
   return { guard, beginLogin, beginEmailLogin, restoreSession, notifyCompletedLogin, action };
 }
 
-module.exports = { createAccountSecurity, ACTIONS, CODES, SECURITY, RECOVERIES, AUDIT, maskEmail };
+module.exports = { createAccountSecurity, ACTIONS, CODES, SECURITY, RECOVERIES, AUDIT };

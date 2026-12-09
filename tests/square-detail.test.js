@@ -68,12 +68,15 @@ function fixture(options = {}) {
     switchTab: args => routes.push(args.url), nextTick: fn => fn() };
   const gateContext = { module: { exports: {} }, require: () => users, wx };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/login-gate.js'), 'utf8'), gateContext);
+  const detailRequire = name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') :
+    name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.includes('services/user') ? users : name.includes('services/square') ? square :
+      name.includes('login-gate') ? gateContext.module.exports : name.includes('post-actions') ? loadPostActions(users, square, wx) :
+        require('../miniprogram/utils/post-view');
+  detailRequire.async = options.loadBrowsingHistory || (() => Promise.resolve(require('../miniprogram/pages/history/browsing-history')));
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/square-detail/index.js'), 'utf8'), {
     Page: value => { definition = value; }, wx,
     getCurrentPages: () => options.returnPage ? [options.returnPage, page] : [page],
-    require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.includes('services/user') ? users : name.includes('services/square') ? square :
-      name.includes('login-gate') ? gateContext.module.exports : name.includes('post-actions') ? loadPostActions(users, square, wx) :
-        name.includes('browsing-history') ? require('../miniprogram/services/browsing-history') : require('../miniprogram/utils/post-view'),
+    require: detailRequire,
   });
   const page = { ...definition, data: structuredClone(definition.data),
     setData(values, callback) { updates.push(values); applyPageData(this.data, values); callback?.(); },
@@ -83,6 +86,28 @@ function fixture(options = {}) {
     setUser(next) { account = next; version++; cached = null; },
     setCached(next) { cached = next; } };
 }
+
+test('详情先显示正文，浏览记录分包加载后保留有效访问并跳过换账号的迟到记录', async () => {
+  const records = [];
+  const history = { record(ownerId, kind, targetId) { records.push([ownerId, kind, targetId]); return true; } };
+  let loadPackage;
+  const options = { loadBrowsingHistory: () => new Promise(resolve => { loadPackage = resolve; }) };
+  const visited = fixture(options);
+  await visited.start();
+  assert.equal(visited.page.data.posts[0]._id, id);
+  assert.deepEqual(records, []);
+  visited.page.onHide();
+  loadPackage(history);
+  await tick();
+  assert.deepEqual(records, [[user._id, 'visited', id]]);
+
+  const changedAccount = fixture(options);
+  await changedAccount.start();
+  changedAccount.setUser({ _id: 'bob', accountId: '87654321' });
+  loadPackage(history);
+  await tick();
+  assert.equal(records.length, 1);
+});
 
 test('详情关注即时播放，确认取关才反向播放，后台同步和回退不重播', async () => {
   const authorId = '87654321';

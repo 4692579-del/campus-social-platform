@@ -4,8 +4,8 @@ function showAppToast(options) {
   if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
 }
 
-const { INTEREST_GROUPS, normalizeInterestIds } = require('../../utils/interests');
-const { describeRecommendationMatch } = require('../../utils/onboarding-recommendations');
+const { INTEREST_GROUPS, normalizeInterestIds } = require('./interests');
+const { describeRecommendationMatch } = require('./onboarding-recommendations');
 const {
   NICKNAME_MAX_LENGTH,
   GENDER_OPTIONS,
@@ -17,14 +17,13 @@ const {
   countCodePoints,
   validateNickname,
   normalizeGender,
-  stepIndexFromKey,
-} = require('../../utils/onboarding-profile');
-const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('../../services/onboarding');
-const mock = require('../../services/onboarding-mock');
+  DEFAULT_AVATAR,
+} = require('./onboarding-profile');
+const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('./onboarding-service');
 const { nav } = require('../../utils/post-view');
 const { openTab } = require('../../shell/navigation');
-const { exportAvatar } = require('../../utils/avatar-export');
-const { AVATAR_DIAMETER_RPX, drawCompleteMorphFrame, getTotalDuration } = require('../../utils/onboarding-complete-motion');
+const { exportAvatar } = require('./avatar-export');
+const { AVATAR_DIAMETER_RPX, drawCompleteMorphFrame, getTotalDuration } = require('./onboarding-complete-motion');
 const { COPY } = require('./complete-sweep-scene');
 const { playCompleteSweep } = require('./complete-sweep');
 
@@ -53,7 +52,6 @@ function buildInterestMap(ids) {
 
 Page({
   data: {
-    mode: 'test',
     ready: false,
     pageReady: false,
     transitionsReady: false,
@@ -76,7 +74,7 @@ Page({
     welcomeExiting: false,
 
     // Step 1: 个人资料
-    avatar: mock.DEFAULT_AVATAR,
+    avatar: DEFAULT_AVATAR,
     avatarChoosing: false,
     profileFixed: false,
     nickname: '',
@@ -132,22 +130,10 @@ Page({
     displayNickname: '新同学',
   },
 
-  async onLoad(options = {}) {
+  async onLoad() {
     this.syncNavLayout();
     this.syncViewport(wx.getWindowInfo?.());
-
-    const mode = options.mode === 'production' ? 'production' : 'test';
-    this._production = mode === 'production';
-    const requestedStep = stepIndexFromKey(options.step);
-    const fresh = options.fresh === '1' || options.fresh === 'true';
-
-    try {
-      this._adapter = createOnboardingAdapter({ mode, step: requestedStep, fresh });
-    } catch (error) {
-      showAppToast({ title: error?.message || '当前环境不支持测试模式', icon: 'none' });
-      wx.navigateBack({ fail: () => {} });
-      return;
-    }
+    this._adapter = createOnboardingAdapter();
 
     let initial;
     try {
@@ -155,8 +141,7 @@ Page({
     } catch (error) {
       if (!this._unloaded) {
         showAppToast({ title: error.message || '新手引导加载失败', icon: 'none' });
-        if (this._production) this.returnToLogin();
-        else openTab({ url: '/pages/home/index' });
+        this.returnToLogin();
       }
       return;
     }
@@ -165,16 +150,10 @@ Page({
 
     const nickname = initial.profile.nickname || '';
     const interests = normalizeInterestIds(initial.interests);
-    const followedIds = Array.isArray(initial.followedIds) ? [...initial.followedIds] : [];
-    const step = initial.step;
-    const recommendations = this._adapter.isTest ? await this._adapter.loadRecommendations(interests, followedIds) : [];
-    if (this._unloaded || !this._adapter.isCurrent()) return;
-    if (this._production) this.prefetchRecommendations();
+    this.prefetchRecommendations();
 
     this.setData({
-      mode: this._adapter.mode,
-      step,
-      avatar: initial.profile.avatar || mock.DEFAULT_AVATAR,
+      avatar: initial.profile.avatar,
       profileFixed: initial.profile.fixed === true,
       nickname,
       nicknameLength: countCodePoints(nickname),
@@ -183,9 +162,6 @@ Page({
       selectedInterests: interests,
       selectedInterestMap: buildInterestMap(interests),
       selectedInterestCount: interests.length,
-      recommendations,
-      followedIds,
-      followedCount: followedIds.length,
       displayNickname: nickname.trim() || '新同学',
       ready: true,
       welcomeRevealActive: false,
@@ -198,7 +174,7 @@ Page({
       interestRevealPhase: 'a',
       followRevealActive: false,
       followRevealPhase: 'a',
-      celebrationActive: step === 3,
+      celebrationActive: false,
       celebrationPhase: 'a',
       completeCanvasVisible: false,
       completeMorphActive: false,
@@ -208,11 +184,7 @@ Page({
       this._readyTimer = setTimeout(() => {
         if (!this._unloaded) this.setData({ transitionsReady: true });
       }, 36);
-      if (step === WELCOME_STEP_INDEX && this.data.pageReady) this.scheduleWelcomeReveal();
-      if (step === 0 && this.data.pageReady) this.scheduleProfileReveal();
-      if (step === 1 && this.data.pageReady) this.scheduleInterestReveal();
-      if (step === 2 && this.data.pageReady) this.scheduleFollowReveal();
-      if (step === 3 && this.data.pageReady) this.scheduleCompleteMorph({ fillLastSegment: true });
+      if (this.data.pageReady) this.scheduleWelcomeReveal();
     });
   },
 
@@ -367,7 +339,7 @@ Page({
     }
     if (wasHidden && this.data.step === 3 && this.data.ready && !this._unloaded && !this.data.completeSwipeReady) {
       this.scheduleCompleteMorph({ fillLastSegment: false, instant: true, delay: 0 });
-      if (this._production) this.confirmCompletedLogin();
+      this.confirmCompletedLogin();
     }
   },
 
@@ -383,10 +355,8 @@ Page({
 
   onUnload() {
     this._unloaded = true;
-    if (this._production) {
-      this._adapter?.cancel();
-      this.getOpenerEventChannel?.()?.emit('onboardingExit');
-    }
+    this._adapter?.cancel();
+    this.getOpenerEventChannel?.()?.emit('onboardingExit');
     this.onCompleteTouchCancel();
     clearTimeout(this._readyTimer);
     clearTimeout(this._pageReadyTimer);
@@ -704,7 +674,7 @@ Page({
     }, WELCOME_EXIT_MS);
   },
 
-  async goToStep(nextStep, { fromWelcomeExit = false } = {}) {
+  goToStep(target, { fromWelcomeExit = false } = {}) {
     if (
       this._unloaded ||
       this._returningToLogin ||
@@ -713,7 +683,6 @@ Page({
       this.data.submitting ||
       (this.data.welcomeExiting && !fromWelcomeExit)
     ) return;
-    const target = stepIndexFromKey(nextStep);
     if (target === this.data.step) return;
 
     if (this.data.step === 1) this._openingFollow = null;
@@ -770,15 +739,10 @@ Page({
       this.stopCompleteMorph({ resetState: false });
     }
     if (target === 2) {
-      if (this._adapter.isTest) {
-        patch.recommendations = await this._adapter.loadRecommendations(this.data.selectedInterests, this.data.followedIds);
-        if (this._unloaded) return;
-      } else {
-        this.data.recommendations.forEach((item, index) => {
-          const match = describeRecommendationMatch(item.accountId, this.data.selectedInterests);
-          if (match && match.matchTag !== item.matchTag) patch[`recommendations[${index}].matchTag`] = match.matchTag;
-        });
-      }
+      this.data.recommendations.forEach((item, index) => {
+        const match = describeRecommendationMatch(item.accountId, this.data.selectedInterests);
+        if (match && match.matchTag !== item.matchTag) patch[`recommendations[${index}].matchTag`] = match.matchTag;
+      });
       patch.followRevealActive = false;
     }
 
@@ -815,24 +779,9 @@ Page({
       }
       if (target === 3 && !this._unloaded) {
         this.scheduleCompleteMorph({ fillLastSegment: true });
-        if (this._production) this.confirmCompletedLogin();
+        this.confirmCompletedLogin();
       }
     });
-    this.persistProgress(target);
-  },
-
-  persistProgress(stepOverride) {
-    if (!this._adapter) return;
-    this._adapter.saveStepProgress({
-      step: stepOverride === undefined ? this.data.step : stepOverride,
-      profile: {
-        avatar: this.data.avatar,
-        nickname: this.data.nickname,
-        gender: this.data.gender,
-      },
-      interests: this.data.selectedInterests,
-      followedIds: this.data.followedIds,
-    }).catch(() => {});
   },
 
   onBackTap() {
@@ -847,13 +796,7 @@ Page({
     if (this.data.step > WELCOME_STEP_INDEX) {
       return this.goToStep(this.data.step - 1);
     }
-    if (this._production) return this.returnToLogin();
-    this.persistProgress(WELCOME_STEP_INDEX);
-    wx.navigateBack({
-      fail: () => {
-        if (this.data.mode === 'test') wx.redirectTo({ url: '/pages/developer-tools/index' });
-      },
-    });
+    return this.returnToLogin();
   },
 
   returnToLogin() {
@@ -892,7 +835,7 @@ Page({
         });
         return;
       }
-      return this._production ? this.openFollowStep() : this.goToStep(2);
+      return this.openFollowStep();
     }
     if (this.data.step === 2) {
       if (this.data.followedCount < MIN_FOLLOW_COUNT) {
@@ -902,7 +845,7 @@ Page({
         });
         return;
       }
-      return this._production ? this.completeLogin() : this.goToStep(3);
+      return this.completeLogin();
     }
   },
 
@@ -954,11 +897,10 @@ Page({
       }
 
       if (this._unloaded) return;
-      if (!this._adapter.isTest) filePath = await exportAvatar(this, filePath);
+      filePath = await exportAvatar(this, filePath);
       if (this._unloaded || !this._adapter.isCurrent()) return;
       this._avatarPath = filePath;
       this.setData({ avatar: filePath });
-      this.persistProgress(0);
     } catch (error) {
       if (!this._unloaded && !/cancel/i.test(error?.errMsg || error?.message || '')) {
         showAppToast({ title: '头像选择失败，请重试', icon: 'none' });
@@ -970,12 +912,12 @@ Page({
 
   onAvatarError(event) {
     const source = event?.currentTarget?.dataset?.source;
-    if (source === this.data.avatar && source !== mock.DEFAULT_AVATAR) {
+    if (source === this.data.avatar && source !== DEFAULT_AVATAR) {
       if (this._avatarPath === source) {
         this._avatarPath = '';
         showAppToast({ title: '头像读取失败，请重新选择', icon: 'none' });
       }
-      this.setData({ avatar: mock.DEFAULT_AVATAR });
+      this.setData({ avatar: DEFAULT_AVATAR });
     }
   },
 
@@ -994,14 +936,12 @@ Page({
       nicknameErrorText: nicknameError || this.data.nicknameErrorText,
       displayNickname: value.trim() || '新同学',
     });
-    this.persistProgress(0);
     return value;
   },
 
   clearNickname() {
     if (this._unloaded || this.data.step !== 0 || this.data.profileFixed || this.data.finishing || this.data.submitting || !this.data.nickname) return;
     this.setData({ nickname: '', nicknameLength: 0, nicknameError: '', displayNickname: '新同学' });
-    this.persistProgress(0);
   },
 
   onNicknameTouch() {
@@ -1031,7 +971,6 @@ Page({
     if (!key || this._unloaded || this.data.step !== 0 || this.data.finishing || this.data.submitting) return;
     if (this.data.gender === key && !this.data.genderError) return;
     this.setData({ gender: key, genderError: '' });
-    this.persistProgress(0);
   },
 
   closeGenderSelect() {
@@ -1056,7 +995,6 @@ Page({
       selectedInterestCount: nextList.length,
       interestError: nextList.length >= MIN_INTEREST_COUNT ? '' : this.data.interestError,
     });
-    this.persistProgress(1);
   },
 
   // --- 第三步：推荐关注 ---
@@ -1129,7 +1067,7 @@ Page({
     while (active()) {
       const target = write.desired;
       try {
-        await this._adapter.setFollow(accountId, target, this.data.followedIds);
+        await this._adapter.setFollow(accountId, target);
         write.confirmed = target;
         if (write.desired === target) return active();
       } catch (_) {
@@ -1204,38 +1142,8 @@ Page({
     if (!this.data.completeSwipeReady || this._unloaded || this._completeHidden || this._transitionLocked
       || this.data.step !== 3 || this.data.submitting || this.data.finishing) return;
     if (!this._adapter.isCurrent()) return this.returnToLogin();
-    if (this._production) {
-      if (this._loginToConfirm && !await this.confirmCompletedLogin()) return;
-      if (!this._unloaded && !this._completeHidden && !this.data.finishing) this.startHomeTransition();
-      return;
-    }
-    const profile = this.validateProfile();
-    if (!profile) {
-      this.goToStep(0);
-      return;
-    }
-
-    this.setData({ submitting: true });
-    try {
-      await this._adapter.completeOnboarding({
-        profile: {
-          avatar: this.data.avatar,
-          avatarPath: this._avatarPath,
-          nickname: profile.nickname,
-          gender: profile.gender,
-        },
-        interests: this.data.selectedInterests,
-        followedIds: this.data.followedIds,
-        isActive: () => !this._unloaded,
-      });
-      if (this._unloaded) return;
-      this.startHomeTransition();
-    } catch (error) {
-      if (!this._unloaded) {
-        this.setData({ submitting: false });
-        showAppToast({ title: error?.message || '操作失败，请重试', icon: 'none' });
-      }
-    }
+    if (this._loginToConfirm && !await this.confirmCompletedLogin()) return;
+    if (!this._unloaded && !this._completeHidden && !this.data.finishing) this.startHomeTransition();
   },
 
   startHomeTransition() {

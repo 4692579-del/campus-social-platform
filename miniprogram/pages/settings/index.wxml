@@ -38,14 +38,6 @@
       </navigator>
     </view>
 
-    <view wx:if="{{showDeveloperTools}}" class="settings-section settings-group">
-      <navigator class="settings-entry settings-entry-with-icon" url="/pages/developer-tools/index"
-        hover-class="settings-entry-pressed" aria-label="开发者工具">
-        <image class="settings-icon settings-entry-icon" src="/images/settings/14_developer_tools.svg" mode="aspectFit" aria-hidden="true" />
-        <text class="settings-entry-title">开发者工具</text>
-        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
-      </navigator>
-    </view>
   </block>
 </view>
 <bottom-glass-search

@@ -400,7 +400,6 @@ module.exports = {
   publish,
   publishOptimistic,
   markViewed,
-  markViewedLocal,
   setLikedLocal,
   toggleLike,
   remove,

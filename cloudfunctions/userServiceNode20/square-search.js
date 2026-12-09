@@ -45,4 +45,4 @@ function createSearch(db, { active, fail, profileOwner, recheckProfile, present,
     return { ...query, items, hasMore: rows.length > 20, nextCursor: rows.length > 20 ? rows[19].sortKey : '' };
   };
 }
-module.exports = { createSearch, ACTION, CODES, escapeRegExp };
+module.exports = { createSearch, ACTION, CODES };

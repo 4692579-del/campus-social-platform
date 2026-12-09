@@ -80,4 +80,4 @@ function newsView(row, detail) {
     likeCount: row.likeCount || 0, replyCount: row.replyCount || 0, isOwn: false };
 }
 
-module.exports = { articleOf, bodyOf, canonicalUrl, digest, imageUrls, isNewsId, newsView, publicUrl };
+module.exports = { articleOf, bodyOf, digest, imageUrls, isNewsId, newsView, publicUrl };

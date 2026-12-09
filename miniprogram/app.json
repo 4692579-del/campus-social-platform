@@ -10,7 +10,6 @@
     "pages/settings/index",
     "pages/settings/section",
     "pages/settings/blocked-users",
-    "pages/developer-tools/index",
     "pages/account-security/verify"
   ],
   "subpackages": [

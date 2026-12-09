@@ -227,7 +227,6 @@ Page({
     activeGuide: null,
     guideSheetClosing: false,
     promptInput: '',
-    dockFocused: false,
   },
 
   onLoad() {
@@ -314,21 +313,15 @@ Page({
 
   onDockFocus(event) {
     const height = Math.max(0, Math.round(Number(event?.detail?.height) || 0));
-    const patch = { dockFocused: true };
     if (height > 0 && height !== this.data.keyboardHeight) {
-      patch.keyboardHeight = height;
-      patch.motionMs = 260;
+      this.setData({ keyboardHeight: height, motionMs: 260 });
     }
-    this.setData(patch);
   },
 
   onDockBlur() {
-    const patch = { dockFocused: false };
     if (this.data.keyboardHeight) {
-      patch.keyboardHeight = 0;
-      patch.motionMs = 240;
+      this.setData({ keyboardHeight: 0, motionMs: 240 });
     }
-    this.setData(patch);
   },
 
   onDockKeyboardHeightChange(event) {

@@ -221,7 +221,6 @@ function createMedalService(db, { accountIds, checkAccount, publicProfile }) {
 }
 
 module.exports = {
-  MEDAL_IDS,
   MEDAL_ACTIONS,
   MEDAL_CODES,
   sanitizeEquippedMedals,

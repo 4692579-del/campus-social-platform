@@ -1,5 +1,5 @@
 {
   "navigationStyle": "custom",
   "backgroundColor": "#F2F2F6",
-  "usingComponents": { "security-verification": "/components/security-verification/index" }
+  "usingComponents": { "security-verification": "./components/security-verification/index" }
 }

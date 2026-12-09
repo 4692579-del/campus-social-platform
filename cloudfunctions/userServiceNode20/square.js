@@ -128,7 +128,7 @@ function postMedia(value, user, identity) {
 }
 
 function createSquareService(db, options = {}) {
-  const posts = db.collection('square_posts'), replies = db.collection('square_replies'), reactions = db.collection('square_interactions');
+  const posts = db.collection('square_posts'), reactions = db.collection('square_interactions');
   const profileReads = new Map();
   const ai = createSquareAI(db, options);
   const accounts = createAccountIdService(db, options);

@@ -145,4 +145,4 @@ function createSweepMotion(width, height, source) {
   return { x, y, w, h, span, scale, startRadius, reach, lumps, dots, sample };
 }
 
-module.exports = { BLUE, PALETTE_LAB, PALE_LAB: oklab(pale), DEEP_LAB: oklab(deep), LAUNCH_MS, createSweepMotion };
+module.exports = { BLUE, PALETTE_LAB, PALE_LAB: oklab(pale), DEEP_LAB: oklab(deep), createSweepMotion };

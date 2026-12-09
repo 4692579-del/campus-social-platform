@@ -88,9 +88,9 @@ function editFixture(options = {}) {
   const context = {
     Page: value => { definition = value; },
     require(name) {
-      if (name !== '../../utils/avatar-export') return service;
+      if (name !== './avatar-export') return service;
       const module = { exports: {} };
-      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/avatar-export.js'), 'utf8'), { module, wx: context.wx });
+      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/edit-profile/avatar-export.js'), 'utf8'), { module, wx: context.wx });
       return module.exports;
     },
     console: { error() {} },

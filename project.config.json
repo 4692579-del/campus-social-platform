@@ -48,7 +48,6 @@
   "appid": "wx59fca34f41bcd10b",
   "projectname": "quickstart-wx-cloud",
   "libVersion": "3.18.0",
-  "cloudfunctionTemplateRoot": "cloudfunctionTemplate/",
   "condition": {
     "search": {
       "list": []
@@ -69,8 +68,7 @@
   "compileType": "miniprogram",
   "srcMiniprogramRoot": "miniprogram/",
   "packOptions": {
-    "ignore": [
-    ],
+    "ignore": [],
     "include": [
       { "type": "folder", "value": "pages/xiaocui-about" }
     ]

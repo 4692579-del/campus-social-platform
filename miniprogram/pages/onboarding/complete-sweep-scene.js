@@ -1,5 +1,5 @@
 const { drawLogo } = require('../../utils/cui-refresh-drawing');
-const { drawCompleteMorphFrame, getTotalDuration } = require('../../utils/onboarding-complete-motion');
+const { drawCompleteMorphFrame, getTotalDuration } = require('./onboarding-complete-motion');
 
 const COPY = {
   title: '一切准备就绪！',

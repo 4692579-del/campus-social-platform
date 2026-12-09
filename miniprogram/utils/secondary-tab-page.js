@@ -15,8 +15,8 @@ module.exports = function secondaryTabPage(index, extra = {}) {
     onUnload() { this._visible = false; this._unloaded = true; },
     onResize() { this.updateTabLayout(); },
     updateTabLayout() {
-      const { windowWidth, ...layout } = readTabLayout(wx);
-      patchState(this, layout);
+      const { navTop, navButtonHeight, navHeight } = readTabLayout(wx);
+      patchState(this, { navTop, navButtonHeight, navHeight });
     },
     syncNavigation() {
       const bar = typeof this.getShellDock === 'function' && this.getShellDock();

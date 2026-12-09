@@ -371,7 +371,5 @@ module.exports = {
   sliderLensGeometry,
   createLensLift,
   createLensReflection,
-  createSliderDrag,
-  createSliderTapFlight,
   createSliderSession,
 };

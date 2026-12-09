@@ -256,8 +256,6 @@ function createBookmarkFolders(db, { active, excludeBlockedPosts }) {
 }
 
 module.exports = {
-  MAX_FOLDERS,
-  DEFAULT_FOLDER_ID,
   FOLDER_ACTIONS,
   FOLDER_CODES,
   normalizeUserFolders,

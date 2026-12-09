@@ -246,6 +246,5 @@ function clearDockTextureCache() {
 
 module.exports = {
   ATLAS, loadDockTexture, getCachedDockAtlas, buildDockTexture, clearDockTextureCache,
-  HIGHLIGHT_BLUR, TOP_HIGHLIGHT, BOTTOM_HIGHLIGHT,
-  EDGE_WIDTH, SIDE_STOPS, EDGE_STOPS, INSET_SHADOW_COLOR, INSET_SHADOWS,
+  SIDE_STOPS, EDGE_STOPS, INSET_SHADOW_COLOR, INSET_SHADOWS,
 };

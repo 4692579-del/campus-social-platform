@@ -332,4 +332,4 @@ function createSquareVideoProcessor(cloud, { read = download, convert = transcod
   };
 }
 
-module.exports = { createSquareVideoProcessor, videoSize, remuxVideo, transcode, VIDEO_ERRORS };
+module.exports = { createSquareVideoProcessor, videoSize, VIDEO_ERRORS };

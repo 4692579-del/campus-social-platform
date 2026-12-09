@@ -257,4 +257,4 @@ function createSwitchSession(checked) {
   return { down, move, up, cancel, tracks, step, frame, reset };
 }
 
-module.exports = { createSwitchSession, switchLens };
+module.exports = { createSwitchSession };

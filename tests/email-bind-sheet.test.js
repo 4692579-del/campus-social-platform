@@ -791,8 +791,8 @@ test('两步验证启用面板打开时先点亮开关，取消退场后恢复�
   assert.equal(switchOn(), true);
 });
 
-test('苹果点阵圆环与所有主题蓝 SVG 图标资源完整且规格统一，双层圆环内顺外逆旋转', () => {
-  for (const ringName of ['apple-dot-ring.svg', 'apple-dot-ring-outer.svg', 'apple-dot-ring-inner.svg']) {
+test('账号安全使用的主题蓝 SVG 图标规格统一，双层点阵圆环内顺外逆旋转', () => {
+  for (const ringName of ['apple-dot-ring-outer.svg', 'apple-dot-ring-inner.svg']) {
     const ring = fs.readFileSync(path.join(__dirname, '../miniprogram/images/interface', ringName), 'utf8');
     assert.match(ring, /viewBox="0 0 100 100"/, ringName);
     assert.match(ring, /<circle/, ringName);
@@ -814,7 +814,7 @@ test('苹果点阵圆环与所有主题蓝 SVG 图标资源完整且规格统一
   assert.match(verifyWxss, /\.security-state-hero-ring\.is-outer[\s\S]*security-state-ring-ccw/);
   assert.match(verifyWxss, /\.security-state-hero-ring\.is-inner[\s\S]*security-state-ring-cw/);
 
-  for (const name of ['mail-blue.svg', 'shield-blue.svg', 'shield-alert-blue.svg', 'shield-check-blue.svg', 'check-circle-blue.svg', 'alert-circle-blue.svg']) {
+  for (const name of ['mail-blue.svg', 'shield-check-blue.svg', 'check-circle-blue.svg', 'alert-circle-blue.svg']) {
     const svg = fs.readFileSync(path.join(__dirname, '../miniprogram/images/interface', name), 'utf8');
     assert.match(svg, /viewBox="0 0 24 24"/, name);
     assert.match(svg, /stroke="#4775FA"/, name);

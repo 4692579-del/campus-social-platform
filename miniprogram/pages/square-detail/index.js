@@ -7,7 +7,6 @@ function showAppToast(options) {
 const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
-const browsingHistory = require('../../services/browsing-history');
 const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
 const postActions = require('../../utils/post-actions');
@@ -131,8 +130,14 @@ Page({
       if (!current()) return;
       this.showPost(post);
       const ownerId = users.getCachedUser()?._id;
-      if (post?._id === this.data.postId && ownerId && this._browsingSession !== version &&
-          browsingHistory.record(ownerId, 'visited', post._id, wx)) this._browsingSession = version;
+      if (post?._id === this.data.postId && ownerId && this._browsingSession !== version && typeof require.async === 'function') {
+        require.async('../history/browsing-history.js').then(history => {
+          if (version === users.getSessionVersion() && users.getCachedUser()?._id === ownerId &&
+              this._browsingSession !== version && history.record(ownerId, 'visited', post._id, wx)) {
+            this._browsingSession = version;
+          }
+        }).catch(() => { /* 记录失败不影响详情。 */ });
+      }
     }).catch(error => {
       if (!current()) {
         if (!this._unloaded && this._visible !== false && version !== users.getSessionVersion() && this.syncViewer()) this.loadPost();

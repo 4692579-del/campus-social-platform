@@ -128,13 +128,15 @@ function pageFixture(options = {}) {
   if (options.content) contents.set(target.accountId + ':posts', options.content);
   const wx = { getWindowInfo: () => ({ windowWidth: 375, windowHeight: 800, statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
     navigateTo: args => routes.push(args.url), navigateBack: args => routes.push({ back: args.delta }), switchTab: args => routes.push(args.url), showToast() {}, ...options.wx };
-  const context = { module: { exports: {} }, require: name => name.includes('services/user') ? users : name.includes('services/square') ? square :
-    name.includes('browsing-history') ? require('../miniprogram/services/browsing-history') : require('../miniprogram/utils/user-role'), wx };
-  vm.runInNewContext(fs.readFileSync('miniprogram/utils/public-profile.js', 'utf8'), context);
+  const profileRequire = name => name.includes('services/user') ? users : name.includes('services/square') ? square :
+    require('../miniprogram/utils/user-role');
+  profileRequire.async = () => Promise.resolve(require('../miniprogram/pages/history/browsing-history'));
+  const context = { module: { exports: {} }, require: profileRequire, wx };
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/profile/public-profile.js', 'utf8'), context);
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/profile/index.js', 'utf8'), { wx, Page: value => { definition = value; },
-    require: name => name.includes('utils/public-profile') ? context.module.exports : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('post-actions') ? loadPostActions(users, square, wx) :
+    require: name => name === './public-profile' ? context.module.exports : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('post-actions') ? loadPostActions(users, square, wx) :
       name.includes('shell/navigation') ? require('../miniprogram/shell/navigation') : name.includes('publish-queue') ? { onPublished: () => () => {} } :
-      name.includes('services/post-images') || name.includes('services/post-drafts') ? {} : require('../miniprogram/utils/' + name.split('/').pop()), getCurrentPages: () => options.pages || [] });
+      name.includes('services/post-images') || name.includes('services/post-drafts') ? {} : name.startsWith('./') ? require('../miniprogram/pages/profile/' + name.slice(2)) : require('../miniprogram/utils/' + name.split('/').pop()), getCurrentPages: () => options.pages || [] });
   const page = { ...definition, route: 'pages/profile/index', data: structuredClone(definition.data), setData(patch, callback) { applyPageData(this.data, patch); callback?.(); } };
   return { page, calls, routes, contents, users, switchUser(value) { current = value; version++; cache.clear(); contents.clear(); page.applyUser(value); } };
 }

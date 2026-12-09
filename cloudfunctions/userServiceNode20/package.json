@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "main": "index.js",
-  "description": "校园平台第一阶段：当前用户建档与资料维护",
+  "description": "萃 Cui 小程序账号、内容和互动服务",
   "engines": { "node": ">=20" },
   "dependencies": { "wx-server-sdk": "~2.4.0", "@ffmpeg/core": "0.12.10", "mediabunny": "1.66.2", "nodemailer": "10.6.3" }
 }

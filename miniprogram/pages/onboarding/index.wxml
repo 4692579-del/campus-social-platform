@@ -10,9 +10,9 @@
           hover-class="ob-back-btn-pressed"
           hover-stay-time="90"
           bindtap="onBackTap"
-          disabled="{{finishing || step === 3 || avatarChoosing || (mode !== 'production' && submitting)}}"
+          disabled="{{finishing || step === 3 || avatarChoosing}}"
           aria-hidden="{{step === 3}}"
-          aria-label="{{step === -1 ? (mode === 'production' ? '返回登录页' : '退出引导') : '返回上一步'}}"
+          aria-label="{{step === -1 ? '返回登录页' : '返回上一步'}}"
         >
           <image
             class="ob-back-icon"
@@ -352,5 +352,5 @@
     <canvas id="ob-sweep-2d" type="2d" aria-hidden="true"
       class="ob-sweep-canvas {{completeSweepMode === '2d' ? 'is-visible' : ''}}"></canvas>
   </block>
-  <canvas wx:if="{{avatarChoosing && mode === 'production'}}" id="avatar-export-canvas" class="ob-avatar-export" type="2d" aria-hidden="true" />
+  <canvas wx:if="{{avatarChoosing}}" id="avatar-export-canvas" class="ob-avatar-export" type="2d" aria-hidden="true" />
 </view>

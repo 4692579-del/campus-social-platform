@@ -15,10 +15,8 @@ SHAPES = {
     'comment-sticker': ['<path d="M14 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-7Z"/>', '<path d="M14 3v5a2 2 0 0 0 2 2h5M7.5 14a5 5 0 0 0 9 0"/>', '<circle cx="8" cy="10" r=".8" fill="#171B20" stroke="none"/>'],
     'comment-gif': ['<rect x="3" y="3" width="18" height="18" rx="4"/>', '<path d="M9 8H7v8h2v-4H8m4-4v8m3 0V8h3m-3 4h2"/>'],
     'plus': ['<path d="M12 4v16M4 12h16"/>'],
-    'paper-plane': ['<path d="M5.2 4h13.6c1.8 0 2.9 1.9 2 3.5l-7.2 13c-.9 1.6-3.2 1.2-3.7-.6L8 13 3.4 7.8C2 6.2 3.1 4 5.2 4Z"/>', '<path d="m8 13 8.4-4.9"/>'],
     'menu-two': ['<path d="M3 8h18M3 16h12"/>'],
     'ellipsis': ['<path d="M5 12h.01M12 12h.01M19 12h.01"/>'],
-    'message-square': ['<path d="M21 6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h1v4l5-4h6a3 3 0 0 0 3-3Z"/>', '<path d="M8 10h.01M12 10h.01M16 10h.01"/>'],
     'chart-bars': ['<path d="M5 20V10M10 20V4M15 20v-7M20 20V7"/>'],
     'message-circle': ['<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H9l-6 3 1.8-6A8.5 8.5 0 1 1 21 11.5Z"/>'],
     'repeat': ['<path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/>'],
@@ -34,9 +32,6 @@ SHAPES = {
     ],
     'bell': [
         '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a2 2 0 0 0 4 0"/>',
-    ],
-    'reply-bubble': [
-        '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5h-1L6 23v-5.8A8.5 8.5 0 1 1 21 11.5Z"/>',
     ],
     'users': [
         '<circle cx="9" cy="7" r="4"/>',
@@ -89,10 +84,6 @@ SHAPES = {
         '<rect x="3" y="5" width="18" height="16" rx="2"/>',
         '<path d="M8 3v4m8-4v4M3 11h18"/>',
     ],
-    'location': [
-        '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/>',
-        '<circle cx="12" cy="10" r="2.5"/>',
-    ],
     'at-sign': [
         '<circle cx="12" cy="12" r="4"/>',
         '<path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
@@ -105,26 +96,29 @@ SHAPES = {
     'chevron-down': ['<path d="m5 9 7 7 7-7"/>'],
 }
 
+VARIANTS = {
+    'arrow-up': [('-white', '#FFFFFF')],
+    'plus': [('', '#171B20'), ('-white', '#FFFFFF')],
+    'ellipsis': [('', '#171B20'), ('-white', '#FFFFFF')],
+    'chart-bars': [('-muted', '#687580')],
+    'message-circle': [('', '#171B20'), ('-muted', '#687580')],
+    'repeat': [('', '#171B20'), ('-muted', '#687580'), ('-active', '#4775FA')],
+    'heart': [('', '#171B20'), ('-muted', '#687580'), ('-active', '#E34B76')],
+    'heart-broken': [('-muted', '#687580'), ('-active', '#687580')],
+    'alert-circle': [('', '#171B20'), ('-muted', '#687580')],
+    'x': [('', '#171B20'), ('-white', '#FFFFFF')],
+    'bell': [('', '#777C88')],
+    'search': [('', '#777C88'), ('-white', '#FFFFFF')],
+    'album': [('', '#777C88'), ('-active', '#4775FA')],
+    'copy': [('', '#171B20'), ('-muted', '#687580')],
+    'calendar': [('', '#171B20'), ('-muted', '#687580')],
+    'chevron-left': [('', '#171B20'), ('-white', '#FFFFFF')],
+    'chevron-right': [('', '#171B20'), ('-muted', '#687580')],
+    'chevron-down': [('', '#171B20'), ('-muted', '#687580')],
+}
+
 for name, shapes in SHAPES.items():
-    colors = [('', '#171B20')]
-    if name in ('calendar', 'chevron-right', 'chevron-down', 'copy', 'message-circle', 'repeat', 'heart', 'heart-broken', 'alert-circle', 'share', 'chart-bars', 'ellipsis', 'paper-plane'):
-        colors.append(('-muted', '#687580'))
-    if name in ('album', 'bell', 'reply-bubble', 'search', 'message-square'):
-        colors = [('', '#777C88'), ('-active', '#4775FA')]
-    if name == 'message-square':
-        colors.append(('-muted', '#687580'))
-    if name in ('menu', 'search', 'chevron-left'):
-        colors.append(('-white', '#FFFFFF'))
-    if name in ('feather', 'plus', 'arrow-up'):
-        colors.append(('-white', '#FFFFFF'))
-    if name in ('repeat', 'globe'):
-        colors.append(('-active', '#4775FA'))
-    if name == 'heart':
-        colors.append(('-active', '#E34B76'))
-    if name == 'heart-broken':
-        colors.append(('-active', '#687580'))
-    if name == 'log-out':
-        colors.append(('-danger', '#D84A4A'))
+    colors = VARIANTS.get(name, [('', '#171B20')])
     # Keep stroke thickness fixed when the same SVG is displayed at different sizes.
     body = ''.join(shape.replace('/>', ' vector-effect="non-scaling-stroke"/>') for shape in shapes)
     for suffix, color in colors:

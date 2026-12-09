@@ -311,4 +311,4 @@ function createSliderWebgl(node) {
   });
 }
 
-module.exports = { createSliderWebgl, sliderLensOptics, SLIDER_FRAG };
+module.exports = { createSliderWebgl, SLIDER_FRAG };

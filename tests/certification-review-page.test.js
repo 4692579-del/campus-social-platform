@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const view = require('../miniprogram/utils/certification-view');
 
 const detail = (extra = {}) => ({ _id: 'cert_u_' + 'a'.repeat(32), revision: 1, realName: '测试同学', schoolName: '测试大学',
   studentNumber: '001234', status: 'pending', hasProof: true, submittedAt: '2026-11-14T10:00:00Z', ...extra });
@@ -27,7 +26,7 @@ function fixture(kind = 'admin-certification-detail', options = {}) {
     ...options.service,
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, `../miniprogram/pages/${kind}/index.js`), 'utf8'), {
-    Page: value => { definition = value; }, require: name => name.includes('services/user') ? service : view,
+    Page: value => { definition = value; }, require: name => name.includes('services/user') ? service : require(`../miniprogram/pages/${kind}/certification-view`),
     wx: {
       showModal: value => { confirmations.push(value); value.success({ confirm: options.confirm !== false }); },
       stopPullDownRefresh() {}, previewImage() {}, navigateBack() {}, switchTab() {}, redirectTo() {},

@@ -8,7 +8,7 @@
 
 在微信开发者工具打开仓库根目录，按 `project.config.json` 中的基础库版本进行普通编译。主包源码位于 `miniprogram/`。云端能力依赖已有测试环境、集合、索引、权限及云函数配置。
 
-在仓库根目录运行 `node --test --test-concurrency=1 --test-reporter=tap tests`。测试使用本地夹具。已归档的 Node 18.20.0 基线为 959 项，845 项通过、101 项失败、13 项取消。云函数依赖的 Node 运行时以部署环境为准。
+在仓库根目录运行 `node --test --test-concurrency=1 --test-reporter=tap tests`。测试使用本地夹具。云函数依赖的 Node 运行时以部署环境为准。
 
 ## 云函数源码与回退
 

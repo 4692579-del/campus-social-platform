@@ -1,4 +1,4 @@
-"""Export the rounded eight-point badge as reusable SVG and transparent PNG."""
+"""Export the rounded eight-point badge as transparent PNG."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -45,17 +45,9 @@ def polygon(commands):
     return [(round(x*SCALE), round(y*SCALE)) for x, y in points]
 
 
-def svg_path(commands):
-    return ' '.join(command[0] + ' '.join(str(n) for n in command[1:]) for command in commands)
-
-for name, color in [('unverified', '#8B949E'), ('verified', '#4775FA'), ('black', '#171B20')]:
+for name, color in [('unverified', '#8B949E'), ('verified', '#4775FA')]:
     image = Image.new('RGBA', (SIZE*SCALE, SIZE*SCALE))
     draw = ImageDraw.Draw(image)
     draw.polygon(polygon(outline), fill=color)
     draw.polygon(polygon(check), fill=(0, 0, 0, 0))
     image.resize((128,128), Image.Resampling.LANCZOS).save(OUT / f'{name}.png')
-
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIZE} {SIZE}">'
-           f'<path d="{svg_path(outline)} {svg_path(check)}" fill="{color}" fill-rule="evenodd"/>'
-           '</svg>')
-    (OUT / f'{name}.svg').write_text(svg, encoding='utf-8')

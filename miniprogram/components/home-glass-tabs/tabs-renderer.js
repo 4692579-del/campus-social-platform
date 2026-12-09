@@ -358,4 +358,4 @@ function createTabsWebgl(node, api) {
   });
 }
 
-module.exports = { createTabsWebgl, tabsLensOptics, TABS_FRAG };
+module.exports = { createTabsWebgl, TABS_FRAG };

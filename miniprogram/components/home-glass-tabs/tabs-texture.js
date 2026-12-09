@@ -117,14 +117,9 @@ function buildTabsTexture(width, height, scene, layer, api) {
   return pixels;
 }
 
-function clearTabsTextureCache() {
-  texturePixelCache.clear();
-}
-
 module.exports = {
   textTextureSize,
   buildTabsTexture,
-  clearTabsTextureCache,
   TRACK_SIDE_STOPS,
   TRACK_EDGE_STOPS,
   INSET_SHADOW_COLOR,

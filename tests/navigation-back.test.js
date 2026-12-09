@@ -18,7 +18,8 @@ function fixture(deferRender = false, component = 'navigation-back') {
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/utils/glass-button-press'), 'utf8'), { ...timersContext, module: press });
   const storage = new Map();
   const api = { getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value) };
-  vm.runInNewContext(fs.readFileSync(require.resolve(`../miniprogram/components/${component}/index`), 'utf8'), {
+  const componentPath = component === 'profile-nav-button' ? '../miniprogram/pages/profile/components' : '../miniprogram/components';
+  vm.runInNewContext(fs.readFileSync(require.resolve(`${componentPath}/${component}/index`), 'utf8'), {
     Component: value => { definition = value; }, wx: api,
     require: name => name.endsWith('/glass-button-press') ? press.exports : require(`../miniprogram/${name.replace('../../', '')}`),
   });
@@ -95,7 +96,7 @@ test('个人主页三个顶栏按钮共用峰值触发，并分别接回各自�
   assert.match(profile, /<profile-nav-button[^>]*class="profile-search-button"[^>]*fade-opacity="{{navActionsOpacity}}"[^>]*disabled="{{navActionsOpacity === 0}}"[^>]*bind:activate="openSearch"/);
   assert.match(profile, /<profile-nav-button[^>]*class="profile-more-button"[^>]*diameter="{{navButtonHeight \+ 8}}"[^>]*fade-opacity="{{navActionsOpacity}}"[^>]*bind:activate="openProfileUserMenu"/);
   assert.doesNotMatch(profile, /class="profile-user-menu"/);
-  const navButton = fs.readFileSync('miniprogram/components/profile-nav-button/index.wxml', 'utf8');
+  const navButton = fs.readFileSync('miniprogram/pages/profile/components/profile-nav-button/index.wxml', 'utf8');
   assert.match(navButton, /<button[\s\S]*?opacity: {{fadeOpacity}};/);
   const f = fixture(false, 'profile-nav-button');
   f.press(); f.lift(); f.button.activateAfterPress();

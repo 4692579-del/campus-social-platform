@@ -93,4 +93,4 @@ function createAIUsage(db, options = {}) {
   }
   return { get, reserve, commit, release };
 }
-module.exports = { createAIUsage, usageDay, usageHour, usageId, DAILY_CHARS, HOURLY_CHARS, USAGE_CODES };
+module.exports = { createAIUsage, usageDay, usageHour, usageId, HOURLY_CHARS, USAGE_CODES };
