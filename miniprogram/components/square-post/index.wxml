@@ -1,6 +1,6 @@
 <wxs module="actionCount" src="./action-count.wxs" />
 <template name="post-video">
-  <view class="post-photo post-video-frame sand-media" data-source="{{item.poster}}" data-mode="{{mode}}" data-index="{{index}}" catchtap="previewImage" aria-role="button" aria-label="打开视频预览">
+  <view class="post-photo post-video-frame sand-media" data-source="{{item.poster}}" data-mode="{{mode}}" data-radius="{{radius}}" data-index="{{index}}" catchtap="previewImage" aria-role="button" aria-label="打开视频预览">
     <view wx:if="{{feedVideo && feedVideo.file === item.fileID && feedVideo.src}}" class="post-video-surface post-inline-surface" style="{{feedVideo.surfaceStyle}}">
       <video id="feed-video-{{feedVideo.token}}" class="post-video-player {{feedVideo.surfaceStyle ? 'is-fitted' : ''}}"
         src="{{feedVideo.src}}" data-token="{{feedVideo.token}}" initial-time="{{feedVideo.start}}" object-fit="{{feedVideo.surfaceStyle ? 'cover' : 'contain'}}"
@@ -18,7 +18,7 @@
   </view>
 </template>
 <template name="actions">
-  <view class="post-actions">
+  <view class="post-actions" catchtap="stopEvent">
     <button class="post-action post-action-comment" catchtap="reply" aria-label="查看评论"><image class="comment-glyph {{replyMotionClass}}" src="/images/post-actions/comment.svg" mode="aspectFit" /><text wx:if="{{post.replyCount > 0}}">{{actionCount.format(post.replyCount)}}</text></button>
     <button class="post-action post-action-like {{post.liked ? 'liked' : ''}}" catchtap="like" aria-label="{{post.liked ? '取消点赞' : '点赞'}}"><view class="like-stage {{likeMotionClass}}"><view wx:if="{{likeMotion}}" class="like-burst" aria-hidden="true"><view class="like-burst-ring"></view><view wx:for="{{likeParticleRays}}" wx:key="angle" class="like-particle-ray" style="transform: rotate({{item.angle}}deg);"><view class="like-particle like-particle-main" style="background: {{item.color}};"></view><view class="like-particle like-particle-pair" style="background: {{item.accent}};"></view></view></view><image class="like-glyph" src="/images/post-actions/like{{post.liked ? (likeMotion ? '-filled' : '-active') : ''}}.svg" mode="aspectFit" /></view><text wx:if="{{post.likeCount > 0}}">{{actionCount.format(post.likeCount)}}</text></button>
     <view wx:if="{{post.contentType === 'news'}}" class="post-action" catchtap="stopEvent" aria-label="引用功能暂未开放"><image src="/images/post-actions/quote.svg" mode="aspectFit" /></view>
@@ -75,28 +75,31 @@
       <view wx:if="{{!detail && (sevenLinePreview && sevenLineOverflow !== null ? sevenLineOverflow : post.truncated)}}" class="expand-post" catchtap="toggleExpanded">{{expanded ? '收起' : '展开全文'}}</view>
     </view>
     <view wx:if="{{imageFiles.length}}" class="post-image-gallery {{mediaStrip ? 'is-media-strip' : ''}}" style="{{mediaStrip ? '' : 'width:' + galleryWidth + '%;'}} height: {{galleryHeight}}rpx;" catchtap="stopEvent">
-      <scroll-view wx:if="{{mediaStrip}}" class="post-image-strip" scroll-x enhanced show-scrollbar="{{false}}" bindscroll="mediaScrolled" aria-label="动态媒体，左右滑动查看">
+      <scroll-view wx:if="{{mediaStrip}}" class="post-image-strip" scroll-x="{{mediaOverflows}}" enhanced show-scrollbar="{{false}}" bindscroll="mediaScrolled" aria-label="动态媒体，左右滑动查看">
         <view class="post-image-track">
           <view wx:for="{{mediaItems}}" wx:key="fileID"
-            class="post-photo-frame post-media-clip post-image-strip-item {{item.type === 'image' ? 'sand-media' : ''}} {{item.type === 'image' && photoFrames[index].imageHeight ? 'is-centered' : ''}} {{index ? 'has-gap' : ''}}"
-            data-source="{{item.fileID}}" data-mode="{{item.type === 'image' ? 'scaleToFill' : 'aspectFit'}}"
-            style="width: {{photoFrames[index].widthRpx}}rpx; height: {{(item.type === 'image' && photoFrames[index].imageHeight) || photoFrames[index].height}}rpx;">
-            <template wx:if="{{item.type === 'video'}}" is="post-video" data="{{item: item, index: index, mode: 'aspectFit', feedVideo: feedVideo, homeFeed: homeFeed, mediaPreviewOpening: mediaPreviewOpening}}" />
-            <media-image news="{{post.contentType === 'news'}}" wx:else class="post-photo" src="{{item.fileID}}" mode="scaleToFill" lazy-load="{{photoStrip}}" data-index="{{index}}" data-file="{{item.fileID}}" bindload="photoLoaded" catchtap="previewImage" />
+            class="post-photo-frame post-media-clip post-image-strip-item {{item.type === 'image' ? 'sand-media' : ''}} {{index ? 'has-gap' : ''}}"
+            data-source="{{item.fileID}}" data-mode="aspectFill" data-radius="20"
+            style="width: {{photoFrames[index].widthRpx}}rpx; height: {{photoFrames[index].height}}rpx;">
+            <template wx:if="{{item.type === 'video'}}" is="post-video" data="{{item: item, index: index, mode: 'aspectFill', radius: 20, feedVideo: feedVideo, homeFeed: homeFeed, mediaPreviewOpening: mediaPreviewOpening}}" />
+            <media-image news="{{post.contentType === 'news'}}" wx:else class="post-photo" src="{{item.fileID}}" mode="aspectFill" lazy-load="{{photoStrip}}" data-index="{{index}}" data-file="{{item.fileID}}" bindload="photoLoaded" catchtap="previewImage" />
+            <view wx:if="{{item.type === 'image' && photoFrames[index].badge}}" class="post-media-badge" aria-hidden="true">{{photoFrames[index].badge}}</view>
           </view>
         </view>
       </scroll-view>
       <swiper wx:elif="{{imageFiles.length > 1}}" class="post-image-swiper" current="{{imageIndex}}" duration="240" next-margin="44rpx" bindchange="imageChanged" indicator-dots="{{false}}" circular="{{false}}" aria-label="动态媒体，左右滑动查看">
         <swiper-item wx:for="{{imageFiles}}" wx:key="*this" class="post-image-slide">
-          <view class="post-photo-frame post-media-clip sand-media" data-source="{{item}}" data-mode="aspectFill">
+          <view class="post-photo-frame post-media-clip sand-media" data-source="{{item}}" data-mode="aspectFill" data-radius="20">
             <media-image news="{{post.contentType === 'news'}}" class="post-photo" src="{{item}}" mode="aspectFill" lazy-load data-index="{{index}}" data-file="{{item}}" bindload="photoLoaded" catchtap="previewImage" />
           </view>
         </swiper-item>
       </swiper>
-      <view wx:else class="post-photo-frame post-media-clip {{mediaItems[0].type === 'video' ? '' : 'sand-media'}}" data-source="{{imageFiles[0]}}" data-mode="{{mediaItems[0].type === 'video' ? 'aspectFit' : 'scaleToFill'}}">
-        <template wx:if="{{mediaItems[0].type === 'video'}}" is="post-video" data="{{item: mediaItems[0], index: 0, mode: 'aspectFit', feedVideo: feedVideo, homeFeed: homeFeed, mediaPreviewOpening: mediaPreviewOpening}}" />
-        <media-image news="{{post.contentType === 'news'}}" wx:else class="post-photo" src="{{imageFiles[0]}}" mode="scaleToFill" lazy-load data-index="0" data-file="{{imageFiles[0]}}" bindload="photoLoaded" catchtap="previewImage" />
+      <view wx:else class="post-photo-frame post-media-clip {{mediaItems[0].type === 'video' ? '' : 'sand-media'}}" data-source="{{imageFiles[0]}}" data-mode="aspectFill" data-radius="28">
+        <template wx:if="{{mediaItems[0].type === 'video'}}" is="post-video" data="{{item: mediaItems[0], index: 0, mode: 'aspectFill', radius: 28, feedVideo: feedVideo, homeFeed: homeFeed, mediaPreviewOpening: mediaPreviewOpening}}" />
+        <media-image news="{{post.contentType === 'news'}}" wx:else class="post-photo" src="{{imageFiles[0]}}" mode="aspectFill" lazy-load data-index="0" data-file="{{imageFiles[0]}}" bindload="photoLoaded" catchtap="previewImage" />
+        <view wx:if="{{mediaItems[0].type === 'image' && singleBadge}}" class="post-media-badge" aria-hidden="true">{{singleBadge}}</view>
       </view>
+      <view wx:if="{{mediaStrip && mediaOverflows && imageFiles.length >= 4}}" class="post-media-counter" aria-hidden="true">{{imageIndex + 1}} / {{imageFiles.length}}</view>
     </view>
     <view wx:if="{{post.declarationText}}" class="post-declaration"><image src="/images/interface/alert-circle-muted.svg" mode="aspectFit" /><text>{{post.declarationText}}</text></view>
     <quote-card wx:if="{{post.quotePostId || (post.repostPostId && post.quote)}}" id="post-quote" class="post-quote" quote="{{post.quote}}" />

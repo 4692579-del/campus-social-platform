@@ -1,10 +1,27 @@
 .post-media-clip {
+  position: relative;
   --post-media-radius: 28rpx;
   --media-image-inner-radius: 0;
   --media-image-ready-background: transparent;
   overflow: hidden;
   border-radius: var(--post-media-radius);
   isolation: isolate;
+}
+
+.post-media-clip::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 200%;
+  box-sizing: border-box;
+  border: 1px solid rgba(15, 20, 25, 0.055);
+  border-radius: calc(var(--post-media-radius) * 2);
+  transform: scale(0.5);
+  transform-origin: 0 0;
+  pointer-events: none;
 }
 
 .post-media-clip.is-centered { align-self: center; }

@@ -10,7 +10,7 @@ const { postMedia } = require('../../utils/post-media');
 const ID = /^p_[a-f0-9]{40}$/;
 
 function quoteImageLayout(row, width) {
-  return imageLayout(row.images, false, width, { alignMediaHeight: !row.photoStrip });
+  return imageLayout(row.images, false, width, { quote: true });
 }
 
 Component({
@@ -26,7 +26,7 @@ Component({
       const photoStrip = images.length > 1 && mediaItems.every(media => media.type === 'image');
       const row = { ...postView({ content: '', author: null, declaration: 'none', createdAt: '', ...body }),
         unavailable: Boolean(item.unavailable), collapsed: Boolean(item.collapsed), loading: Boolean(item.loading), failed: Boolean(item.failed), images, mediaItems,
-        photoStrip, photoFrames: [] };
+        photoStrip, mediaOverflows: false, singleBadge: '', photoFrames: [] };
       frames.push({ ...row, ...quoteImageLayout(row, this._imageWidths?.get(item._id)) });
     }
     const patch = {};

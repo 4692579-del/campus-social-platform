@@ -6,7 +6,6 @@ const vm = require('node:vm');
 
 const tabPageLayout = require('../miniprogram/utils/tab-page-layout');
 const tabsSettings = require('../miniprogram/components/home-glass-tabs/tabs-settings');
-const tabsTexture = require('../miniprogram/components/home-glass-tabs/tabs-texture');
 const tabsMotion = require('../miniprogram/components/home-glass-tabs/tabs-motion');
 const tabsRenderer = require('../miniprogram/components/home-glass-tabs/tabs-renderer');
 
@@ -25,6 +24,8 @@ function createMockWebgl2Canvas(options = {}) {
   const uniformValues = {};
   let texUploadCount = 0;
   let drawCount = 0;
+  let readbackAlpha = 255;
+  let pixelReads = 0;
   let loseContextCount = 0;
 
   const gl = {
@@ -112,6 +113,7 @@ function createMockWebgl2Canvas(options = {}) {
       drawCount++;
       options.onDraw?.({ drawCount, uniformValues: { ...uniformValues } });
     },
+    readPixels(_x, _y, _w, _h, _format, _type, data) { pixelReads++; data[3] = readbackAlpha; },
     getError: () => 0,
     getExtension(name) {
       if (name === 'WEBGL_lose_context') {
@@ -152,6 +154,8 @@ function createMockWebgl2Canvas(options = {}) {
     rafQueue,
     get texUploadCount() { return texUploadCount; },
     get drawCount() { return drawCount; },
+    get pixelReads() { return pixelReads; },
+    setReadbackAlpha(alpha) { readbackAlpha = alpha; },
     get loseContextCount() { return loseContextCount; },
     flushFrame() {
       const next = rafQueue.entries().next();
@@ -172,65 +176,15 @@ function createMockWebgl2Canvas(options = {}) {
   };
 }
 
-function createMockOffscreenEnv() {
-  let offscreen2dCount = 0;
-  const fillTextCalls = [];
-  return {
-    get offscreen2dCount() { return offscreen2dCount; },
-    fillTextCalls,
-    createOffscreenCanvas({ width, height }) {
-      return {
-        getContext(type) {
-          if (type !== '2d') return null;
-          offscreen2dCount++;
-          const data = new Uint8ClampedArray(width * height * 4);
-          let fillStyle = '#000000';
-          let sx = 1, sy = 1, tx = 0, ty = 0;
-          return {
-            get fillStyle() { return fillStyle; },
-            set fillStyle(v) { fillStyle = v; },
-            clearRect() { data.fill(0); },
-            scale(x, y) { sx = x; sy = y; },
-            translate(x, y) { tx = x; ty = y; },
-            measureText(text) {
-              return { width: text.length * 14, actualBoundingBoxAscent: 11, actualBoundingBoxDescent: 3 };
-            },
-            fillText(text, x, y) {
-              fillTextCalls.push({ text, x, y, fillStyle });
-              const cx = Math.round((x + tx) * sx);
-              const cy = Math.round((y + ty) * sy);
-              const r = fillStyle === '#15191d' ? 21 : 91;
-              const g = fillStyle === '#15191d' ? 25 : 99;
-              const b = fillStyle === '#15191d' ? 29 : 110;
-              for (let dy = -3; dy <= 3; dy++) {
-                for (let dx = -6; dx <= 6; dx++) {
-                  const px = cx + dx, py = cy + dy;
-                  if (px >= 0 && px < width && py >= 0 && py < height) {
-                    const i = (py * width + px) * 4;
-                    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
-                  }
-                }
-              }
-            },
-            getImageData: () => ({ data }),
-          };
-        },
-      };
-    },
-  };
-}
-
 function createTabsHarness(options = {}) {
   let now = options.initialNow ?? 1000;
   const clock = () => now;
-  const offscreen = createMockOffscreenEnv();
   const events = [];
   const timers = new Map();
   let timerSeq = 0;
 
   const wxApi = {
     getWindowInfo: () => ({ pixelRatio: options.dpr ?? 2, windowWidth: 375, windowHeight: 812 }),
-    createOffscreenCanvas: opts => offscreen.createOffscreenCanvas(opts),
     nextTick: cb => cb(),
   };
 
@@ -323,7 +277,6 @@ function createTabsHarness(options = {}) {
 
   return {
     comp,
-    offscreen,
     events,
     timers,
     get glMock() { return glMock; },
@@ -344,50 +297,10 @@ function createTabsHarness(options = {}) {
   };
 }
 
-test('紧致文字纹理生成严格满足预乘 Alpha、只覆盖轨道区域并支持像素缓存复用', () => {
-  tabsTexture.clearTabsTextureCache();
-  const offscreen = createMockOffscreenEnv();
-  const scene = {
-    layoutWidth: 347,
-    layoutHeight: 37,
-    canvasWidth: 383,
-    canvasHeight: 73,
-    padX: 18,
-    padY: 18,
-    rpx: 0.5,
-    tabs: HOME_TABS,
-  };
-  const width = 383, height = 73;
-  const [texW, texH] = tabsTexture.textTextureSize(width, height, scene);
-  assert.equal(texW, 347);
-  assert.equal(texH, 37);
-
-  const idle = tabsTexture.buildTabsTexture(width, height, scene, 'idle', offscreen);
-  const active = tabsTexture.buildTabsTexture(width, height, scene, 'active', offscreen);
-  assert.equal(idle.length, texW * texH * 4);
-  assert.equal(active.length, texW * texH * 4);
-
-  // 严格检查 Premultiplied Alpha 合法性（rgb <= a）
-  for (const buf of [idle, active]) {
-    for (let i = 0; i < buf.length; i += 4) {
-      assert.ok(buf[i] <= buf[i + 3] && buf[i + 1] <= buf[i + 3] && buf[i + 2] <= buf[i + 3]);
-    }
-  }
-
-  // 检查文字纹理确实绘制了全部 3 个标签且缓存复用不重复建画布
-  assert.equal(offscreen.fillTextCalls.length, 6);
-  assert.equal(offscreen.offscreen2dCount, 2);
-  const cachedIdle = tabsTexture.buildTabsTexture(width, height, scene, 'idle', offscreen);
-  assert.equal(cachedIdle, idle);
-  assert.equal(offscreen.offscreen2dCount, 2);
-  tabsTexture.clearTabsTextureCache();
-});
-
-test('顶部液态玻璃 Shader 无残留变量、轨道解析 SDF 渲染且静止零文字畸变、抬起与滑动实时激活双折射', () => {
+test('顶部标签文字与玻璃分开渲染，滑动保留轨道和边缘折射', () => {
   assert.doesNotMatch(tabsRenderer.TABS_FRAG, /uPremult|uOutline/);
   assert.match(tabsRenderer.TABS_FRAG, /uTrackRect/);
-  assert.match(tabsRenderer.TABS_FRAG, /uTextRect/);
-  assert.match(tabsRenderer.TABS_FRAG, /sampleRefractedText/);
+  assert.doesNotMatch(tabsRenderer.TABS_FRAG, /uTextRect|sampleRefractedText/);
   assert.match(tabsRenderer.TABS_FRAG, /sampleTrackDispersion/);
 
   // 常驻壳面板不使用 display:none 隐藏以保护 WebGL2 画布，搜索页视频由 cuiPromoMounted 在隐藏后卸载防止穿透与黑闪
@@ -396,46 +309,36 @@ test('顶部液态玻璃 Shader 无残留变量、轨道解析 SDF 渲染且静�
   const searchWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/search/panel.wxml'), 'utf8');
   assert.match(searchWxml, /<video\s+wx:if="\{\{cuiPromoMounted\}\}"\s+id="cui-promo"/);
 
-  tabsTexture.clearTabsTextureCache();
   const draws = [];
   const h = createTabsHarness({ onDraw: (_, info) => draws.push(info.uniformValues) });
   h.mount();
 
   assert.equal(h.comp.data.webglActive, true);
-  assert.equal(h.glMock.texUploadCount, 2, '轨道由 GPU 解析 SDF 渲染，仅需上传 idle/active 两张文字纹理');
+  assert.equal(h.glMock.texUploadCount, 0);
   const restUniforms = draws.at(-1);
-  // 静止态：纯白实体不透明（glassMix = 0）、文字折射厚度为 0（零畸变）、边缘折射 power = 0
+  // 静止时使用纯白胶囊，边缘折射 power 为 0。
   assert.equal(restUniforms.uGlassMix, 0);
   assert.equal(restUniforms.uLensPower, 0);
-  assert.equal(restUniforms.uTextDome[1], 0);
-  assert.equal(restUniforms.uTextDome[2], 0);
-  assert.equal(restUniforms.uTextDome[3], 1);
 
-  // 点击跨标签切换到「关注」(0 -> 2)：检查运动中点文字折射、轨道边缘折射和玻璃态全部实时生效
+  // 点击跨标签切换到「关注」(0 -> 2)：检查运动中点的轨道边缘折射和玻璃态
   h.comp.onTabTap({ currentTarget: { dataset: { key: 'following', index: 2 } } });
   h.advance(160);
   assert.equal(h.glMock.flushFrame(), true);
   const midUniforms = draws.at(-1);
   assert.ok(midUniforms.uGlassMix > 0.9, '滑行中应进入清透液态玻璃态');
   assert.ok(midUniforms.uLensPower > 0.5, '滑行中应开启轨道上下边缘与两端圆弧折射');
-  assert.ok(midUniforms.uTextDome[1] > 0 && midUniforms.uTextDome[2] > 0, '滑行中应开启文字斯涅尔光学折射');
-  assert.ok(midUniforms.uTextPrism[2] > 0, '滑行中应开启文字微色散');
 
   // 完整播完后恢复静止纯白实体胶囊，零残留折射
   while (h.glMock.flushFrame()) h.advance(16);
   const settled = draws.at(-1);
   assert.equal(settled.uGlassMix, 0);
   assert.equal(settled.uLensPower, 0);
-  assert.equal(settled.uTextDome[1], 0);
-  assert.equal(settled.uTextDome[3], 1);
 
   h.detach();
   assert.equal(h.glMock.loseContextCount, 1);
-  tabsTexture.clearTabsTextureCache();
 });
 
 test('点击相邻与跨标签切换具备启动拉伸、过冲回弹与连点无缝中断衔接', () => {
-  tabsTexture.clearTabsTextureCache();
   const h = createTabsHarness();
   h.mount();
 
@@ -483,11 +386,9 @@ test('点击相邻与跨标签切换具备启动拉伸、过冲回弹与连点�
   assert.ok(Math.abs(grabbed.position - midFlightPos) < 1e-3, '飞行中途按住胶囊应从当前位置无缝接管拖拽');
 
   h.detach();
-  tabsTexture.clearTabsTextureCache();
 });
 
 test('按下瞬间同步放大、缓慢与快速拖拽形变差异、往返拖拽、边界橡皮筋挤压与松手吸附判定', () => {
-  tabsTexture.clearTabsTextureCache();
   const draws = [];
   const h = createTabsHarness({ onDraw: (_, info) => draws.push(info.uniformValues) });
   h.mount();
@@ -561,11 +462,9 @@ test('按下瞬间同步放大、缓慢与快速拖拽形变差异、往返拖�
   assert.equal(draws.at(-1).uGlassMix, 0, '松手吸附完成后应平滑恢复纯白实体胶囊');
 
   h.detach();
-  tabsTexture.clearTabsTextureCache();
 });
 
 test('页面隐藏、遮挡拦截与 WebGL 上下文丢失恢复均不残留卡死态', () => {
-  tabsTexture.clearTabsTextureCache();
   const h = createTabsHarness();
   h.mount();
   assert.equal(h.comp.data.webglActive, true);
@@ -576,15 +475,14 @@ test('页面隐藏、遮挡拦截与 WebGL 上下文丢失恢复均不残留卡�
   h.comp.setProps({ active: true });
   assert.equal(h.comp.data.webglActive, true);
 
-  // 上下文丢失无缝回退 CSS，恢复后自动重挂载并复用纹理像素缓存重新激活 WebGL2
+  // 上下文丢失无缝回退 CSS，恢复后自动重挂载并重新激活 WebGL2
   const lost = h.glMock;
   lost.triggerContextLost();
   assert.equal(h.comp.data.webglActive, false);
   h.replaceCanvasMock();
   lost.triggerContextRestored();
   assert.equal(h.comp.data.webglActive, true);
-  assert.equal(h.glMock.texUploadCount, 2);
+  assert.equal(h.glMock.texUploadCount, 0);
 
   h.detach();
-  tabsTexture.clearTabsTextureCache();
 });

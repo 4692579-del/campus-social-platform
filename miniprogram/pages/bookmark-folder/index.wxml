@@ -1,24 +1,8 @@
-<import src="../../custom-tab-bar/nav-glass.wxml" />
 <import src="../../templates/post-popover.wxml" />
 <import src="../../templates/quote-options.wxml" />
 
 <view class="folder-page" aria-hidden="{{!!quoteOptions}}">
-  <navigation-header title="{{folderName}}" title-hidden="{{searchOpen}}" has-accessory bind:back="back">
-    <view slot="accessory" class="history-search nav-glass {{searchOpen ? 'is-open' : ''}}" style="{{searchGlassStyle}}">
-      <template is="dock-glass-surface" />
-      <view class="history-search-content">
-        <image class="history-search-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true" />
-        <button wx:if="{{!searchOpen}}" class="history-search-trigger" hover-class="none" bindtap="openFolderSearch" aria-label="搜索收藏夹内容"></button>
-        <input wx:if="{{searchOpen}}" class="history-search-input" focus="{{searchFocus}}"
-          placeholder="搜索{{folderName}}" placeholder-class="history-search-placeholder" maxlength="100"
-          confirm-type="search" adjust-position="{{false}}" hold-keyboard="{{true}}"
-          bindinput="inputFolderSearch" bindconfirm="confirmFolderSearch" bindblur="blurFolderSearch" />
-        <button class="history-search-close" hover-class="none" disabled="{{!searchOpen}}" bindtap="closeFolderSearch" aria-label="关闭搜索">
-          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
-        </button>
-      </view>
-    </view>
-  </navigation-header>
+  <navigation-header title="{{folderName}}" bind:back="back" />
 
   <view wx:if="{{!user}}" class="folder-state">
     <text>登录后可查看收藏夹</text>
@@ -37,6 +21,16 @@
   </scroll-view>
 </view>
 
+<bottom-glass-search
+  wx:if="{{user}}"
+  value="{{searchQuery}}"
+  placeholder="搜索{{folderName}}"
+  maxlength="{{100}}"
+  disabled="{{!!(commentPostId || composerOpen || postPopover || quoteOptions || unfollowTarget || loginSheetOpen)}}"
+  bind:input="inputFolderSearch"
+  bind:confirm="confirmFolderSearch"
+  bind:clear="clearFolderSearch"
+/>
 <comments-sheet wx:if="{{commentPostId}}" id="active-comments" post-id="{{commentPostId}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" initial-media="{{composerMedia}}" bind:close="closeComposer" />
 <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />

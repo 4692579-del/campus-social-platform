@@ -68,6 +68,107 @@ function setup() {
   return { ...f, call, send, operation, bound, emails, controls, advance: ms => { time += ms; }, now: () => time };
 }
 
+test('引导会话只能调用引导接口，退出撤销后不能转正，登录邮件在完成后入队', async () => {
+  const f = setup();
+  const { sessionToken } = await f.bound();
+  const notices = await f.call('updateAccountSecurity', { operation: 'loginNotices', enabled: true, sessionToken });
+  assert.equal(notices.success, true);
+  const loginMailCount = async () => (await f.db.collection(OUTBOX).where({ type: 'login' }).count()).total;
+  for (const email of [false, true]) {
+    const before = await loginMailCount();
+    const start = async () => {
+      if (!email) return f.call('login', { deferSession: true });
+      const { challenge } = await f.call('login', { method: 'email' });
+      const input = { loginTicket: challenge.token };
+      const login = await f.send('login', input);
+      return f.call('completeSecurityLogin', { ...input, deferSession: true, verification: { login } });
+    };
+    const first = await start();
+    assert.equal(first.success, true);
+    const pending = { sessionToken: first.session.token };
+    assert.equal((await f.call('getProfile', pending)).success, true);
+    assert.equal((await f.call('getAccountSecurity', pending)).code, 'SECURITY_REAUTH_REQUIRED');
+    assert.equal((await f.call('confirmOnboardingLogin', pending)).code, 'SECURITY_REAUTH_REQUIRED');
+    assert.equal((await f.call('revokeSecuritySession', pending)).security.revoked, true);
+    assert.equal((await f.call('completeOnboardingLogin', pending)).code, 'SECURITY_REAUTH_REQUIRED');
+    assert.equal(await loginMailCount(), before);
+
+    f.advance(30 * MINUTE);
+    const second = await start();
+    const attempt = { sessionToken: second.session.token };
+    const activated = await f.call('completeOnboardingLogin', attempt);
+    assert.equal(activated.success, true);
+    assert.deepEqual((await f.call('completeOnboardingLogin', attempt)).security.session, activated.security.session);
+    assert.equal(await loginMailCount(), before);
+    const verified = { sessionToken: activated.security.session.token };
+    assert.equal((await f.call('getAccountSecurity', verified)).success, true);
+    assert.equal((await f.call('confirmOnboardingLogin', verified)).success, true);
+    assert.equal(await loginMailCount(), before + 1);
+    assert.equal((await f.call('revokeSecuritySession', attempt)).success, true);
+    assert.equal((await f.call('getProfile', verified)).code, 'SECURITY_REAUTH_REQUIRED');
+    f.advance(30 * MINUTE);
+  }
+});
+
+test('新账号退出后仍需引导，到达末页确认后可跨设备直接登录，历史账号直接登录', async () => {
+  const f = setup();
+  const policy = { deferSession: true, onboarding: 'first-login' };
+  const legacy = await f.call('login', {}, f.bob);
+  assert.equal(f.users.get(legacy.user._id).onboardingPending, undefined);
+  assert.equal((await f.call('login', policy, f.bob)).onboardingRequired, false);
+
+  const [first, concurrent] = await Promise.all([f.call('login', policy), f.call('login', policy)]);
+  assert.equal(first.success, true);
+  assert.equal(first.onboardingRequired, true);
+  assert.equal(concurrent.onboardingRequired, true);
+  assert.equal(first.user._id, concurrent.user._id);
+  assert.equal(first.user.accountId, concurrent.user.accountId);
+  assert.equal((await f.call('getProfile', { securityClient: true, restoreOwner: first.user._id })).code, 'SECURITY_REAUTH_REQUIRED');
+  const pending = { sessionToken: first.session.token };
+  assert.equal((await f.call('getProfile', pending)).success, true);
+  const prepared = await f.call('completeOnboardingLogin', pending);
+  const unconfirmed = { sessionToken: prepared.security.session.token };
+  assert.equal((await f.call('getAccountSecurity', unconfirmed)).code, 'SECURITY_REAUTH_REQUIRED');
+  assert.equal((await f.call('revokeSecuritySession', pending)).success, true);
+  assert.equal((await f.call('confirmOnboardingLogin', unconfirmed)).code, 'SECURITY_REAUTH_REQUIRED');
+
+  const interrupted = await f.call('completeOnboardingLogin', { sessionToken: concurrent.session.token });
+  assert.equal(interrupted.success, true);
+  f.advance(15 * MINUTE);
+  assert.equal((await f.call('confirmOnboardingLogin', { sessionToken: interrupted.security.session.token })).code, 'SECURITY_REAUTH_REQUIRED');
+
+  const retry = await f.call('login', policy);
+  assert.equal(retry.user._id, first.user._id);
+  assert.equal(retry.onboardingRequired, true);
+  const activated = await f.call('completeOnboardingLogin', { sessionToken: retry.session.token });
+  const confirmed = { sessionToken: activated.security.session.token };
+  assert.equal((await f.call('confirmOnboardingLogin', confirmed)).security.confirmed, true);
+  assert.equal((await f.call('confirmOnboardingLogin', confirmed)).security.confirmed, true);
+  assert.equal((await f.call('getAccountSecurity', confirmed)).success, true);
+  const returning = await f.call('login', policy);
+  assert.equal(returning.onboardingRequired, false);
+  assert.equal((await f.call('getAccountSecurity', { sessionToken: returning.session.token })).success, true);
+});
+
+test('已有账号完成邮箱验证码或微信两步验证后直接获得正式会话', async () => {
+  const f = setup();
+  const { sessionToken } = await f.bound();
+  const enabled = await f.operation('enable', { sessionToken }, ['enable']);
+  assert.equal(enabled.success, true);
+  const policy = { deferSession: true, onboarding: 'first-login' };
+  for (const method of ['email', 'wechat']) {
+    const { challenge } = await f.call('login', { ...policy, method });
+    assert.ok(challenge?.token);
+    const input = { loginTicket: challenge.token };
+    const login = await f.send('login', input);
+    const result = await f.call('completeSecurityLogin', { ...policy, ...input, verification: { login } });
+    assert.equal(result.success, true);
+    assert.equal(result.onboardingRequired, false);
+    assert.equal((await f.call('getAccountSecurity', { sessionToken: result.session.token })).success, true);
+    f.advance(MINUTE);
+  }
+});
+
 test('绑定仅返回脱敏状态，跨账号会话和验证码都无效，并发绑定由唯一占用保护', async () => {
   const f = setup();
   const alice = await f.call('login');

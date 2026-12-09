@@ -953,39 +953,44 @@ test('发布页媒体紧随输入框下方，按动态卡片比例规则尺寸�
   await f.attach();
   const c = f.component;
 
-  // 单张横图：与动态卡片 602rpx 单图比例一致，且新选入项带有入场过渡标记
+  // 单张横图：与动态卡片 588rpx 单图比例一致，且新选入项带有入场过渡标记
   await c.choosePostImages();
   assert.equal(c.data.images.length, 1);
   assert.equal(c.data.mediaGalleryWidth, 100);
-  assert.equal(c.data.mediaGalleryHeight, 338.63);
+  assert.equal(c.data.mediaGalleryHeight, 330.75);
   assert.equal(c.data.mediaFrames.length, 0);
   assert.equal(c.data.mediaViewItems.length, 1);
   assert.equal(c.data.mediaViewItems[0].entering, true);
-  assert.equal(c.data.mediaViewItems[0].widthRpx, 602);
+  assert.equal(c.data.mediaViewItems[0].widthRpx, 588);
 
-  // 追加第二张竖图：已有第一张不重播入场，仅新加入的第二张播入场动画，且两图共用同一列表节点平滑变尺寸
+  // 追加第二张 3:4 竖图：触发 X 2026 双图零滚动并排（407.91 + 8 + 172.09 = 588rpx），仅新图播入场动画
   batch = [second];
   await c.choosePostImages();
   assert.equal(c.data.images.length, 2);
-  assert.equal(c.data.mediaGalleryHeight, 360);
+  assert.equal(c.data.mediaOverflows, false);
+  assert.equal(c.data.mediaGalleryHeight, 229.45);
   assert.equal(c.data.mediaFrames.length, 2);
+  assert.equal(c.data.mediaFrames[0].widthRpx + 8 + c.data.mediaFrames[1].widthRpx, 588);
   assert.equal(c.data.mediaViewItems[0].entering, false);
   assert.equal(c.data.mediaViewItems[1].entering, true);
   assert.ok(c.data.mediaFrames[0].widthRpx > c.data.mediaFrames[1].widthRpx);
 
-  // 动态加载解码尺寸后实时更新无预存尺寸的媒体（不污染全局缓存）
+  // 动态加载解码尺寸改为 1:1 后，[16:9, 1:1] 触发 X 2026 基准高度横向轮播（不污染全局缓存）
   c.onSelectedMediaLoad({ currentTarget: { dataset: { key: 'img-2' } }, detail: { width: 1000, height: 1000 } });
-  assert.equal(c.data.mediaFrames[1].widthRpx, 360);
+  assert.equal(c.data.mediaOverflows, true);
+  assert.equal(c.data.mediaGalleryHeight, 399.84);
+  assert.equal(c.data.mediaFrames[0].widthRpx, 470.4);
+  assert.equal(c.data.mediaFrames[1].widthRpx, 399.84);
 
   // 移除第一张：业务数组立即变为 1 张，视图投影中第一张带离场折叠动画，第二张无缝左移并平滑恢复单图尺寸
   c.removeImage({ currentTarget: { dataset: { key: 'img-1', index: 0 } } });
   assert.equal(c.data.images.length, 1);
-  assert.equal(c.data.mediaGalleryHeight, 602);
+  assert.equal(c.data.mediaGalleryHeight, 588);
   assert.equal(c.data.mediaViewItems.length, 2);
   assert.equal(c.data.mediaViewItems[0].leaving, true);
   assert.equal(c.data.mediaViewItems[0].widthRpx, 0);
   assert.equal(c.data.mediaViewItems[1].hasGap, false);
-  assert.equal(c.data.mediaViewItems[1].widthRpx, 602);
+  assert.equal(c.data.mediaViewItems[1].widthRpx, 588);
   f.flushClose();
   assert.equal(c.data.mediaViewItems.length, 1);
 

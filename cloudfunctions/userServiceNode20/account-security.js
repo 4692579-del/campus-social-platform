@@ -6,6 +6,7 @@ const RECOVERIES = 'account_security_recoveries';
 const AUDIT = 'account_security_audit';
 const DAY = 86400000;
 const SESSION_AGE = 30 * DAY;
+const ONBOARDING_AGE = 15 * 60000;
 const CODE_AGE = 300000;
 const RETRY_INTERVAL = 60000;
 const MAX_ATTEMPTS = 5;
@@ -13,7 +14,8 @@ const USER_ID = /^u_[a-f0-9]{32}$/;
 const NONCE = /^[a-f0-9]{32}$/;
 const SECRET = /^[a-fA-F0-9]{64}$/;
 const ACTIONS = ['getAccountSecurity', 'sendSecurityCode', 'verifyCurrentEmail', 'completeSecurityLogin',
-  'updateAccountSecurity', 'revokeSecuritySession', 'getSecurityRecovery', 'submitSecurityRecovery', 'listSecurityRecoveries', 'reviewSecurityRecovery'];
+  'updateAccountSecurity', 'revokeSecuritySession', 'completeOnboardingLogin', 'confirmOnboardingLogin',
+  'getSecurityRecovery', 'submitSecurityRecovery', 'listSecurityRecoveries', 'reviewSecurityRecovery'];
 const CODES = ['SECURITY_REAUTH_REQUIRED', 'SECURITY_NOT_READY', 'SECURITY_NO_EMAIL', 'SECURITY_INVALID_EMAIL',
   'SECURITY_EMAIL_MISMATCH', 'SECURITY_EMAIL_UNAVAILABLE', 'SECURITY_STATE_CHANGED', 'SECURITY_BAD_REQUEST', 'SECURITY_MAIL_FAILED',
   'SECURITY_SEND_LIMIT', 'SECURITY_SEND_COOLDOWN', 'SECURITY_INVALID_CODE', 'SECURITY_CODE_EXPIRED',
@@ -24,6 +26,8 @@ const OTP = {
 };
 const GUEST_SQUARE = new Set(['listSquarePosts', 'getSquarePost', 'listSquareReplies', 'listSquareReplyChildren',
   'getSquarePublicProfile', 'getSquarePublicAccountInfo', 'listNewsPosts', 'searchSquareContent']);
+const ONBOARDING_ACTIONS = new Set(['getProfile', 'getSquarePublicProfile', 'listSquarePosts',
+  'getSquareFollowStates', 'setSquareFollow', 'updateProfile']);
 
 function fail(code, message, detail) {
   throw Object.assign(new Error(message), { code, ...(detail ? { detail } : {}) });
@@ -70,8 +74,8 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
   const ready = () => Boolean(key && mailer?.ready());
   const transact = async callback => txValue(await db.runTransaction(callback));
 
-  function mint(user, kind, duration) {
-    const ticket = { kind, uid: user._id, rev: revision(user), id: nonce(), exp: now() + duration };
+  function mint(user, kind, duration, id = nonce(), expiresAt = now() + duration) {
+    const ticket = { kind, uid: user._id, rev: revision(user), id, exp: expiresAt };
     const value = Buffer.from(JSON.stringify(ticket)).toString('base64url');
     return { token: `${value}.${hmac('ticket', value)}`, expiresAt: ticket.exp };
   }
@@ -86,8 +90,10 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
     } catch (_) { return null; }
     return null;
   }
-  async function session(user, event, scope = db) {
-    const ticket = parse(user, event.sessionToken, 'session');
+  async function session(user, event, scope = db, kind = 'session') {
+    if (kind === 'session' && user.onboardingPending === true) return null;
+    const ticket = parse(user, event.sessionToken, kind) ||
+      (kind === 'session' ? parse(user, event.sessionToken, 'onboarding_session') : null);
     if (!ticket || await read(scope, SECURITY, `revoked_${ticket.id}`)) return null;
     return ticket;
   }
@@ -99,19 +105,33 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
   }
   async function guard(user, event) {
     if (!user && event.sessionToken) reauth();
-    if (!user || (!user.loginTwoStep && !event.sessionToken)) return user;
+    if (!user || (!user.loginTwoStep && user.onboardingPending !== true && !event.sessionToken)) return user;
     requireActive(user);
     if (await session(user, event)) return user;
+    if (ONBOARDING_ACTIONS.has(event.action) && event.mine !== true && event.profileAccountId === undefined &&
+        await session(user, event, db, 'onboarding')) return user;
     if (!event.sessionToken && canReadAsGuest(event.action, event)) return null;
     reauth();
   }
-  async function beginLogin(user) {
+  function needsOnboarding(user, event) {
+    // Older clients explicitly request a provisional session for every login.
+    return user.onboardingPending === true || (event.deferSession === true && event.onboarding !== 'first-login');
+  }
+  async function beginLogin(user, event = {}) {
     requireActive(user);
-    if (!user.loginTwoStep) return { session: key ? mint(user, 'session', SESSION_AGE) : null };
+    if (!user.loginTwoStep) {
+      const onboardingRequired = needsOnboarding(user, event);
+      return { session: issueLogin(user, onboardingRequired), onboardingRequired };
+    }
     const settings = await read(db, SECURITY, bindingId(user));
     if (!key || !settings?.email) fail('SECURITY_NOT_READY', '两步验证暂不可用，请联系帮助中心');
     const { token, expiresAt } = mint(user, 'login', 15 * 60000);
     return { challenge: { token, expiresAt, maskedEmail: maskEmail(settings.email) } };
+  }
+  function issueLogin(user, onboardingRequired) {
+    if (user.onboardingPending === true && !key) fail('SECURITY_NOT_READY', '登录服务暂不可用，请稍后重试');
+    if (!key) return null;
+    return onboardingRequired ? mint(user, 'onboarding', ONBOARDING_AGE) : mint(user, 'session', SESSION_AGE);
   }
   async function beginEmailLogin(user) {
     requireActive(user);
@@ -143,9 +163,8 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
   async function notify(tx, to, type, eventId) {
     if (to) await queueSecurityMail(tx, { to, type, eventId, now: now() });
   }
-  async function loginNotice(tx, user, settings) {
+  async function loginNotice(tx, user, settings, time = now()) {
     if (!settings?.loginNotices) return;
-    const time = now();
     const bucket = Math.floor(time / (30 * 60000));
     await notify(tx, settings.email, 'login', `${user._id}_${bucket}`);
   }
@@ -157,7 +176,8 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
         const current = await read(tx, 'users', user._id);
         if (current?.status !== 'active' || revision(current) !== revision(user)) return;
         const settings = await read(tx, SECURITY, bindingId(current));
-        await loginNotice(tx, current, settings);
+        const time = issued.kind === 'onboarding_session' ? issued.exp - SESSION_AGE : undefined;
+        await loginNotice(tx, current, settings, time);
       });
     } catch (_) { console.error('Security mail: login notice could not be queued'); }
   }
@@ -326,10 +346,33 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
       const current = await read(tx, 'users', user._id);
       const proof = await consume(tx, current, event, ['login']);
       if (proof.failure) return proof;
-      return { user: current, session: mint(current, 'session', SESSION_AGE) };
+      const onboardingRequired = needsOnboarding(current, event);
+      return { user: current, session: issueLogin(current, onboardingRequired), onboardingRequired };
     });
-    if (completed.user) await notifyCompletedLogin(completed.user, completed.session);
+    if (completed.user && !completed.onboardingRequired) await notifyCompletedLogin(completed.user, completed.session);
     return completed;
+  }
+  async function completeOnboardingLogin(user, event) {
+    const pending = await session(user, event, db, 'onboarding');
+    if (!pending) reauth();
+    // A retry returns the same session. Revoking the temporary ticket cancels both proofs.
+    const issued = mint(user, 'onboarding_session', SESSION_AGE, pending.id, pending.exp - ONBOARDING_AGE + SESSION_AGE);
+    return { session: issued };
+  }
+  async function confirmOnboardingLogin(user, event) {
+    const { current, ticket } = await transact(async tx => {
+      const current = await read(tx, 'users', user._id);
+      requireActive(current);
+      const ticket = await session(current, event, tx, 'onboarding_session');
+      if (!ticket) reauth();
+      if (current.onboardingPending === true) {
+        if (ticket.exp - SESSION_AGE + ONBOARDING_AGE <= now()) reauth();
+        await update(tx, 'users', current._id, { onboardingPending: false });
+      }
+      return { current, ticket };
+    });
+    await notifyCompletedLogin(current, ticket);
+    return { confirmed: true };
   }
   async function updateSecurity(user, event) {
     return transact(async tx => {
@@ -458,18 +501,22 @@ function createAccountSecurity(db, { mailer, secret, now = Date.now } = {}) {
     if (name === 'sendSecurityCode') return sendCode(user, event);
     if (name === 'verifyCurrentEmail') return verifyCurrentEmail(user, event);
     if (name === 'completeSecurityLogin') return completeLogin(user, event);
+    if (name === 'completeOnboardingLogin') return completeOnboardingLogin(user, event);
+    if (name === 'confirmOnboardingLogin') return confirmOnboardingLogin(user, event);
     if (name === 'getSecurityRecovery' || name === 'submitSecurityRecovery') {
       await recoveryTicket(db, user, event);
       if (name === 'submitSecurityRecovery') return submitRecovery(user, event);
       const item = await read(db, RECOVERIES, user._id);
       return item ? recoveryView(item, user) : null;
     }
-    if (name === 'getAccountSecurity' && !key && !revision(user) && !user.loginTwoStep) return view(user, null);
-    const ticket = await requireSession(user, event);
+    if (name === 'getAccountSecurity' && !key && !revision(user) && !user.loginTwoStep && user.onboardingPending !== true) return view(user, null);
     if (name === 'revokeSecuritySession') {
-      await put(db, SECURITY, `revoked_${ticket.id}`, { expiresAt: ticket.exp });
+      const pending = await session(user, event, db, 'onboarding');
+      const ticket = pending || await requireSession(user, event);
+      await put(db, SECURITY, `revoked_${ticket.id}`, { expiresAt: pending ? ticket.exp - ONBOARDING_AGE + SESSION_AGE : ticket.exp });
       return { revoked: true };
     }
+    await requireSession(user, event);
     if (name === 'getAccountSecurity') return view(user, revision(user) ? await read(db, SECURITY, bindingId(user)) : null);
     if (name === 'updateAccountSecurity') return updateSecurity(user, event);
     if (name === 'listSecurityRecoveries') return listRecoveries(user, event);

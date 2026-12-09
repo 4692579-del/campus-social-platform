@@ -36,14 +36,15 @@
         <textarea class="compose-textarea compose-textarea-full" wx:if="{{editorReady && !(quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{false}}" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || loginSheetOpen || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
       </view>
       <scroll-view class="compose-attachments {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}" scroll-y="{{!!(quotePostId || images.length || mediaViewItems.length)}}" enhanced show-scrollbar="{{false}}">
-      <scroll-view wx:if="{{mediaViewItems.length}}" class="compose-selected-images {{mediaStripLeaving ? 'is-leaving' : ''}}" style="height: {{mediaStripLeaving ? 0 : mediaGalleryHeight}}rpx;" scroll-x="{{images.length > 1}}" enhanced show-scrollbar="{{false}}">
+      <scroll-view wx:if="{{mediaViewItems.length}}" class="compose-selected-images {{images.length > 1 ? 'is-multi' : ''}} {{mediaStripLeaving ? 'is-leaving' : ''}}" style="height: {{mediaStripLeaving ? 0 : mediaGalleryHeight}}rpx;" scroll-x="{{mediaOverflows}}" enhanced show-scrollbar="{{false}}">
         <view class="selected-image-strip">
-          <view wx:for="{{mediaViewItems}}" wx:key="key" class="selected-image post-media-clip {{item.centered ? 'is-centered' : ''}} {{item.hasGap ? 'has-gap' : ''}} {{item.entering ? 'is-entering' : ''}} {{item.leaving ? 'is-leaving' : ''}}" style="width: {{item.widthRpx}}rpx; height: {{item.heightRpx}}rpx; {{item.entering ? '--media-enter-delay: ' + item.enterDelayMs + 'ms;' : ''}}">
+          <view wx:for="{{mediaViewItems}}" wx:key="key" class="selected-image post-media-clip {{item.hasGap ? 'has-gap' : ''}} {{item.entering ? 'is-entering' : ''}} {{item.leaving ? 'is-leaving' : ''}}" style="width: {{item.widthRpx}}rpx; height: {{item.heightRpx}}rpx; {{item.entering ? '--media-enter-delay: ' + item.enterDelayMs + 'ms;' : ''}}">
             <view wx:if="{{item.type === 'mp4'}}" class="selected-video" data-index="{{index}}" data-key="{{item.key}}" bindtap="previewSelectedImage" aria-role="button" aria-label="预览视频">
-              <cached-photo wx:if="{{item.poster}}" src="{{item.poster.path || item.poster.sourceFileID || item.poster.fileID}}" mode="aspectFit" data-key="{{item.key}}" bindload="onSelectedMediaLoad" />
+              <cached-photo wx:if="{{item.poster}}" src="{{item.poster.path || item.poster.sourceFileID || item.poster.fileID}}" mode="aspectFill" data-key="{{item.key}}" bindload="onSelectedMediaLoad" />
               <view class="post-play-badge"></view>
             </view>
             <cached-photo wx:else class="selected-photo" src="{{item.path || item.sourceFileID || item.fileID}}" mode="aspectFill" data-index="{{index}}" data-key="{{item.key}}" bindload="onSelectedMediaLoad" bindtap="previewSelectedImage" />
+            <view wx:if="{{item.badge}}" class="selected-media-badge" aria-hidden="true">{{item.badge}}</view>
             <button class="remove-image" data-index="{{index}}" data-key="{{item.key}}" catchtap="removeImage" disabled="{{publishing || savingDraft || choosingImages || item.leaving}}" aria-label="移除第{{index + 1}}项媒体"><image src="/images/interface/x-white.svg" mode="aspectFit" /></button>
           </view>
         </view>

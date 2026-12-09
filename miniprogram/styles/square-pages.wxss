@@ -1,9 +1,9 @@
 page { background: #fff; }
-.square-page { min-height: 100vh; box-sizing: border-box; background: #fff; color: #171b20; }
-.square-nav { position: fixed; z-index: 100; top: 0; left: 0; right: 0; background: rgba(255, 255, 255, 0.96); border-bottom: 1rpx solid #edf0f3; box-sizing: border-box; }
+.square-page { min-height: 100vh; box-sizing: border-box; background: #fff; color: #0f1419; }
+.square-nav { position: fixed; z-index: 100; top: 0; left: 0; right: 0; background: rgba(255, 255, 255, 0.96); border-bottom: 1rpx solid rgba(15, 20, 25, 0.07); box-sizing: border-box; }
 .square-nav-row { position: absolute; left: 0; right: 0; }
 .square-nav-title { position: absolute; top: 0; left: 120rpx; right: 120rpx; text-align: center; font-size: 32rpx; font-weight: 700; white-space: nowrap; }
 .square-page button::after { border: 0; }
-.square-notice { padding: 24rpx 28rpx; color: #87919c; font-size: 26rpx; line-height: 1.7; text-align: center; }
-.square-page .inline-error { margin: 24rpx 28rpx; padding: 20rpx 24rpx; border-radius: 16rpx; background: #fff4f1; color: #a44130; font-size: 26rpx; line-height: 1.6; }
+.square-notice { padding: 24rpx 32rpx; color: #536471; font-size: 26rpx; line-height: 1.7; text-align: center; }
+.square-page .inline-error { margin: 24rpx 32rpx; padding: 20rpx 24rpx; border-radius: 16rpx; background: #fff4f1; color: #a44130; font-size: 26rpx; line-height: 1.6; }
 .square-page .retry-link { display: inline-flex; margin: 12rpx 0 0; padding: 0; background: transparent; color: #4775fa; font-size: 26rpx; line-height: 1.6; }

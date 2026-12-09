@@ -7,8 +7,8 @@ function showAppToast(options) {
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const publishQueue = require('../../services/publish-queue');
+const { exportAvatar } = require('../../utils/avatar-export');
 const AVATAR_MIN_CROP_EDGE = 256;
-const AVATAR_MAX_EDGE = 768;
 
 function wxCall(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
@@ -92,7 +92,7 @@ Page({
           }
         }
       }
-      const avatar = await this.exportAvatar(filePath);
+      const avatar = await exportAvatar(this, filePath);
       if (!current()) return;
       this.setData({ avatar, avatarType: 'png' });
       this.updateDirty();
@@ -101,31 +101,6 @@ Page({
         this.setData({ error: error?.message || '头像选择失败，请重试' });
       }
     } finally { if (!this._unloaded) this.setData({ choosingAvatar: false }); }
-  },
-  async exportAvatar(filePath) {
-    const canvas = await new Promise(resolve => this.createSelectorQuery().select('#avatar-export-canvas')
-      .fields({ node: true }).exec(result => resolve(result?.[0]?.node)));
-    if (!canvas || this._unloaded) throw new Error('头像处理失败，请重试');
-    const image = await new Promise((resolve, reject) => {
-      const bitmap = canvas.createImage();
-      bitmap.onload = () => resolve(bitmap);
-      bitmap.onerror = () => reject(new Error('图片无法读取，请重新选择'));
-      bitmap.src = filePath;
-    });
-    if (this._unloaded) throw new Error('头像处理已取消');
-    const cropEdge = Math.min(image.width, image.height);
-    if (!(cropEdge > 0)) throw new Error('图片无法读取，请重新选择');
-    const size = Math.min(cropEdge, AVATAR_MAX_EDGE);
-    canvas.width = size;
-    canvas.height = size;
-    const context = canvas.getContext('2d');
-    context.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in context) context.imageSmoothingQuality = 'high';
-    // Export the square pixels without uploading the source photo or its metadata.
-    context.drawImage(image, (image.width - cropEdge) / 2, (image.height - cropEdge) / 2, cropEdge, cropEdge, 0, 0, size, size);
-    const result = await wxCall('canvasToTempFilePath', { canvas, width: size, height: size, destWidth: size, destHeight: size, fileType: 'png' });
-    if (!result.tempFilePath) throw new Error('头像处理失败，请重试');
-    return result.tempFilePath;
   },
   onChooseAvatar(event) {
     const avatar = event.detail?.avatarUrl;

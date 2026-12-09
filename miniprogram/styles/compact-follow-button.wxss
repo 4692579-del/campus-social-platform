@@ -10,7 +10,7 @@ button.compact-follow-button {
   margin: 0;
   border: 0;
   border-radius: 16rpx;
-  background: #f0f1f4;
+  background: var(--follow-button-bg, #f0f1f4);
   color: #171b20;
   font-size: 25rpx;
   font-weight: 600;

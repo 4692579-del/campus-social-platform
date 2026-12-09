@@ -279,5 +279,6 @@ test('主页加入日期可进入账号页，学校名称已移出主页且新�
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');
   assert.match(markup, /class="joined-row" bindtap="openAccountAbout"/);
   assert.doesNotMatch(markup, /user\.schoolName/);
-  assert.ok(JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json'), 'utf8')).pages.includes('pages/account-about/index'));
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json'), 'utf8'));
+  assert.ok(config.subpackages.some(pack => pack.root === 'pages/account-about' && pack.pages.includes('index')));
 });

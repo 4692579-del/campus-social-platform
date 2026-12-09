@@ -5,11 +5,13 @@ const vm = require('node:vm');
 const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function fixture() {
+async function fixture(target = '87654321') {
   let viewer = {_id:'alice',accountId:'12345678'},session=0,following=false,version=0;
-  const target='87654321',calls=[],toasts=[],requests=[],paints=[];
+  const calls=[],toasts=[],requests=[],paints=[];
   const row={_id:'p_'+'a'.repeat(40),content:'动态',images:[],author:{accountId:target,nickname:'对方',avatarFileID:'avatar'}};
-  const users={getCachedUser:()=>viewer,getSessionVersion:()=>session,logout(){viewer=null;session++;}};
+  const users={getCachedUser:()=>viewer,getSessionVersion:()=>session,
+    searchSessionKey:()=>`${viewer?._id || 'guest'}:${session}`,consumeSearchEntry:()=>null,
+    getCachedPublicProfile:id=>id===target ? row.author : null,logout(){viewer=null;session++;}};
   const profile=id=>({accountId:id,followingCount:id===target?0:Number(following),followerCount:id===target?Number(following):0,version,...(id===target?{following,relationVersion:version}:{})});
   const ok=square=>({result:{success:true,square}});
   const wx={showToast:args=>toasts.push(args.title),showModal:()=>{throw new Error('取关不能再使用原生确认框');},cloud:{callFunction:({data})=>{
@@ -31,7 +33,7 @@ async function fixture() {
     data:{isVisitor:true,profileAccountId:target,profileUser:{accountId:target,nickname:'对方',avatarFileID:'avatar'},user:viewer,profileFollowing:false,followKnown:true,followBusy:false,followError:'',followingCount:0,followerCount:0,followByAccount:{},unfollowTarget:null,unfollowClosing:false,unfollowBusy:false,posts:[row]},
     setData(patch){if(Object.hasOwn(patch,'profileFollowing'))paints.push(patch.profileFollowing);applyPageData(this.data,patch);}};
   page.startPostUpdates();
-  return {page,calls,toasts,square,paints,row,resolve(error){assert.ok(requests.length,'缺少待保存的关注请求');requests.shift()(error);},switchUser(){viewer={_id:'bob',accountId:'23456789'};session++;page.data.user=viewer;page.data.profileFollowing=false;page.closeUnfollowPrompt(true);square.cachedFollowState(target);}};
+  return {page,calls,toasts,square,paints,row,users,wx,resolve(error){assert.ok(requests.length,'缺少待保存的关注请求');requests.shift()(error);},switchUser(){viewer={_id:'bob',accountId:'23456789'};session++;page.data.user=viewer;page.data.profileFollowing=false;page.closeUnfollowPrompt(true);square.cachedFollowState(target);}};
 }
 async function followedFixture() { const f=await fixture(),add=f.page.toggleProfileFollow();f.resolve();await add;return f; }
 
@@ -63,6 +65,53 @@ test('详情关注和取关同样立即响应，取消确认不发请求',async(
   const cancel=f.page.followPostAuthor({detail:{id:f.row._id}});assert.equal(f.page.data.unfollowTarget.nickname,'对方');f.page.cancelUnfollowPrompt();await cancel;f.page.closeUnfollowPrompt(true);assert.equal(f.calls.length,1);
   const prompt=f.page.followPostAuthor({detail:{id:f.row._id}}),saving=f.page.confirmUnfollowPrompt();assert.equal(f.page.data.followByAccount['87654321'].following,false);assert.equal(f.page.data.unfollowClosing,true);
   await prompt;f.resolve();await saving;f.page.closeUnfollowPrompt(true);
+});
+
+test('搜索推荐即时播放关注和取关动画，后台失败只回退目标按钮', async () => {
+  const accountId = '10000001';
+  const f = await fixture(accountId);
+  let definition;
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js', 'utf8'), {
+    wx: f.wx,
+    require(name) {
+      if (name === '../../shell/panel') return (_, panel) => { definition = panel; };
+      if (name === '../../services/user') return f.users;
+      if (name === '../../services/square') return f.square;
+      if (name === '../../utils/post-actions') return loadPostActions(f.users, f.square, f.wx);
+      if (name === './refresh') return require('../miniprogram/pages/search/refresh');
+      return require('../miniprogram/' + name.slice(6));
+    },
+  });
+  const updates = [];
+  const panel = { ...definition, data: structuredClone(definition.data), _searchReady: false,
+    setData(patch) { updates.push(patch); applyPageData(this.data, patch); } };
+  f.wx.nextTick = callback => callback();
+  panel.onShow();
+  const tap = { currentTarget: { dataset: { accountId } } };
+  const button = () => panel.data.recommendations[0];
+  const motion = () => panel.data.recommendationMotion[accountId];
+  const following = panel.followRecommendation(tap);
+  assert.equal(button().following, true);
+  assert.ok(motion() > 0);
+  assert.deepEqual(Object.keys(updates.at(-1)), ['recommendations[0].following', 'recommendationMotion.' + accountId]);
+  const prompt = panel.followRecommendation(tap);
+  assert.equal(panel.data.unfollowTarget.accountId, accountId);
+  assert.equal(f.calls.length, 1);
+  const unfollow = panel.confirmUnfollowPrompt();
+  assert.equal(await prompt, true);
+  assert.equal(button().following, false);
+  const reverse = motion();
+  assert.ok(reverse < 0);
+  f.resolve();
+  await tick();
+  assert.equal(f.calls.at(-1).value, false);
+  assert.equal(button().following, false);
+  f.resolve(new Error('保存失败'));
+  await Promise.all([following, unfollow]);
+  assert.equal(button().following, true);
+  assert.equal(motion(), reverse);
+  panel.stopRecommendations();
+  assert.equal(panel.data.unfollowTarget, null);
 });
 
 test('保存途中反向取关保持最新界面，旧成功不短暂变回已关注，串行保存最终意图',async()=>{

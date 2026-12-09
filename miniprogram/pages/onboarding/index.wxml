@@ -10,9 +10,9 @@
           hover-class="ob-back-btn-pressed"
           hover-stay-time="90"
           bindtap="onBackTap"
-          disabled="{{finishing || submitting || step === 3}}"
+          disabled="{{finishing || step === 3 || avatarChoosing || (mode !== 'production' && submitting)}}"
           aria-hidden="{{step === 3}}"
-          aria-label="{{step === -1 ? '退出引导' : '返回上一步'}}"
+          aria-label="{{step === -1 ? (mode === 'production' ? '返回登录页' : '退出引导') : '返回上一步'}}"
         >
           <image
             class="ob-back-icon"
@@ -89,7 +89,7 @@
 
     <!-- 第一步：个人资料 -->
     <view
-      class="ob-panel {{step === 0 ? 'is-active' : step > 0 ? 'is-prev' : 'is-next'}}"
+      class="ob-panel ob-panel-profile {{step === 0 ? 'is-active' : step > 0 ? 'is-prev' : 'is-next'}} {{step === 0 && !profileRevealActive ? 'is-reveal-pending' : ''}} {{profileRevealActive ? 'is-revealing is-phase-' + profileRevealPhase : ''}}"
       aria-hidden="{{step !== 0}}"
     >
       <scroll-view
@@ -117,14 +117,15 @@
               <image
                 class="ob-avatar-img"
                 src="{{avatar}}"
+                data-source="{{avatar}}"
                 mode="aspectFill"
                 binderror="onAvatarError"
               />
-              <view class="ob-avatar-camera" aria-hidden="true">
+              <view wx:if="{{!profileFixed}}" class="ob-avatar-camera" aria-hidden="true">
                 <image src="/images/onboarding/camera-white.svg" mode="aspectFit" />
               </view>
             </view>
-            <text class="ob-avatar-hint" bindtap="chooseAvatar">设置个人头像</text>
+            <text wx:if="{{!profileFixed}}" class="ob-avatar-hint" bindtap="chooseAvatar">设置个人头像</text>
           </view>
 
           <view class="ob-field-block ob-nickname-block">
@@ -134,7 +135,8 @@
                 aria-role="alert" aria-hidden="{{!nicknameError}}">{{nicknameErrorText}}</text>
             </view>
             <nickname-glass id="ob-nickname-glass" active="{{step === 0 && ready && !finishing}}"
-              has-text="{{!!nickname}}" bind:clear="clearNickname">
+              leaving="{{profileLeaving}}"
+              has-text="{{!!nickname && !profileFixed}}" bind:clear="clearNickname">
               <input
                 class="ob-input"
                 type="nickname"
@@ -144,7 +146,7 @@
                 placeholder-class="ob-input-placeholder"
                 confirm-type="done"
                 adjust-position="{{false}}"
-                disabled="{{step !== 0 || finishing}}"
+                disabled="{{step !== 0 || finishing || profileFixed}}"
                 aria-label="你的昵称"
                 bindtouchstart="onNicknameTouch"
                 bindinput="onNicknameInput"
@@ -182,7 +184,7 @@
               hover-class="ob-primary-btn-pressed"
               hover-stay-time="90"
               bindtap="onPrimaryAction"
-              disabled="{{submitting || finishing}}"
+              disabled="{{submitting || finishing || avatarChoosing}}"
             >
               <text>继续</text>
             </button>
@@ -216,8 +218,9 @@
 
           <view class="ob-interest-stage">
             <interest-accordion class="ob-interest-accordion" active="{{step === 1 && ready && !finishing}}"
+              leaving="{{interestLeaving}}"
               enter-ready="{{pageReady && interestRevealActive}}" enter-phase="{{interestRevealPhase}}"
-              groups="{{interestGroups}}" selected="{{selectedInterestMap}}" bouncing="{{chipBounceId}}"
+              groups="{{interestGroups}}" selected="{{selectedInterestMap}}"
               bind:pick="toggleInterest" />
           </view>
         </view>
@@ -286,7 +289,7 @@
                     followed="{{item.followed}}"
                     nickname="{{item.nickname}}"
                     active="{{step === 2}}"
-                    busy="{{followSaving}}"
+                    busy="{{submitting || finishing}}"
                     motion-token="{{followMotionTokens[item.accountId] || 0}}"
                     data-id="{{item.accountId}}"
                     bind:change="toggleFollow"
@@ -302,7 +305,7 @@
               hover-class="ob-primary-btn-pressed"
               hover-stay-time="90"
               bindtap="onPrimaryAction"
-              disabled="{{submitting || finishing || followSaving}}"
+              disabled="{{submitting || finishing}}"
             >
               <text>继续</text>
             </button>
@@ -349,5 +352,6 @@
     <canvas id="ob-sweep-2d" type="2d" aria-hidden="true"
       class="ob-sweep-canvas {{completeSweepMode === '2d' ? 'is-visible' : ''}}"></canvas>
   </block>
+  <canvas wx:if="{{avatarChoosing && mode === 'production'}}" id="avatar-export-canvas" class="ob-avatar-export" type="2d" aria-hidden="true" />
 </view>
 <glass-toast />

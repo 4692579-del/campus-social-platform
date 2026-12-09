@@ -21,22 +21,7 @@
 </template>
 
 <view class="history-page" aria-hidden="{{!!quoteOptions}}">
-  <navigation-header title="历史" title-hidden="{{searchOpen}}" has-accessory bind:back="back">
-    <view slot="accessory" class="history-search nav-glass {{searchOpen ? 'is-open' : ''}}" style="{{searchGlassStyle}}">
-      <template is="dock-glass-surface" />
-      <view class="history-search-content">
-        <image class="history-search-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true" />
-        <button wx:if="{{!searchOpen}}" class="history-search-trigger" hover-class="none" bindtap="openHistorySearch" aria-label="搜索历史记录"></button>
-        <input wx:if="{{searchOpen}}" class="history-search-input" focus="{{searchFocus}}"
-          placeholder="搜索{{tabs[tabIndex].label}}" placeholder-class="history-search-placeholder" maxlength="100"
-          confirm-type="search" adjust-position="{{false}}" hold-keyboard="{{true}}"
-          bindinput="inputHistorySearch" bindconfirm="confirmHistorySearch" bindblur="blurHistorySearch" />
-        <button class="history-search-close" hover-class="none" disabled="{{!searchOpen}}" bindtap="closeHistorySearch" aria-label="关闭搜索">
-          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
-        </button>
-      </view>
-    </view>
-  </navigation-header>
+  <navigation-header title="历史" bind:back="back" />
   <view class="history-tabs icon-tabs" role="tablist" aria-label="历史记录">
     <view wx:for="{{tabs}}" wx:key="key" class="icon-tab-group">
       <button size="mini" class="history-tab icon-tab {{tabIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="selectTab" aria-role="tab" aria-selected="{{tabIndex === index}}" hover-class="none">
@@ -238,6 +223,16 @@
     </view>
   </view>
 </view>
+<bottom-glass-search
+  wx:if="{{user}}"
+  value="{{searchQuery}}"
+  placeholder="搜索{{tabs[tabIndex].label}}"
+  maxlength="{{100}}"
+  disabled="{{!!(commentPostId || composerOpen || folderDialog || visitActionDialog || postPopover || quoteOptions || unfollowTarget || loginSheetOpen)}}"
+  bind:input="inputHistorySearch"
+  bind:confirm="confirmHistorySearch"
+  bind:clear="clearHistorySearch"
+/>
 <comments-sheet wx:if="{{commentPostId}}" id="active-comments" post-id="{{commentPostId}}" viewer="{{user}}" bind:author="viewAuthorProfile" bind:close="closeComments" bind:login="commentLogin" bind:changed="commentChanged" />
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" initial-media="{{composerMedia}}" bind:close="closeComposer" />
 <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />

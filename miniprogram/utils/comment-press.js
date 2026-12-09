@@ -1,10 +1,12 @@
 const HOLD_MS = 650;
-const FADE_MS = 130;
+const FADE_MS = 180;
 const MOVE_TOLERANCE = 8;
 
 module.exports = {
   beginCommentPress(event) {
     this.cancelCommentPress();
+    // 互动按钮的子节点也继承事件标记，保留原生 tap 手势。
+    if (event.mark?.commentReaction) return;
     const id = event.currentTarget.dataset.id;
     const touch = event.touches?.length === 1 && event.touches[0];
     if (!touch || !this.commentForMenu(id)) return;

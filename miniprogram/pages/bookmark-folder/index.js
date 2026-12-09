@@ -4,7 +4,6 @@ const square = require('../../services/square');
 const postActions = require('../../utils/post-actions');
 const gate = require('../../utils/login-gate');
 const { postPreview } = require('../../utils/post-view');
-const { readGlassMaterial } = require('../../utils/dock-transparency');
 
 const SEARCH_DELAY_MS = 220;
 const emptyStatus = () => ({ ready: false, loading: false, more: false, error: '' });
@@ -31,11 +30,9 @@ Page({
     folderName: '收藏夹',
     bookmarks: [],
     status: emptyStatus(),
-    searchOpen: false,
-    searchFocus: false,
+    searchQuery: '',
     searchKeyword: '',
     searching: false,
-    searchGlassStyle: '',
     commentPostId: '',
     composerOpen: false,
     quoteOptions: null,
@@ -54,14 +51,12 @@ Page({
       folderId,
       folderName: folderName || (folderId === 'default' ? '默认收藏夹' : '收藏夹'),
     });
-    this.syncSearchGlass();
     this.applyUser();
   },
   onShow() {
     this._visible = true;
     this._openingPost = false;
     this._openingAuthor = false;
-    this.syncSearchGlass();
     this.applyUser();
     this.syncFolderMeta();
     this.startPostUpdates();
@@ -76,7 +71,6 @@ Page({
     this.stopPostUpdates();
     if (!this.commentsUsingNativeMedia()) this.closeComments();
     const changes = {};
-    if (this.data.searchFocus) changes.searchFocus = false;
     if (this.data.status.loading) changes['status.loading'] = false;
     if (Object.keys(changes).length) this.setData(changes);
   },
@@ -84,10 +78,6 @@ Page({
     this._unloaded = true;
     this._authVersion = (this._authVersion || 0) + 1;
     this.onHide();
-  },
-  syncSearchGlass() {
-    const searchGlassStyle = readGlassMaterial(wx);
-    if (searchGlassStyle !== this.data.searchGlassStyle) this.setData({ searchGlassStyle });
   },
   syncFolderMeta() {
     const cached = square.cachedBookmarkFolders?.();
@@ -116,8 +106,7 @@ Page({
         status: emptyStatus(),
         composerOpen: false,
         composerMedia: null,
-        searchOpen: false,
-        searchFocus: false,
+        searchQuery: '',
         searchKeyword: '',
         searching: false,
       });
@@ -158,33 +147,28 @@ Page({
       this.setData({ bookmarks: items });
     }
   },
-  openFolderSearch() {
-    if (this._unloaded || this._visible === false || this.interactionBlocked()) return;
-    if (!this.data.user) { this.requestLogin(); return; }
-    if (!this.data.searchOpen) this.setData({ searchOpen: true, searchFocus: true });
-  },
-  closeFolderSearch() {
-    if (!this.data.searchOpen) return;
+  clearFolderSearch() {
+    if (this._unloaded) return;
     this._searchDraft = '';
-    this.setData({ searchOpen: false, searchFocus: false });
-    if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+    if (this.data.searchQuery) this.setData({ searchQuery: '' });
     return this.applyFolderSearch('');
   },
-  blurFolderSearch() {
-    if (this.data.searchFocus && !this._unloaded) this.setData({ searchFocus: false });
-  },
   inputFolderSearch(event) {
-    if (!this.data.searchOpen || this._unloaded) return;
-    this._searchDraft = event.detail.value;
+    if (this._unloaded || !this.data.user) return;
+    const value = typeof event?.detail?.value === 'string' ? event.detail.value : '';
+    this._searchDraft = value;
+    if (value !== this.data.searchQuery) this.setData({ searchQuery: value });
     this.cancelFolderSearch();
-    const keyword = normalizeKeyword(this._searchDraft);
+    const keyword = normalizeKeyword(value);
     if (!keyword) return this.applyFolderSearch('');
     this._searchTimer = setTimeout(() => this.applyFolderSearch(keyword), SEARCH_DELAY_MS);
   },
   confirmFolderSearch(event) {
-    if (!this.data.searchOpen || this._unloaded) return;
-    this._searchDraft = event.detail.value;
-    return this.applyFolderSearch(normalizeKeyword(this._searchDraft));
+    if (this._unloaded || !this.data.user) return;
+    const value = typeof event?.detail?.value === 'string' ? event.detail.value : '';
+    this._searchDraft = value;
+    if (value !== this.data.searchQuery) this.setData({ searchQuery: value });
+    return this.applyFolderSearch(normalizeKeyword(value));
   },
   cancelFolderSearch() {
     clearTimeout(this._searchTimer);

@@ -4,7 +4,7 @@ function showAppToast(options) {
   if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
 }
 
-const { rememberSize, imageLayout, patchImageLayout, cachedSize, postContentWidth, videoSurfaceStyle } = require('../../utils/post-image-layout');
+const { rememberSize, imageLayout, patchImageLayout, cachedSize, STRIP_GAP_RPX } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
 
 const FEED_VIDEO_VISIBILITY = .6;
@@ -36,7 +36,7 @@ function selectFeedVideo(card, file) {
 Component({
   options: { multipleSlots: true },
   properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
-  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 451.5, photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, mediaPreviewOpening: false, avatarPulsing: false, morePulsing: false,
+  data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 441, mediaOverflows: false, singleBadge: '', photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, mediaPreviewOpening: false, avatarPulsing: false, morePulsing: false,
     bookmarkSparks: [
       { angle: 0, color: '#4775fa', accent: '#38bdf8' },
       { angle: 45, color: '#6366f1', accent: '#fbbf24' },
@@ -175,7 +175,7 @@ Component({
       }
       const mediaStrip = items.length > 1 && post.contentType !== 'news';
       const photoStrip = mediaStrip && items.every(item => item.type === 'image');
-      const geometry = imageLayout(files, this.data.detail, undefined, { alignMediaHeight: mediaStrip && !photoStrip });
+      const geometry = imageLayout(files, this.data.detail);
       this.setData({ imageFiles: files, mediaItems: items, mediaStrip, photoStrip, photoFrames: [], ...geometry, ...(this.data.imageIndex >= files.length && this.data.imageIndex !== 0 ? { imageIndex: 0 } : {}) }, () => this.watchFeedVideo());
       if (this._videoVisibility) this.updateFeedVideo();
     },
@@ -265,10 +265,7 @@ Component({
       return ticket && ticket.token === Number(event.currentTarget.dataset.token) ? ticket : null;
     },
     feedVideoSurfaceStyle(file) {
-      const { detail, imageFiles, mediaStrip, photoFrames, galleryWidth, galleryHeight } = this.data;
-      const frame = mediaStrip ? photoFrames[imageFiles.indexOf(file)] : null;
-      const width = frame?.widthRpx ?? postContentWidth(detail) * galleryWidth / 100;
-      return videoSurfaceStyle(width, frame?.height ?? galleryHeight, cachedSize(file));
+      return cachedSize(file) ? 'width:100%;height:100%;' : '';
     },
     updateFeedVideoSurface() {
       const player = this.data.feedVideo;
@@ -364,7 +361,7 @@ Component({
         if (this._unloaded || this._pageHidden || sequence !== this._replyMotionSequence) return;
         this._replyMotionTimer = null;
         this.setData({ replyMotionClass: '' });
-      }, 540);
+      }, 460);
     },
     clearLikeMotion() {
       this._likeIntent = null;
@@ -408,8 +405,8 @@ Component({
     updateImageLayout() {
       if (this._unloaded) return;
       const changed = {};
-      const { imageFiles, detail, mediaStrip, photoStrip } = this.data;
-      patchImageLayout(changed, this.data, imageLayout(imageFiles, detail, undefined, { alignMediaHeight: mediaStrip && !photoStrip }));
+      const { imageFiles, detail } = this.data;
+      patchImageLayout(changed, this.data, imageLayout(imageFiles, detail));
       if (Object.keys(changed).length) this.setData(changed);
     },
     photoLoaded(event) {
@@ -468,9 +465,10 @@ Component({
       if (!this._unloaded && this.data.morePulsing) this.setData({ morePulsing: false });
     },
     mediaScrolled(event) {
-      const { photoFrames, mediaStrip, photoStrip } = this.data;
+      const { photoFrames, mediaStrip, photoStrip, mediaOverflows } = this.data;
       const { scrollLeft, scrollWidth } = event.detail;
-      if (this._unloaded || this._pageHidden || !mediaStrip || photoStrip || !photoFrames.length || !Number.isFinite(scrollLeft)) return;
+      const trackPhotoCounter = photoStrip && mediaOverflows && photoFrames.length >= 4;
+      if (this._unloaded || this._pageHidden || !mediaStrip || (photoStrip && !trackPhotoCounter) || !photoFrames.length || !Number.isFinite(scrollLeft)) return;
       if (!this._stripViewportWidth) this._stripViewportWidth = wx.getWindowInfo?.()?.windowWidth || 375;
       const viewport = this._stripViewportWidth;
       if (scrollLeft > 0 && scrollWidth > viewport && scrollLeft + viewport >= scrollWidth - 2) {
@@ -481,7 +479,7 @@ Component({
       let start = 0;
       let index = 0;
       while (index < photoFrames.length - 1 && offset >= start + photoFrames[index].widthRpx / 2) {
-        start += photoFrames[index].widthRpx + 12;
+        start += photoFrames[index].widthRpx + STRIP_GAP_RPX;
         index += 1;
       }
       this.setMediaIndex(index);

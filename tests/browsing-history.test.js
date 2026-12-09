@@ -270,9 +270,9 @@ test('浏览记录存储成功后保留离场卡片，补位动画结束才卸�
   assert.deepEqual(visibleIds(page), [staying]);
 });
 
-test('搜索随标签切换并继续分页，收起后恢复完整记录', async () => {
+test('底部搜索框随标签切换并继续分页，清空后恢复完整记录', async () => {
   const first = postId(1), liked = postId(31), unrelated = postId(30), saved = postId(32);
-  const { page, storage, calls, advance } = historyPage({
+  const { page, storage, advance } = historyPage({
     detail: async id => ({ _id: id, content: id === first ? '松树' : '其他动态' }),
     profile: async accountId => ({ accountId, nickname: '小松树' }),
     listLikedPosts: async ({ cursor }) => cursor ? { items: [{ _id: liked, content: '松树', liked: true }], hasMore: false } :
@@ -283,9 +283,8 @@ test('搜索随标签切换并继续分页，收起后恢复完整记录', async
   history.record('alice', 'people', '12345678', storage);
   await page.onShow();
   assert.equal(visibleIds(page).includes(first), false);
-  page.openHistorySearch();
-  assert.equal(page.data.searchFocus, true);
   page.inputHistorySearch({ detail: { value: ' 松树 ' } });
+  assert.equal(page.data.searchQuery, ' 松树 ');
   advance(220);
   await page._searchRun?.promise;
   assert.deepEqual(visibleIds(page), [first]);
@@ -295,13 +294,12 @@ test('搜索随标签切换并继续分页，收起后恢复完整记录', async
   assert.deepEqual(Array.from(page.data.tabs, tab => tab.label), ['动态', '用户', '书签', '喜欢']);
   assert.deepEqual(Array.from(page.data.bookmarks, row => row._id), [saved]);
   await page.selectTab({ currentTarget: { dataset: { index: 3 } } });
-  assert.equal(page.data.searchOpen, true);
-  assert.equal(page.data.searchFocus, true);
+  assert.equal(page.data.searchQuery, ' 松树 ');
   assert.equal(page.data.searchKeyword, '松树');
   assert.deepEqual(Array.from(page.data.posts, row => row._id), [liked]);
-  page.closeHistorySearch();
-  assert.equal(page.data.searchOpen, false);
-  assert.deepEqual(calls, ['hide-keyboard']);
+  page.clearHistorySearch();
+  assert.equal(page.data.searchQuery, '');
+  assert.equal(page.data.searchKeyword, '');
   assert.deepEqual(Array.from(page.data.posts, row => row._id), [unrelated, liked]);
 });
 
@@ -313,14 +311,13 @@ test('搜索结果从左列重新排布，清空搜索恢复完整列表的顺�
   for (let i = 1; i <= 4; i++) history.record('alice', 'visited', postId(i), storage);
   await page.onShow();
   assert.equal(page.data.visitedColumns[1].cards[0]._id, right);
-  page.openHistorySearch();
   await page.confirmHistorySearch({ detail: { value: '单条' } });
   assert.equal(page.data.visitedColumns[0].cards[0]._id, right);
   assert.equal(page.data.visitedColumns[1].cards.length, 0);
   await page.confirmHistorySearch({ detail: { value: '多条' } });
   assert.equal(page.data.visitedColumns[0].cards[0]._id, right);
   assert.equal(page.data.visitedColumns[1].cards[0]._id, older);
-  page.closeHistorySearch();
+  page.clearHistorySearch();
   assert.equal(page.data.visitedColumns[0].cards[0]._id, newest);
   assert.equal(page.data.visitedColumns[1].cards[0]._id, right);
 });
@@ -334,7 +331,6 @@ test('旧关键词的分页迟到只更新底层记录，当前结果保留新�
   });
   for (let i = 1; i <= 13; i++) history.record('alice', 'visited', postId(i), storage);
   await page.onShow();
-  page.openHistorySearch();
   page.inputHistorySearch({ detail: { value: '甲' } });
   advance(220);
   await Promise.resolve();
@@ -345,6 +341,94 @@ test('旧关键词的分页迟到只更新底层记录，当前结果保留新�
   await latest;
   assert.equal(page.data.searchKeyword, '乙');
   assert.deepEqual(visibleIds(page), [recent]);
+});
+
+test('历史页与收藏夹子页均复用设置页同款 bottom-glass-search 且移除顶部搜索按钮', () => {
+  const settingsJson = JSON.parse(fs.readFileSync('miniprogram/pages/settings/index.json', 'utf8'));
+  const historyJson = JSON.parse(fs.readFileSync('miniprogram/pages/history/index.json', 'utf8'));
+  const folderJson = JSON.parse(fs.readFileSync('miniprogram/pages/bookmark-folder/index.json', 'utf8'));
+  assert.equal(historyJson.usingComponents['bottom-glass-search'], settingsJson.usingComponents['bottom-glass-search']);
+  assert.equal(folderJson.usingComponents['bottom-glass-search'], settingsJson.usingComponents['bottom-glass-search']);
+
+  for (const dir of ['miniprogram/pages/history', 'miniprogram/pages/bookmark-folder']) {
+    const wxml = fs.readFileSync(`${dir}/index.wxml`, 'utf8');
+    const wxss = fs.readFileSync(`${dir}/index.wxss`, 'utf8');
+    assert.match(wxml, /<bottom-glass-search[\s\S]*bind:clear="/);
+    assert.doesNotMatch(wxml, /has-accessory|history-search/);
+    assert.doesNotMatch(wxss, /\.history-search/);
+    assert.match(wxss, /page \.post-popover-layer\s*\{\s*z-index:\s*310;\s*\}/);
+    assert.match(wxss, /calc\(136rpx \+ env\(safe-area-inset-bottom\)\)/);
+  }
+
+  // 验证 bottom-glass-search 与设置页一致同步液态玻璃材质，且禁用时复位键盘并拦截事件
+  let componentDef;
+  const events = [];
+  vm.runInNewContext(fs.readFileSync('miniprogram/components/bottom-glass-search/index.js', 'utf8'), {
+    Component(value) { componentDef = value; },
+    require() { return { readGlassMaterial: () => '--dock-material-opacity:0.6;' }; },
+    wx: {},
+  });
+  const searchBar = { ...componentDef.methods, data: { ...structuredClone(componentDef.data), value: '', placeholder: '搜索', maxlength: 100, disabled: false },
+    setData(values) { applyPageData(this.data, values); },
+    triggerEvent(name, detail) { events.push([name, detail]); } };
+  componentDef.lifetimes.attached.call(searchBar);
+  assert.equal(searchBar.data.glassStyle, '--dock-material-opacity:0.6;');
+  searchBar.onFocus({ detail: { height: 280 } });
+  assert.equal(searchBar.data.keyboardHeight, 280);
+  searchBar.onInput({ detail: { value: '测试' } });
+  assert.equal(events.at(-1)[0], 'input');
+  assert.equal(events.at(-1)[1].value, '测试');
+  searchBar.data.disabled = true;
+  componentDef.observers.disabled.call(searchBar, true);
+  assert.equal(searchBar.data.keyboardHeight, 0);
+  const countBefore = events.length;
+  searchBar.onInput({ detail: { value: '忽略' } });
+  searchBar.onClear();
+  assert.equal(events.length, countBefore);
+});
+
+test('收藏夹子页底部搜索支持防抖、确认与清空恢复列表', async () => {
+  let definition, now = 0;
+  const timers = new Map();
+  const rows = [
+    { _id: postId(51), content: '玉兰花开', bookmarked: true },
+    { _id: postId(52), content: '其他书签', bookmarked: true },
+  ];
+  const users = { getCachedUser: () => ({ _id: 'alice' }), searchSessionKey: () => 'alice' };
+  const square = {
+    listBookmarkedPosts: async () => ({ items: rows, hasMore: false, nextCursor: '' }),
+    cachedPost: id => rows.find(row => row._id === id) || null,
+    cachedBookmarkFolders: () => ({ folders: [{ id: 'f1', name: '校园风景' }] }),
+    visiblePosts: list => list,
+  };
+  const actions = Object.fromEntries(['closeComments', 'closePostPopover', 'clearQuoteOptions', 'closeUnfollowPrompt', 'startPostUpdates', 'stopPostUpdates', 'commentsUsingNativeMedia'].map(key => [key, () => {}]));
+  const mods = {
+    navigation: require('../miniprogram/shell/navigation'),
+    user: users, square, 'post-actions': actions, 'login-gate': {},
+    'post-view': require('../miniprogram/utils/post-view'),
+  };
+  vm.runInNewContext(fs.readFileSync('miniprogram/pages/bookmark-folder/index.js', 'utf8'), {
+    Page(value) { definition = value; },
+    require(name) { return mods[name.split('/').pop()]; },
+    wx: {},
+    setTimeout(fn, delay) { timers.set(fn, now + delay); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
+  const page = { ...definition, data: structuredClone(definition.data), setData(values, done) { applyPageData(this.data, values); done?.(); } };
+  page.onLoad({ id: 'f1' });
+  await page.onShow();
+  assert.equal(page.data.folderName, '校园风景');
+  assert.equal(page.data.bookmarks.length, 2);
+  page.inputFolderSearch({ detail: { value: '玉兰' } });
+  assert.equal(page.data.searchQuery, '玉兰');
+  now += 220;
+  for (const [fn, due] of timers) if (due <= now) { timers.delete(fn); fn(); }
+  await page._searchRun?.promise;
+  assert.deepEqual(Array.from(page.data.bookmarks, row => row._id), [postId(51)]);
+  page.clearFolderSearch();
+  assert.equal(page.data.searchQuery, '');
+  assert.equal(page.data.searchKeyword, '');
+  assert.equal(page.data.bookmarks.length, 2);
 });
 
 test('云端浏览记录按真实账号严格隔离动态与用户历史，支持置顶、删除与清空防倒灌', async () => {

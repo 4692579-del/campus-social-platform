@@ -7,6 +7,7 @@ Component({
   properties: {
     followed: Boolean,
     nickname: String,
+    size: String,
     active: {
       type: Boolean,
       observer(active) { if (!active) this.stopMotion(); },

@@ -22,7 +22,7 @@ page {
   --ob-accent-soft: #edf2ff;
   --ob-accent-halo: rgba(71, 117, 250, .18);
   --ob-chip-bg: #eceef1;
-  --ob-chip-selected-bg: #d8dbe0;
+  --ob-chip-selected-bg: #c6cbd2;
   --ob-chip-text: #171b20;
   --ob-back-bg: #ffffff;
   --ob-back-pressed: #e8ebf1;
@@ -217,7 +217,7 @@ page {
   background: var(--ob-accent);
   transform-origin: left center;
   transform: scaleX(0);
-  transition: transform 560ms cubic-bezier(.22, 1, .36, 1);
+  transition: transform 760ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .ob-progress-fill.is-filled {
@@ -243,12 +243,18 @@ page {
   will-change: transform, opacity;
 }
 
+/* 离场：短程轻移并柔和淡散，完整带走标题与内容 */
 .ob-page.is-ready .ob-panel {
-  transition: transform 620ms cubic-bezier(.22, 1, .36, 1), opacity 480ms cubic-bezier(.25, .1, .25, 1);
+  transition:
+    transform 520ms cubic-bezier(.25, .1, .25, 1) 0ms,
+    opacity 320ms cubic-bezier(.25, .46, .45, .94) 0ms;
 }
 
-.ob-page.is-ready .ob-panel-follow.is-active {
-  transition-property: transform;
+/* 入场：留出呼吸间隙后再缓慢浮入并柔滑落定，三页统一节奏 */
+.ob-page.is-ready .ob-panel.is-active {
+  transition:
+    transform 840ms cubic-bezier(.22, 1, .36, 1) 180ms,
+    opacity 680ms cubic-bezier(.28, .04, .2, 1) 180ms;
 }
 
 .ob-panel.is-active {
@@ -259,12 +265,12 @@ page {
 }
 
 .ob-panel.is-prev {
-  transform: translate3d(-18%, 0, 0);
+  transform: translate3d(-52rpx, 0, 0);
   opacity: 0;
 }
 
 .ob-panel.is-next {
-  transform: translate3d(18%, 0, 0);
+  transform: translate3d(52rpx, 0, 0);
   opacity: 0;
 }
 
@@ -473,11 +479,50 @@ page {
 }
 
 /* ===== 第一步：个人资料 ===== */
+.ob-panel-profile.is-reveal-pending .ob-avatar-section,
+.ob-panel-profile.is-reveal-pending .ob-nickname-block,
+.ob-panel-profile.is-reveal-pending .ob-gender-block {
+  opacity: 0;
+}
+
+.ob-panel-profile.is-revealing.is-phase-a .ob-avatar-section {
+  animation: ob-profile-float-a 780ms cubic-bezier(.22, 1, .36, 1) 0ms both;
+}
+
+.ob-panel-profile.is-revealing.is-phase-a .ob-nickname-block {
+  animation: ob-profile-float-a 780ms cubic-bezier(.22, 1, .36, 1) 85ms both;
+}
+
+.ob-panel-profile.is-revealing.is-phase-a .ob-gender-block {
+  animation: ob-profile-float-a 780ms cubic-bezier(.22, 1, .36, 1) 170ms both;
+}
+
+.ob-panel-profile.is-revealing.is-phase-b .ob-avatar-section {
+  animation: ob-profile-float-b 780ms cubic-bezier(.22, 1, .36, 1) 0ms both;
+}
+
+.ob-panel-profile.is-revealing.is-phase-b .ob-nickname-block {
+  animation: ob-profile-float-b 780ms cubic-bezier(.22, 1, .36, 1) 85ms both;
+}
+
+.ob-panel-profile.is-revealing.is-phase-b .ob-gender-block {
+  animation: ob-profile-float-b 780ms cubic-bezier(.22, 1, .36, 1) 170ms both;
+}
+
 .ob-avatar-section {
   display: flex;
   flex-direction: column;
   align-items: center;
   margin: 8rpx 0 52rpx;
+}
+
+.ob-avatar-export {
+  position: fixed;
+  left: -200px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
 }
 
 .ob-avatar-trigger {
@@ -1018,6 +1063,15 @@ page {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes ob-profile-float-a {
+  from { opacity: 0; transform: translate3d(0, 18rpx, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ob-profile-float-b {
+  from { opacity: 0; transform: translate3d(0, 18rpx, 0); }
+  to { opacity: 1; transform: none; }
+}
+
 @keyframes ob-follow-track-a {
   from { transform: translate3d(0, var(--follow-travel, 100%), 0); }
   to { transform: none; }
@@ -1058,14 +1112,25 @@ page {
     animation: none;
   }
   .ob-page.is-ready .ob-panel,
+  .ob-page.is-ready .ob-panel.is-active,
   .ob-page.is-ready .ob-nav-side.is-left,
   .ob-complete-canvas.is-leaving,
-  .ob-page.is-ready .ob-panel-follow.is-active,
   .ob-page.is-ready .ob-progress,
   .ob-page.is-ready .ob-progress.is-hidden,
   .ob-progress-fill,
   .ob-page button.ob-primary-btn {
     transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+  .ob-panel-profile.is-reveal-pending .ob-avatar-section,
+  .ob-panel-profile.is-reveal-pending .ob-nickname-block,
+  .ob-panel-profile.is-reveal-pending .ob-gender-block {
+    opacity: 1;
+  }
+  .ob-panel-profile.is-revealing .ob-avatar-section,
+  .ob-panel-profile.is-revealing .ob-nickname-block,
+  .ob-panel-profile.is-revealing .ob-gender-block {
+    animation: none !important;
   }
   .ob-welcome-stage.is-revealing .ob-welcome-mascot,
   .ob-welcome-stage.is-revealing .ob-welcome-title,

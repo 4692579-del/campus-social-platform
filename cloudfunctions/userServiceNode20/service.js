@@ -152,7 +152,8 @@ function createUserService(db, options) {
         const result = await security.action(action, user, event);
         if (result?.failure) return { success: false, ...result.failure };
         if (action === 'completeSecurityLogin') {
-          return { success: true, user: publicProfile(result.user), session: result.session };
+          return { success: true, user: publicProfile(result.user), session: result.session,
+            onboardingRequired: result.onboardingRequired };
         }
         return { success: true, security: result };
       }
@@ -176,6 +177,7 @@ function createUserService(db, options) {
           certificationStatus: 'unverified',
           role: 'user',
           status: 'active',
+          ...(event.onboarding === 'first-login' ? { onboardingPending: true } : {}),
           createdAt: now,
           updatedAt: now,
           ...nicknameBaseline(now, true),
@@ -322,10 +324,10 @@ function createUserService(db, options) {
         checkAccount(user);
       }
       if (action === 'login') {
-        const { session, challenge } = await security.beginLogin(user);
+        const { session, challenge, onboardingRequired } = await security.beginLogin(user, event);
         if (challenge) return { success: true, challenge };
-        await security.notifyCompletedLogin(user, session);
-        return { success: true, user: publicProfile(user), ...(session ? { session } : {}) };
+        if (!onboardingRequired) await security.notifyCompletedLogin(user, session);
+        return { success: true, user: publicProfile(user), onboardingRequired, ...(session ? { session } : {}) };
       }
       if (action === 'getProfile') {
         const session = security.restoreSession(user, event);

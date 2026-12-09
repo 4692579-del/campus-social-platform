@@ -17,6 +17,13 @@ button.follow-button {
 
 button.follow-button.is-pressed { transform: scale(.93); }
 
+button.follow-button.is-large {
+  width: 140rpx;
+  height: 70rpx;
+  border-radius: 22rpx;
+  font-size: 34rpx;
+}
+
 .follow-label,
 .follow-sand,
 .follow-check {
@@ -58,6 +65,11 @@ button.follow-button.is-pressed { transform: scale(.93); }
   height: 36rpx;
   opacity: 0;
   transform: translate(-50%, -50%);
+}
+
+.is-large .follow-check {
+  width: 48rpx;
+  height: 48rpx;
 }
 
 .is-check .follow-check { animation: follow-check-in 95ms ease-out both; }

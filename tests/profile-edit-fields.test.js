@@ -85,8 +85,14 @@ function editFixture(options = {}) {
       return { ...user, ...profile };
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/edit-profile/index.js'), 'utf8'), {
-    Page: value => { definition = value; }, require: () => service,
+  const context = {
+    Page: value => { definition = value; },
+    require(name) {
+      if (name !== '../../utils/avatar-export') return service;
+      const module = { exports: {} };
+      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/avatar-export.js'), 'utf8'), { module, wx: context.wx });
+      return module.exports;
+    },
     console: { error() {} },
     wx: {
       getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
@@ -113,7 +119,8 @@ function editFixture(options = {}) {
       cloud: { uploadFile: async args => { uploads.push(args); return { fileID: 'cloud://test.bucket/' + args.cloudPath }; } },
       showToast: args => toasts.push(args.title), navigateBack: () => navigation.push('back'), switchTab: () => navigation.push('profile'),
     },
-  });
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/edit-profile/index.js'), 'utf8'), context);
   const page = {
     ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); },
     createSelectorQuery() {

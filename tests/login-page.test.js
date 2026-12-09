@@ -3,29 +3,51 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: '测试同学' }), loginWithEmailImpl = async () => ({ token: 'tk_email', maskedEmail: '1••••6@qq.com', method: 'email' }), challenge = null, returnPage = null, options = {} } = {}) {
+const onboardingUrl = '/pages/onboarding/index?mode=production';
+
+function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: '测试同学' }), existing = false, loginWithEmailImpl = async () => ({ token: 'tk_email', maskedEmail: '1••••6@qq.com', method: 'email' }), challenge = null, returnPage = null, options = {}, failFirstRedirect = false, loadPackage } = {}) {
   let definition;
   const calls = [];
   let activeChallenge = challenge;
+  let attempt;
+  let signedIn;
   const pages = returnPage ? [returnPage, {}] : [{}];
+  const loadModule = Object.assign(name => {
+    if (name === '../../shell/navigation') return { openTab: ({ url }) => calls.push(['switchTab', url]) };
+    if (name === '../../services/user') return {
+      login: async options => {
+        assert.equal(options.deferSession, true);
+        const user = await loginImpl();
+        if (existing) signedIn = user;
+        else attempt = { user };
+        return user;
+      },
+      loginWithEmail: loginWithEmailImpl,
+      getCachedUser: () => signedIn,
+      getOnboardingLogin: () => attempt,
+      isOnboardingLogin: value => value === attempt,
+      cancelOnboardingLogin: value => { if (value === attempt) attempt = null; },
+      getSessionVersion: () => 1,
+      getLoginChallenge: () => activeChallenge,
+      cancelLoginChallenge: item => { if (item === activeChallenge) { activeChallenge = null; calls.push(['cancelChallenge']); } },
+    };
+    if (name === '../../utils/post-view') return { nav: page => page.setData({ navTop: 44, navButtonHeight: 32, navHeight: 84 }) };
+    if (name === '../../utils/glass-dialog') return { showGlassModal() {} };
+    throw new Error('Unexpected require: ' + name);
+  }, { async: loadPackage });
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/login/index.js', 'utf8'), {
     Page(value) { definition = value; },
-    require(name) {
-      if (name === '../../shell/navigation') return { openTab: ({ url }) => calls.push(['switchTab', url]) };
-      if (name === '../../services/user') return {
-        login: loginImpl,
-        loginWithEmail: loginWithEmailImpl,
-        getLoginChallenge: () => activeChallenge,
-        cancelLoginChallenge: item => { if (item === activeChallenge) { activeChallenge = null; calls.push(['cancelChallenge']); } },
-      };
-      if (name === '../../utils/post-view') return { nav: page => page.setData({ navTop: 44, navButtonHeight: 32, navHeight: 84 }) };
-      if (name === '../../utils/glass-dialog') return { showGlassModal() {} };
-      throw new Error('Unexpected require: ' + name);
-    },
+    require: loadModule,
     getCurrentPages: () => pages,
     wx: {
       showToast: item => calls.push(['toast', item.title]),
-      navigateTo: options => calls.push(['navigateTo', options.url, options]),
+      navigateTo: options => {
+        calls.push(['navigateTo', options.url, options]);
+        if (options.url === onboardingUrl && failFirstRedirect) {
+          failFirstRedirect = false;
+          options.fail();
+        }
+      },
       navigateBack: ({ fail } = {}) => {
         if (pages.length > 1) calls.push(['back']);
         else fail?.();
@@ -39,13 +61,15 @@ function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: '�
     setData(values) { Object.assign(this.data, values); },
   };
   page.onLoad(options);
-  return { page, calls };
+  return { page, calls, completeVerification: user => { signedIn = user; } };
 }
 
 test('登录页照片墙、白色登录按钮、Cui 入场和小人头弹跳资源完整', () => {
   const appConfig = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'));
-  const loginPackage = appConfig.subpackages.find(pack => pack.root === 'pages/login');
-  assert.ok(loginPackage?.pages.includes('index'));
+  const loginConfig = JSON.parse(fs.readFileSync('miniprogram/pages/login/index.json', 'utf8'));
+  assert.ok(appConfig.pages.includes('pages/login/index'));
+  assert.deepEqual(appConfig.preloadRule['pages/login/index'], { network: 'all', packages: ['onboarding'] });
+  assert.equal(loginConfig.usingComponents?.['login-photo-wall'], undefined);
   for (const file of [
     'miniprogram/images/login/wechat-icon.png',
     'miniprogram/images/login/cui-logo-body.svg',
@@ -71,7 +95,35 @@ test('登录页照片墙、白色登录按钮、Cui 入场和小人头弹跳资�
   assert.match(wxss, /@keyframes login-button-rise/);
 });
 
-test('登录页未勾选协议时拦截登录并抖动提示，勾选后登录成功返回来源页，失败显示错误', async () => {
+test('引导分包加载期间保留登录页，失败后使用同一次验证结果重试', async () => {
+  const requests = [];
+  let logins = 0;
+  const { page, calls } = loginPageFixture({
+    loginImpl: async () => { logins++; return { _id: 'u_1' }; },
+    loadPackage: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+  });
+  page.onReady();
+  page.toggleAgreement();
+  const login = page.login();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, 1);
+  assert.equal(page.data.openingOnboarding, true);
+  assert.deepEqual(calls, []);
+
+  requests[0].reject(new Error('下载失败'));
+  await login;
+  assert.equal(page.data.openingOnboarding, false);
+  assert.match(page.data.error, /引导暂时无法加载/);
+  const retry = page.login();
+  assert.equal(requests.length, 2);
+  assert.deepEqual(calls, []);
+  requests[1].resolve();
+  await retry;
+  assert.equal(logins, 1);
+  assert.deepEqual(calls[0].slice(0, 2), ['navigateTo', onboardingUrl]);
+});
+
+test('登录页未勾选协议时拦截登录，微信登录成功后进入完整引导', async () => {
   const received = [];
   const returnPage = {
     onLoginPageSuccess: user => received.push(['success', user._id]),
@@ -85,12 +137,13 @@ test('登录页未勾选协议时拦截登录并抖动提示，勾选后登录�
   ok.page.toggleAgreement();
   assert.equal(ok.page.data.agreed, true);
   await ok.page.login();
-  assert.deepEqual(received, [['success', 'u_1']]);
-  assert.deepEqual(ok.calls, [
+  assert.deepEqual(received, []);
+  assert.deepEqual(ok.calls.map(call => call.slice(0, 2)), [
     ['toast', '请先阅读并同意服务协议和隐私保护指引'],
-    ['toast', '登录成功'],
-    ['back'],
+    ['navigateTo', onboardingUrl],
   ]);
+  ok.calls[1][2].events.onboardingLoginSuccess({ _id: 'u_1' });
+  assert.deepEqual(received, [['success', 'u_1']]);
 
   const failed = loginPageFixture({
     returnPage,
@@ -101,6 +154,34 @@ test('登录页未勾选协议时拦截登录并抖动提示，勾选后登录�
   assert.equal(failed.page.data.error, '网络异常');
   assert.equal(failed.page.data.loading, false);
   assert.deepEqual(failed.calls, []);
+});
+
+test('新用户的引导跳转失败后可以使用本次临时会话重试', async () => {
+  let signsIn = 0;
+  const f = loginPageFixture({
+    failFirstRedirect: true,
+    loginImpl: async () => { signsIn++; return { _id: 'new-user' }; },
+  });
+  f.page.toggleAgreement();
+  await f.page.login();
+  assert.match(f.page.data.error, /新手引导打开失败/);
+  await f.page.login();
+  assert.equal(signsIn, 1);
+  assert.deepEqual(f.calls.map(call => call.slice(0, 2)), [['navigateTo', onboardingUrl], ['navigateTo', onboardingUrl]]);
+});
+
+test('已有账号微信登录后直接进首页，且无需等待引导分包', async () => {
+  const received = [];
+  const f = loginPageFixture({
+    existing: true,
+    returnPage: { onLoginPageSuccess: user => received.push(user._id) },
+    loadPackage: () => new Promise(() => {}),
+  });
+  f.page.toggleAgreement();
+  await f.page.login();
+  assert.deepEqual(f.calls, [['switchTab', '/pages/home/index']]);
+  assert.deepEqual(received, ['u_1']);
+  assert.equal(f.page.data.openingOnboarding, false);
 });
 
 test('登录页返回键通知取消并返回来源页；来自个人主页时直接回首页', () => {
@@ -131,10 +212,12 @@ test('登录页触发两步验证时跳转全屏验证页，核验通过后返�
   assert.equal(f.calls[0][0], 'navigateTo');
   assert.equal(f.calls[0][1], '/pages/account-security/verify?mode=login');
 
-  f.calls[0][2].events.securityLoginSuccess({ _id: 'u_verified' });
+  const verified = { _id: 'u_verified' };
+  f.completeVerification(verified);
+  f.calls[0][2].events.securityLoginSuccess(verified);
   f.page.onShow();
+  assert.deepEqual(f.calls[1], ['switchTab', '/pages/home/index']);
   assert.deepEqual(received, ['u_verified']);
-  assert.deepEqual(f.calls.slice(1), [['toast', '登录成功'], ['back']]);
 
   const verifyWxml = fs.readFileSync('miniprogram/pages/account-security/verify.wxml', 'utf8');
   assert.match(verifyWxml, /mode="loginTwoStep"/);
@@ -177,10 +260,12 @@ test('登录页邮箱登录按钮为深灰色、图标统一靠左、带「或�
   assert.equal(bound.calls[0][0], 'navigateTo');
   assert.equal(bound.calls[0][1], '/pages/account-security/verify?mode=emailLogin');
 
-  bound.calls[0][2].events.securityLoginSuccess({ _id: 'u_email_user' });
+  const verified = { _id: 'u_email_user' };
+  bound.completeVerification(verified);
+  bound.calls[0][2].events.securityLoginSuccess(verified);
   bound.page.onShow();
+  assert.deepEqual(bound.calls[1], ['switchTab', '/pages/home/index']);
   assert.deepEqual(received, ['u_email_user']);
-  assert.deepEqual(bound.calls.slice(1), [['toast', '登录成功'], ['back']]);
 });
 
 test('全局 loading-spinner 旋转图标注册完整，用户可见页面不再使用静态加载省略号', () => {

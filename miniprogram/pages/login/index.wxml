@@ -29,19 +29,19 @@
     <view class="login-error-slot">
       <text wx:if="{{error}}" class="login-error">{{error}}</text>
     </view>
-    <view class="login-action-wrap {{agreed && !loading ? 'is-ready' : ''}}">
+    <view class="login-action-wrap {{agreed && !loading && !openingOnboarding ? 'is-ready' : ''}}">
       <view class="login-action-glow" aria-hidden="true"></view>
       <button
         class="login-wechat-button"
         hover-class="is-pressed"
         hover-stay-time="100"
         bindtap="login"
-        disabled="{{loading}}"
+        disabled="{{loading || openingOnboarding}}"
         aria-label="微信登录"
       >
-        <image wx:if="{{!(loading && loadingMethod !== 'email')}}" class="login-wechat-icon" src="/images/login/wechat-icon.png" mode="aspectFit" aria-hidden="true" />
-        <loading-spinner wx:if="{{loading && loadingMethod !== 'email'}}" tone="dark" size="{{32}}" />
-        <text class="login-wechat-label">{{loading && loadingMethod !== 'email' ? '正在登录' : '微信登录'}}</text>
+        <loading-spinner wx:if="{{openingOnboarding || (loading && loadingMethod !== 'email')}}" tone="dark" size="{{32}}" />
+        <image wx:else class="login-wechat-icon" src="/images/login/wechat-icon.png" mode="aspectFit" aria-hidden="true" />
+        <text class="login-wechat-label">{{openingOnboarding ? '正在准备引导' : loading && loadingMethod !== 'email' ? '正在登录' : '微信登录'}}</text>
       </button>
     </view>
     <view class="login-divider" aria-hidden="true">
@@ -55,7 +55,7 @@
         hover-class="is-pressed"
         hover-stay-time="100"
         bindtap="loginWithEmail"
-        disabled="{{loading}}"
+        disabled="{{loading || openingOnboarding}}"
         aria-label="邮箱登录"
       >
         <image wx:if="{{!(loading && loadingMethod === 'email')}}" class="login-email-icon" src="/images/login/qq-icon.png" mode="aspectFit" aria-hidden="true" />

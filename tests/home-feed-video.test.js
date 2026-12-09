@@ -262,14 +262,14 @@ test('旧视频首次解码同步真实比例，停止后的元数据不会再�
   const files = a.c.data.imageFiles, token = a.c.data.feedVideo.token;
   assert.equal(a.c.data.feedVideo.surfaceStyle, '');
   a.c.feedVideoMetadata(a.event({ width: 1920, height: 1080 }, token - 1));
-  assert.equal(a.c.data.galleryHeight, 451.5);
+  assert.equal(a.c.data.galleryHeight, 441);
   a.c.feedVideoMetadata(a.event({ width: 1920, height: 1080 }));
-  assert.equal(a.c.data.galleryHeight, 338.63);
+  assert.equal(a.c.data.galleryHeight, 330.75);
   assert.equal(a.c.data.feedVideo.surfaceStyle, 'width:100%;height:100%;');
   assert.equal(a.c.data.imageFiles, files);
   a.hide();
   a.c.feedVideoMetadata(a.event({ width: 1080, height: 1920 }, token));
-  assert.equal(a.c.data.galleryHeight, 338.63);
+  assert.equal(a.c.data.galleryHeight, 330.75);
   assert.equal(a.c.data.feedVideo, null);
 });
 

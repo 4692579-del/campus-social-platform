@@ -13,7 +13,8 @@
         value="{{value}}"
         placeholder="{{placeholder}}"
         placeholder-class="bgs-placeholder"
-        maxlength="40"
+        maxlength="{{maxlength}}"
+        disabled="{{disabled}}"
         confirm-type="search"
         adjust-position="{{false}}"
         bindinput="onInput"
@@ -23,7 +24,7 @@
         bindkeyboardheightchange="onKeyboardHeightChange"
       />
       <view
-        wx:if="{{value}}"
+        wx:if="{{value && !disabled}}"
         class="bgs-clear"
         catchtap="onClear"
         hover-class="bgs-clear-pressed"

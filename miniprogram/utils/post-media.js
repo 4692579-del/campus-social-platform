@@ -15,7 +15,7 @@ function postMedia(post) {
   if (!post) return [];
   if (Array.isArray(post.media) && post.media.length) {
     return post.media.map(item => {
-      if (item.type === 'video') rememberSize(item.fileID, item.width, item.height);
+      if (item.width > 0 && item.height > 0) rememberSize(item.fileID, item.width, item.height);
       return { fileID: item.fileID, type: item.type, poster: item.poster || '' };
     });
   }

@@ -37,6 +37,10 @@ require('../../shell/panel')(3, {
   onPostPopoverDismiss: postActions.onPostPopoverDismiss,
   onPostPopoverSelect: postActions.onPostPopoverSelect,
   swallowPostPopover: postActions.swallowPostPopover,
+  requestUnfollowConfirmation: postActions.requestUnfollowConfirmation,
+  closeUnfollowPrompt: postActions.closeUnfollowPrompt,
+  cancelUnfollowPrompt: postActions.cancelUnfollowPrompt,
+  confirmUnfollowPrompt: postActions.confirmUnfollowPrompt,
   data: { ...base.data, ...searchRefresh.data,
     user:null, avatarSource:DEFAULT_AVATAR, avatarReady:true, loading:false, accountError:'', accountHint:'未登录',
     menuOpen:false, menuInstant:false, authChecking:false, loginSheetOpen:false, membershipOpen:false,
@@ -52,7 +56,8 @@ require('../../shell/panel')(3, {
     cuiHotRows:[], cuiHotHasMore:false, cuiHotLoading:false, cuiHotError:'', cuiHotWarning:'', cuiHotRevealFrom:-1,
     boardMinHeight:300, boardsMounted:false,
     cuiPromoSrc:'', cuiPromoError:false, cuiPromoLoading:false, cuiPromoMuted:true, cuiPromoMounted:false, cuiPromoReady:false,
-    recommendations:[],
+    recommendations:[], recommendationMotion:{},
+    unfollowTarget:null, unfollowClosing:false, unfollowBusy:false,
     boardIndex:0, boardTabs:['Cui热榜','校园热榜','探索'], hotBoardIndex:HOT_BOARD_INDEX, postPopover:null, chromeCompact:false, searchActive:false,
     ...labelIndicator({}, 0, 0, 3, 109, 0, BOARD_TAB_ICON_SPACE),
   },
@@ -74,9 +79,7 @@ require('../../shell/panel')(3, {
     patchState(this, { ...(menuOpen ? {} : { chromeCompact:false }), menuOpen, menuInstant:true, searchActive:true });
     base.onShow.call(this);
     this._stopRecommendationFollows?.();
-    this._stopRecommendationFollows = square.subscribeFollow?.(({ accountId }) => {
-      if (RECOMMENDED_ACCOUNTS.includes(accountId) && this.data.searchActive && this.data.boardIndex === 0) this.syncRecommendations();
-    });
+    this._stopRecommendationFollows = square.subscribeFollow?.(event => this.paintFollowPresentation(event.accountId, event));
     this._hotView = (this._hotView || 0) + 1; this._hotRequest = null;
     // 已有的会话榜单可同步显示，联网刷新和视频初始化留到页面显示后。
     if (!firstShow && this.data.boardIndex === 0) {
@@ -146,6 +149,8 @@ require('../../shell/panel')(3, {
     const session = users.searchSessionKey();
     if (this._recommendationSession !== session || changed) {
       this.cancelPlatformMenu();
+      this.closeUnfollowPrompt(true);
+      if (Object.keys(this.data.recommendationMotion).length) this.setData({ recommendationMotion:{} });
       this.syncRecommendations();
       if (!this._searchContentPending && this.data.searchActive && this.data.boardIndex === 0) this.loadRecommendations();
     }
@@ -170,7 +175,7 @@ require('../../shell/panel')(3, {
     if (event.currentTarget.dataset.source === this.data.avatarSource && this.data.avatarSource !== DEFAULT_AVATAR)
       patchState(this, { avatarSource:DEFAULT_AVATAR, avatarReady:true });
   },
-  interactionBlocked() { return this.data.authChecking || this.data.loginSheetOpen || this.data.membershipOpen === true; },
+  interactionBlocked() { return this.data.authChecking || this.data.loginSheetOpen || this.data.membershipOpen === true || Boolean(this.data.unfollowTarget); },
   stopMenuEvent() {},
   openMenu() {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.interactionBlocked() || this._openingSearchEntry || this._openingResults || this._openingCuiPromoPost) return;
@@ -374,7 +379,7 @@ require('../../shell/panel')(3, {
         verified: Boolean(profile.isVerified), officialVerified: Boolean(profile.officialVerified),
         following: Boolean(square.cachedFollowState?.(accountId)?.following) }];
     });
-    if (JSON.stringify(recommendations) !== JSON.stringify(this.data.recommendations)) this.setData({ recommendations });
+    patchDisplay(this, { recommendations });
     return ids;
   },
   loadRecommendations() {
@@ -397,6 +402,8 @@ require('../../shell/panel')(3, {
     this._recommendationsRequest = null;
     this._stopRecommendationFollows?.();
     this._stopRecommendationFollows = null;
+    this.closeUnfollowPrompt(true);
+    if (Object.keys(this.data.recommendationMotion).length) this.setData({ recommendationMotion:{} });
   },
   canUseRecommendations() {
     const viewer = users.getCachedUser();
@@ -415,11 +422,39 @@ require('../../shell/panel')(3, {
   followRecommendation(event) {
     if (!this.canUseRecommendations()) return;
     const accountId = event.currentTarget.dataset.accountId;
-    if (!this.data.recommendations.some(row => row.accountId === accountId && !row.following) || square.cachedFollowState(accountId)?.following) return;
-    return postActions.persistFollowIntent.call(this, accountId, true);
+    const author = this.data.recommendations.find(row => row.accountId === accountId);
+    if (!author) return;
+    const state = square.cachedFollowState(accountId);
+    if (state?.following ?? author.following) {
+      this.stopSearchRefresh();
+      return this.requestUnfollowConfirmation(author);
+    }
+    return this.persistFollowIntent(accountId, true);
   },
-  paintFollowPresentation(accountId) {
-    if (RECOMMENDED_ACCOUNTS.includes(accountId) && this._visible !== false && this.data.searchActive && this.data.boardIndex === 0) this.syncRecommendations();
+  persistFollowIntent(accountId, following) {
+    this._recommendationFollowIntent = { accountId, following };
+    try { return postActions.persistFollowIntent.call(this, accountId, following); }
+    finally { this._recommendationFollowIntent = null; }
+  },
+  paintFollowPresentation(accountId, event) {
+    if (this._unloaded || this._visible === false || !this.data.searchActive || this.data.boardIndex !== 0 ||
+        this._recommendationSession !== users.searchSessionKey()) return;
+    const index = this.data.recommendations.findIndex(row => row.accountId === accountId);
+    if (index < 0) return;
+    if (square.isBlocked?.(accountId)) {
+      if (this.data.unfollowTarget?.accountId === accountId) this.closeUnfollowPrompt(true);
+      this.syncRecommendations();
+      return;
+    }
+    const following = Boolean(square.cachedFollowState(accountId)?.following);
+    if (this.data.recommendations[index].following === following) return;
+    const patch = { [`recommendations[${index}].following`]: following };
+    const intent = this._recommendationFollowIntent;
+    if (event?.pending && intent?.accountId === accountId && intent.following === following) {
+      const sequence = Math.abs(this.data.recommendationMotion[accountId] || 0) + 1;
+      patch[`recommendationMotion.${accountId}`] = following ? sequence : -sequence;
+    }
+    this.setData(patch);
   },
   showCuiHotboard(board, revealMore = false) {
     const count = this._cuiHotVisible || DEFAULT_HOT_VISIBLE;

@@ -30,7 +30,6 @@ page {
 }
 
 .login-photo-angle {
-  /* 以亮部居中覆盖，逐渐淡出照片墙两侧以衔接黑色底层。 */
   --login-photo-width: calc(96vw + 26vh + 16rpx);
   --login-photo-origin: calc(27vh + 22vw + 8rpx);
   position: absolute;
@@ -45,7 +44,6 @@ page {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1;
   background: linear-gradient(to right, #000, transparent 4%, transparent 96%, #000);
 }
 
@@ -56,10 +54,16 @@ page {
 .login-photo-wall {
   display: block;
   width: 100%;
-  height: calc(var(--login-photo-width) * 235 / 128); /* 保持 1920 × 3525 的照片墙比例 */
+  height: calc(var(--login-photo-width) * 235 / 128);
+}
+
+@keyframes login-photo-scroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -50%, 0); }
 }
 
 .login-backdrop-shade {
+  z-index: 1;
   background: linear-gradient(
     to bottom,
     rgba(0, 0, 0, .45) 0%,
@@ -68,12 +72,6 @@ page {
     rgba(0, 0, 0, .92) 63%,
     #000 75%
   );
-}
-
-@keyframes login-photo-scroll {
-  /* 移动一整张照片墙，第二张与循环首帧重合。 */
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(0, -50%, 0); }
 }
 
 .login-header {

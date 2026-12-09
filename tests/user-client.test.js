@@ -104,6 +104,76 @@ function clientFixture(callFunction, options = {}) {
   return { service: context.module.exports, storage, app, requests };
 }
 
+test('微信直登和邮箱验证的临时会话不会被恢复，只有完成引导才写入登录状态', async () => {
+  const user = { _id: 'alice', nickname: '同学' };
+  const proof = { token: 'test-proof', expiresAt: Date.now() + 60000 };
+  for (const email of [false, true]) {
+    const challenge = { token: 'test-challenge' };
+    let supportsOnboarding = false;
+    const f = clientFixture(async ({ data }) => {
+      if (data.action === 'login' && data.method === 'email') return { result: { success: true, challenge } };
+      if (data.action === 'revokeSecuritySession') return { result: { success: true, security: {} } };
+      if (data.action === 'completeOnboardingLogin') return { result: supportsOnboarding
+        ? { success: true, security: { session: proof } }
+        : { success: false, code: 'INVALID_ACTION', message: '不支持此操作' } };
+      if (data.action === 'confirmOnboardingLogin') return { result: { success: true, security: { confirmed: true } } };
+      return { result: { success: true, user, session: proof, onboardingRequired: true } };
+    });
+    const stage = async () => {
+      if (email) {
+        const challenge = await f.service.loginWithEmail({ deferSession: true });
+        await f.service.completeSecurityLogin(challenge, {});
+      } else await f.service.login({ deferSession: true });
+      return f.service.getOnboardingLogin();
+    };
+    const first = await stage();
+    assert.equal(f.service.getCachedUser(), null);
+    assert.equal(await f.service.restore(), null);
+    assert.equal(f.storage.has('campus.session.v1'), false);
+    assert.equal(f.storage.has('cui.security.session.v1'), false);
+    await assert.rejects(f.service.prepareOnboardingSession(first), /登录服务版本不匹配/);
+    assert.equal(f.service.getCachedUser(), null);
+    await f.service.requestOnboarding(first, 'getProfile', {}, 'user');
+    assert.equal(f.requests.at(-1).data.sessionToken, proof.token);
+    f.service.cancelOnboardingLogin(first);
+    assert.equal(f.requests.at(-1).data.action, 'revokeSecuritySession');
+    assert.throws(() => f.service.commitOnboardingLogin(first, user), /重新登录/);
+
+    const second = await stage();
+    supportsOnboarding = true;
+    const activated = await f.service.prepareOnboardingSession(second);
+    assert.equal(f.service.getCachedUser(), null);
+    await f.service.confirmOnboardingSession(second, activated);
+    assert.equal(f.requests.at(-1).data.sessionToken, activated.token);
+    assert.equal(f.service.getCachedUser(), null);
+    f.service.commitOnboardingLogin(second, user, activated);
+    assert.equal(f.service.getCachedUser()._id, 'alice');
+    assert.equal(f.storage.get('campus.session.v1'), 'alice');
+    assert.equal(f.service.cloudSession().sessionToken, proof.token);
+  }
+});
+
+test('首次引导判定由云端返回，已有账号沿用正式会话', async () => {
+  const user = { _id: 'alice', nickname: '同学' };
+  const session = { token: 'full-session', expiresAt: Date.now() + 60000 };
+  const f = clientFixture(async ({ data }) => {
+    if (data.method === 'email') return { result: { success: true, challenge: { token: 'email-challenge' } } };
+    assert.equal(data.onboarding, 'first-login');
+    return { result: { success: true, user, session, onboardingRequired: false } };
+  });
+  await f.service.login({ deferSession: true });
+  assert.equal(f.service.getCachedUser()._id, 'alice');
+  assert.equal(f.service.getOnboardingLogin(), null);
+  assert.equal(f.service.cloudSession().sessionToken, session.token);
+
+  f.service.logout();
+  const challenge = await f.service.loginWithEmail({ deferSession: true });
+  await f.service.completeSecurityLogin(challenge, {});
+  assert.equal(f.service.getCachedUser()._id, 'alice');
+  assert.equal(f.service.getOnboardingLogin(), null);
+  assert.equal(f.service.cloudSession().sessionToken, session.token);
+});
+
 test('合并时刻可见时长读取，迟到查询不会覆盖已确认的设置或退出状态', async () => {
   const pending = new Map();
   let now = Date.now();

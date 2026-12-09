@@ -14,7 +14,7 @@ const { declarations, declarationKey } = require('../../utils/content-declaratio
 const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_MEDIA_LIMIT_MESSAGE } = require('../../utils/post-media');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
-const { layoutFromSizes, cachedSize } = require('../../utils/post-image-layout');
+const { layoutFromSizes, cachedSize, postContentWidth } = require('../../utils/post-image-layout');
 const publishQueue = require('../../services/publish-queue');
 const SETTINGS_MENU_CLOSE_MS = 200;
 const SETTINGS_SHEET_CLOSE_MS = 260;
@@ -27,7 +27,7 @@ const MEDIA_LEAVE_MS = 240;
 
 Component({
   properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
-  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 451.5, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
+  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 441, mediaOverflows: false, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
     viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 89, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
     panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
@@ -234,7 +234,7 @@ Component({
         if (current()) {
           const gone = ['POST_NOT_FOUND', 'QUOTE_UNAVAILABLE'].includes(error.code);
           this.setData({ ...(!gone && cached && !cached.unavailable ? {} : { quote: { _id: id, unavailable: gone, failed: !gone }, quoteReady: false }),
-            quoteError: error.message || '原动态读取失败，请重试或移除引用' });
+            quoteError: error.message || '原动态读取失败，请重试' });
         }
       } finally { if (current()) { this.setData({ quoteLoading: false }); this.refreshQuotePublish(); } }
     },
@@ -485,6 +485,7 @@ Component({
         images,
         mediaGalleryWidth: nextLayout.mediaGalleryWidth,
         mediaGalleryHeight: collapsingStrip ? this.data.mediaGalleryHeight : nextLayout.mediaGalleryHeight,
+        mediaOverflows: nextLayout.mediaOverflows,
         mediaFrames: nextLayout.mediaFrames,
         mediaViewItems,
         mediaStripLeaving: collapsingStrip,
@@ -527,7 +528,7 @@ Component({
         if (this.data.images.some(item => item.key === removedKey)) return;
         const remaining = this.data.mediaViewItems.filter(item => item.key !== removedKey);
         if (!this.data.images.length && !remaining.some(item => item.leaving)) {
-          const patch = { mediaViewItems: [], mediaStripLeaving: false, mediaGalleryHeight: 451.5 };
+          const patch = { mediaViewItems: [], mediaStripLeaving: false, mediaGalleryHeight: 441, mediaOverflows: false };
           if (!this.data.quotePostId) {
             if (this.data.editorFocused) patch.editorFocusRequested = true;
             else if (this.data.keyboardHeight) {
@@ -545,7 +546,7 @@ Component({
     },
     mediaLayoutState(images = this.data.images, { addedKeys = null } = {}) {
       if (!images.length) {
-        return { mediaGalleryWidth: 100, mediaGalleryHeight: 451.5, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false };
+        return { mediaGalleryWidth: 100, mediaGalleryHeight: 441, mediaOverflows: false, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false };
       }
       const sizes = this._mediaSizes || (this._mediaSizes = new Map());
       const dimensions = images.map(item => {
@@ -554,23 +555,24 @@ Component({
         if (item.width > 0 && item.height > 0) return { width: item.width, height: item.height };
         return cachedSize(item.sourceFileID || item.fileID || item.poster?.sourceFileID || item.poster?.fileID) || null;
       });
-      const alignMediaHeight = images.some(item => item.type === 'mp4');
-      const layout = layoutFromSizes(dimensions, false, 602, { alignMediaHeight });
+      const contentWidth = postContentWidth(false);
+      const layout = layoutFromSizes(dimensions, false, contentWidth);
       const frames = layout.photoFrames || [];
-      const singleWidthRpx = Math.max(1, Math.round(602 * layout.galleryWidth) / 100);
+      const singleWidthRpx = Math.max(1, Math.round(contentWidth * layout.galleryWidth) / 100);
       let newCount = 0;
       const mediaViewItems = images.map((item, index) => {
         const frame = frames[index];
         const widthRpx = frame ? frame.widthRpx : singleWidthRpx;
-        const heightRpx = frame ? ((item.type !== 'mp4' && frame.imageHeight) || frame.height) : layout.galleryHeight;
-        const centered = Boolean(frame && item.type !== 'mp4' && frame.imageHeight);
+        const heightRpx = frame ? frame.height : layout.galleryHeight;
+        const badge = item.type === 'mp4' ? '' : (frame ? frame.badge || '' : layout.singleBadge || '');
         const entering = Boolean(addedKeys && addedKeys.has(item.key));
         const enterDelayMs = entering ? MEDIA_ENTER_DELAY_MS + Math.min(newCount++ * MEDIA_ENTER_STAGGER_MS, 180) : 0;
-        return { ...item, widthRpx, heightRpx, centered, hasGap: index > 0, entering, enterDelayMs, leaving: false };
+        return { ...item, widthRpx, heightRpx, centered: false, badge, hasGap: index > 0, entering, enterDelayMs, leaving: false };
       });
       return {
         mediaGalleryWidth: layout.galleryWidth,
         mediaGalleryHeight: layout.galleryHeight,
+        mediaOverflows: Boolean(layout.mediaOverflows),
         mediaFrames: frames,
         mediaViewItems,
         mediaStripLeaving: false,
@@ -602,11 +604,13 @@ Component({
       const patch = {
         mediaGalleryWidth: next.mediaGalleryWidth,
         mediaGalleryHeight: next.mediaGalleryHeight,
+        mediaOverflows: next.mediaOverflows,
         mediaFrames: next.mediaFrames,
         mediaViewItems: mergedView,
       };
       if (patch.mediaGalleryWidth !== this.data.mediaGalleryWidth ||
           patch.mediaGalleryHeight !== this.data.mediaGalleryHeight ||
+          patch.mediaOverflows !== this.data.mediaOverflows ||
           JSON.stringify(patch.mediaFrames) !== JSON.stringify(this.data.mediaFrames) ||
           JSON.stringify(patch.mediaViewItems) !== JSON.stringify(this.data.mediaViewItems)) {
         this.setData(patch);

@@ -8,11 +8,11 @@ const clock = () => typeof performance === 'object' ? performance.now() : Date.n
 Component({
   properties: {
     active: Boolean,
+    leaving: Boolean,
     enterReady: Boolean,
     enterPhase: { type: String, value: 'a' },
     groups: Array,
     selected: Object,
-    bouncing: String,
   },
 
   data: {
@@ -34,9 +34,10 @@ Component({
         this.setData({ groupHasSelection });
       }
     },
-    active(active) {
+    'active, leaving'(active, leaving) {
       if (!this._visible) return;
       if (active) this.prepare();
+      else if (leaving) this.stop();
       else this.reset();
     },
   },

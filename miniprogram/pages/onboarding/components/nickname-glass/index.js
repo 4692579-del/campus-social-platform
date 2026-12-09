@@ -11,6 +11,7 @@ const PAD = 38;
 Component({
   properties: {
     active: Boolean,
+    leaving: Boolean,
     hasText: Boolean,
   },
 
@@ -27,14 +28,19 @@ Component({
   },
 
   observers: {
-    'active, hasText'(active, hasText) {
+    'active, leaving, hasText'(active, leaving, hasText) {
       if (!this._visible) return;
       if (!active) {
-        this.suspend();
+        if (leaving) this.freeze();
+        else this.suspend();
         return;
       }
       if (!this._motion) {
         this.open();
+        return;
+      }
+      if (!this._layout) {
+        this.prepare(this.data.mode);
         return;
       }
       if (this._motion.apart !== hasText) {
@@ -222,6 +228,13 @@ Component({
     dispose() {
       this.releaseCanvas();
       this._request = this._motion = this._layout = this._last = null;
+    },
+
+    freeze() {
+      this._request = null;
+      this._cancelFrame?.();
+      this._cancelFrame = null;
+      this._last = null;
     },
 
     suspend() {

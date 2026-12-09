@@ -7,6 +7,9 @@ const AUTH_ERRORS = ['ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'I
 let sessionChecked = true;
 let managedSession = false;
 let loginChallenge = null;
+// 引导期间只在内存保留临时凭证，普通页面和自动会话恢复都不可见。
+let onboardingLogin = null;
+let deferChallengeSession = false;
 let securityCache = null;
 let securityRead = null;
 let pendingLogin = null;
@@ -182,9 +185,9 @@ function rejectSession(code) {
   if (AUTH_ERRORS.includes(code)) logout();
 }
 
-async function request(action, extra, resultKey = 'user') {
+async function request(action, extra, resultKey = 'user', provisionalAuth) {
   const version = sessionVersion;
-  const auth = action === 'login' || action === 'completeSecurityLogin' ? {} : cloudSession();
+  const auth = provisionalAuth || (action === 'login' || action === 'completeSecurityLogin' ? {} : cloudSession());
   let response;
   try {
     response = await wx.cloud.callFunction({ name: USER_SERVICE_FUNCTION, data: { action, ...extra, ...auth } });
@@ -194,7 +197,7 @@ async function request(action, extra, resultKey = 'user') {
   }
   const result = response.result;
   if (!result || !result.success) {
-    if (version === sessionVersion && result && !extra?.loginTicket &&
+    if (!provisionalAuth && version === sessionVersion && result && !extra?.loginTicket &&
         (!auth.sessionToken || auth.sessionToken === cloudSession().sessionToken)) rejectSession(result.code);
     const error = new Error((result && result.message) || '服务暂时不可用，请稍后重试');
     error.code = (result && result.code) || 'SERVICE_ERROR';
@@ -232,20 +235,99 @@ function remember(user) {
   return user;
 }
 
-function login() {
+function isOnboardingLogin(attempt) {
+  return Boolean(attempt && onboardingLogin === attempt && attempt.version === sessionVersion &&
+    (!attempt.proof || attempt.proof.expiresAt > Date.now()));
+}
+
+function cancelOnboardingLogin(attempt) {
+  if (!attempt || onboardingLogin !== attempt) return;
+  onboardingLogin = null;
+  if (attempt.proof?.token) request('revokeSecuritySession', {}, 'security', { sessionToken: attempt.proof.token }).catch(() => {});
+}
+
+function stageOnboardingLogin(user, proof) {
+  if (wx.getStorageSync(SESSION_KEY)) logout();
+  else cancelOnboardingLogin(onboardingLogin);
+  onboardingLogin = { user, proof, version: sessionVersion };
+  return user;
+}
+
+function getOnboardingLogin() {
+  return isOnboardingLogin(onboardingLogin) ? onboardingLogin : null;
+}
+
+async function requestOnboarding(attempt, action, data, resultKey) {
+  const requireCurrent = () => {
+    if (!isOnboardingLogin(attempt)) throw Object.assign(new Error('请重新登录'), { code: 'SESSION_CHANGED' });
+  };
+  requireCurrent();
+  const auth = attempt.proof ? { sessionToken: attempt.proof.token } : {};
+  let value;
+  try {
+    value = await request(action, data, resultKey, auth);
+  } catch (error) {
+    if (AUTH_ERRORS.includes(error.code) && onboardingLogin === attempt) cancelOnboardingLogin(attempt);
+    throw error;
+  }
+  requireCurrent();
+  return value;
+}
+
+async function prepareOnboardingSession(attempt) {
+  if (!attempt?.proof) return null;
+  let session;
+  try {
+    ({ session } = await requestOnboarding(attempt, 'completeOnboardingLogin', {}, 'security'));
+  } catch (error) {
+    if (error.code === 'INVALID_ACTION') throw new Error('登录服务版本不匹配，请稍后重试');
+    throw error;
+  }
+  if (!session?.token || !(session.expiresAt > Date.now())) throw new Error('登录会话未能确认，请重试');
+  return session;
+}
+
+async function confirmOnboardingSession(attempt, session) {
+  if (!isOnboardingLogin(attempt)) throw new Error('请重新登录');
+  if (!attempt.proof) return;
+  if (!session?.token) throw new Error('请重新登录');
+  const result = await request('confirmOnboardingLogin', {}, 'security', { sessionToken: session.token });
+  if (!isOnboardingLogin(attempt)) throw new Error('请重新登录');
+  if (result?.confirmed !== true) throw new Error('登录会话未能确认，请重试');
+}
+
+function commitOnboardingLogin(attempt, user, session) {
+  if (!isOnboardingLogin(attempt) || user?._id !== attempt.user._id ||
+      (attempt.proof && (!session?.token || !(session.expiresAt > Date.now())))) throw new Error('请重新登录');
+  if (!session) wx.removeStorageSync(SESSION_PROOF_KEY);
+  const committed = rememberSession(user, session);
+  onboardingLogin = null;
+  dataVersion += 1;
+  return committed;
+}
+
+function login({ deferSession = false, isCurrent = () => true } = {}) {
   if (pendingLogin) return pendingLogin;
   const version = sessionVersion;
-  const promise = request('login', {}, null).then(result => {
-    if (version !== sessionVersion) throw new Error('登录已取消，请重试');
+  const promise = request('login', deferSession ? { deferSession, onboarding: 'first-login' } : {}, null).then(result => {
+    if (version !== sessionVersion || !isCurrent()) throw new Error('登录已取消，请重试');
     if (result.challenge) {
       logout();
       loginChallenge = result.challenge;
+      deferChallengeSession = deferSession;
       throw Object.assign(new Error('请完成邮箱两步验证'), { code: 'SECURITY_LOGIN_CHALLENGE' });
     }
     const user = result.user;
     if (!user?._id) return user;
+    if (result.onboardingRequired === true && !deferSession) {
+      throw Object.assign(new Error('请在登录页面完成新手引导'), { code: 'ONBOARDING_REQUIRED' });
+    }
     dataVersion += 1;
     loginChallenge = null;
+    if (deferSession && result.onboardingRequired !== false) {
+      return stageOnboardingLogin(user, result.session);
+    }
+    cancelOnboardingLogin(onboardingLogin);
     if (!result.session) wx.removeStorageSync(SESSION_PROOF_KEY);
     return rememberSession(user, result.session);
   }).finally(() => { if (pendingLogin === promise) pendingLogin = null; });
@@ -253,14 +335,15 @@ function login() {
   return pendingLogin;
 }
 
-function loginWithEmail() {
+function loginWithEmail({ deferSession = false, isCurrent = () => true } = {}) {
   if (pendingLogin) return pendingLogin;
   const version = sessionVersion;
   const promise = request('login', { method: 'email' }, null).then(result => {
-    if (version !== sessionVersion) throw new Error('登录已取消，请重试');
+    if (version !== sessionVersion || !isCurrent()) throw new Error('登录已取消，请重试');
     if (!result.challenge) throw new Error('无法发起邮箱登录，请重试');
     logout();
     loginChallenge = result.challenge;
+    deferChallengeSession = deferSession;
     return result.challenge;
   }).finally(() => { if (pendingLogin === promise) pendingLogin = null; });
   pendingLogin = promise;
@@ -298,10 +381,20 @@ function startSessionValidation() {
 async function completeSecurityLogin(challenge, verification, isCurrent = () => true) {
   if (challenge !== loginChallenge) throw new Error('登录请求已失效，请重新登录');
   const version = sessionVersion;
-  const result = await request('completeSecurityLogin', { loginTicket: challenge.token, verification }, null);
+  const result = await request('completeSecurityLogin', {
+    loginTicket: challenge.token, verification, ...(deferChallengeSession ? { deferSession: true, onboarding: 'first-login' } : {}),
+  }, null);
   if (version !== sessionVersion || challenge !== loginChallenge || !isCurrent()) throw new Error('登录已取消，请重试');
   if (!result.user?._id || !result.session?.token) throw new Error('登录信息读取失败，请重试');
   loginChallenge = null;
+  const deferred = deferChallengeSession;
+  deferChallengeSession = false;
+  if (result.onboardingRequired === true && !deferred) {
+    throw Object.assign(new Error('请在登录页面完成新手引导'), { code: 'ONBOARDING_REQUIRED' });
+  }
+  if (deferred && result.onboardingRequired !== false) {
+    return stageOnboardingLogin(result.user, result.session);
+  }
   dataVersion++;
   return rememberSession(result.user, result.session);
 }
@@ -418,7 +511,9 @@ async function setStoryVisibility(hours) {
 }
 
 function logout() {
+  cancelOnboardingLogin(onboardingLogin);
   loginChallenge = null;
+  deferChallengeSession = false;
   sessionChecked = true;
   securityRead = null;
   securityCache = null;
@@ -605,4 +700,6 @@ module.exports = { stageProfileSearch, cancelSearchEntry, consumeSearchEntry, se
   listCertifications, getCertificationDetail, getCertificationProof, reviewCertification,
   getCachedStoryVisibility, getStoryVisibility, setStoryVisibility, USER_SERVICE_FUNCTION, cloudSession, rejectSession,
   startSessionValidation, signOut, securityRequest, completeSecurityLogin, getPrivateMediaUrls, getCachedAccountSecurity, getAccountSecurity,
+  getOnboardingLogin, isOnboardingLogin, requestOnboarding, prepareOnboardingSession, confirmOnboardingSession,
+  commitOnboardingLogin, cancelOnboardingLogin,
   getLoginChallenge: () => loginChallenge, cancelLoginChallenge: challenge => { if (loginChallenge === challenge) loginChallenge = null; } };

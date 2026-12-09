@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/utils/interests');
 const { validateNickname, normalizeGender, isDeveloperToolsEnabled } = require('../miniprogram/utils/onboarding-profile');
 
-function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit = {} } = {}) {
+function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit = {}, previousPage } = {}) {
   const storage = new Map(Object.entries(storageInit));
   const calls = [];
   const timers = [];
@@ -29,10 +29,25 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
   };
 
   const realUserRef = cachedUser ? structuredClone(cachedUser) : null;
+  let provisional, signedInUser;
   const userServiceMock = {
-    getCachedUser: () => (realUserRef ? structuredClone(realUserRef) : null),
+    getSessionVersion: () => 1,
+    getCachedUser: () => signedInUser || (realUserRef ? structuredClone(realUserRef) : null),
+    cloudSession: () => ({}),
     restore: async () => (realUserRef ? structuredClone(realUserRef) : null),
     updateProfile() { throw new Error('测试模式禁止修改真实用户资料'); },
+    stageLogin: user => (provisional = { user, version: userServiceMock.getSessionVersion() }),
+    getOnboardingLogin: () => provisional,
+    isOnboardingLogin: attempt => Boolean(attempt && attempt === provisional && attempt.version === userServiceMock.getSessionVersion()),
+    cancelOnboardingLogin: attempt => { if (attempt === provisional) provisional = null; },
+    prepareOnboardingSession: async () => null,
+    confirmOnboardingSession: async () => {},
+    commitOnboardingLogin: (attempt, user) => {
+      assert.equal(userServiceMock.isOnboardingLogin(attempt), true);
+      provisional = null;
+      signedInUser = user;
+      return user;
+    },
   };
 
   const moduleCache = new Map();
@@ -76,7 +91,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
       wx: wxMock,
       console,
       getApp: () => ({ showGlassToast: opts => calls.push(['toast', opts.title]) }),
-      getCurrentPages: () => [{}],
+      getCurrentPages: () => previousPage ? [previousPage, {}] : [{}],
       setTimeout: (fn, ms) => {
         const entry = { fn, ms, cleared: false };
         timers.push(entry);
@@ -120,7 +135,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
     }
   }
 
-  return { wxMock, storage, calls, loadModule, loadPage, flushTimers, realUserRef };
+  return { wxMock, storage, calls, loadModule, loadPage, flushTimers, realUserRef, userServiceMock };
 }
 
 test('兴趣标签体系覆盖五个分类 42 项，昵称校验复用服务端 1-20 码点规则', () => {
@@ -142,7 +157,7 @@ test('兴趣标签体系覆盖五个分类 42 项，昵称校验复用服务端 
   assert.equal(normalizeGender('unknown'), '');
 });
 
-test('设置页底部提供开发者工具入口且在 release 环境自动关闭，不接管正式登录页', () => {
+test('设置页底部提供开发者工具入口且在 release 环境自动关闭', () => {
   const appConfig = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'));
   assert.ok(appConfig.pages.includes('pages/developer-tools/index'));
   assert.ok(appConfig.subpackages.some(pkg => pkg.root === 'pages/onboarding' && pkg.pages.includes('index')));
@@ -151,9 +166,6 @@ test('设置页底部提供开发者工具入口且在 release 环境自动关�
   assert.match(settingsWxml, /wx:if="\{\{showDeveloperTools\}\}"/);
   assert.match(settingsWxml, /url="\/pages\/developer-tools\/index"/);
   assert.match(settingsWxml, />开发者工具</);
-
-  const loginJs = fs.readFileSync('miniprogram/pages/login/index.js', 'utf8');
-  assert.doesNotMatch(loginJs, /pages\/onboarding/, '当前阶段不得接管正式登录流程');
 
   assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }) }), true);
   assert.equal(isDeveloperToolsEnabled({ getAccountInfoSync: () => ({ miniProgram: { envVersion: 'trial' } }) }), true);
@@ -246,12 +258,16 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   assert.equal(page.data.genderError, '');
 
   // 前进到第二步，并验证防连点保护与入场状态延迟触发
+  const profilePhase1 = page.data.profileRevealPhase;
   page.onPrimaryAction();
   assert.equal(page.data.step, 1);
+  assert.equal(page.data.profileRevealActive, true, '个人资料内容随旧面板柔和退场');
+  assert.equal(page.data.profileLeaving, true, '昵称液态玻璃在离场期间保持原样');
   assert.equal(page.data.interestRevealActive, false, '切到第二步首帧前不应立即闪现');
   page.onPrimaryAction(); // 过渡锁期内再次点击不应跳过第二步
   assert.equal(page.data.step, 1);
   env.flushTimers();
+  assert.equal(page.data.profileLeaving, false);
   assert.equal(page.data.interestRevealActive, true);
 
   // 少于 3 个兴趣时点击继续应在副标题旁显示红字提醒并阻止前进，选满 3 个自动消除提醒
@@ -289,8 +305,11 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   };
   await page.onPrimaryAction();
   assert.equal(page.data.step, 2);
+  assert.equal(page.data.interestRevealActive, true, '兴趣卡片随旧面板退场');
+  assert.equal(page.data.interestLeaving, true, '展开的兴趣卡片在滑出期间保持原样');
   assert.equal(page.data.followRevealActive, false, '切到第三步首帧前不应闪现卡片');
   env.flushTimers();
+  assert.equal(page.data.interestLeaving, false);
   assert.equal(page.data.followRevealActive, true);
   assert.equal(page.data.followTrackTravel, 507);
   assert.deepEqual(
@@ -328,7 +347,13 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   env.flushTimers();
   assert.equal(page.data.step, 1);
   await page.onBackTap();
+  assert.equal(page.data.step, 0);
+  assert.equal(page.data.interestLeaving, true, '返回个人资料时兴趣卡片同样在离场期间保持原样');
+  assert.equal(page.data.profileRevealActive, false, '返回个人资料首帧前不应立即闪现');
   env.flushTimers();
+  assert.equal(page.data.interestLeaving, false);
+  assert.equal(page.data.profileRevealActive, true);
+  assert.notEqual(page.data.profileRevealPhase, profilePhase1, '再次进入个人资料时切换相序重播柔滑入场');
   assert.equal(page.data.step, 0);
   assert.equal(page.data.nickname, '星河同学');
   assert.equal(page.data.gender, 'female');
@@ -360,8 +385,9 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
     };
   };
   await page.onPrimaryAction();
-  env.flushTimers();
   assert.equal(page.data.step, 3);
+  assert.equal(page.data.followRevealActive, true, '推荐关注卡片随旧面板退场');
+  env.flushTimers();
   assert.equal(page.data.celebrationActive, true);
   assert.equal(page.data.displayNickname, '星河同学');
   assert.equal(page.data.selectedInterestCount, 4);
@@ -372,6 +398,7 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   await page.onBackTap();
   assert.equal(page.data.step, 3, '完成页隐藏返回键后不得触发返回');
   await page.goToStep(2);
+  assert.equal(page.data.followRevealActive, false, '再次进入推荐关注时重播卡片入场');
   env.flushTimers();
   await page.onPrimaryAction();
   env.flushTimers();
@@ -408,6 +435,260 @@ test('完整入驻测试流程支持前进、返回保留数据、防连点、�
   assert.equal(env.storage.get('cui.onboarding.test.v1').completed, true);
   assert.ok(env.storage.get('cui.onboarding.test.v1').interests.includes('artificial_intelligence'));
   assert.deepEqual(env.storage.get('campus.session.v1'), { user: realUser }, '真实账号存储绝不能被测试流程修改');
+});
+
+test('首次登录引导读取真实推荐和已有关注，到达末页后确认登录', async () => {
+  const user = { _id: 'u_returning', accountId: '12345678', nickname: '老同学' };
+  const preferencesKey = 'cui.onboarding.preferences.v1.' + user._id;
+  const interests = ['gaming', 'photography', 'music'];
+  const following = new Set(['10000001']);
+  const profileRequests = [], profileWrites = [], followWrites = [], avatarUploads = [];
+  const env = createRuntime({ envVersion: 'release', storageInit: { [preferencesKey]: { gender: 'male', interests } } });
+  env.userServiceMock.stageLogin(user);
+  let confirmCalls = 0;
+  env.userServiceMock.confirmOnboardingSession = async () => {
+    if (++confirmCalls === 1) throw new Error('确认请求暂时失败');
+  };
+  let releaseRecommendations, releaseFollow;
+  const recommendationsReady = new Promise(resolve => { releaseRecommendations = resolve; });
+  env.userServiceMock.requestOnboarding = async (_, action, data) => {
+    if (action === 'getSquarePublicProfile') {
+      profileRequests.push(data.accountId);
+      await recommendationsReady;
+      return { profile: { accountId: data.accountId, nickname: '真实推荐 ' + data.accountId } };
+    }
+    if (action === 'getSquareFollowStates') return { items: data.accountIds.map(accountId => ({ accountId, following: following.has(accountId) })) };
+    if (action === 'setSquareFollow') {
+      followWrites.push([data.accountId, data.following]);
+      await new Promise(resolve => { releaseFollow = resolve; });
+      return { state: { ...data } };
+    }
+    if (action === 'getProfile') return user;
+    assert.equal(action, 'updateProfile');
+    profileWrites.push({ ...data.profile });
+    return { ...user, ...data.profile };
+  };
+
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  const avatarCanvas = {
+    createImage: () => ({ width: 1000, height: 800, set src(_) { this.onload(); } }),
+    getContext: () => ({ drawImage() {} }),
+  };
+  page.createSelectorQuery = () => {
+    const query = { select: () => query, fields: () => query, exec: done => done([{ node: avatarCanvas }]) };
+    return query;
+  };
+  env.wxMock.canvasToTempFilePath = options => {
+    assert.equal(options.fileType, 'png');
+    assert.equal(options.destWidth, 768);
+    options.success({ tempFilePath: '/tmp/exported-avatar.png' });
+  };
+  const avatarFileID = 'cloud://test.bucket/avatars/u_returning/ready.png';
+  env.wxMock.cloud = { uploadFile: async options => {
+    avatarUploads.push({ ...options });
+    return { fileID: avatarFileID };
+  } };
+  await page.onLoad({ mode: 'production', step: '3' });
+  page.onReady();
+  env.flushTimers();
+  assert.equal(page.data.step, -1);
+  assert.equal(page.data.nickname, '老同学');
+  assert.deepEqual([...page.data.selectedInterests], interests);
+  assert.equal(profileRequests.length, 4);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+  page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 0);
+  await page.chooseAvatar();
+  assert.equal(page.data.avatar, '/tmp/exported-avatar.png');
+  assert.equal(avatarUploads.length, 0);
+  delete page.createSelectorQuery;
+  page.onNicknameInput({ detail: { value: '新的昵称' } });
+  page.selectGender({ detail: { value: 'female' } });
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 1);
+  const advance = page.onPrimaryAction();
+  assert.equal(page.data.step, 1);
+  releaseRecommendations();
+  await advance;
+  env.flushTimers();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.recommendations[0].nickname, '真实推荐 10000001');
+  assert.deepEqual(Array.from(page.data.recommendations, item => item.matchTag), [
+    'Cui 官方账号', 'Cui 安全官方账号', 'Cui 社区官方管理员', '共同兴趣 · 摄影 · 音乐 · 游戏',
+  ]);
+  assert.equal(page.data.followedCount, 1);
+  page.onPrimaryAction();
+  assert.equal(page.data.followError, true);
+  const follow = page.toggleFollow({ currentTarget: { dataset: { id: '19090448' } } });
+  assert.deepEqual(followWrites, [['19090448', true]]);
+  assert.equal(page.data.followedCount, 2);
+  assert.equal(page.data.followError, false);
+
+  // 返回修改兴趣时，只重新计算标签，保留已经预取的资料和当前关注状态。
+  await page.onBackTap();
+  env.flushTimers();
+  page.toggleInterest({ detail: { id: 'music' } });
+  page.toggleInterest({ detail: { id: 'campus_news' } });
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 2);
+  assert.equal(page.data.recommendations[0].matchTag, '共同兴趣 · 校园资讯');
+  assert.equal(page.data.recommendations[3].matchTag, '共同兴趣 · 摄影 · 游戏');
+  assert.equal(page.data.followedCount, 2);
+  assert.equal(profileRequests.length, 4);
+
+  const complete = page.onPrimaryAction();
+  assert.equal(page.data.step, 2);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+  releaseFollow();
+  await follow;
+  await complete;
+  env.flushTimers();
+  assert.equal(page.data.step, 3);
+  assert.equal(await page.confirmCompletedLogin(), false);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+  page.setData({ completeSwipeReady: true });
+  await page.finishOnboarding();
+  env.flushTimers();
+  assert.equal(confirmCalls, 2);
+  assert.equal(env.userServiceMock.getCachedUser().nickname, '新的昵称');
+  assert.equal(avatarUploads[0].filePath, '/tmp/exported-avatar.png');
+  assert.match(avatarUploads[0].cloudPath, /^avatars\/u_returning\/.+\.png$/);
+  assert.deepEqual(profileWrites, [{ nickname: '新的昵称', avatarFileID }]);
+  assert.deepEqual(env.storage.get(preferencesKey), { gender: 'female', interests: ['gaming', 'photography', 'campus_news'] });
+  assert.equal(env.storage.has('cui.onboarding.test.v1'), false);
+  assert.deepEqual(env.calls.at(-1), ['openTab', '/pages/home/index']);
+
+});
+
+test('正式引导屏蔽会话变更后返回的推荐与头像上传结果', async () => {
+  const user = { _id: 'u_old', accountId: '12345678', nickname: '旧账号' };
+  const env = createRuntime();
+  env.userServiceMock.stageLogin(user);
+  const { createOnboardingAdapter } = env.loadModule(path.resolve('miniprogram/services/onboarding.js'));
+  const adapter = createOnboardingAdapter({ mode: 'production' });
+  let sessionVersion = 1;
+  env.userServiceMock.getSessionVersion = () => sessionVersion;
+  await adapter.loadInitialState();
+
+  let finishProfiles, finishUpload;
+  const profiles = new Promise(resolve => { finishProfiles = resolve; });
+  env.userServiceMock.requestOnboarding = async (attempt, action, data) => {
+    if (action === 'getProfile') return user;
+    await profiles;
+    if (!env.userServiceMock.isOnboardingLogin(attempt)) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
+    return { profile: { accountId: data.accountId } };
+  };
+  env.wxMock.cloud = { uploadFile: () => new Promise(resolve => { finishUpload = resolve; }) };
+  const recommendation = adapter.loadRecommendations([], []);
+  const completion = adapter.completeOnboarding({
+    profile: { nickname: user.nickname, gender: 'male', avatarPath: '/tmp/avatar.png' },
+    interests: ['gaming', 'photography', 'music'], followedIds: ['10000001', '19090448'],
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  sessionVersion += 1;
+  finishProfiles();
+  finishUpload({ fileID: 'cloud://old-session-avatar.png' });
+  await Promise.all([
+    assert.rejects(recommendation, { code: 'SESSION_CHANGED' }),
+    assert.rejects(completion, { code: 'SESSION_CHANGED' }),
+  ]);
+  assert.equal(env.storage.size, 0);
+});
+
+test('关注与取关立即更新，较早回包不会覆盖后一次点击，最终失败回到已确认状态', async () => {
+  const env = createRuntime();
+  env.userServiceMock.stageLogin({ _id: 'returning-user', accountId: '12345678' });
+  const writes = [];
+  env.userServiceMock.requestOnboarding = async (_, action, data) => {
+    if (action === 'getSquarePublicProfile') return { profile: { accountId: data.accountId } };
+    if (action === 'getSquareFollowStates') return { items: data.accountIds.map(accountId => ({ accountId, following: false })) };
+    return new Promise((resolve, reject) => writes.push({ data, resolve, reject }));
+  };
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'production' });
+  await page.prefetchRecommendations();
+  page.setData({ step: 2 });
+  const event = { currentTarget: { dataset: { id: '10000001' } } };
+  const follow = page.toggleFollow(event);
+  assert.equal(page.data.recommendations[0].followed, true);
+  assert.ok(page.data.followMotionTokens['10000001'] > 0);
+  const unfollow = page.toggleFollow(event);
+  assert.equal(page.data.recommendations[0].followed, false);
+  assert.ok(page.data.followMotionTokens['10000001'] < 0);
+  writes[0].resolve({ state: writes[0].data });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes[1].data.following, false);
+  assert.equal(page.data.recommendations[0].followed, false);
+  writes[1].reject(new Error('网络异常'));
+  await Promise.all([follow, unfollow]);
+  assert.equal(page.data.recommendations[0].followed, true);
+  assert.equal(page.data.followedCount, 1);
+  assert.equal(page.data.followMotionTokens['10000001'], 0);
+  assert.deepEqual(env.calls.at(-1), ['toast', '关注状态保存失败，请重试']);
+});
+
+test('正式引导逐页返回并保留选择，欢迎页返回才退出登录', async () => {
+  const env = createRuntime({ previousPage: { route: 'pages/login/index' } });
+  const pending = env.userServiceMock.stageLogin({ _id: 'returning-user', accountId: '12345678', nickname: '原昵称' });
+  env.userServiceMock.requestOnboarding = async () => new Promise(() => {});
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'production' });
+  const interests = ['gaming', 'photography', 'music'];
+  page.setData({ step: 2, nickname: '填写的昵称', gender: 'female', selectedInterests: interests });
+
+  for (const step of [1, 0, -1]) {
+    await page.onBackTap();
+    env.flushTimers();
+    assert.equal(page.data.step, step);
+    assert.equal(page.data.nickname, '填写的昵称');
+    assert.equal(page.data.gender, 'female');
+    assert.deepEqual([...page.data.selectedInterests], interests);
+    assert.equal(env.userServiceMock.getOnboardingLogin(), pending);
+    assert.equal(env.userServiceMock.getCachedUser(), null);
+    assert.deepEqual(env.calls, []);
+  }
+
+  page.onBackTap();
+  assert.equal(env.userServiceMock.getOnboardingLogin(), null);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+  assert.deepEqual(env.calls, [['navigateBack']]);
+});
+
+test('末页尚未显示，返回兴趣后忽略迟到的正式会话', async () => {
+  const env = createRuntime({ previousPage: { route: 'pages/login/index' } });
+  const user = { _id: 'returning-user', accountId: '12345678', nickname: '同学' };
+  const pending = env.userServiceMock.stageLogin(user);
+  let resolveSession;
+  env.userServiceMock.prepareOnboardingSession = () => new Promise(resolve => { resolveSession = resolve; });
+  env.userServiceMock.requestOnboarding = async (_, action, data) => {
+    if (action === 'getSquarePublicProfile') return { profile: { accountId: data.accountId } };
+    if (action === 'getSquareFollowStates') return { items: data.accountIds.map(accountId => ({ accountId, following: true })) };
+    assert.equal(action, 'getProfile');
+    return user;
+  };
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'production' });
+  await page.prefetchRecommendations();
+  page.setData({ step: 2, gender: 'male', selectedInterests: ['gaming', 'photography', 'music'], selectedInterestCount: 3 });
+  const complete = page.onPrimaryAction();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.data.step, 2);
+  await page.onBackTap();
+  env.flushTimers();
+  assert.equal(page.data.step, 1);
+  assert.equal(page.data.submitting, false);
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 2);
+  resolveSession({ token: 'late-session' });
+  await complete;
+  assert.equal(page.data.step, 2);
+  assert.equal(env.userServiceMock.getOnboardingLogin(), pending);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+  assert.deepEqual(env.calls, []);
 });
 
 test('单独预览任意步骤自动准备前置模拟数据，开发者工具支持重置与查看状态', async () => {
@@ -479,7 +760,7 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   });
   assert.match(wxml, /bindanimationend="onCompleteCopyAnimationEnd"/);
   for (const key of Object.keys(COPY)) assert.ok(wxml.includes(`{{completeCopy.${key}}}`));
-  assert.doesNotMatch(wxml, /跳过|ob-follow-status|ob-selection-status/);
+  assert.doesNotMatch(wxml, /跳过|ob-selection-status/);
   assert.match(wxml, /class="ob-field-error ob-subtitle-error[^"]*followError[^"]*"\s+aria-role="alert"[^>]*>\{\{followRequiredMessage\}\}/);
   assert.doesNotMatch(wxml, /为你精选/);
   assert.match(wxss, /\.ob-user-list\s*\{[^}]*visibility:\s*hidden;/);
@@ -497,7 +778,14 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   assert.match(wxss, /--ob-bg:\s*#f2f2f6;/);
   assert.match(wxss, /--ob-surface:\s*#ffffff;/);
   assert.match(wxss, /--ob-chip-bg:\s*#eceef1;/);
-  assert.match(wxml, /<nickname-glass\b[^>]*bind:clear="clearNickname">\s*<input\b/);
+  assert.match(wxss, /\.ob-page\.is-ready \.ob-panel\.is-active\s*\{[\s\S]*?opacity\s+\d+ms/);
+  assert.doesNotMatch(wxss, /\.ob-panel-follow\.is-active\s*\{[^}]*transition-property:\s*transform;/, '推荐关注页应与其他步骤共用统一的淡入与位移动效');
+  assert.doesNotMatch(wxss, /\.ob-panel:not\(\.is-active\)\s+\.ob-hero-head\s+\.ob-title[\s\S]*?visibility:\s*hidden;/, '退场标题应随面板柔和淡出，不得瞬时隐藏');
+  for (const phase of ['a', 'b']) {
+    const profileFloat = wxss.match(new RegExp(`@keyframes ob-profile-float-${phase}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] || '';
+    assert.match(profileFloat, /opacity:\s*0;\s*transform:\s*translate3d\(0,\s*\d+rpx,\s*0\);[\s\S]*opacity:\s*1;\s*transform:\s*none;/);
+  }
+  assert.match(wxml, /<nickname-glass\b[^>]*leaving="\{\{profileLeaving\}\}"[^>]*bind:clear="clearNickname">\s*<input\b/);
   assert.doesNotMatch(wxml, /is-dark|is-system-theme/);
   assert.doesNotMatch(wxss, /prefers-color-scheme|\.ob-page\.is-dark/);
   assert.match(wxml, /<interest-accordion\b[\s\S]*?bind:pick="toggleInterest"/);
@@ -545,7 +833,7 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   }
   const interestsJs = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.js', 'utf8');
   assert.match(interestsJs, /CAPSULE_ENTER_DELAYS\s*=\s*\[171,\s*343,\s*529,\s*729,\s*943\]/);
-  assert.match(interestsWxml, /<liquid-glass-field\b[^>]*active="\{\{active && !!livePills\[groupIndex\]\}\}"[^>]*frame-driven="\{\{true\}\}"/);
+  assert.match(interestsWxml, /<liquid-glass-field\b[^>]*active="\{\{\(active \|\| leaving\) && !!livePills\[groupIndex\]\}\}"[^>]*frame-driven="\{\{true\}\}"/);
   assert.match(interestsWxss, /\.ob-chip\s*\{[^}]*padding:\s*0 30rpx;/);
   assert.doesNotMatch(interestsWxss, /\.ob-chip\.is-selected\s*\{[^}]*padding:/);
   assert.match(interestsWxml, /class="ob-chip-prefix"[^>]*>#<\/text>/);

@@ -1,4 +1,4 @@
-<button class="compact-follow-button follow-button is-{{phase}} {{followed ? 'is-followed' : ''}}"
+<button class="compact-follow-button follow-button {{size === 'large' ? 'is-large' : ''}} is-{{phase}} {{followed ? 'is-followed' : ''}}"
   style="--follow-slide-duration:{{slideDuration}}ms;"
   catchtap="onTap" hover-class="is-pressed" hover-stay-time="70"
   aria-label="{{(followed ? '取消关注' : '关注') + nickname}}">

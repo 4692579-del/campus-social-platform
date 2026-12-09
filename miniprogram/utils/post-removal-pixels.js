@@ -149,8 +149,8 @@ function addPostLayers(layers, boxes, state, unit) {
 }
 
 function addQuoteLayers(layers, boxes, frames, unit) {
-  for (const box of boxes['.quote-border']) layers.border(box, 22 * unit, 2 * unit);
-  for (const box of boxes['.quote-entry.is-nested']) layers.border(box, 16 * unit, 2 * unit);
+  for (const box of boxes['.quote-border']) layers.border(box, 28 * unit, 1 * unit);
+  for (const box of boxes['.quote-entry.is-nested']) layers.border(box, 20 * unit, 1 * unit);
   const build = (selector, draw) => boxes[selector].forEach(box => draw(box, frames[box.dataset?.frame] || {}));
   build('.quote-avatar', (box, row) => layers.image(box, row.author?.avatarFileID || '/images/avatar.png',
     { mode: 'aspectFill', radius: box.width / 2, background: '#f0f2f4', omitIfMissing: true }));
@@ -274,9 +274,8 @@ async function cardPixels(card, rect, area, current) {
       draws.push(() => {
         ctx.save();
         roundedRect(ctx, box.left, box.top, box.width, box.height, radius);
-        ctx.strokeStyle = '#c7cdd6';
+        ctx.strokeStyle = 'rgba(15, 20, 25, 0.12)';
         ctx.lineWidth = width;
-        ctx.setLineDash?.([4 * width, 3 * width]);
         ctx.stroke();
         ctx.restore();
       });
@@ -297,8 +296,9 @@ async function cardPixels(card, rect, area, current) {
       for (const box of media) {
         const clip = galleries.find(gallery => overlaps(box, gallery) && overlaps(gallery, viewport));
         const mode = box.dataset?.mode;
+        const radius = (Number(box.dataset?.radius) || 28) * unit;
         if (clip) this.image(box, box.dataset?.source, {
-          mode, radius: 28 * unit, background: mode === 'aspectFit' ? '#f0f2f4' : undefined,
+          mode, radius, background: mode === 'aspectFit' ? '#f0f2f4' : undefined,
           clip: { ...clip, radius: 0 }, omitIfMissing: true,
         });
       }

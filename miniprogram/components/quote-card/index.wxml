@@ -1,6 +1,5 @@
-<view class="quote-frame {{removable ? 'is-removable' : ''}}" data-id="{{frames[0]._id}}" catchtap="open">
+<view class="quote-frame" data-id="{{frames[0]._id}}" catchtap="open">
   <view class="quote-border" aria-hidden="true"></view>
-  <view wx:if="{{removable}}" class="quote-border-corner" aria-hidden="true"></view>
   <view wx:for="{{frames}}" wx:key="_id" class="quote-entry {{index ? 'is-nested' : ''}}" data-id="{{item._id}}" catchtap="open" aria-role="{{removable ? 'region' : 'button'}}" aria-label="{{item.unavailable ? '原动态不可见' : '引用的动态'}}">
     <view wx:if="{{item.loading || item.unavailable || item.failed || item.collapsed}}" class="quote-placeholder {{item.loading ? 'is-loading' : ''}}" data-frame="{{index}}"><loading-spinner wx:if="{{item.loading}}" tone="muted" size="{{24}}" /><text>{{item.loading ? '正在读取原动态' : item.unavailable ? '原动态已删除或不可见' : item.failed ? '原动态暂时无法读取' : '查看更早的引用 ›'}}</text></view>
     <block wx:else>
@@ -14,30 +13,31 @@
       <text wx:if="{{item.content}}" class="quote-content" data-frame="{{index}}" user-select>{{item.content}}</text>
       <view wx:if="{{item.images.length}}" class="quote-media-width" data-frame="{{index}}"><view
         class="quote-gallery {{item.images.length === 1 ? 'post-media-clip' : ''}} {{item.images.length === 1 && item.mediaItems[0].type !== 'video' ? 'sand-media' : ''}}"
-        data-source="{{item.images[0]}}" data-mode="{{item.mediaItems[0].type === 'video' ? 'aspectFit' : 'scaleToFill'}}"
+        data-source="{{item.images[0]}}" data-mode="aspectFill" data-radius="{{index ? 14 : 18}}"
         style="width: {{item.galleryWidth}}%; height: {{item.galleryHeight}}rpx;">
-        <scroll-view wx:if="{{item.images.length > 1}}" class="quote-photo-strip" scroll-x enhanced show-scrollbar="{{false}}" aria-label="原动态媒体，左右滑动查看">
+        <scroll-view wx:if="{{item.images.length > 1}}" class="quote-photo-strip" scroll-x="{{item.mediaOverflows}}" enhanced show-scrollbar="{{false}}" aria-label="原动态媒体，左右滑动查看">
           <view class="quote-photo-track">
             <view wx:for="{{item.mediaItems}}" wx:for-item="file" wx:for-index="photoIndex" wx:key="fileID"
-              class="quote-slide-image-frame post-media-clip quote-strip-item sand-media {{file.type === 'image' && item.photoFrames[photoIndex].imageHeight ? 'is-centered' : ''}} {{photoIndex ? 'has-gap' : ''}}"
-              data-source="{{file.type === 'video' ? file.poster : file.fileID}}" data-mode="{{file.type === 'video' ? 'aspectFit' : 'scaleToFill'}}"
-              style="width: {{item.photoFrames[photoIndex].widthRpx}}rpx; height: {{(file.type === 'image' && item.photoFrames[photoIndex].imageHeight) || item.photoFrames[photoIndex].height}}rpx;">
+              class="quote-slide-image-frame post-media-clip quote-strip-item sand-media {{photoIndex ? 'has-gap' : ''}}"
+              data-source="{{file.type === 'video' ? file.poster : file.fileID}}" data-mode="aspectFill" data-radius="{{index ? 12 : 16}}"
+              style="width: {{item.photoFrames[photoIndex].widthRpx}}rpx; height: {{item.photoFrames[photoIndex].height}}rpx;">
               <block wx:if="{{file.type === 'video'}}">
-                <media-image wx:if="{{file.poster}}" class="quote-slide-photo" src="{{file.poster}}" mode="aspectFit" lazy-load />
+                <media-image wx:if="{{file.poster}}" class="quote-slide-photo" src="{{file.poster}}" mode="aspectFill" lazy-load />
                 <view class="post-play-badge" aria-label="原动态含视频"></view>
               </block>
-              <media-image wx:else class="quote-slide-photo" src="{{file.fileID}}" data-frame="{{index}}" data-file="{{file.fileID}}" bindload="photoLoaded" mode="scaleToFill" lazy-load="{{item.photoStrip}}" />
+              <media-image wx:else class="quote-slide-photo" src="{{file.fileID}}" data-frame="{{index}}" data-file="{{file.fileID}}" bindload="photoLoaded" mode="aspectFill" lazy-load="{{item.photoStrip}}" />
+              <view wx:if="{{file.type !== 'video' && item.photoFrames[photoIndex].badge}}" class="quote-media-badge" aria-hidden="true">{{item.photoFrames[photoIndex].badge}}</view>
             </view>
           </view>
         </scroll-view>
-        <view wx:elif="{{item.mediaItems[0].type === 'video'}}" class="quote-photo-frame sand-media" data-source="{{item.mediaItems[0].poster}}" data-mode="aspectFit">
-          <media-image wx:if="{{item.mediaItems[0].poster}}" class="quote-slide-photo" src="{{item.mediaItems[0].poster}}" mode="aspectFit" lazy-load />
+        <view wx:elif="{{item.mediaItems[0].type === 'video'}}" class="quote-photo-frame sand-media" data-source="{{item.mediaItems[0].poster}}" data-mode="aspectFill" data-radius="{{index ? 14 : 18}}">
+          <media-image wx:if="{{item.mediaItems[0].poster}}" class="quote-slide-photo" src="{{item.mediaItems[0].poster}}" mode="aspectFill" lazy-load />
           <view class="post-play-badge" aria-label="原动态含视频"></view>
         </view>
-        <media-image wx:else class="quote-photo" src="{{item.images[0]}}" data-frame="{{index}}" data-file="{{item.images[0]}}" bindload="photoLoaded" mode="scaleToFill" lazy-load />
+        <media-image wx:else class="quote-photo" src="{{item.images[0]}}" data-frame="{{index}}" data-file="{{item.images[0]}}" bindload="photoLoaded" mode="aspectFill" lazy-load />
+        <view wx:if="{{item.images.length === 1 && item.mediaItems[0].type !== 'video' && item.singleBadge}}" class="quote-media-badge" aria-hidden="true">{{item.singleBadge}}</view>
       </view></view>
       <view wx:if="{{item.declarationText}}" class="quote-declaration"><image class="quote-declaration-icon" src="/images/interface/alert-circle-muted.svg" /><text data-frame="{{index}}">{{item.declarationText}}</text></view>
     </block>
   </view>
-  <view wx:if="{{removable}}" class="quote-remove {{disabled ? 'is-disabled' : ''}}" catchtap="remove" aria-role="button" aria-disabled="{{disabled}}" aria-label="移除整个引用"><image class="quote-remove-icon" src="/images/interface/x.svg" mode="aspectFit" /></view>
 </view>

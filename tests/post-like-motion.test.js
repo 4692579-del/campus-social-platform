@@ -94,6 +94,9 @@ test('首页显式启用动效，模板传递局部字段；CSS动画不影响�
   assert.match(template, /<template is="actions" data="{{post: post, likeMotion:/);
   assert.match(template, /likeMotionClass: likeMotionClass, likeParticleRays: likeParticleRays/);
   assert.match(template, /like-stage {{likeMotionClass}}/); assert.match(template, /class="like-glyph"/);
+  assert.match(template, /class="post-actions"\s+catchtap="stopEvent"/);
+  assert.match(css, /--post-action-hit-x:\s*24rpx;/);
+  assert.match(css, /\.post-more::before\s*\{/);
   assert.match(css, /\.post-actions \.post-action-like \{ overflow: visible;/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(css, /\.post-action text\s*\{[^}]*animation/);
@@ -137,4 +140,5 @@ test('评论图标点击播放柔和按压动效，连续点击可重播且受�
   assert.match(template, /replyMotionClass: replyMotionClass/);
   assert.match(css, /\.post-action-comment \.comment-glyph\.is-reply-a/);
   assert.match(css, /post-comment-press-a/);
+  assert.match(css, /@keyframes post-comment-press-a\s*\{[\s\S]*26%\s*\{\s*transform:\s*scale\(1\.42\)/);
 });

@@ -13,12 +13,14 @@ const { reactComment: optimisticReaction } = require('../../utils/comment-state'
 const commentPress = require('../../utils/comment-press');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { findDialog, showGlassModal } = require('../../utils/glass-dialog');
+const { readGlassMaterial } = require('../../utils/dock-transparency');
 // 原生首行保留98rpx给84rpx胶囊和14rpx间隔，后续行自然回到左边界。
 // 占位仅用于布局和捕获退格，解码后才计数/发送；不能作为真实空格提交。
 const COMMENT_MAX = 300;
 const COMMENT_WARNING = 10;
 const SWIPE_DISMISS_DISTANCE = 72;
 const SHEET_CLOSE_MS = 280;
+const COMMENT_SHEET_CLOSE_MS = 220;
 const KEYBOARD_MOTION_MS = 250;
 const KEYBOARD_FOCUS_GRACE_MS = 1000;
 const KEYBOARD_RESIZE_GRACE_MS = 400;
@@ -38,7 +40,6 @@ function decodeInput(value, selected, previousText) {
 const replyText = (text, askAI) => askAI ? '@小萃' + (text ? ' ' + text : '') : text;
 const reportReasons = [{ key: 'spam', label: '垃圾广告' }, { key: 'illegal', label: '违法违规' },
   { key: 'sexual', label: '色情低俗' }, { key: 'abuse', label: '辱骂骚扰' }, { key: 'other', label: '其他问题' }];
-const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
 
 Component({
   options: { multipleSlots: true },
@@ -58,7 +59,7 @@ Component({
     } },
   data: { items: [], loading: false, loadingMore: false, error: '', sendError: '', hasMore: false, nextOffset: 0, commentsClosed: false,
     replySort: 'latest', pendingReplySort: '',
-    selectedImages: [], choosingImages: false, pressedCommentId: '',
+    selectedImages: [], choosingImages: false, pressedCommentId: '', commentSheet: null,
     text: '', inputValue: '', nativeInputValue: '', inputCursor: -1, askAI: false, count: 0, commentLimit: COMMENT_MAX, remainingCount: COMMENT_MAX, countWarning: false, countProgress: 0, limitHintVisible: false, canSend: false, sending: false, keyboardHeight: 0, keyboardTop: 0,
     viewportHeight: 812, sheetTop: 260, keyboardMotionMs: KEYBOARD_MOTION_MS, expanded: false, dragging: false, dismissOffset: 0, closing: false,
     replyTarget: null, inputFocused: false, inputFocusRequested: false, nativeTextareaMetrics: false, scrollIntoView: '', emojiOpen: false, emojiChoices },
@@ -92,7 +93,7 @@ Component({
       if (cached) this.showReplies(cached);
       return this.load().then(() => this.locateReply());
     },
-    detached() { this.clearCommentMotions('', false); this.discardCommentUploads(); clearTimeout(this._limitHintTimer); clearTimeout(this._sheetCloseTimer); this._dead = true; this.cancelCommentPress(); this._drag = null; this.clearAITimers(); this._epoch = (this._epoch || 0) + 1; if (this._stopComments) this._stopComments(); if (this._stopAI) this._stopAI(); },
+    detached() { this.clearCommentMotions('', false); this.discardCommentUploads(); clearTimeout(this._limitHintTimer); clearTimeout(this._sheetCloseTimer); this._dead = true; this.cancelCommentPress(); this.dismissCommentMenu(); this._drag = null; this.clearAITimers(); this._epoch = (this._epoch || 0) + 1; if (this._stopComments) this._stopComments(); if (this._stopAI) this._stopAI(); },
   },
   pageLifetimes: { resize() { this._replySortMeasure = null; this.measureSheet(); }, hide() {
     this._replySortMeasure = null;
@@ -421,14 +422,62 @@ Component({
       }
     },
     commentForMenu(id) {
-      if (this._commentMenuBusy || this.data.sending || this.data.closing || this._dead || this._pageHidden || this._mediaVersion !== users.getSessionVersion()) return null;
+      if (this._commentMenuBusy || this.data.commentSheet || this.data.sending || this.data.closing || this._dead || this._pageHidden || this._mediaVersion !== users.getSessionVersion()) return null;
       const row = this.findComment(id);
       return row && !row.pending && !row.hiddenByAncestor ? row : null;
     },
     dismissCommentMenu() {
+      this.clearCommentSheet();
       if (!this._commentMenuBusy) return;
       this._commentMenuBusy.cancelled = true;
       this._commentMenuBusy.dialog?.finish(false);
+    },
+    openCommentSheet(sheet) {
+      this.clearCommentSheet();
+      return new Promise(resolve => {
+        this._commentSheetPending = { resolve, closing: false, timer: null };
+        this.setData({ commentSheet: { ...sheet, glassStyle: readGlassMaterial(wx), closing: false } });
+      });
+    },
+    clearCommentSheet(choice = '') {
+      const pending = this._commentSheetPending;
+      if (pending) {
+        clearTimeout(pending.timer);
+        this._commentSheetPending = null;
+        pending.resolve(choice);
+      }
+      if (!this._dead && this.data.commentSheet) this.setData({ commentSheet: null });
+    },
+    closeCommentSheet() {
+      const pending = this._commentSheetPending;
+      if (!pending || pending.closing || !this.data.commentSheet) return;
+      pending.closing = true;
+      this.setData({ 'commentSheet.closing': true });
+      pending.timer = setTimeout(() => {
+        if (this._commentSheetPending === pending) this.clearCommentSheet('');
+      }, COMMENT_SHEET_CLOSE_MS);
+    },
+    selectCommentSheetOption(event) {
+      const pending = this._commentSheetPending;
+      const sheet = this.data.commentSheet;
+      if (!pending || pending.closing || !sheet || this._dead || this._pageHidden) return;
+      const key = event?.currentTarget?.dataset?.key || '';
+      if (!key) return;
+      if (sheet.mode === 'actions' && !['copy', 'share', sheet.own ? 'delete' : 'report'].includes(key)) return;
+      if (sheet.mode === 'report' && !reportReasons.some(reason => reason.key === key)) return;
+      if (sheet.mode === 'actions' && (key === 'copy' || key === 'share')) {
+        // 复制与分享不衔接后续弹窗，保留与转发面板一致的收起动画，同时立刻返回选中动作。
+        pending.closing = true;
+        const resolve = pending.resolve;
+        pending.resolve = () => {};
+        this.setData({ 'commentSheet.closing': true });
+        pending.timer = setTimeout(() => {
+          if (this._commentSheetPending === pending) this.clearCommentSheet('');
+        }, COMMENT_SHEET_CLOSE_MS);
+        resolve(key);
+        return;
+      }
+      this.clearCommentSheet(key);
     },
     async confirmCommentAction(menu, options) {
       const dialog = menu.dialog = findDialog(this);
@@ -447,10 +496,8 @@ Component({
       const valid = () => !menu.cancelled && this.valid(epoch, version) && !this._pageHidden && Boolean(this.findComment(id));
       try {
         try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 收键盘失败时继续打开菜单。 */ }
-        const choice = await popup('showActionSheet', { itemList: [own ? '删除' : '举报', '分享', '复制'], itemColor: '#171b20' });
-        if (!valid()) return;
-        const action = [own ? 'delete' : 'report', 'share', 'copy'][choice.tapIndex];
-        if (!action || action === 'share') return;
+        const action = await this.openCommentSheet({ mode: 'actions', title: '评论操作', own });
+        if (!valid() || !action || action === 'share') return;
         if (action === 'copy') {
           // 读取当前仍有效的正式记录，仅复制正文，不拼入图片、时间或界面提示。
           const latest = this.findComment(id);
@@ -475,8 +522,8 @@ Component({
             showAppToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
           });
         } else if (action === 'report' && !own) {
-          const selection = await popup('showActionSheet', { itemList: reportReasons.map(reason => reason.label) });
-          const reason = reportReasons[selection.tapIndex];
+          const reasonKey = await this.openCommentSheet({ mode: 'report', title: '举报原因', reasons: reportReasons });
+          const reason = reportReasons.find(item => item.key === reasonKey);
           if (!reason || !valid()) return;
           const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
           if (!confirm.confirm || !valid()) return;
@@ -489,7 +536,7 @@ Component({
         }
       } catch (error) {
         if (valid() && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
-      } finally { this._commentMenuBusy = false; }
+      } finally { if (this._commentMenuBusy === menu) this._commentMenuBusy = null; }
     },
     showReplies(result, sort = this.data.replySort) {
       this._roots = result.items.filter(row => !this._removedComments.has(row._id));

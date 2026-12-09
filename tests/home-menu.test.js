@@ -871,7 +871,7 @@ test('底栏最右入口为搜索，个人主页保留为独立页面，登录�
   const { routes } = require('../miniprogram/shell/navigation');
   assert.equal(routes.at(-1), '/pages/search/index');
   assert.ok(!routes.includes('/pages/profile/index'));
-  assert.ok(config.pages.includes('pages/profile/index'));
+  assert.ok(config.subpackages.some(pack => pack.root === 'pages/profile' && pack.pages.includes('index')));
   assert.ok(config.pages.includes('pages/search/index'));
   const profile = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');
   assert.doesNotMatch(profile, /has-tab-bar/);

@@ -80,8 +80,7 @@ page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; 
 .cui-recommendation .cui-recommendation-avatar { width:126.72rpx; height:126.72rpx; border-radius:50%; overflow:hidden; background:#edf0f4; }
 .cui-recommendation-avatar .recommendation-photo { display:block; width:100%; height:100%; }
 .cui-recommendation-name { max-width:100%; overflow:hidden; color:#171b20; font-size:24.64rpx; font-weight:650; line-height:33.44rpx; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
-.cui-recommendation .cui-recommendation-follow { width:100%; height:52.8rpx; border-radius:999rpx; background:#4775fa; color:#fff; font-size:22.88rpx; font-weight:650; }
-.cui-recommendation .cui-recommendation-follow.is-following { background:#e8ebf0; color:#535963; }
+.cui-recommendation-follow { --follow-button-bg:#fff; }
 .cui-recommendation-pressed { opacity:.75; }
 .cui-hotboard { padding:16rpx 28rpx 0; }
 .global-trends-banner { position:relative; overflow:hidden; box-sizing:border-box; min-height:230rpx; margin-top:24rpx; border-radius:20rpx; background:#040915; }

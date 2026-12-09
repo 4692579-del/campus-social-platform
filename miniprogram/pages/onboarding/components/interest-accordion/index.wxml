@@ -17,7 +17,7 @@
       class="capsule-enter-wrap {{enterReady ? 'is-entered is-enter-' + enterPhase : ''}}"
       style="--delay: {{enterDelays[groupIndex] || 171}}ms;" role="listitem">
       <view class="interest-pill {{openIndex === groupIndex ? 'is-open' : ''}}" style="{{pillStyles[groupIndex]}}">
-        <liquid-glass-field class="interest-glass" active="{{active && !!livePills[groupIndex]}}" frame-driven="{{true}}" />
+        <liquid-glass-field class="interest-glass" active="{{(active || leaving) && !!livePills[groupIndex]}}" frame-driven="{{true}}" />
         <view class="interest-heading">
           <button class="interest-trigger" data-index="{{groupIndex}}" bindtap="openGroup"
             hover-class="none" disabled="{{openIndex === groupIndex}}" aria-expanded="{{openIndex === groupIndex}}"
@@ -30,9 +30,9 @@
           <view class="interest-panel-content">
             <view class="ob-chip-flow">
               <view wx:for="{{group.items}}" wx:key="id"
-                class="ob-chip {{selected[item.id] ? 'is-selected' : ''}} {{bouncing === item.id ? 'is-bouncing' : ''}}"
+                class="ob-chip {{selected[item.id] ? 'is-selected' : ''}}"
                 data-id="{{item.id}}" data-group-index="{{groupIndex}}" catchtap="pickInterest"
-                hover-class="ob-chip-pressed" hover-stay-time="70"
+                hover-class="ob-chip-pressed" hover-start-time="0" hover-stay-time="60"
                 aria-role="checkbox" aria-checked="{{!!selected[item.id]}}">
                 <text class="ob-chip-prefix" aria-hidden="true">#</text>
                 <text class="ob-chip-label">{{item.label}}</text>

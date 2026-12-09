@@ -5,6 +5,7 @@ function showAppToast(options) {
 }
 
 const { INTEREST_GROUPS, normalizeInterestIds } = require('../../utils/interests');
+const { describeRecommendationMatch } = require('../../utils/onboarding-recommendations');
 const {
   NICKNAME_MAX_LENGTH,
   GENDER_OPTIONS,
@@ -18,15 +19,18 @@ const {
   normalizeGender,
   stepIndexFromKey,
 } = require('../../utils/onboarding-profile');
-const { createOnboardingAdapter } = require('../../services/onboarding');
+const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('../../services/onboarding');
 const mock = require('../../services/onboarding-mock');
 const { nav } = require('../../utils/post-view');
 const { openTab } = require('../../shell/navigation');
+const { exportAvatar } = require('../../utils/avatar-export');
 const { AVATAR_DIAMETER_RPX, drawCompleteMorphFrame, getTotalDuration } = require('../../utils/onboarding-complete-motion');
 const { COPY } = require('./complete-sweep-scene');
 const { playCompleteSweep } = require('./complete-sweep');
 
-const STEP_TRANSITION_LOCK_MS = 220;
+const STEP_TRANSITION_LOCK_MS = 320;
+const STEP_SLIDE_MS = 560;
+const STEP_REVEAL_DELAY_MS = 180;
 const WELCOME_EXIT_MS = 900;
 const COMPLETE_EXIT_MS = 260;
 const COMPLETE_COPY_REVEAL_MS = 640;
@@ -36,7 +40,6 @@ const CAPSULE_SEMICIRCLE_GAP = 6;
 const MIN_NAV_SIDE_WIDTH = 68;
 const KEYBOARD_RESIZE_GRACE_MS = 800;
 const PAGE_READY_DELAY_MS = 30;
-const MIN_FOLLOW_COUNT = 2;
 
 function wxCall(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
@@ -75,6 +78,7 @@ Page({
     // Step 1: 个人资料
     avatar: mock.DEFAULT_AVATAR,
     avatarChoosing: false,
+    profileFixed: false,
     nickname: '',
     nicknameLength: 0,
     nicknameFocused: false,
@@ -86,25 +90,26 @@ Page({
     genderRequiredMessage: GENDER_REQUIRED_MESSAGE,
     fieldErrorPhase: '',
     genderOptions: GENDER_OPTIONS,
+    profileRevealActive: false,
+    profileRevealPhase: 'a',
+    profileLeaving: false,
 
     // Step 2: 兴趣选择
     interestGroups: INTEREST_GROUPS,
     selectedInterests: [],
     selectedInterestMap: {},
     selectedInterestCount: 0,
-    chipBounceId: '',
     interestError: '',
     interestErrorPhase: '',
     interestRequiredMessage: INTEREST_REQUIRED_MESSAGE,
     interestRevealActive: false,
     interestRevealPhase: 'a',
+    interestLeaving: false,
 
     // Step 3: 推荐关注
     recommendations: [],
-    recommendationsLoading: false,
     followedIds: [],
     followedCount: 0,
-    followSaving: false,
     followError: false,
     followErrorPhase: '',
     followRequiredMessage: `请至少关注 ${MIN_FOLLOW_COUNT} 位用户`,
@@ -132,6 +137,7 @@ Page({
     this.syncViewport(wx.getWindowInfo?.());
 
     const mode = options.mode === 'production' ? 'production' : 'test';
+    this._production = mode === 'production';
     const requestedStep = stepIndexFromKey(options.step);
     const fresh = options.fresh === '1' || options.fresh === 'true';
 
@@ -143,20 +149,33 @@ Page({
       return;
     }
 
-    const initial = await this._adapter.loadInitialState();
+    let initial;
+    try {
+      initial = await this._adapter.loadInitialState();
+    } catch (error) {
+      if (!this._unloaded) {
+        showAppToast({ title: error.message || '新手引导加载失败', icon: 'none' });
+        if (this._production) this.returnToLogin();
+        else openTab({ url: '/pages/home/index' });
+      }
+      return;
+    }
     if (this._unloaded) return;
+    if (!this._adapter.isCurrent()) return this.returnToLogin();
 
     const nickname = initial.profile.nickname || '';
     const interests = normalizeInterestIds(initial.interests);
     const followedIds = Array.isArray(initial.followedIds) ? [...initial.followedIds] : [];
     const step = initial.step;
-    const recommendations = await this._adapter.loadRecommendations(interests, followedIds);
-    if (this._unloaded) return;
+    const recommendations = this._adapter.isTest ? await this._adapter.loadRecommendations(interests, followedIds) : [];
+    if (this._unloaded || !this._adapter.isCurrent()) return;
+    if (this._production) this.prefetchRecommendations();
 
     this.setData({
       mode: this._adapter.mode,
       step,
       avatar: initial.profile.avatar || mock.DEFAULT_AVATAR,
+      profileFixed: initial.profile.fixed === true,
       nickname,
       nicknameLength: countCodePoints(nickname),
       nicknameError: '',
@@ -172,6 +191,9 @@ Page({
       welcomeRevealActive: false,
       welcomeRevealPhase: 'a',
       welcomeExiting: false,
+      profileRevealActive: false,
+      profileRevealPhase: 'a',
+      profileLeaving: false,
       interestRevealActive: false,
       interestRevealPhase: 'a',
       followRevealActive: false,
@@ -187,6 +209,7 @@ Page({
         if (!this._unloaded) this.setData({ transitionsReady: true });
       }, 36);
       if (step === WELCOME_STEP_INDEX && this.data.pageReady) this.scheduleWelcomeReveal();
+      if (step === 0 && this.data.pageReady) this.scheduleProfileReveal();
       if (step === 1 && this.data.pageReady) this.scheduleInterestReveal();
       if (step === 2 && this.data.pageReady) this.scheduleFollowReveal();
       if (step === 3 && this.data.pageReady) this.scheduleCompleteMorph({ fillLastSegment: true });
@@ -202,6 +225,10 @@ Page({
       if (this.data.ready && this.data.step === WELCOME_STEP_INDEX && !this.data.welcomeRevealActive) {
         patch.welcomeRevealActive = true;
         patch.welcomeRevealPhase = 'a';
+      }
+      if (this.data.ready && this.data.step === 0 && !this.data.profileRevealActive) {
+        patch.profileRevealActive = true;
+        patch.profileRevealPhase = 'a';
       }
       if (this.data.ready && this.data.step === 1 && !this.data.interestRevealActive) {
         patch.interestRevealActive = true;
@@ -223,6 +250,18 @@ Page({
         welcomeRevealPhase: this.data.welcomeRevealPhase === 'a' ? 'b' : 'a',
       });
     }, PAGE_READY_DELAY_MS);
+  },
+
+  scheduleProfileReveal(delay = PAGE_READY_DELAY_MS) {
+    clearTimeout(this._profileRevealTimer);
+    this._profileRevealTimer = setTimeout(() => {
+      if (this._unloaded || this.data.step !== 0) return;
+      this.setData({
+        pageReady: true,
+        profileRevealActive: true,
+        profileRevealPhase: this.data.profileRevealPhase === 'a' ? 'b' : 'a',
+      });
+    }, delay);
   },
 
   scheduleInterestReveal() {
@@ -318,19 +357,23 @@ Page({
   onShow() {
     const wasHidden = this._completeHidden;
     this._completeHidden = false;
+    if (this.data.ready && !this._adapter.isCurrent()) {
+      this.returnToLogin();
+      return;
+    }
     if (this._completeNavigationPending) {
       this.exitCompletedOnboarding();
       return;
     }
     if (wasHidden && this.data.step === 3 && this.data.ready && !this._unloaded && !this.data.completeSwipeReady) {
       this.scheduleCompleteMorph({ fillLastSegment: false, instant: true, delay: 0 });
+      if (this._production) this.confirmCompletedLogin();
     }
   },
 
   onHide() {
     this._completeHidden = true;
     this.onCompleteTouchCancel();
-    this._followView = (this._followView || 0) + 1;
     this._completeMorphToken = (this._completeMorphToken || 0) + 1;
     this.cancelCompleteMorphFrame();
     clearTimeout(this._completeCopyTimer);
@@ -340,18 +383,24 @@ Page({
 
   onUnload() {
     this._unloaded = true;
+    if (this._production) {
+      this._adapter?.cancel();
+      this.getOpenerEventChannel?.()?.emit('onboardingExit');
+    }
     this.onCompleteTouchCancel();
     clearTimeout(this._readyTimer);
     clearTimeout(this._pageReadyTimer);
     clearTimeout(this._welcomeRevealTimer);
     clearTimeout(this._welcomeExitTimer);
+    clearTimeout(this._profileRevealTimer);
+    clearTimeout(this._profileExitTimer);
     clearTimeout(this._interestRevealTimer);
+    clearTimeout(this._interestExitTimer);
     clearTimeout(this._followRevealTimer);
     clearTimeout(this._completeMorphTimer);
     clearTimeout(this._completeCopyTimer);
     clearTimeout(this._stepLockTimer);
     clearTimeout(this._finishTimer);
-    clearTimeout(this._chipBounceTimer);
     this.cancelCompleteMorphFrame();
     this.stopCompleteSweep();
     this._completeCanvas = null;
@@ -638,6 +687,7 @@ Page({
   startWelcomeExit() {
     if (
       this._unloaded ||
+      this._returningToLogin ||
       this._transitionLocked ||
       this.data.finishing ||
       this.data.submitting ||
@@ -657,6 +707,7 @@ Page({
   async goToStep(nextStep, { fromWelcomeExit = false } = {}) {
     if (
       this._unloaded ||
+      this._returningToLogin ||
       this._transitionLocked ||
       this.data.finishing ||
       this.data.submitting ||
@@ -665,9 +716,9 @@ Page({
     const target = stepIndexFromKey(nextStep);
     if (target === this.data.step) return;
 
+    if (this.data.step === 1) this._openingFollow = null;
     this.lockTransition();
     this.dismissKeyboard();
-    if (this.data.step === 2) this._followView = (this._followView || 0) + 1;
 
     const patch = {
       step: target,
@@ -689,8 +740,24 @@ Page({
       patch.welcomeRevealActive = false;
     }
 
+    clearTimeout(this._profileRevealTimer);
+    const leavingProfile = this.data.step === 0 && target !== 0;
+    if (leavingProfile || target === 0) {
+      clearTimeout(this._profileExitTimer);
+      patch.profileLeaving = leavingProfile;
+    }
+    if (target === 0) {
+      patch.profileRevealActive = false;
+    }
+
     clearTimeout(this._interestRevealTimer);
-    if (target === 1 || this.data.interestRevealActive) {
+    // 退场内容跟随面板淡出，只有重新进入时才重置入场状态。
+    const leavingInterests = this.data.step === 1 && target !== 1;
+    if (leavingInterests || target === 1) {
+      clearTimeout(this._interestExitTimer);
+      patch.interestLeaving = leavingInterests;
+    }
+    if (target === 1) {
       patch.interestRevealActive = false;
     }
 
@@ -703,14 +770,15 @@ Page({
       this.stopCompleteMorph({ resetState: false });
     }
     if (target === 2) {
-      const recommendations = await this._adapter.loadRecommendations(
-        this.data.selectedInterests,
-        this.data.followedIds,
-      );
-      if (this._unloaded) return;
-      patch.recommendations = recommendations;
-      patch.followRevealActive = false;
-    } else if (this.data.followRevealActive) {
+      if (this._adapter.isTest) {
+        patch.recommendations = await this._adapter.loadRecommendations(this.data.selectedInterests, this.data.followedIds);
+        if (this._unloaded) return;
+      } else {
+        this.data.recommendations.forEach((item, index) => {
+          const match = describeRecommendationMatch(item.accountId, this.data.selectedInterests);
+          if (match && match.matchTag !== item.matchTag) patch[`recommendations[${index}].matchTag`] = match.matchTag;
+        });
+      }
       patch.followRevealActive = false;
     }
 
@@ -732,9 +800,23 @@ Page({
 
     this.setData(patch, () => {
       if (target === WELCOME_STEP_INDEX && !this._unloaded) this.scheduleWelcomeReveal();
+      if (target === 0 && !this._unloaded) this.scheduleProfileReveal(STEP_REVEAL_DELAY_MS);
       if (target === 1 && !this._unloaded) this.scheduleInterestReveal();
-      if (target === 2 && !this._unloaded) this.scheduleFollowReveal();
-      if (target === 3 && !this._unloaded) this.scheduleCompleteMorph({ fillLastSegment: true });
+      if (target === 2 && !this._unloaded) this.scheduleFollowReveal(STEP_REVEAL_DELAY_MS);
+      if (leavingProfile && !this._unloaded && this.data.profileLeaving) {
+        this._profileExitTimer = setTimeout(() => {
+          if (!this._unloaded) this.setData({ profileLeaving: false });
+        }, STEP_SLIDE_MS);
+      }
+      if (leavingInterests && !this._unloaded && this.data.interestLeaving) {
+        this._interestExitTimer = setTimeout(() => {
+          if (!this._unloaded) this.setData({ interestLeaving: false });
+        }, STEP_SLIDE_MS);
+      }
+      if (target === 3 && !this._unloaded) {
+        this.scheduleCompleteMorph({ fillLastSegment: true });
+        if (this._production) this.confirmCompletedLogin();
+      }
     });
     this.persistProgress(target);
   },
@@ -754,11 +836,18 @@ Page({
   },
 
   onBackTap() {
-    if (this._unloaded || this._transitionLocked || this.data.step === 3 || this.data.finishing || this.data.submitting || this.data.welcomeExiting) return;
+    if (this._unloaded || this._returningToLogin || this.data.step === 3 || this.data.finishing ||
+      this._transitionLocked || this.data.welcomeExiting || this.data.avatarChoosing) return;
+    if (this.data.submitting) {
+      if (!this._completionAttempt) return;
+      this._completionAttempt = null;
+      this.setData({ submitting: false });
+    }
     this.dismissKeyboard();
     if (this.data.step > WELCOME_STEP_INDEX) {
       return this.goToStep(this.data.step - 1);
     }
+    if (this._production) return this.returnToLogin();
     this.persistProgress(WELCOME_STEP_INDEX);
     wx.navigateBack({
       fail: () => {
@@ -767,12 +856,27 @@ Page({
     });
   },
 
+  returnToLogin() {
+    if (this._returningToLogin || this._unloaded) return;
+    this._returningToLogin = true;
+    this.dismissKeyboard();
+    this._adapter?.cancel();
+    const pages = getCurrentPages();
+    if (pages[pages.length - 2]?.route === 'pages/login/index') {
+      wx.navigateBack({ fail: () => { this._returningToLogin = false; } });
+    } else {
+      wx.redirectTo({ url: '/pages/login/index', fail: () => { this._returningToLogin = false; } });
+    }
+  },
+
   onPrimaryAction() {
-    if (this._unloaded || this._transitionLocked || this.data.finishing || this.data.submitting || this.data.welcomeExiting) return;
+    if (!this.data.ready || this._unloaded || this._returningToLogin || this._transitionLocked || this.data.finishing || this.data.submitting || this.data.welcomeExiting) return;
+    if (!this._adapter.isCurrent()) return this.returnToLogin();
     if (this.data.step === WELCOME_STEP_INDEX) {
       return this.startWelcomeExit();
     }
     if (this.data.step === 0) {
+      if (this.data.avatarChoosing) return;
       const profile = this.validateProfile();
       if (!profile) return;
       if (profile.nickname !== this.data.nickname) {
@@ -788,10 +892,9 @@ Page({
         });
         return;
       }
-      return this.goToStep(2);
+      return this._production ? this.openFollowStep() : this.goToStep(2);
     }
     if (this.data.step === 2) {
-      if (this.data.followSaving) return;
       if (this.data.followedCount < MIN_FOLLOW_COUNT) {
         this.setData({
           followError: true,
@@ -799,7 +902,7 @@ Page({
         });
         return;
       }
-      return this.goToStep(3);
+      return this._production ? this.completeLogin() : this.goToStep(3);
     }
   },
 
@@ -820,7 +923,8 @@ Page({
   },
 
   async chooseAvatar() {
-    if (this._unloaded || this.data.avatarChoosing || this.data.finishing) return;
+    if (this._unloaded || this.data.step !== 0 || this.data.profileFixed || this.data.avatarChoosing
+      || !this._adapter?.isCurrent()) return;
     this.dismissKeyboard();
     this.setData({ avatarChoosing: true });
     try {
@@ -850,6 +954,9 @@ Page({
       }
 
       if (this._unloaded) return;
+      if (!this._adapter.isTest) filePath = await exportAvatar(this, filePath);
+      if (this._unloaded || !this._adapter.isCurrent()) return;
+      this._avatarPath = filePath;
       this.setData({ avatar: filePath });
       this.persistProgress(0);
     } catch (error) {
@@ -861,13 +968,19 @@ Page({
     }
   },
 
-  onAvatarError() {
-    if (this.data.avatar !== mock.DEFAULT_AVATAR) {
+  onAvatarError(event) {
+    const source = event?.currentTarget?.dataset?.source;
+    if (source === this.data.avatar && source !== mock.DEFAULT_AVATAR) {
+      if (this._avatarPath === source) {
+        this._avatarPath = '';
+        showAppToast({ title: '头像读取失败，请重新选择', icon: 'none' });
+      }
       this.setData({ avatar: mock.DEFAULT_AVATAR });
     }
   },
 
   onNicknameInput(event) {
+    if (this.data.profileFixed) return this.data.nickname;
     const raw = typeof event?.detail?.value === 'string' ? event.detail.value : '';
     const chars = Array.from(raw);
     const trimmedOver = chars.length > NICKNAME_MAX_LENGTH;
@@ -886,7 +999,7 @@ Page({
   },
 
   clearNickname() {
-    if (this._unloaded || this.data.step !== 0 || this.data.finishing || this.data.submitting || !this.data.nickname) return;
+    if (this._unloaded || this.data.step !== 0 || this.data.profileFixed || this.data.finishing || this.data.submitting || !this.data.nickname) return;
     this.setData({ nickname: '', nicknameLength: 0, nicknameError: '', displayNickname: '新同学' });
     this.persistProgress(0);
   },
@@ -941,59 +1054,161 @@ Page({
       selectedInterests: nextList,
       [`selectedInterestMap.${id}`]: !selected,
       selectedInterestCount: nextList.length,
-      chipBounceId: id,
       interestError: nextList.length >= MIN_INTEREST_COUNT ? '' : this.data.interestError,
     });
-    clearTimeout(this._chipBounceTimer);
-    this._chipBounceTimer = setTimeout(() => {
-      if (!this._unloaded && this.data.chipBounceId === id) this.setData({ chipBounceId: '' });
-    }, 240);
     this.persistProgress(1);
   },
 
   // --- 第三步：推荐关注 ---
-  async toggleFollow(event) {
-    const accountId = event?.currentTarget?.dataset?.id;
-    if (!accountId || this._unloaded || this.data.step !== 2 || this.data.followSaving || this.data.finishing) return;
-    const account = this.data.recommendations.find(item => item.accountId === accountId);
-    if (!account) return;
+  prefetchRecommendations() {
+    if (this._recommendationsRequest) return this._recommendationsRequest;
+    const request = this._adapter.loadRecommendations().then(recommendations => {
+      if (this._unloaded || this._returningToLogin || !this._adapter.isCurrent()) return null;
+      const followedIds = recommendations.filter(item => item.followed).map(item => item.accountId);
+      this.setData({ recommendations, followedIds, followedCount: followedIds.length });
+      return recommendations;
+    }, () => null).finally(() => {
+      if (this._recommendationsRequest === request) this._recommendationsRequest = null;
+    });
+    this._recommendationsRequest = request;
+    return request;
+  },
 
-    const view = this._followView;
-    const current = Boolean(account.followed);
-    this.setData({ followSaving: true });
+  async openFollowStep() {
+    if (this._openingFollow) return;
+    const opening = this._openingFollow = {};
     try {
-      const result = await this._adapter.toggleFollow(accountId, current, {
-        followedIds: this.data.followedIds,
-      });
-      if (this._unloaded) return;
-      const index = this.data.recommendations.findIndex(item => item.accountId === accountId);
-      const patch = {
-        followSaving: false,
-        followedIds: result.followedIds,
-        followedCount: result.followedIds.length,
-        followError: this.data.followError && result.followedIds.length < MIN_FOLLOW_COUNT,
-      };
-      if (index >= 0) patch[`recommendations[${index}].followed`] = result.following;
-      if (index >= 0 && current !== result.following && this.data.step === 2 && this._followView === view) {
-        const tokens = this.data.followMotionTokens;
-        // 序号用于重播，正负号分别触发关注和取消关注动效。
-        const sequence = Math.abs(tokens[accountId] || 0) + 1;
-        patch.followMotionTokens = { ...tokens, [accountId]: result.following ? sequence : -sequence };
-      }
-      this.setData(patch);
-    } catch (_) {
-      if (this._unloaded) return;
-      this.setData({ followSaving: false });
-      if (this.data.step === 2 && this._followView === view) {
-        showAppToast({ title: '操作失败，请重试', icon: 'none' });
+      const recommendations = this.data.recommendations.length ? this.data.recommendations : await this.prefetchRecommendations();
+      if (this._openingFollow !== opening || this._unloaded || this._returningToLogin || this.data.step !== 1
+        || this.data.selectedInterestCount < MIN_INTEREST_COUNT) return;
+      if (!this._adapter.isCurrent()) return this.returnToLogin();
+      if (!recommendations) return showAppToast({ title: '推荐暂时无法获取，请重试', icon: 'none' });
+      return this.goToStep(2);
+    } finally {
+      if (this._openingFollow === opening) this._openingFollow = null;
+    }
+  },
+
+  toggleFollow(event) {
+    const accountId = event?.currentTarget?.dataset?.id;
+    if (!accountId || this._unloaded || this._returningToLogin || this.data.step !== 2 || this.data.submitting || this.data.finishing) return;
+    const index = this.data.recommendations.findIndex(item => item.accountId === accountId);
+    if (index < 0) return;
+    const following = !this.data.recommendations[index].followed;
+    this.applyFollow(index, following, true);
+    const writes = this._followWrites ||= new Map();
+    const existing = writes.get(accountId);
+    if (existing) {
+      existing.desired = following;
+      return existing.promise;
+    }
+
+    const write = { confirmed: !following, desired: following };
+    writes.set(accountId, write);
+    const save = () => this.saveFollow(accountId, write).finally(() => writes.delete(accountId));
+    write.promise = this._followQueue ? this._followQueue.then(save) : save();
+    this._followQueue = write.promise;
+    return write.promise;
+  },
+
+  applyFollow(index, following, animate) {
+    const { accountId } = this.data.recommendations[index];
+    const followedIds = following ? [...new Set([...this.data.followedIds, accountId])] : this.data.followedIds.filter(id => id !== accountId);
+    const token = (Math.abs(this.data.followMotionTokens[accountId] || 0) + 1) * (following ? 1 : -1);
+    this.setData({
+      [`recommendations[${index}].followed`]: following,
+      followMotionTokens: { ...this.data.followMotionTokens, [accountId]: animate ? token : 0 },
+      followedIds,
+      followedCount: followedIds.length,
+      followError: this.data.followError && followedIds.length < MIN_FOLLOW_COUNT,
+    });
+  },
+
+  async saveFollow(accountId, write) {
+    const active = () => !this._unloaded && !this._returningToLogin && this._adapter.isCurrent();
+    while (active()) {
+      const target = write.desired;
+      try {
+        await this._adapter.setFollow(accountId, target, this.data.followedIds);
+        write.confirmed = target;
+        if (write.desired === target) return active();
+      } catch (_) {
+        if (!active()) return false;
+        if (write.desired !== target) continue;
+        const index = this.data.recommendations.findIndex(item => item.accountId === accountId);
+        this.applyFollow(index, write.confirmed, false);
+        if (this.data.step === 2 && !this._completeHidden) showAppToast({ title: '关注状态保存失败，请重试', icon: 'none' });
+        return false;
       }
     }
+    return active();
+  },
+
+  async completeLogin() {
+    const attempt = this._completionAttempt = {};
+    this.setData({ submitting: true });
+    const active = () => this._completionAttempt === attempt && this.data.step === 2
+      && !this._unloaded && !this._returningToLogin && !this._completeHidden;
+    try {
+      const pending = [...(this._followWrites?.values() || [])];
+      const results = await Promise.all(pending.map(write => write.promise));
+      if (!active()) return;
+      if (!this._adapter.isCurrent()) return this.returnToLogin();
+      if (results.includes(false) || this.data.followedCount < MIN_FOLLOW_COUNT) return;
+      const result = await this._adapter.completeOnboarding({
+        profile: { nickname: this.data.nickname, gender: this.data.gender, avatarPath: this._avatarPath },
+        interests: this.data.selectedInterests,
+        followedIds: this.data.followedIds,
+        isActive: active,
+      });
+      if (!active()) return;
+      this._loginToConfirm = result;
+      this.setData({ submitting: false });
+      this.goToStep(3);
+    } catch (error) {
+      if (!active()) return;
+      if (!this._adapter.isCurrent()) return this.returnToLogin();
+      showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+    } finally {
+      if (this._completionAttempt === attempt) {
+        this._completionAttempt = null;
+        if (!this._unloaded && !this._returningToLogin && this.data.submitting) this.setData({ submitting: false });
+      }
+    }
+  },
+
+  confirmCompletedLogin() {
+    const result = this._loginToConfirm;
+    if (!result || this._unloaded || this._completeHidden || this.data.step !== 3) return Promise.resolve(false);
+    if (this._confirmingLogin) return this._confirmingLogin;
+    const request = this._adapter.commit(result).then(user => {
+      if (this._unloaded) return false;
+      this._loginToConfirm = null;
+      this.getOpenerEventChannel?.()?.emit('onboardingLoginSuccess', user);
+      return true;
+    }).catch(error => {
+      if (!this._unloaded && !this._completeHidden) {
+        if (!this._adapter.isCurrent()) this.returnToLogin();
+        else showAppToast({ title: error.message || '登录暂未完成，请重新上滑', icon: 'none' });
+      }
+      return false;
+    }).finally(() => {
+      if (this._confirmingLogin === request) this._confirmingLogin = null;
+    });
+    this._confirmingLogin = request;
+    return request;
   },
 
   // --- 第四步：完成入驻 ---
   async finishOnboarding() {
     if (!this.data.completeSwipeReady || this._unloaded || this._completeHidden || this._transitionLocked
       || this.data.step !== 3 || this.data.submitting || this.data.finishing) return;
+    if (!this._adapter.isCurrent()) return this.returnToLogin();
+    if (this._production) {
+      if (this._loginToConfirm && !await this.confirmCompletedLogin()) return;
+      if (!this._unloaded && !this._completeHidden && !this.data.finishing) this.startHomeTransition();
+      return;
+    }
     const profile = this.validateProfile();
     if (!profile) {
       this.goToStep(0);
@@ -1005,22 +1220,28 @@ Page({
       await this._adapter.completeOnboarding({
         profile: {
           avatar: this.data.avatar,
+          avatarPath: this._avatarPath,
           nickname: profile.nickname,
           gender: profile.gender,
         },
         interests: this.data.selectedInterests,
         followedIds: this.data.followedIds,
+        isActive: () => !this._unloaded,
       });
       if (this._unloaded) return;
-      this._completeNavigationPending = true;
-      this.setData({ submitting: false, finishing: true });
-      this._finishTimer = setTimeout(() => this.exitCompletedOnboarding(), COMPLETE_EXIT_MS);
+      this.startHomeTransition();
     } catch (error) {
       if (!this._unloaded) {
         this.setData({ submitting: false });
         showAppToast({ title: error?.message || '操作失败，请重试', icon: 'none' });
       }
     }
+  },
+
+  startHomeTransition() {
+    this._completeNavigationPending = true;
+    this.setData({ submitting: false, finishing: true });
+    this._finishTimer = setTimeout(() => this.exitCompletedOnboarding(), COMPLETE_EXIT_MS);
   },
 
   exitCompletedOnboarding() {

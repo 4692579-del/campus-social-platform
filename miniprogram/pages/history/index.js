@@ -50,7 +50,7 @@ Page({
   data: { tabs, tabIndex: 0, ...tabIndicator({}, 0, 0), labelIndicatorDirection: '', user: null, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [],
     bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
     folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
-    searchOpen: false, searchFocus: false, searchKeyword: '', searchingKind: '',
+    searchQuery: '', searchKeyword: '', searchingKind: '',
     ...clearVisitSelection(), ...clearPeopleSelection(), personSwipeCloseSeq: 0, personRemovalHeights: {},
     visitMenuId: '', visitActionDialog: null, visitPressId: '', visitRemovalHeights: {},
     visitMotionStyle: `${pressMotionStyle}--visit-exit-ms:${EXIT_MS}ms;--visit-reflow-ms:${REFLOW_MS}ms;`,
@@ -100,7 +100,6 @@ Page({
     this.stopPostUpdates();
     if (!this.commentsUsingNativeMedia()) this.closeComments();
     const changes = {};
-    if (this.data.searchFocus) changes.searchFocus = false;
     if (this.data.visitMenuId) changes.visitMenuId = '';
     if (this.data.visitActionDialog) changes.visitActionDialog = null;
     if (this.data.folderDialog) changes.folderDialog = null;
@@ -143,7 +142,7 @@ Page({
       this.setData({ user, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [], composerOpen: false, composerMedia: null,
         bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
     folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
-        searchOpen: false, searchFocus: false, searchKeyword: '',
+        searchQuery: '', searchKeyword: '',
         ...clearVisitSelection(), ...clearPeopleSelection(), personRemovalHeights: {}, visitMenuId: '', visitPressId: '', visitRemovalHeights: {} });
     } else if (this.data.user !== user) this.setData({ user });
     return user;
@@ -226,33 +225,28 @@ Page({
       this.showVisitSelection(Object.fromEntries(Object.entries(this.data.selectedVisits).filter(([id]) => available.has(id))));
     }
   },
-  openHistorySearch() {
-    if (this._unloaded || this._visible === false || this.interactionBlocked()) return;
-    if (!this.data.user) { this.requestLogin(); return; }
-    if (!this.data.searchOpen) this.setData({ searchOpen: true, searchFocus: true });
-  },
-  closeHistorySearch() {
-    if (!this.data.searchOpen) return;
+  clearHistorySearch() {
+    if (this._unloaded) return;
     this._searchDraft = '';
-    this.setData({ searchOpen: false, searchFocus: false });
-    if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+    if (this.data.searchQuery) this.setData({ searchQuery: '' });
     return this.applyHistorySearch('');
   },
-  blurHistorySearch() {
-    if (this.data.searchFocus && !this._unloaded) this.setData({ searchFocus: false });
-  },
   inputHistorySearch(event) {
-    if (!this.data.searchOpen || this._unloaded) return;
-    this._searchDraft = event.detail.value;
+    if (this._unloaded || !this.data.user) return;
+    const value = typeof event?.detail?.value === 'string' ? event.detail.value : '';
+    this._searchDraft = value;
+    if (value !== this.data.searchQuery) this.setData({ searchQuery: value });
     this.cancelHistorySearch();
-    const keyword = historyKeyword(this._searchDraft);
+    const keyword = historyKeyword(value);
     if (!keyword) return this.applyHistorySearch('');
     this._searchTimer = setTimeout(() => this.applyHistorySearch(keyword), SEARCH_DELAY_MS);
   },
   confirmHistorySearch(event) {
-    if (!this.data.searchOpen || this._unloaded) return;
-    this._searchDraft = event.detail.value;
-    return this.applyHistorySearch(historyKeyword(this._searchDraft));
+    if (this._unloaded || !this.data.user) return;
+    const value = typeof event?.detail?.value === 'string' ? event.detail.value : '';
+    this._searchDraft = value;
+    if (value !== this.data.searchQuery) this.setData({ searchQuery: value });
+    return this.applyHistorySearch(historyKeyword(value));
   },
   cancelHistorySearch() {
     clearTimeout(this._searchTimer);
@@ -270,6 +264,9 @@ Page({
       for (const { key } of tabs) this.renderHistoryRows(key, true);
     }
     if (keyword) return this.searchLoadedHistory(tabs[this.data.tabIndex].key);
+    if (tabs[this.data.tabIndex].key === 'bookmarks' && !this.data.bookmarkFolders.length && typeof this.loadBookmarkFolders === 'function') {
+      return this.loadBookmarkFolders(false);
+    }
   },
   searchLoadedHistory(kind, append = false, refresh = false) {
     if (!this.data.user || !this.data.searchKeyword || kind !== tabs[this.data.tabIndex].key || this._unloaded || !this._visible) return;

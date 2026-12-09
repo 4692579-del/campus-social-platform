@@ -47,7 +47,7 @@ function fixture(options = {}) {
       getSelectedTextRange: options.getSelectedTextRange,
       getWindowInfo: () => options.window || { windowHeight: 812, statusBarHeight: 44 },
       getMenuButtonBoundingClientRect: () => options.capsule || { top: 52, height: 32 } },
-    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('services/post-images') ? media : name.includes('comment-press') ? pressModule.exports : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : name.includes('emoji-input') ? require('../miniprogram/utils/emoji-input') : name.includes('glass-dialog') ? require('../miniprogram/utils/glass-dialog') : require('../miniprogram/utils/post-view'),
+    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('services/post-images') ? media : name.includes('comment-press') ? pressModule.exports : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : name.includes('emoji-input') ? require('../miniprogram/utils/emoji-input') : name.includes('glass-dialog') ? require('../miniprogram/utils/glass-dialog') : name.includes('dock-transparency') ? require('../miniprogram/utils/dock-transparency') : require('../miniprogram/utils/post-view'),
   });
   const component = { ...definition.methods, data: { ...structuredClone(definition.data), postId: id, viewer: current, swipeDismiss: Boolean(options.swipeDismiss), focusReplyId: options.focusReplyId || '', focusReplyInput: Boolean(options.focusReplyInput) },
     selectComponent(selector) {
@@ -61,6 +61,23 @@ function fixture(options = {}) {
       };
     },
     setData(value, done) { applyPageData(this.data, value); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
+  const rawOpenSheet = component.openCommentSheet;
+  component.openCommentSheet = function (sheet) {
+    const promise = rawOpenSheet.call(this, sheet);
+    requests.push({ type: 'comment-sheet', ...sheet, glassStyle: this.data.commentSheet?.glassStyle });
+    if (options.commentSheet) {
+      options.commentSheet({ sheet: this.data.commentSheet, select: key => this.selectCommentSheetOption({ currentTarget: { dataset: { key } } }), close: () => this.closeCommentSheet() });
+    } else if (!options.manualCommentSheet) {
+      const next = (options.choices || []).shift();
+      const key = typeof next === 'string' ? next : (sheet.mode === 'report' ? 'spam' : (sheet.own ? 'delete' : 'report'));
+      Promise.resolve().then(() => {
+        if (this.data.commentSheet && !this.data.commentSheet.closing) {
+          this.selectCommentSheetOption({ currentTarget: { dataset: { key } } });
+        }
+      });
+    }
+    return promise;
+  };
   return { component, events, requests, toasts, keyboardHides: () => keyboardHides, emitAI: result => aiListener && aiListener(result), attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),
     hide: () => definition.pageLifetimes.hide.call(component), show: () => definition.pageLifetimes.show.call(component),
     logout() { current = null; version++; },
@@ -470,7 +487,7 @@ test('动态卡片可进入详情，详情内不重复导航；原地展开和�
   assert.equal(events[0].detail.anchor, anchor); assert.equal(component.data.morePulsing, true);
   component.finishMorePulse(); assert.equal(component.data.morePulsing, false);
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json'), 'utf8'));
-  assert.ok(config.pages.includes('pages/square-detail/index'));
+  assert.ok(config.subpackages.some(pack => pack.root === 'pages/square-detail' && pack.pages.includes('index')));
 });
 
 const commentEvent = (id, kind) => ({ currentTarget: { dataset: { id, kind } } });
@@ -487,14 +504,17 @@ test('评论菜单区分本人删除与他人举报；删除子回复同步数�
   await c.toggleThread(commentEvent('root'));
   c.selectReply(commentEvent('child')); c.input({ detail: { value: '保留草稿' } });
   await c.manageComment(commentEvent('child'));
-  assert.equal(f.requests.find(row => row.type === 'sheet').itemList[0], '删除');
+  const firstSheet = f.requests.find(row => row.type === 'comment-sheet');
+  assert.equal(firstSheet.mode, 'actions'); assert.equal(firstSheet.own, true); assert.ok(firstSheet.glassStyle);
   const dialog = f.requests.find(row => row.type === 'glass-modal');
   assert.equal(dialog.confirmText, '删除'); assert.equal(dialog.content, '确定删除这条回复吗？');
   assert.equal(c.data.items[0].visibleChildren.length, 0); assert.equal(c.data.items[0].replyCount, 0);
   assert.equal(c.data.replyTarget, null); assert.equal(c.data.text, '保留草稿');
   assert.equal(f.events.at(-1).name, 'changed');
   await c.manageComment(commentEvent('root'));
-  assert.equal(f.requests.filter(row => row.type === 'sheet').at(-2).itemList[0], '举报');
+  const sheets = f.requests.filter(row => row.type === 'comment-sheet');
+  assert.equal(sheets.at(-2).own, false);
+  assert.equal(sheets.at(-1).mode, 'report');
   assert.equal(f.requests.find(row => row.type === 'report').reason, 'spam');
   assert.equal(f.toasts.at(-1), '举报已提交');
 });
@@ -528,6 +548,7 @@ test('评论区挂载共用玻璃弹窗，隐藏再显示后忽略上一轮迟�
   const f = fixture({ cached: data, list: () => data, openDialog: () => ready });
   await f.attach();
   const menu = f.component.manageComment(commentEvent('root'));
+  await Promise.resolve();
   await Promise.resolve();
   assert.equal(f.requests.at(-1).type, 'glass-modal');
   f.hide(); f.show();
@@ -1157,88 +1178,103 @@ test('不同评论交替点击不会抢占动画重播，当前行反向点击�
 });
 
 
-test('原生评论菜单保留三个操作，复制本人原文或@他人昵称正文，不加括号且保留换行', async () => {
+test('评论玻璃面板保留三个操作，复制本人原文或@他人昵称正文，不加括号且保留换行', async () => {
   for (const own of [true, false]) {
     const row = { ...rootComment, isOwn: own, author: { nickname: '同学A' }, content: '原文 😀\n第二行 @小萃 ', images: ['public-image'] };
     const data = { items: [row], hasMore: false, nextOffset: 1 };
-    const f = fixture({ choices: [{ tapIndex: 2 }], cached: data, list: () => data }); await f.attach(); const c = f.component;
+    const f = fixture({ choices: ['copy'], cached: data, list: () => data }); await f.attach(); const c = f.component;
     c.input({ detail: { value: '输入框草稿' } }); const native = c.data.nativeInputValue;
     await c.manageComment(commentEvent('root'));
-    const menu = f.requests.find(row => row.type === 'sheet');
-    assert.deepEqual(Array.from(menu.itemList), [own ? '删除' : '举报', '分享', '复制']); assert.equal(menu.itemColor, '#171b20');
+    const sheet = f.requests.find(row => row.type === 'comment-sheet');
+    assert.equal(sheet.mode, 'actions'); assert.equal(sheet.own, own);
+    assert.equal(c.data.commentSheet?.closing, true);
     assert.equal(f.requests.find(row => row.type === 'clipboard').text, own ? row.content : `@同学A ${row.content}`);
     assert.equal(c.data.text, '输入框草稿'); assert.equal(c.data.nativeInputValue, native);
     assert.ok(!f.requests.some(row => ['delete', 'report', 'send'].includes(row.type))); f.detach();
   }
 });
 
-test('楼中回复沿用原生菜单复制规则，分享不执行操作，纯图片不写空剪贴板', async () => {
+test('楼中回复沿用玻璃面板复制规则，分享不执行操作，纯图片不写空剪贴板', async () => {
   const child = { ...childComment, isOwn: true, content: '楼中回复原文' };
-  const f = fixture({ choices: [{ tapIndex: 2 }, { tapIndex: 1 }, { tapIndex: 2 }], cached: roots(1), list: () => roots(1), cachedChildren: { items: [child], hasMore: false, nextOffset: 1 } });
+  const f = fixture({ choices: ['copy', 'share', 'copy'], cached: roots(1), list: () => roots(1), cachedChildren: { items: [child], hasMore: false, nextOffset: 1 } });
   await f.attach(); const c = f.component; c.thread('root').open = true; c.renderComments();
   await c.manageComment(commentEvent('child')); assert.equal(f.requests.find(row => row.type === 'clipboard').text, '楼中回复原文');
+  c.clearCommentSheet();
   await c.manageComment(commentEvent('child'));
+  c.clearCommentSheet();
   c.applyCommentRow({ ...child, content: '', images: ['public-image'] }); await c.manageComment(commentEvent('child'));
   assert.equal(f.requests.filter(row => row.type === 'clipboard').length, 1); assert.equal(f.toasts.length, 0); f.detach();
 });
 
-test('评论保持按压650毫秒才打开菜单，松手、滚动或隐藏会取消，弹出前完成淡出', async () => {
-  let menu;
+test('评论保持按压650毫秒才打开玻璃面板，松手、滚动或隐藏会取消，弹出前完成淡出', async () => {
+  let openedSheet;
   const timers = new Map();
   const data = { items: [rootComment], hasMore: false, nextOffset: 1 };
   const f = fixture({ cached: data, list: () => data,
     setTimeout(fn, delay) { timers.set(fn, delay); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-    actionSheet: args => { menu = args; } });
+    commentSheet: ctrl => { openedSheet = ctrl; } });
   await f.attach(); const c = f.component;
   const press = x => ({ ...commentEvent('root'), touches: [{ identifier: 1, clientX: x, clientY: 90 }] });
   const advance = ms => {
     const timer = [...timers.keys()].find(fn => timers.get(fn) === ms);
     assert.ok(timer); timers.delete(timer); timer();
   };
+  c.beginCommentPress({ ...press(10), mark: { commentReaction: true } });
+  assert.equal(c.data.pressedCommentId, ''); assert.equal(timers.size, 0);
   c.beginCommentPress(press(10)); assert.equal(c.data.pressedCommentId, 'root');
   c.moveCommentPress(press(25)); assert.equal(c.data.pressedCommentId, '');
   assert.equal(timers.size, 0);
-  c.beginCommentPress(press(10)); advance(520);
-  c.cancelCommentPress(); assert.equal(timers.size, 0); assert.equal(menu, undefined);
+  c.beginCommentPress(press(10)); advance(470);
+  c.cancelCommentPress(); assert.equal(timers.size, 0); assert.equal(openedSheet, undefined);
   c.beginCommentPress(press(10)); f.hide();
   assert.equal(c.data.pressedCommentId, ''); assert.equal(timers.size, 0);
   f.show(); c.beginCommentPress(press(10)); c.moveCommentPress(press(13));
   assert.equal(c.data.pressedCommentId, 'root');
-  advance(520); assert.equal(c.data.pressedCommentId, ''); assert.equal(menu, undefined);
-  advance(130);
-  assert.ok(menu);
+  advance(470); assert.equal(c.data.pressedCommentId, ''); assert.equal(openedSheet, undefined);
+  advance(180);
+  assert.ok(openedSheet);
+  assert.equal(c.data.commentSheet.mode, 'actions');
   c.cancelCommentPress(); assert.equal(c.data.pressedCommentId, '');
-  menu.fail({ errMsg: 'showActionSheet:fail cancel' }); await Promise.resolve();
+  openedSheet.close();
+  assert.equal(c.data.commentSheet.closing, true);
+  advance(220);
+  await Promise.resolve();
+  assert.equal(c.data.commentSheet, null);
   c.beginCommentPress(press(10)); assert.equal(c.data.pressedCommentId, 'root');
   f.detach();
   assert.equal(timers.size, 0);
 });
 
-test('原生菜单取消和失效来源不复制，失败提示真实错误，独立菜单代码已移除', async () => {
+test('评论玻璃面板复用转发双箭头面板样式，取消和失效来源不复制，失败提示真实错误', async () => {
   const data = { items: [{ ...rootComment, isOwn: true }], hasMore: false, nextOffset: 1 };
-  const failed = fixture({ choices: [{ tapIndex: 2 }], copyFail: true, cached: data, list: () => data }); await failed.attach();
+  const failed = fixture({ choices: ['copy'], copyFail: true, cached: data, list: () => data }); await failed.attach();
   await failed.component.manageComment(commentEvent('root')); assert.equal(failed.toasts.at(-1), '复制失败，请重试'); failed.detach();
   for (const mode of ['cancel', 'hide', 'delete', 'account', 'detach']) {
-    let menu;
-    const f = fixture({ actionSheet: args => { menu = args; }, cached: data, list: () => data }); await f.attach(); const c = f.component;
+    let ctrl;
+    const f = fixture({ commentSheet: next => { ctrl = next; }, cached: data, list: () => data }); await f.attach(); const c = f.component;
     const selecting = c.manageComment(commentEvent('root'));
     await Promise.resolve();
-    if (mode === 'cancel') menu.fail({ errMsg: 'showActionSheet:fail cancel' });
+    if (mode === 'cancel') c.clearCommentSheet('');
     if (mode === 'hide') f.hide();
     if (mode === 'delete') c.removeCommentRow({ ...data.items[0], postId: id, status: 'deleted' });
     if (mode === 'account') f.logout();
     if (mode === 'detach') f.detach();
-    if (mode !== 'cancel') menu.success({ tapIndex: 2 });
+    if (mode !== 'cancel') ctrl.select('copy');
     await selecting; assert.equal(f.requests.some(row => row.type === 'clipboard'), false, mode);
     if (mode !== 'detach') f.detach();
   }
-  for (const ext of ['js', 'wxml', 'wxss']) {
-    const source = fs.readFileSync(path.join(__dirname, `../miniprogram/components/comments-sheet/index.${ext}`), 'utf8');
-    assert.doesNotMatch(source, /commentMenu:|_commentMenuResolve|openCommentMenu|cancelCommentMenu|selectCommentMenuAction|comment-menu-/);
-    if (ext === 'wxml') {
-      assert.doesNotMatch(source, /comment-more|menu-two\.svg/);
-      assert.match(source, /bindtouchstart="{{row\.pending \|\| historyReadOnly \? '' : 'beginCommentPress'}}"/);
-      assert.match(source, /catchlongpress="{{row\.pending \|\| historyReadOnly \? '' : 'stopEvent'}}"/);
-    }
-  }
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/components/comments-sheet/index.wxml'), 'utf8');
+  const wxss = fs.readFileSync(path.join(__dirname, '../miniprogram/components/comments-sheet/index.wxss'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../miniprogram/components/comments-sheet/index.js'), 'utf8');
+  assert.doesNotMatch(js, /showActionSheet/);
+  assert.match(wxml, /<import src="\.\.\/\.\.\/custom-tab-bar\/nav-glass\.wxml" \/>/);
+  assert.match(wxml, /class="quote-options-layer comment-sheet-layer/);
+  assert.match(wxml, /<template is="dock-glass-surface" data="\{\{rim: true\}\}" \/>/);
+  assert.match(wxml, /class="quote-options-sheet"/);
+  assert.match(wxml, /class="quote-options-group is-single"/);
+  assert.match(wxml, /bindtouchstart="{{row\.pending \|\| historyReadOnly \? '' : 'beginCommentPress'}}"/);
+  assert.match(wxml, /catchlongpress="{{row\.pending \|\| historyReadOnly \? '' : 'stopEvent'}}"/);
+  assert.doesNotMatch(wxml, /comment-more|menu-two\.svg/);
+  assert.match(wxss, /@import "\.\.\/\.\.\/custom-tab-bar\/nav-glass\.wxss";/);
+  assert.match(wxss, /@import "\.\.\/\.\.\/styles\/quote-options\.wxss";/);
 });
