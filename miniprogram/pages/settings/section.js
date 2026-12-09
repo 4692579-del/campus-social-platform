@@ -90,7 +90,6 @@ Page({
       if (this._visible && pending === this._securityRead) this.setData({ securityLoading: false });
     }
   },
-  goToSecurity(mode) { wx.navigateTo({ url: `/pages/account-security/verify?mode=${mode}` }); },
   async openSecurity(event) {
     const action = event.currentTarget.dataset.action;
     if (!this.data.canLogout) { openLoginPage(); return; }
