@@ -8,7 +8,6 @@ const DAY = 86400000;
 const SESSION_AGE = 30 * DAY;
 const ONBOARDING_AGE = 15 * 60000;
 const CODE_AGE = 300000;
-const RETRY_INTERVAL = 60000;
 const MAX_ATTEMPTS = 5;
 const USER_ID = /^u_[a-f0-9]{32}$/;
 const NONCE = /^[a-f0-9]{32}$/;
