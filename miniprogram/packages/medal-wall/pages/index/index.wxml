@@ -1,4 +1,4 @@
-<view class="medal-page">
+<view wx:if="{{admitted}}" class="medal-page">
   <view class="medal-header" style="height: {{navHeight}}px;">
     <view class="medal-header-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
       <navigation-back class="medal-back" bind:back="back" label="返回个人主页" />

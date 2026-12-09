@@ -654,7 +654,8 @@ test('同一账号登录失效后重新登录，保留当前未保存正文且�
   const storage = new Map([['square.draft.alice', original]]);
   const f = composerFixture({ storage }); await f.attach();
   f.component.onInput(input('重新登录也不能丢失的编辑内容'));
-  f.setUser(null); f.component.requestLogin(); await f.component.login();
+  f.setUser(null); f.component.requestLogin();
+  f.setUser({ ...user }); f.show();
   assert.equal(f.component.data.content, '重新登录也不能丢失的编辑内容');
   assert.equal(storage.get('square.draft.alice'), original);
   f.component.cancel(); assert.equal(f.component.data.exitConfirmVisible, true);
@@ -662,11 +663,12 @@ test('同一账号登录失效后重新登录，保留当前未保存正文且�
 
 test('游客入口按需提示登录，未认证账号登录后可输入，附件与预览均不调用业务接口', async () => {
   const f = composerFixture({ guest: true }); await f.attach();
-  assert.equal(f.component.data.loginSheetOpen, false); assert.equal(f.component.data.user, null);
+  assert.equal(f.component.data.user, null);
   assert.ok(f.requests.includes('/pages/login/index'));
-  await f.component.login(); assert.equal(f.component.data.user.certificationStatus, 'unverified');
+  f.setUser({ ...user }); f.show();
+  assert.equal(f.component.data.user.certificationStatus, 'unverified');
   f.component.onInput(input('无需学校认证的内容')); assert.equal(f.component.data.canPublish, true);
-  assert.equal(f.calls.length, 0); assert.equal(f.component.data.loginSheetOpen, false);
+  assert.equal(f.calls.length, 0);
 });
 
 test('账号已变更时点击发布，打开空白编辑器且保留双方草稿', async () => {
@@ -675,7 +677,7 @@ test('账号已变更时点击发布，打开空白编辑器且保留双方草�
   f.component.onInput(input('甲的正文'));
   f.setUser({ ...user, _id: 'bob' }); await f.component.publish();
   assert.equal(f.calls.length, 0); assert.equal(f.component.data.user._id, 'bob');
-  assert.equal(f.component.data.content, ''); assert.equal(f.component.data.loginSheetOpen, false);
+  assert.equal(f.component.data.content, '');
   assert.equal(storage.get('square.draft.bob').content, '乙的草稿');
 });
 

@@ -97,7 +97,7 @@ test('首页动态菜单和各底部面板开合时保留播放器、进度和�
   const scrolling = new vm.Script(markup.match(/\bscroll-y="{{([^}]+)}}"/)[1]);
   const state = { homeActive: true, activeTab: 'square', tab: { key: 'square' }, menuOpen: false,
     authorMenu: null, postPopover: null, unfollowTarget: null, commentPostId: '', composerOpen: false,
-    quoteOptions: null, storyViewerMode: '', loginSheetOpen: false, authChecking: false };
+    quoteOptions: null, storyViewerMode: '', authChecking: false };
   const user = { _id: 'user', accountId: '12345678' };
   const post = { _id: 'p_' + 'a'.repeat(40), author: { accountId: user.accountId } };
   const page = {
@@ -139,7 +139,7 @@ test('首页动态菜单和各底部面板开合时保留播放器、进度和�
   assert.deepEqual(f.requests, ['a']);
   assert.deepEqual(f.paused, []);
   assert.equal(card.observers.length, 1);
-  assert.equal(playback.runInNewContext({ ...state, menuOpen: true, loginSheetOpen: true }), false);
+  assert.equal(playback.runInNewContext({ ...state, authChecking: true }), false);
   assert.equal(playback.runInNewContext({ ...state, activeTab: 'following' }), false);
   card.enable(playback.runInNewContext({ ...state, homeActive: false }));
   assert.equal(card.c.data.feedVideo, null);
@@ -150,7 +150,7 @@ test('首页关注流在取关确认打开、取消和关闭时继续原位播�
   const markup = fs.readFileSync('miniprogram/pages/home/panel.wxml', 'utf8');
   const playback = new vm.Script(markup.match(/\bvideoEnabled:\s*([^}]+)\s*}}/)[1]);
   const state = { homeActive: true, activeTab: 'following', tab: { key: 'following' }, postPopover: null,
-    unfollowTarget: null, unfollowClosing: false, storyViewerMode: '', loginSheetOpen: false, authChecking: false };
+    unfollowTarget: null, unfollowClosing: false, storyViewerMode: '', authChecking: false };
   const f = fixture();
   const card = f.card([video('a')], playback.runInNewContext(state));
   card.see(.8);
@@ -173,10 +173,10 @@ test('首页关注流在取关确认打开、取消和关闭时继续原位播�
 });
 
 test('详情和个人主页的动态菜单开合保留播放器，其他菜单仍按原规则停播', async () => {
-  const common = { postPopover: null, quoteOptions: null, loginSheetOpen: false, composerOpen: false, unfollowTarget: null };
+  const common = { postPopover: null, quoteOptions: null, composerOpen: false, unfollowTarget: null };
   const profile = { profileUser: { officialVerified: true }, item: { _id: 'a' }, selectedContent: 'posts', postScope: 'square',
     profileUnavailable: false, menuOpen: false, authChecking: false, commentPostId: '', postRemoval: {} };
-  for (const [page, extra, detail] of [['square-detail', { loginLoading: false }, true], ['profile', profile, false]]) {
+  for (const [page, extra, detail] of [['square-detail', {}, true], ['profile', profile, false]]) {
     const markup = fs.readFileSync(`miniprogram/pages/${page}/index.wxml`, 'utf8');
     const playback = new vm.Script(markup.match(/\bfeed-video-enabled="{{([^}]+)}}"/)[1]);
     const state = { ...common, ...extra };

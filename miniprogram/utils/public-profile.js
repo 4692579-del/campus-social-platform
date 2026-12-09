@@ -6,7 +6,7 @@ const { describeUser } = require('./user-role');
 
 module.exports = { methods: {
   initializePublicProfile(accountId) {
-    this.setData({ isVisitor: true, profileAccountId: accountId, profileUser: null, authChecking: !users.getCachedUser(), loginSheetOpen: false,
+    this.setData({ isVisitor: true, profileAccountId: accountId, profileUser: null, authChecking: !users.getCachedUser(),
       user: users.getCachedUser(), likeCount: '—', followingCount: '—', followerCount: '—' });
     this._publicViewerVersion = users.getSessionVersion();
     if (!/^[1-9][0-9]{7}$/.test(accountId || '')) { this.setData({ profileUnavailable: true, authChecking: false, error: '个人主页地址不正确' }); return; }
@@ -33,10 +33,10 @@ module.exports = { methods: {
         likeCount: '—', followingCount: '—', followerCount: '—', profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album', repostTab: 'quotes' },
       () => this.syncContentIndicator?.());
     }
-    const useLoginPage = !viewer && !checking && this._visible !== false && typeof wx.navigateTo === 'function';
+    const useLoginPage = !viewer && !checking && this._visible !== false;
     this._publicViewerVersion = users.getSessionVersion();
-    this.setData({ user: viewer, identity: describeUser(viewer), authChecking: Boolean(checking && !viewer), loginSheetOpen: Boolean(!viewer && !checking && !useLoginPage) });
-    this.setAuthBlocked(!viewer && !useLoginPage);
+    this.setData({ user: viewer, identity: describeUser(viewer), authChecking: Boolean(checking && !viewer) });
+    this.setAuthBlocked(Boolean(checking && !viewer));
     if (useLoginPage) {
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
       if (pages[pages.length - 1]?.route !== 'pages/login/index') wx.navigateTo({ url: '/pages/login/index?from=profile' });

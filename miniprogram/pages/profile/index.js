@@ -66,7 +66,7 @@ Page({
     coverArtHeight: 250, pullMax: 48, pullThreshold: 30,
     profilePullOffset: 0, pullDragging: false, profileRefreshing: false, profileRefreshPhase: 'idle',
     menuOpen: false, confirmingLogout: false, composerOpen: false, quoteOptions: null,
-    authChecking: true, loginSheetOpen: false,
+    authChecking: true,
     menuItems, utilityMenuItems,
     likeCount: '—', followingCount: '—', followerCount: '—', selectedContent: 'posts', contentIndex: 0,
     ...labelIndicator({}, 0, 0, 4, 140),
@@ -186,7 +186,7 @@ Page({
     this._postsRequest = null;
     this._quotesRequest = null;
     this._repostsRequest = null;
-    this.setData({ confirmingLogout: false, loading: false, authChecking: false, loginSheetOpen: false, videosLoading: false, videosMoreLoading: false });
+    this.setData({ confirmingLogout: false, loading: false, authChecking: false, videosLoading: false, videosMoreLoading: false });
     this.setAuthBlocked(false);
   },
   onShow() {
@@ -519,7 +519,7 @@ Page({
     const tabBar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (tabBar) tabBar.setData({ authBlocked: Boolean(blocked), composerOpen: Boolean(this.data.composerOpen && this._visible !== false && !this._unloaded) });
   },
-  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions); },
+  interactionBlocked() { return Boolean(this.data.authChecking || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions); },
   currentView(version) {
     return !this._unloaded && this._visible !== false && version === (this._viewVersion || 0);
   },
@@ -546,7 +546,7 @@ Page({
     const cached = userService.getCachedUser();
     if (cached) this.applyUser(cached);
     else if (this.data.user) this.applyUser(null);
-    this.setData({ loading: !cached, authChecking: !cached, error: '', ...(!cached ? { loginSheetOpen: false } : {}) });
+    this.setData({ loading: !cached, authChecking: !cached, error: '' });
     this.setAuthBlocked(this.interactionBlocked());
     try {
       const user = await userService.restore({ force: force !== false });
@@ -593,16 +593,16 @@ Page({
     const joinedText = user?.joinedMonth ? `${user.joinedMonth} 加入` :
       date && !Number.isNaN(date.getTime()) ? `${date.getFullYear()}年${date.getMonth() + 1}月 加入` : '';
     const likeCount = user && userService.getCachedUser()?._id === user._id ? square.cachedOwnStats?.()?.receivedLikes ?? '—' : '—';
-    const useLoginPage = !user && this._visible !== false && typeof wx.navigateTo === 'function';
+    const useLoginPage = !user && this._visible !== false;
     this.setData({
-      user, profileUser: user, identity: describeUser(user), isVerified, joinedText, authChecking: false, loginSheetOpen: !user && !useLoginPage,
+      user, profileUser: user, identity: describeUser(user), isVerified, joinedText, authChecking: false,
       coverFileID: user ? user.coverFileID || '' : '', coverFailed: false, coverRetry: Boolean(this._pendingCover),
       ...(this.data.likeCount !== likeCount ? { likeCount } : {}),
       followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—',
       certificationAction: user && user.certificationStatus === 'pending' ? '查看审核' :
         user && user.certificationStatus === 'rejected' ? '重新认证' : '去认证',
     });
-    this.setAuthBlocked(!user && !useLoginPage);
+    this.setAuthBlocked(false);
     if (useLoginPage) {
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
       if (pages[pages.length - 1]?.route !== 'pages/login/index') wx.navigateTo({ url: '/pages/login/index?from=profile' });
@@ -622,35 +622,6 @@ Page({
       if (this.data.selectedContent === 'posts' && this.data.postScope === 'drafts') this.loadDrafts();
       if (this._visible === true && this.data.selectedContent === 'album') this.loadProfileMedia();
     }
-  },
-  async login() {
-    if (!this.data.loginSheetOpen || this.data.loading || this.data.coverBusy || this._leavingLogin) return;
-    const version = this._viewVersion || 0;
-    this.setData({ loading: true, error: '' });
-    try {
-      const user = await userService.login();
-      if (!this.currentView(version)) return;
-      if (!user || !user._id) throw new Error('登录信息读取失败，请重试');
-      this.applyUser(user);
-      if (this.data.isVisitor) await this.refreshPublicProfile(false);
-      showAppToast({ title: '登录成功' });
-    } catch (error) { if (this.currentView(version)) this.setData({ error: error.message || '登录失败，请重试', loginSheetOpen: true }); }
-    finally { if (this.currentView(version)) this.setData({ loading: false }); }
-  },
-  cancelLogin() {
-    if (!this.data.loginSheetOpen || this._leavingLogin) return;
-    this._leavingLogin = true;
-    // 撤销尚未完成的登录，迟到响应不能重新建立已取消的本地会话。
-    userService.logout();
-    this._viewVersion = (this._viewVersion || 0) + 1;
-    this.setData({ loading: false, error: '' });
-    openTab({
-      url: '/pages/home/index',
-      fail: () => {
-        if (!this._unloaded && this._visible !== false) this.setData({ error: '返回首页失败，请重试' });
-      },
-      complete: () => { this._leavingLogin = false; },
-    });
   },
   async chooseCover() {
     if (this.data.isVisitor) return;
@@ -706,7 +677,7 @@ Page({
   },
   onCoverError() { this.setData({ coverFailed: true }); },
   openMenu() {
-    if (this.data.isVisitor) return;
+    if (this.data.isVisitor || !this.data.user) return;
     if (this.interactionBlocked() || this._unloaded || this.data.menuOpen) return;
     this.clearDraftPress();
     this.resetProfilePull();
@@ -1275,7 +1246,8 @@ Page({
   },
   editProfile() { if (this.data.isVisitor) return; if (!this.interactionBlocked() && this.data.user) wx.navigateTo({ url: '/pages/edit-profile/index' }); },
   openMedalWall() {
-    if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.profileUnavailable || this._openingMedalWall) return;
+    const viewer = userService.getCachedUser();
+    if (!viewer || this.data.user?._id !== viewer._id || this._unloaded || this._visible === false || this.interactionBlocked() || this.data.profileUnavailable || this._openingMedalWall) return;
     const accountId = this.data.isVisitor ? this.data.profileAccountId : '';
     if (this.data.isVisitor && !/^[1-9][0-9]{7}$/.test(accountId || '')) return;
     this._openingMedalWall = true;

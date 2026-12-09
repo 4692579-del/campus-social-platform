@@ -530,7 +530,7 @@ test('顶部Cui通过原生动画回到当前列表顶部，重复使用保留�
 });
 
 test('顶部Cui不穿透菜单/登录/评论/发布遮罩，切页后不执行迟到回顶或保留动画计时', () => {
-  for (const state of [{ menuOpen: true }, { commentPostId: 'post' }, { composerOpen: true }, { loginSheetOpen: true }, { authChecking: true }]) {
+  for (const state of [{ menuOpen: true }, { commentPostId: 'post' }, { composerOpen: true }, { authChecking: true }]) {
     const f = fixture(); Object.assign(f.page.data, state); f.page.backToFeedTop();
     assert.equal(f.page.data.brandBouncing, false); assert.equal(f.page.data.topTargets.square, ''); assert.equal(f.timers.size, 0);
   }
@@ -729,7 +729,6 @@ test('认证入口连接原有认证页，未登录头像先弹登录，其他�
   await guest.page.onShow();
   guest.page.openMenu();
   assert.equal(guest.page.data.menuOpen, false);
-  assert.equal(guest.page.data.loginSheetOpen, false);
   assert.deepEqual(guest.routes, ['/pages/login/index']);
   guest.page.logout();
   assert.equal(guest.modals.length, 0);
@@ -822,14 +821,11 @@ test('菜单跳转期间阻止重复跳转和收起；跳转失败保留菜单�
 test('未登录点击首页头像直接进入独立登录页，登录成功后留在首页且再次点击才展开菜单', async () => {
   const f = fixture({ restore: () => null });
   await f.page.onShow();
-  assert.equal(f.page.data.loginSheetOpen, false);
   f.page.openMenu();
-  assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(f.page.data.menuOpen, false);
   assert.deepEqual(f.routes, ['/pages/login/index']);
   f.page.onLoginPageSuccess(user);
   assert.equal(f.page.data.user._id, user._id);
-  assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(f.page.data.menuOpen, false);
   assert.equal(f.bar.authBlocked, false);
   f.page.openMenu();
@@ -842,7 +838,6 @@ test('登录页取消返回后保持首页可浏览，不会误开菜单', async
   f.page.openMenu();
   assert.deepEqual(f.routes, ['/pages/login/index']);
   f.page.onLoginPageCancel();
-  assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(f.bar.authBlocked, false);
   assert.equal(f.page.data.user, null);
   assert.equal(f.page.data.menuOpen, false);
@@ -953,7 +948,7 @@ test('分页中的下拉在分页结束后刷新首屏；菜单、登录面板�
   assert.equal(f.feedRequests.length, 1);
   finish({ items: [], hasMore: false, nextOffset: 20 }); await more; await refreshing;
   assert.equal(f.feedRequests.length, 2); assert.equal(f.feedRequests[1].force, true); assert.equal(f.feedRequests[1].offset, 0);
-  for (const state of [{ menuOpen: true }, { loginSheetOpen: true }, { activeTab: 'following' }, { commentPostId: 'open' }]) {
+  for (const state of [{ menuOpen: true }, { activeTab: 'following' }, { commentPostId: 'open' }]) {
     const g = fixture(); Object.assign(g.page.data, state); await g.page.refreshFeed();
     assert.equal(g.page.data.pullRefreshing, false); assert.equal(g.feedRequests.length, 0);
   }
@@ -964,7 +959,7 @@ test('内容区触底继续分页，刷新或弹层期间不并发触发分页',
   f.page.data.feedHasMore = true; f.page.data.feedOffset = 20;
   await f.page.loadMoreFeed();
   assert.equal(f.feedRequests[0].offset, 20);
-  for (const state of [{ menuOpen: true }, { loginSheetOpen: true }, { pullRefreshing: true }, { commentPostId: 'open' }]) {
+  for (const state of [{ menuOpen: true }, { pullRefreshing: true }, { commentPostId: 'open' }]) {
     const g = fixture(); Object.assign(g.page.data, { feedHasMore: true, feedOffset: 20 }, state);
     await g.page.loadMoreFeed(); assert.equal(g.feedRequests.length, 0);
   }

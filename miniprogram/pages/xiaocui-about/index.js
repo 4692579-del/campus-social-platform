@@ -51,18 +51,21 @@ Page({
     try {
       const user = await users.restore({ force: false });
       if (!this.live(sequence)) return;
-      if (version !== users.getSessionVersion()) { this.syncCached(); return; }
-      if (!user) { this.setData({ user: null, usage: null, ...this.usageText(null) }); return; }
+      if (version !== users.getSessionVersion()) { if (!this.syncCached()) this.back(); return; }
+      if (!user) { this.syncCached(); this.back(); return; }
       this.setData({ user, loading: !this.data.usage });
       const usage = await users.getAIUsage({ force: force !== false });
       if (!this.live(sequence)) return;
-      if (version !== users.getSessionVersion() || !users.getCachedUser() || users.getCachedUser()._id !== user._id) { this.syncCached(); return; }
+      if (version !== users.getSessionVersion() || users.getCachedUser()?._id !== user._id) {
+        if (!this.syncCached()) this.back();
+        return;
+      }
       this.setData({ usage, ...this.usageText(usage) });
       // 整点或0点重新读取真实额度，保留当前内容，不在客户端伪造清零。
       this._resetTimer = setTimeout(() => { if (this.live(sequence)) this.refresh(true); }, Math.max(1000, Math.min(Date.parse(usage.resetsAt), usage.hourly ? Date.parse(usage.hourly.resetsAt) : Infinity) - Date.now() + 100));
     } catch (error) {
       if (!this.live(sequence)) return;
-      if (version !== users.getSessionVersion()) this.syncCached();
+      if (version !== users.getSessionVersion()) { if (!this.syncCached()) this.back(); }
       else this.setData({ error: error.message || '额度信息读取失败，请重试' });
     } finally {
       if (this.live(sequence)) this.setData({ loading: false, refreshing: false });

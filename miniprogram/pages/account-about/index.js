@@ -39,7 +39,7 @@ Page({
     if (options.accountId !== undefined && (!viewer || options.accountId !== viewer.accountId)) {
       this.setData({ isVisitor: true, accountId: options.accountId });
       this._publicViewerKey = this.publicViewerKey();
-      if (!/^[1-9][0-9]{7}$/.test(options.accountId || '')) { this.setData({ loading: false, error: '账号地址不正确' }); return; }
+      if (!/^[1-9][0-9]{7}$/.test(options.accountId || '')) return;
       this.prefillPublicAccount(); return;
     }
     const cached = userService.getCachedAccountInfo();
@@ -67,8 +67,11 @@ Page({
   async refreshPublicAccount(force = false) {
     const version = this._requestVersion = (this._requestVersion || 0) + 1, key = this.publicViewerKey();
     if (key !== this._publicViewerKey) { this.resetPublicAccount(); this._publicViewerKey = key; }
-    if (!/^[1-9][0-9]{7}$/.test(this.data.accountId || '')) { this.setData({ loading: false, error: '账号地址不正确' }); return; }
-    if (!userService.getCachedUser()) { this.resetPublicAccount(); this.setData({ loading: false, error: '请先登录后查看账号信息' }); return; }
+    if (!userService.getCachedUser() || !/^[1-9][0-9]{7}$/.test(this.data.accountId || '')) {
+      this.resetPublicAccount();
+      this.back();
+      return;
+    }
     this.prefillPublicAccount(); this.setData({ loading: !this.data.user, error: '' });
     try {
       const info = await userService.getPublicAccountInfo(this.data.accountId, { force });
@@ -79,6 +82,7 @@ Page({
     } catch (error) {
       if (version !== this._requestVersion || this._unloaded || this._visible === false) return;
       if (key !== this.publicViewerKey() || error.code === 'PROFILE_NOT_FOUND') this.resetPublicAccount();
+      if (!userService.getCachedUser() || error.code === 'PROFILE_NOT_FOUND') { this.back(); return; }
       this.setData({ error: error.message || '账号信息读取失败，请重试' });
     } finally { if (version === this._requestVersion && !this._unloaded && this._visible !== false) this.setData({ loading: false }); }
   },
@@ -115,7 +119,10 @@ Page({
       this.applyAccountInfo(info);
     } catch (error) {
       if (version === this._requestVersion) {
-        if (!userService.getCachedUser()) this.setData({ user: null });
+        if (!userService.getCachedUser()) {
+          this.setData({ user: null });
+          if (['SECURITY_REAUTH_REQUIRED', 'ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE'].includes(error.code)) { this.back(); return; }
+        }
         this.setData({ error: error.message || '账号信息读取失败，请重试' });
       }
     } finally {
@@ -141,5 +148,9 @@ Page({
       complete: () => { this._copying = false; },
     });
   },
-  back() { wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) }); },
+  back() {
+    if (this._returning) return;
+    this._returning = true;
+    wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index', fail: () => { this._returning = false; } }) });
+  },
 });

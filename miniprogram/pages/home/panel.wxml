@@ -33,11 +33,11 @@
   <button wx:if="{{hasMore && !appending && (following || !items.length)}}" class="following-more" data-feed="{{following ? 'following' : 'square'}}" bindtap="loadMoreFeed">{{following ? '加载更多关注动态' : '加载更多动态'}}</button>
 </template>
 <view class="home-shell {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}} {{chromeCompact ? 'chrome-compact' : ''}}" aria-hidden="{{!!quoteOptions}}">
-  <view class="home-page" style="--home-header-height: {{chromeHeaderHeight}}px; --home-safe-top: {{chromeSafeTop}}px;" prop="{{ {compact: chromeCompact, frozen: !!quoteOptions, active: activeTab, header: chromeHeaderHeight, safe: chromeSafeTop, blocked: menuOpen || authorMenu || postPopover || commentPostId || composerOpen || loginSheetOpen || authChecking || brandRefreshPhase !== 'idle'} }}" change:prop="{{headerMotion.sync}}">
+  <view class="home-page" style="--home-header-height: {{chromeHeaderHeight}}px; --home-safe-top: {{chromeSafeTop}}px;" prop="{{ {compact: chromeCompact, frozen: !!quoteOptions, active: activeTab, header: chromeHeaderHeight, safe: chromeSafeTop, blocked: menuOpen || authorMenu || postPopover || commentPostId || composerOpen || authChecking || brandRefreshPhase !== 'idle'} }}" change:prop="{{headerMotion.sync}}">
     <view class="home-status-cover" style="height: {{chromeSafeTop}}px;" aria-hidden="true"></view>
     <view class="home-header" style="padding-top: {{navHeight}}px;">
       <template is="account-avatar" data="{{navTop: navTop, navButtonHeight: navButtonHeight, menuOpen: menuOpen, avatarSource: homeAvatarSource, avatarReady: homeAvatarReady}}" />
-      <button size="mini" class="home-brand-button" style="top: {{navTop}}px; height: {{navButtonHeight}}px;" bindtap="backToFeedTop" disabled="{{menuOpen || commentPostId || composerOpen || loginSheetOpen || authChecking || brandRefreshPhase !== 'idle'}}" aria-hidden="{{menuOpen}}" aria-label="Cui，返回列表顶部" hover-class="none"><view class="home-brand-art {{brandBouncing ? 'is-bouncing' : ''}}" bindanimationend="finishBrandBounce"><cui-refresh id="home-cui" class="home-brand-icon" bind:ready="onHomeBrandReady" /></view></button>
+      <button size="mini" class="home-brand-button" style="top: {{navTop}}px; height: {{navButtonHeight}}px;" bindtap="backToFeedTop" disabled="{{menuOpen || commentPostId || composerOpen || authChecking || brandRefreshPhase !== 'idle'}}" aria-hidden="{{menuOpen}}" aria-label="Cui，返回列表顶部" hover-class="none"><view class="home-brand-art {{brandBouncing ? 'is-bouncing' : ''}}" bindanimationend="finishBrandBounce"><cui-refresh id="home-cui" class="home-brand-icon" bind:ready="onHomeBrandReady" /></view></button>
       <home-glass-tabs
         id="home-glass-tabs"
         class="home-tabs"
@@ -45,7 +45,7 @@
         active-key="{{activeTab}}"
         active-index="{{activeTabIndex}}"
         active="{{shellActive}}"
-        blocked="{{menuOpen || commentPostId || composerOpen || quoteOptions || loginSheetOpen || authChecking || unfollowTarget || membershipOpen || storyViewerMode || brandRefreshPhase !== 'idle'}}"
+        blocked="{{menuOpen || commentPostId || composerOpen || quoteOptions || authChecking || unfollowTarget || membershipOpen || storyViewerMode || brandRefreshPhase !== 'idle'}}"
         bind:change="selectTab"
       />
     </view>
@@ -55,8 +55,8 @@
       <view class="home-panels" style="left: {{-100 * activeTabIndex}}%;">
         <scroll-view wx:for="{{tabs}}" wx:key="key" wx:for-item="tab" class="home-feed" data-feed="{{tab.key}}" aria-hidden="{{activeTab !== tab.key}}"
           bindscroll="{{headerMotion.scroll}}" capture-bind:touchstart="onHomeFeedTouchStart" binddragstart="onHomeFeedDragStart" scroll-into-view="{{topTargets[tab.key]}}" scroll-with-animation
-          scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}" enhanced show-scrollbar="{{false}}" enable-back-to-top
-          refresher-enabled="{{activeTab === tab.key && (tab.key === 'square' && !postRemoval || tab.key === 'following' && user) && !menuOpen && !authorMenu && !postPopover && !commentPostId && !loginSheetOpen && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}"
+          scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}" enhanced show-scrollbar="{{false}}" enable-back-to-top
+          refresher-enabled="{{activeTab === tab.key && (tab.key === 'square' && !postRemoval || tab.key === 'following' && user) && !menuOpen && !authorMenu && !postPopover && !commentPostId && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}"
           refresher-triggered="{{activeTab === tab.key && nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}" refresher-default-style="none" refresher-background="#FFFFFF"
           bindrefresherpulling="pullHomeFeed" bindrefresherrefresh="refreshFeed" bindrefresherrestore="restoreHomePull" bindrefresherabort="cancelHomePull" bindtouchend="releaseHomePull" bindtouchcancel="cancelHomePull" bindscrolltolower="loadMoreFeed" lower-threshold="160">
           <view id="home-{{tab.key}}-top" class="home-feed-top" aria-hidden="true"></view>
@@ -66,7 +66,7 @@
             <view class="empty-caption">{{identity.isStudent ? '校园圈将在后续开放' : '完成学校认证后，即可加入校园圈'}}</view>
             <button wx:if="{{!identity.isStudent}}" size="mini" class="empty-publish" bindtap="openCampusCertification">去认证</button>
           </view>
-          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && (!postPopover || postPopover.kind === 'post-actions') && !storyViewerMode && !loginSheetOpen && !authChecking }}" />
+          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && (!postPopover || postPopover.kind === 'post-actions') && !storyViewerMode && !authChecking }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
           <view slot="refresher" class="home-refresh-space" aria-hidden="true"></view>
         </scroll-view>

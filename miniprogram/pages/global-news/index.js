@@ -14,7 +14,7 @@ Page({
   data: {
     navTop: 28, navButtonHeight: 32, navHeight: 72, language: 'en', user: null,
     posts: [], feedError: '', feedWarning: '', feedLoading: true, feedMoreLoading: false, feedHasMore: false,
-    skeletons: [1, 2, 3], commentPostId: '', loginSheetOpen: false, loginLoading: false, loginError: '',
+    skeletons: [1, 2, 3], commentPostId: '',
     brandRefreshPhase: 'idle', nativeRefreshing: false, pullRefreshing: false, refreshThreshold: THRESHOLD,
   },
   onLoad(options = {}) {
@@ -45,11 +45,10 @@ Page({
   },
   onHide() {
     this._visible = false;
-    this._authVersion = (this._authVersion || 0) + 1;
     this._newsRequest = null;
     this.stopPostUpdates();
     this.stopHomeRefresh();
-    this.setData({ feedMoreLoading: false, loginLoading: false, loginSheetOpen: false,
+    this.setData({ feedMoreLoading: false,
       ...(this.commentsUsingNativeMedia() ? {} : { commentPostId: '' }) });
   },
   onUnload() { this.onHide(); this._unloaded = true; },
@@ -111,11 +110,10 @@ Page({
   },
   canRefreshFeed() { return true; },
   stopBrandBounce() {},
-  interactionBlocked() { return Boolean(this.data.commentPostId || this.data.loginSheetOpen || this.data.loginLoading); },
+  interactionBlocked() { return Boolean(this.data.commentPostId); },
   openComments(event) { this.stopHomeRefresh(); postActions.openComments.call(this, event); },
   requestLogin() { this.stopHomeRefresh(); gate.requestLogin.call(this); },
   onLoggedIn() { this.syncViewer(); return this.loadFeed(true); },
-  cancelLogin() { gate.cancelLogin.call(this); this.syncViewer(); return this.loadFeed(); },
   applyUser() { this.syncViewer(); return this.loadFeed(); },
   back() { wx.navigateBack(); },
 });

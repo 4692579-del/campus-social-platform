@@ -218,7 +218,7 @@ test('快速滑过切换区间仍分段缓动，往回滑从当前透明度接�
 const touch = (x, y) => ({ touches: [{ clientX: x, clientY: y }] });
 function readyPullPage() {
   const f = fixture();
-  Object.assign(f.page.data, { user: { _id: 'owner' }, authChecking: false, loginSheetOpen: false });
+  Object.assign(f.page.data, { user: { _id: 'owner' }, authChecking: false });
   return f;
 }
 

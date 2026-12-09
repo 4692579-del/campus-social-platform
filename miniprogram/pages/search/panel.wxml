@@ -16,8 +16,8 @@
     <view wx:if="{{searchRefreshVisible}}" class="search-refresh-anchor" aria-hidden="true">
       <cui-refresh id="search-cui" class="search-refresh-logo" bind:ready="onSearchBrandReady" />
     </view>
-    <scroll-view class="search-discovery" scroll-y="{{!menuOpen && !postPopover && !loginSheetOpen && !authChecking && !unfollowTarget}}" enhanced bounces="{{false}}"
-      refresher-enabled="{{searchActive && (boardIndex === 0 || boardIndex === hotBoardIndex) && !menuOpen && !postPopover && !loginSheetOpen && !authChecking && !unfollowTarget}}"
+    <scroll-view class="search-discovery" scroll-y="{{!menuOpen && !postPopover && !authChecking && !unfollowTarget}}" enhanced bounces="{{false}}"
+      refresher-enabled="{{searchActive && (boardIndex === 0 || boardIndex === hotBoardIndex) && !menuOpen && !postPopover && !authChecking && !unfollowTarget}}"
       refresher-triggered="{{searchRefreshing}}" refresher-threshold="{{searchRefreshThreshold}}" refresher-default-style="none" refresher-background="transparent"
       bindrefresherpulling="pullSearch" bindrefresherrefresh="refreshSearch" bindrefresherrestore="cancelSearchPull" bindrefresherabort="cancelSearchPull"
       bindtouchend="releaseSearchPull" bindtouchcancel="deferSearchPullCancel" show-scrollbar="{{false}}" bindscroll="{{discovery.scroll}}" bindtouchstart="{{discovery.begin}}">
@@ -46,7 +46,7 @@
               <view class="cui-promo-frame">
                 <block wx:if="{{cuiPromoSrc}}">
                   <video wx:if="{{cuiPromoMounted}}" id="cui-promo" class="cui-promo" src="{{cuiPromoSrc}}" object-fit="contain"
-                    autoplay="{{searchActive && boardIndex === 0 && !menuOpen && !loginSheetOpen && !authChecking}}" loop="{{true}}" muted="{{cuiPromoMuted}}" controls="{{false}}"
+                    autoplay="{{searchActive && boardIndex === 0 && !menuOpen && !authChecking}}" loop="{{true}}" muted="{{cuiPromoMuted}}" controls="{{false}}"
                     show-play-btn="{{false}}" show-center-play-btn="{{false}}" show-fullscreen-btn="{{false}}"
                     play-gesture="{{false}}" enable-progress-gesture="{{false}}" bindtimeupdate="onCuiPromoFrame" binderror="cuiPromoFailed" aria-label="Cui 宣传片" />
                   <view class="cui-promo-link" catchtap="openCuiPromoPost" aria-role="button" aria-label="查看 Cui 官方推荐动态">

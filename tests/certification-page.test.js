@@ -262,13 +262,19 @@ test('短姓名和学号不会误删末尾字符，空值不显示 undefined', (
   }
 });
 
-test('未登录、管理员和读取失败不展示申请表，不误报成未认证', async () => {
+test('未登录及管理员退出认证页，网络错误保留提示，所有情况均拒绝提交', async () => {
   for (const options of [{ signedIn: null }, { signedIn: user({ role: 'admin' }) },
     { query: async () => { throw new Error('连接失败'); } }]) {
     const f = fixture(options); await f.page.loadApplication();
     assert.equal(f.page.data.user, null);
     assert.equal(f.page.data.canApply, false);
-    assert.ok(f.page.data.error);
+    if (options.query) {
+      assert.equal(f.page.data.error, '连接失败');
+      assert.equal(f.tabCalls.length, 0);
+    } else {
+      assert.equal(f.page.data.error, '');
+      assert.equal(f.tabCalls[0].url, '/pages/home/index');
+    }
     await f.page.submit(formEvent());
     assert.equal(f.submissions.length, 0);
   }

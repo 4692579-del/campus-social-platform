@@ -243,8 +243,8 @@ test('目标不可查看时清理公开卡片，不展示残存姓名头像或�
 test('首次会话恢复完成前只检查登录，不先弹登录表单；恢复后继续读取目标主页', async () => {
   let finish; const f = pageFixture({ viewer: null, cached: false, restore: () => new Promise(resolve => { finish = resolve; }) });
   f.page.onLoad({ accountId: target.accountId }); const pending = f.page.onShow();
-  assert.equal(f.page.data.authChecking, true); assert.equal(f.page.data.loginSheetOpen, false);
+  assert.equal(f.page.data.authChecking, true);
   finish(viewer); await pending;
   assert.equal(f.page.data.profileUser.accountId, target.accountId); assert.equal(f.page.data.user._id, viewer._id);
-  assert.equal(f.page.data.authChecking, false); assert.equal(f.page.data.loginSheetOpen, false);
+  assert.equal(f.page.data.authChecking, false);
 });

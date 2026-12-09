@@ -37,9 +37,6 @@ Page({
     composerOpen: false,
     quoteOptions: null,
     postPopover: null,
-    loginSheetOpen: false,
-    loginLoading: false,
-    loginError: '',
   },
   onLoad(options = {}) {
     const folderId = decodeParam(options.id) || 'default';
@@ -57,7 +54,7 @@ Page({
     this._visible = true;
     this._openingPost = false;
     this._openingAuthor = false;
-    this.applyUser();
+    if (!this.applyUser()) return;
     this.syncFolderMeta();
     this.startPostUpdates();
     const keyword = normalizeKeyword(this._searchDraft);
@@ -76,7 +73,6 @@ Page({
   },
   onUnload() {
     this._unloaded = true;
-    this._authVersion = (this._authVersion || 0) + 1;
     this.onHide();
   },
   syncFolderMeta() {
@@ -113,19 +109,16 @@ Page({
     } else if (this.data.user !== user) {
       this.setData({ user });
     }
+    if (!user && this._visible && !this._unloaded) this.back();
     return user;
   },
   onLoggedIn() {
     this.applyUser();
     this.load();
   },
-  cancelLogin() {
-    gate.cancelLogin.call(this);
-    this.applyUser();
-  },
   refreshFollowPresentation() {},
   interactionBlocked() {
-    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions);
+    return Boolean(this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions);
   },
   setStatus(changes) {
     const patch = {};
@@ -291,10 +284,7 @@ Page({
     if (this._returning) return;
     this._returning = true;
     wx.navigateBack({
-      fail: () => {
-        this._returning = false;
-        openTab({ url: '/pages/home/index' });
-      },
+      fail: () => openTab({ url: '/pages/home/index', fail: () => { this._returning = false; } }),
     });
   },
 });

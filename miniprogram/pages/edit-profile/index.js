@@ -38,7 +38,7 @@ Page({
   },
   onUnload() { this._unloaded = true; },
   async loadProfile(force = false) {
-    if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
+    if (this._returning || this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
     const ticket = this._profileRead = {};
     const current = () => !this._unloaded && this._profileRead === ticket;
     const cached = userService.getCachedUser();
@@ -49,9 +49,12 @@ Page({
       if (!current()) return;
       if (user?._id !== this.data.user?._id || (!this.data.dirty && !this.data.saving &&
           !this.data.choosingAvatar && !this.data.choosingCover && JSON.stringify(user) !== JSON.stringify(this.data.user))) this.fillProfile(user);
-      if (!user) this.setData({ error: '请先到“我的”页面登录' });
+      if (!user) this.backToProfile();
     } catch (error) {
-      if (current() && !userService.getCachedUser()) { this.fillProfile(null); this.setData({ error: error.message }); }
+      if (!current() || userService.getCachedUser()) return;
+      this.fillProfile(null);
+      if (['SECURITY_REAUTH_REQUIRED', 'ACCOUNT_DISABLED', 'NOT_REGISTERED', 'UNAUTHENTICATED', 'INVALID_ROLE'].includes(error.code)) this.backToProfile();
+      else this.setData({ error: error.message });
     } finally { if (current() && this.data.loading) this.setData({ loading: false }); }
   },
   fillProfile(user) {
@@ -196,5 +199,9 @@ Page({
     if (this.data.saving || this.data.choosingCover || this.data.choosingAvatar) return;
     wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
   },
-  backToProfile() { wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) }); },
+  backToProfile() {
+    if (this._returning) return;
+    this._returning = true;
+    wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index', fail: () => { this._returning = false; } }) });
+  },
 });

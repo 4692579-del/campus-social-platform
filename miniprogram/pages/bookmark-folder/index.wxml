@@ -4,11 +4,7 @@
 <view class="folder-page" aria-hidden="{{!!quoteOptions}}">
   <navigation-header title="{{folderName}}" bind:back="back" />
 
-  <view wx:if="{{!user}}" class="folder-state">
-    <text>登录后可查看收藏夹</text>
-    <button class="folder-button" bindtap="requestLogin">登录</button>
-  </view>
-  <scroll-view wx:else class="folder-scroll" scroll-y="{{!postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+  <scroll-view wx:if="{{user}}" class="folder-scroll" scroll-y="{{!postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget}}" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
     <square-post wx:for="{{bookmarks}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion seven-line-preview
       bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
     <view wx:if="{{status.error}}" class="folder-state">
@@ -26,7 +22,7 @@
   value="{{searchQuery}}"
   placeholder="搜索{{folderName}}"
   maxlength="{{100}}"
-  disabled="{{!!(commentPostId || composerOpen || postPopover || quoteOptions || unfollowTarget || loginSheetOpen)}}"
+  disabled="{{!!(commentPostId || composerOpen || postPopover || quoteOptions || unfollowTarget)}}"
   bind:input="inputFolderSearch"
   bind:confirm="confirmFolderSearch"
   bind:clear="clearFolderSearch"

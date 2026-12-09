@@ -22,9 +22,9 @@ Page({
     });
   },
   async load({ more = false, force = false } = {}) {
-    if (!this._visible || this._request) return;
+    if (!this._visible || this._request || this._returning) return;
     if (!users.getCachedUser()) {
-      this.setData({ error: '请先登录后查看黑名单' });
+      this.back();
       return;
     }
     const request = this._request = {};
@@ -38,6 +38,7 @@ Page({
     } catch (error) {
       if (this._request !== request) return;
       if (session !== users.searchSessionKey() || error.code === 'BLOCK_CHANGED') this.showCached();
+      if (!users.getCachedUser()) { this.back(); return; }
       this.setData({ error: error.message || '黑名单读取失败，请重试' });
     } finally {
       if (this._request === request) {
@@ -52,6 +53,11 @@ Page({
   },
   onReachBottom() { this.loadMore(); },
   back() {
-    wx.navigateBack({ fail: () => wx.redirectTo({ url: '/pages/settings/section?id=privacy' }) });
+    if (this._returning) return;
+    this._returning = true;
+    wx.navigateBack({ fail: () => wx.redirectTo({
+      url: '/pages/settings/section?id=privacy',
+      fail: () => { this._returning = false; },
+    }) });
   },
 });

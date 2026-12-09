@@ -10,8 +10,6 @@ function composerFixture(options = {}) {
   const users = {
     getCachedUser: () => current, getSessionVersion: () => version,
     restore: async () => { requests.push('restore'); return options.restore ? options.restore() : current; },
-    login: async () => { current = { ...user }; version++; return current; },
-    logout: () => { current = null; version++; },
   };
   const square = { cachedPost: () => options.cachedQuote || null, detail: async id => options.detail ? options.detail(id) : { _id: id, content: '真实被引用动态', images: [] }, optimizeContent: async (content, images = []) => { requests.push({ optimize: content, ...(images.length ? { images } : {}) }); return options.optimize ? options.optimize(content, images) : '优化后的内容'; }, publish: async (content, id, images = [], declaration = 'none', quotePostId = '', media) => {
     calls.push({ content, id, ...(images.length ? { images } : {}), ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(media ? { media } : {}) });

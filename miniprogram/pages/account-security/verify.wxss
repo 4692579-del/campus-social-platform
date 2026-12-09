@@ -142,16 +142,3 @@
 .security-state-footer .security-state-primary-pressed {
   background: #3b67e6;
 }
-
-.security-screen { padding-top: 28rpx; }
-.security-intro { margin: 10rpx 18rpx 30rpx; }
-.security-mail-label, .security-case-status { display: block; font-size: 34rpx; font-weight: 600; color: #171b20; margin-bottom: 12rpx; }
-.security-note { display: block; color: #59606c; font-size: 26rpx; line-height: 1.6; overflow-wrap: anywhere; }
-.security-email-row, .security-case { padding: 22rpx 30rpx; margin-bottom: 20rpx; border-radius: 34rpx; }
-.security-email-label { display: block; color: #545962; font-size: 25rpx; margin-bottom: 12rpx; }
-.security-email-input { height: 64rpx; color: #171b20; font-size: 30rpx; }
-.security-error { display: block; margin: 16rpx 18rpx; color: #b42932; font-size: 25rpx; line-height: 1.5; }
-.security-link { margin: 18rpx 0 0; color: #3159cb; font-size: 27rpx; background: transparent; }
-.security-link::after { border: 0; }
-.security-case-actions { display: flex; flex-wrap: wrap; gap: 12rpx; }
-.security-case-actions .security-link { margin-left: 0; margin-right: 0; padding: 0 14rpx; }

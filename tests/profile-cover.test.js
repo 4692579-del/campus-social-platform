@@ -60,7 +60,6 @@ function pageFixture(options = {}) {
   const service = {
     getCachedUser: () => options.cachedUser || null,
     restore: async () => { requests.push('restore'); return options.restore ? options.restore() : null; },
-    login: async () => { requests.push('login'); return options.login ? options.login() : { ...ordinary }; },
     logout() { requests.push('logout'); },
     updateCover: options.updateCover || (async fileID => ({ ...page.data.user, coverFileID: fileID })),
   };
@@ -106,7 +105,6 @@ test('个人主页首帧显示会话资料，后台刷新不弹登录遮罩，�
   assert.equal(f.page.data.authChecking, false);
   const pending = f.page.onShow();
   assert.equal(f.page.data.loading, false);
-  assert.equal(f.page.data.loginSheetOpen, false);
   f.page.editProfile();
   assert.deepEqual(f.routes, ['/pages/edit-profile/index']);
   reject(new Error('连接失败'));
@@ -202,7 +200,6 @@ test('侧栏退出只弹一次确认；取消保留账号和菜单，确认后�
   f.modals[1].success({ confirm: true }); f.modals[1].complete();
   assert.deepEqual(f.requests, ['logout']);
   assert.equal(f.page.data.user, null);
-  assert.equal(f.page.data.loginSheetOpen, true);
   assert.equal(f.page.data.coverFileID, '');
   assert.equal(f.page.data.isVerified, false);
   assert.equal(f.page.data.menuOpen, false);
@@ -326,23 +323,13 @@ test('四个内容选项切换空状态，保留普通用户认证入口与管�
   assert.deepEqual(routes, ['/pages/certification/index', '/pages/admin/index']);
 });
 
-test('未登录进入我的自动弹出登录面板，不自动调用登录，面板期间禁止其他个人中心操作', async () => {
+test('未登录直接进入个人主页时转到独立登录页，不能打开本人勋章墙', async () => {
   const f = pageFixture();
-  const bar = {};
-  f.page.getTabBar = () => ({ setData: value => Object.assign(bar, value) });
   await f.page.onShow();
-  assert.equal(f.page.data.loginSheetOpen, true);
-  assert.equal(f.page.data.authChecking, false);
-  assert.equal(bar.authBlocked, true);
+  f.page.openMedalWall();
+  f.page.editProfile();
+  assert.deepEqual(f.routes, ['/pages/login/index?from=profile']);
   assert.deepEqual(f.requests, ['restore']);
-  f.page.openMenu(); f.page.openSearch(); f.page.editProfile(); f.page.openCertification();
-  f.page.openAccountAbout(); f.page.shareProfile(); f.page.publishPost(); f.page.logout();
-  f.page.selectContent({ currentTarget: { dataset: { key: 'album' } } });
-  assert.equal(f.page.data.menuOpen, false);
-  assert.equal(f.page.data.selectedContent, 'posts');
-  assert.equal(f.routes.length, 0);
-  assert.equal(f.toasts.length, 0);
-  assert.equal(f.modals.length, 0);
 });
 
 test('确认登录状态期间阻止点击，已有会话恢复后直接进入个人主页，不弹登录面板', async () => {
@@ -352,84 +339,26 @@ test('确认登录状态期间阻止点击，已有会话恢复后直接进入�
   f.page.getTabBar = () => ({ setData: value => Object.assign(bar, value) });
   const pending = f.page.onShow();
   assert.equal(f.page.data.authChecking, true);
-  assert.equal(f.page.data.loginSheetOpen, false);
   f.page.openMenu(); f.page.editProfile();
   assert.equal(f.page.data.menuOpen, false);
   assert.equal(f.routes.length, 0);
   resolve(ordinary);
   await pending;
   assert.equal(f.page.data.user._id, ordinary._id);
-  assert.equal(f.page.data.loginSheetOpen, false);
   assert.equal(bar.authBlocked, false);
   assert.deepEqual(f.requests, ['restore']);
 });
 
-test('登录失败保留面板和错误供重试；重复点击只发一次，成功后才解锁页面及底栏', async () => {
-  let resolve, attempts = 0;
-  const f = pageFixture({ login: () => {
-    attempts += 1;
-    if (attempts === 1) throw new Error('连接失败，请重试');
-    return new Promise(done => { resolve = done; });
-  } });
-  const bar = {};
-  f.page.getTabBar = () => ({ setData: value => Object.assign(bar, value) });
-  await f.page.onShow();
-  await f.page.login();
-  assert.equal(f.page.data.loginSheetOpen, true);
-  assert.equal(f.page.data.error, '连接失败，请重试');
-  assert.equal(bar.authBlocked, true);
-  const pending = f.page.login();
-  await f.page.login();
-  assert.equal(attempts, 2);
-  resolve(ordinary);
-  await pending;
-  assert.equal(f.page.data.user._id, ordinary._id);
-  assert.equal(f.page.data.loginSheetOpen, false);
-  assert.equal(f.page.data.loading, false);
-  assert.equal(f.page.data.error, '');
-  assert.equal(bar.authBlocked, false);
-  assert.equal(f.toasts.at(-1).title, '登录成功');
-});
-
-test('取消登录返回首页并撤销会话，迟到登录响应不关闭面板或提示成功', async () => {
-  let resolve;
-  const f = pageFixture({ login: () => new Promise(done => { resolve = done; }) });
-  await f.page.onShow();
-  const pending = f.page.login();
-  f.page.cancelLogin();
-  assert.deepEqual(f.routes, ['/pages/home/index']);
-  assert.deepEqual(f.requests, ['restore', 'login', 'logout']);
-  resolve(ordinary);
-  await pending;
-  assert.equal(f.page.data.user, null);
-  assert.equal(f.page.data.loginSheetOpen, true);
-  assert.equal(f.toasts.length, 0);
-  const failed = pageFixture({ failSwitchTab: true });
-  await failed.page.onShow();
-  failed.page.cancelLogin();
-  assert.equal(failed.page.data.loginSheetOpen, true);
-  assert.equal(failed.page.data.error, '返回首页失败，请重试');
-});
-
-test('离开后迟到的会话恢复不覆盖再次进入的登录面板，错误恢复及无效登录结果可重试', async () => {
+test('离开个人主页后，迟到的会话恢复不会覆盖当前未登录状态', async () => {
   let resolve, restores = 0;
   const f = pageFixture({ restore: () => ++restores === 1 ? new Promise(done => { resolve = done; }) : null });
   const first = f.page.onShow();
   f.page.onHide();
   await f.page.onShow();
-  assert.equal(f.page.data.loginSheetOpen, true);
   resolve(ordinary);
   await first;
   assert.equal(f.page.data.user, null);
-  assert.equal(f.page.data.loginSheetOpen, true);
-  const failed = pageFixture({ restore: () => { throw new Error('账号读取失败'); }, login: () => null });
-  await failed.page.onShow();
-  assert.equal(failed.page.data.error, '账号读取失败');
-  assert.equal(failed.page.data.loginSheetOpen, true);
-  await failed.page.login();
-  assert.equal(failed.page.data.error, '登录信息读取失败，请重试');
-  assert.equal(failed.page.data.loginSheetOpen, true);
-  assert.equal(failed.toasts.length, 0);
+  assert.deepEqual(f.routes, ['/pages/login/index?from=profile']);
 });
 
 test('更换封面走本人上传目录和服务保存，超时重试复用文件', async () => {

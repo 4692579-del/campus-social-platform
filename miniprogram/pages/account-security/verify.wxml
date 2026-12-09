@@ -68,35 +68,3 @@
     </view>
   </view>
 </view>
-<block wx:else>
-  <navigation-header theme="settings" title="{{form.title || '账号与安全'}}" bind:back="back"/>
-  <view class="settings-layout security-screen">
-    <view wx:if="{{loading}}" class="security-note cui-loading-inline"><loading-spinner tone="muted" size="{{26}}" /><text>正在确认账号状态</text></view>
-    <block wx:elif="{{form && !needsLogin}}">
-      <view class="security-intro">
-        <text wx:if="{{maskedEmail}}" class="security-mail-label">{{maskedEmail}}</text>
-        <text class="security-note">{{form.description}}</text>
-      </view>
-      <view wx:if="{{recovery}}" class="settings-group security-case">
-        <text class="security-case-status">{{recoveryLabel}}</text>
-        <text class="security-note" user-select="{{true}}">申请编号 {{recovery.caseId}}</text>
-        <view wx:if="{{recovery.status === 'pending'}}" class="security-case-actions">
-          <button class="security-link" bindtap="copyCase">复制编号</button>
-          <button class="security-link" open-type="contact">联系微信客服</button>
-        </view>
-        <button wx:elif="{{recovery.status === 'approved'}}" class="security-link" bindtap="openNewRecovery">提交新的恢复申请</button>
-      </view>
-      <block wx:if="{{!recovery || recovery.status !== 'pending' && recovery.status !== 'approved'}}">
-        <view wx:if="{{form.email}}" class="settings-group security-email-row">
-          <label class="security-email-label">{{form.email}}</label>
-          <input class="security-email-input" placeholder="name@qq.com" maxlength="71" value="{{email}}"
-            aria-label="{{form.email}}" bindinput="editEmail" disabled="{{busy}}"/>
-        </view>
-        <security-verification flows="{{flows}}" email="{{email}}" requires-email="{{!!form.email}}" context="{{context}}"
-          submit-label="{{form.action}}" busy="{{busy}}" bind:verify="verify"/>
-      </block>
-    </block>
-    <text wx:if="{{error}}" class="security-error" aria-role="alert">{{error}}</text>
-    <button wx:if="{{needsLogin}}" class="security-link" bindtap="retryLogin">返回微信登录</button>
-  </view>
-</block>

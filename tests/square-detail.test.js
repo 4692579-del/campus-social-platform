@@ -17,8 +17,7 @@ function fixture(options = {}) {
   let followState;
   const translations = new Map();
   const users = { getCachedUser: () => account, getSessionVersion: () => version,
-    logout() { account = null; version++; cached = null; },
-    login: async () => { account = user; version++; cached = null; return account; } };
+  };
   const square = {
     cachedPost: () => cached,
     cachedFollowState: () => followState,
@@ -65,6 +64,7 @@ function fixture(options = {}) {
     showToast: args => toasts.push(args.title),
     showModal: args => args.success({ confirm: true }),
     navigateBack(args) { routes.push('back'); if (options.failBack) args.fail(); },
+    navigateTo(args) { routes.push(args.url); args.complete?.(); },
     switchTab: args => routes.push(args.url), nextTick: fn => fn() };
   const gateContext = { module: { exports: {} }, require: () => users, wx };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/login-gate.js'), 'utf8'), gateContext);
@@ -222,16 +222,19 @@ test('换账号重建私人评论状态，旧账号迟到的详情不能覆盖�
   assert.equal(f.page.data.posts[0].liked, false);
 });
 
-test('游客可读详情，点赞时才提示登录，取消后继续停留详情', async () => {
+test('游客可读详情，互动时打开独立登录页，返回后保留详情和评论入口', async () => {
   const f = fixture({ guest: true, cached: post }); await f.start();
-  assert.equal(f.page.data.loginSheetOpen, false); assert.equal(f.page.data.posts[0]._id, id);
+  assert.equal(f.page.data.posts[0]._id, id);
   await f.page.reactPost({ detail: { id, kind: 'like' } });
-  assert.equal(f.page.data.loginSheetOpen, true);
+  assert.deepEqual(f.routes, ['/pages/login/index']);
   assert.equal(f.calls.filter(row => row.type === 'react').length, 0);
-  await f.page.cancelLogin();
-  assert.equal(f.page.data.loginSheetOpen, false); assert.equal(f.routes.length, 0);
-  f.page.commentLogin(); await f.page.login();
-  assert.equal(f.page.data.user._id, user._id); assert.equal(f.page.data.loginSheetOpen, false);
+  f.page.onHide(); await f.page.onShow();
+  assert.equal(f.page.data.posts[0]._id, id);
+  f.page.commentLogin();
+  assert.deepEqual(f.routes, ['/pages/login/index', '/pages/login/index']);
+  f.setUser(user);
+  await f.page.onLoggedIn();
+  assert.equal(f.page.data.user._id, user._id);
 });
 
 test('未认证账号在详情中点赞立即变红；评论按钮直接聚焦原有输入组件', async () => {

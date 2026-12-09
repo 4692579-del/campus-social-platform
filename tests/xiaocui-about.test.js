@@ -31,6 +31,7 @@ test('额度页面同步预填真实缓存，后台刷新保留进度，失败�
 });
 test('游客不查询额度，切换账号或页面隐藏后迟到数据不恢复旧账号', async () => {
   const guest = fixture({ guest: true }); guest.page.onLoad(); await guest.page.onShow(); assert.equal(guest.requests.length, 0); assert.equal(guest.page.data.usage, null);
+  assert.deepEqual(guest.navigation, ['back']);
   for (const operation of ['logout', 'hide']) {
     let resolve; const f = fixture({ read: () => new Promise(done => { resolve = done; }) });
     f.page.onLoad(); const request = f.page.onShow(); await new Promise(done => setImmediate(done));

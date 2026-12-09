@@ -22,7 +22,6 @@ Page({
     followByAccount: {}, profileFollowing: false, followBusy: false, followError: '', detailFollowMotion: null,
     user: null, postId: '', isNews: false, posts: [], commentMounts: [], focusReplyId: '', loading: false, error: '', unavailable: false, composerOpen: false, quoteOptions: null,
     navTop: 28, navButtonHeight: 32, navHeight: 72,
-    loginSheetOpen: false, loginLoading: false, loginError: '',
     translatingNews: false, newsTranslation: null,
   },
   onLoad(options = {}) {
@@ -50,8 +49,7 @@ Page({
     this.stopPostUpdates();
     this._request = null;
     this._loadSequence = (this._loadSequence || 0) + 1;
-    this._authVersion = (this._authVersion || 0) + 1;
-    this.setData({ loading: false, loginSheetOpen: false, loginLoading: false, translatingNews: false, detailFollowMotion: null });
+    this.setData({ loading: false, translatingNews: false, detailFollowMotion: null });
   },
   onUnload() {
     this._unloaded = true;
@@ -170,11 +168,10 @@ Page({
     const sequence = Math.abs(this.data.detailFollowMotion?.token || 0) + 1;
     return { detailFollowMotion: { accountId, token: following ? sequence : -sequence } };
   },
-  interactionBlocked() { return this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || Boolean(this.data.unfollowTarget || this.data.quoteOptions); },
+  interactionBlocked() { return this.data.composerOpen || Boolean(this.data.unfollowTarget || this.data.quoteOptions); },
   closeComposer() { this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '' }); square.consumePublication(); },
   requestLogin() { this.syncViewer(); gate.requestLogin.call(this); },
   onLoggedIn() { this.syncViewer(); return this.loadPost(); },
-  cancelLogin() { gate.cancelLogin.call(this); this.syncViewer(); return this.loadPost(); },
   applyUser() { this.syncViewer(); return this.loadPost(); },
   commentLogin() { this.requestLogin(); },
   async openReplySortMenu(event) {

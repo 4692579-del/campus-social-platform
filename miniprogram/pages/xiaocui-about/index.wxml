@@ -12,14 +12,14 @@
       <text class="ai-about-name">小萃AI</text>
       <text class="ai-about-tagline">灵感随时来，表达更轻松</text>
     </view>
-    <view class="ai-usage-card">
+    <view wx:if="{{user}}" class="ai-usage-card">
       <view class="ai-usage-heading">
         <text>使用额度</text>
-        <button size="mini" wx:if="{{user}}" class="ai-usage-refresh" bindtap="refreshFromTap" disabled="{{refreshing}}" hover-class="ai-usage-refresh-pressed" aria-label="刷新额度">
+        <button size="mini" class="ai-usage-refresh" bindtap="refreshFromTap" disabled="{{refreshing}}" hover-class="ai-usage-refresh-pressed" aria-label="刷新额度">
           <image class="ai-usage-refresh-icon {{refreshing || refreshSpinning ? 'is-refreshing' : ''}}" src="/images/interface/refresh.svg" mode="aspectFit" bindanimationiteration="finishRefreshTurn" />
         </button>
       </view>
-      <block wx:if="{{usage && user}}">
+      <block wx:if="{{usage}}">
         <view class="ai-usage-summary"><text class="ai-usage-label">本小时用量</text><view wx:if="{{usage.hourly}}" class="ai-usage-number"><text>{{hourlyPercentText}}%</text><text>已使用</text></view><text wx:else class="ai-usage-label">暂时无法读取</text></view>
         <view wx:if="{{usage.hourly}}" class="ai-usage-track" aria-role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{usage.hourly.usedPercent}}" aria-label="{{'本小时额度已使用' + hourlyPercentText + '%'}}"><view class="ai-usage-fill {{usage.hourly.usedPercent >= 95 ? 'is-low' : ''}}" style="width: {{usage.hourly.usedPercent}}%;"></view></view>
         <view class="ai-usage-reset"><image src="/images/interface/clock-muted.svg" mode="aspectFit" /><text>{{hourlyResetText}}</text></view>
@@ -29,10 +29,9 @@
         <view class="ai-usage-track" aria-role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{usage.usedPercent}}" aria-label="{{'今日额度已使用' + percentText + '%'}}"><view class="ai-usage-fill {{usage.usedPercent >= 95 ? 'is-low' : ''}}" style="width: {{usage.usedPercent}}%;"></view></view>
         <view wx:if="{{usage.exhausted}}" class="ai-usage-exhausted">今日额度已用完，明日再来找小萃吧</view>
       </block>
-      <view wx:elif="{{user}}" class="ai-usage-empty"><view wx:if="{{loading}}" class="ai-usage-skeleton"></view><view wx:else class="{{error ? '' : 'cui-loading-center'}}"><loading-spinner wx:if="{{!error}}" tone="muted" size="{{24}}" /><text>{{error ? '暂时无法读取额度' : '正在读取额度'}}</text></view></view>
-      <view wx:else class="ai-usage-empty"><text>登录后可查看使用额度</text></view>
+      <view wx:else class="ai-usage-empty"><view wx:if="{{loading}}" class="ai-usage-skeleton"></view><view wx:else class="{{error ? '' : 'cui-loading-center'}}"><loading-spinner wx:if="{{!error}}" tone="muted" size="{{24}}" /><text>{{error ? '暂时无法读取额度' : '正在读取额度'}}</text></view></view>
       <view class="ai-usage-reset"><image src="/images/interface/clock-muted.svg" mode="aspectFit" /><text>每日0点重置额度</text></view>
-      <view wx:if="{{error && user}}" class="ai-usage-error"><text>{{error}}</text><button size="mini" bindtap="refreshFromTap" disabled="{{refreshing}}">重试</button></view>
+      <view wx:if="{{error}}" class="ai-usage-error"><text>{{error}}</text><button size="mini" bindtap="refreshFromTap" disabled="{{refreshing}}">重试</button></view>
     </view>
     <view class="ai-about-note"><text>AI也会有疏漏，重要信息请核实。</text></view>
   </view>

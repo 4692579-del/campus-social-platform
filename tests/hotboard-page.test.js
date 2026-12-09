@@ -444,7 +444,7 @@ test('从底栏返回搜索保留在看的标签、热榜平台和展开数量�
   const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
   const promo = markup.match(/<view class="cui-promo-frame">\s*<block wx:if="{{cuiPromoSrc}}">([\s\S]*?)<\/block>/)[1];
   const video = promo.match(/<video\b[\s\S]*?\/>/)[0];
-  assert.match(video, /autoplay="{{searchActive && boardIndex === 0 && !menuOpen && !loginSheetOpen && !authChecking}}"/);
+  assert.match(video, /autoplay="{{searchActive && boardIndex === 0 && !menuOpen && !authChecking}}"/);
   assert.match(video, /loop="{{true}}"/);
   assert.match(video, /muted="{{cuiPromoMuted}}"/);
   for (const attribute of ['controls', 'show-play-btn', 'show-center-play-btn', 'show-fullscreen-btn', 'play-gesture', 'enable-progress-gesture']) {

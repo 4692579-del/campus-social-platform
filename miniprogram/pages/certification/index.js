@@ -110,8 +110,11 @@ Page({
       user: null, application: null, canApply: false, canWithdraw: false, maskedRealName: '', maskedStudentNumber: '' } : {}) });
     try {
       const user = await userService.restore({ force: false });
-      if (!user) throw new Error('请先到“我的”页面登录');
-      if (user.role === 'admin') throw new Error('管理员账号无需申请学校认证');
+      if (this._unloaded) return;
+      if (!user || user.role === 'admin') {
+        this.backToProfile();
+        return;
+      }
       this.showCertification(await userService.getCertification({ force: force !== false }), true);
     } catch (error) {
       if (!this._unloaded) this.setData({ error: error.message || '认证信息读取失败，请重试',

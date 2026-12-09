@@ -17,7 +17,7 @@ function fixture() {
   const posts = [{ _id: 'real-post', images: ['cloud://real/photo.jpg'], imageIndex: 2 }];
   const page = { ...definition.methods, _visible: true,
     data: { ...definition.data, activeTab: 'square', navTop: 52, navHeight: 92, brandRefreshPhase: 'idle', posts },
-    interactionBlocked() { return Boolean(this.data.composerOpen || this.data.loginSheetOpen || this.data.authChecking); },
+    interactionBlocked() { return Boolean(this.data.composerOpen || this.data.authChecking); },
     getShellDock: () => bar,
     syncNavigation() { if (bar.data.compact !== this.data.chromeCompact) bar.setData({ compact: this.data.chromeCompact }); },
     setData(values) { writes.push(values); Object.assign(this.data, values); } };
@@ -91,7 +91,7 @@ test('返回时开始真实拖动，可立即结束恢复滚动保护', () => {
 
 test('菜单、评论、发布及刷新期间恢复头部，不跟随滚动缩小；切页中的惯性滚动不改导航状态', () => {
   for (const state of [{ menuOpen: true }, { commentPostId: 'post' },
-    { composerOpen: true }, { loginSheetOpen: true }, { brandRefreshPhase: 'loading' }]) {
+    { composerOpen: true }, { brandRefreshPhase: 'loading' }]) {
     const f = fixture(); f.touch(); f.scroll(20); Object.assign(f.page.data, state); f.scroll(40);
     assert.equal(f.page.data.chromeCompact, false); assert.equal(f.bar.data.compact, false);
   }

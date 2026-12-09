@@ -33,11 +33,7 @@
     </view>
     <view class="label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
   </view>
-  <view wx:if="{{!user}}" class="history-state">
-    <text>登录后可查看历史记录</text>
-    <button class="history-button" bindtap="requestLogin">登录</button>
-  </view>
-  <view wx:else class="history-viewport">
+  <view wx:if="{{user}}" class="history-viewport">
     <view class="history-panels" style="left:{{-tabIndex * 100}}%;">
       <view class="history-panel history-feed history-card-feed {{managingVisits ? 'is-managing' : ''}}" style="{{visitMotionStyle}}" aria-hidden="{{tabIndex !== 0}}">
         <view class="history-selection-bar" aria-hidden="{{!managingVisits}}">
@@ -46,7 +42,7 @@
             <button size="mini" class="history-selection-action history-selection-delete" hover-class="none" disabled="{{!managingVisits || !selectedVisitCount}}" bindtap="deleteSelectedVisits">删除</button>
           </view>
         </view>
-        <scroll-view class="history-visit-scroll" scroll-y="{{tabIndex === 0 && !loginSheetOpen}}" data-kind="visited" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+        <scroll-view class="history-visit-scroll" scroll-y="{{tabIndex === 0}}" data-kind="visited" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
           <view class="history-columns">
             <view wx:for="{{visitedColumns}}" wx:for-item="column" wx:key="key" class="history-column history-column-{{column.key}}">
               <view wx:for="{{column.cards}}" wx:for-item="card" wx:key="_id"
@@ -75,7 +71,7 @@
           </view>
         </view>
         <view class="person-swipe-signal" change:reset="{{personSwipe.onCloseSignal}}" reset="{{personSwipeCloseSeq}}" aria-hidden="true"></view>
-        <scroll-view class="history-people-scroll" scroll-y="{{tabIndex === 1 && !loginSheetOpen}}" data-kind="people" bindscroll="closePersonSwipe" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+        <scroll-view class="history-people-scroll" scroll-y="{{tabIndex === 1}}" data-kind="people" bindscroll="closePersonSwipe" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
           <view
             wx:for="{{people}}"
             wx:key="accountId"
@@ -141,7 +137,7 @@
           <template is="history-status" data="{{status:state.people, empty:!people.length, kind:'people', message:'还没有访问过其他用户的主页', query:searchKeyword, searching:searchingKind === 'people'}}" />
         </scroll-view>
       </view>
-      <scroll-view class="history-panel {{!searchKeyword ? 'history-bookmarks-home' : ''}}" scroll-y="{{tabIndex === 2 && !postPopover && !quoteOptions && !folderDialog && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="bookmarks" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 2}}">
+      <scroll-view class="history-panel {{!searchKeyword ? 'history-bookmarks-home' : ''}}" scroll-y="{{tabIndex === 2 && !postPopover && !quoteOptions && !folderDialog && !commentPostId && !composerOpen && !unfollowTarget}}" data-kind="bookmarks" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 2}}">
         <block wx:if="{{!searchKeyword}}">
           <view wx:if="{{folderError && !bookmarkFolders.length}}" class="history-state">
             <text>{{folderError}}</text>
@@ -217,7 +213,7 @@
           <template is="history-reaction-posts" data="{{items:bookmarks, user, status:state.bookmarks, kind:'bookmarks', message:'还没有添加书签的动态', query:searchKeyword, searching:searchingKind === 'bookmarks'}}" />
         </block>
       </scroll-view>
-      <scroll-view class="history-panel" scroll-y="{{tabIndex === 3 && !postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget && !loginSheetOpen}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 3}}">
+      <scroll-view class="history-panel" scroll-y="{{tabIndex === 3 && !postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 3}}">
         <template is="history-reaction-posts" data="{{items:posts, user, status:state.likes, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
       </scroll-view>
     </view>
@@ -228,7 +224,7 @@
   value="{{searchQuery}}"
   placeholder="搜索{{tabs[tabIndex].label}}"
   maxlength="{{100}}"
-  disabled="{{!!(commentPostId || composerOpen || folderDialog || visitActionDialog || postPopover || quoteOptions || unfollowTarget || loginSheetOpen)}}"
+  disabled="{{!!(commentPostId || composerOpen || folderDialog || visitActionDialog || postPopover || quoteOptions || unfollowTarget)}}"
   bind:input="inputHistorySearch"
   bind:confirm="confirmHistorySearch"
   bind:clear="clearHistorySearch"

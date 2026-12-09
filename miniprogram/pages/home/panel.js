@@ -42,7 +42,7 @@ require('../../shell/panel')(0, {
     user: null, identity: describeUser(null), avatarFailed: false,
     homeAvatarSource: DEFAULT_AVATAR, homeAvatarReady: true,
     loading: false, error: '', accountHint: '未登录', menuOpen: false, composerOpen: false,
-    authChecking: false, loginSheetOpen: false, menuInstant: false, homeActive: false,
+    authChecking: false, menuInstant: false, homeActive: false,
     navTop: 28, navButtonHeight: 32, navHeight: 72, membershipOpen: false,
     brandRefreshPhase: 'idle', nativeRefreshing: false, refreshThreshold: 72,
     brandBouncing: false, topTargets: { square: '', campus: '', following: '' },
@@ -137,7 +137,7 @@ require('../../shell/panel')(0, {
     this._viewVersion = (this._viewVersion || 0) + 1;
     if (!this._menuNavigating) this.closeMenu();
     this._openAfterRestore = false;
-    patchState(this, { homeActive: false, loading: false, authChecking: false, loginSheetOpen: false,
+    patchState(this, { homeActive: false, loading: false, authChecking: false,
       feedLoading: false, feedMoreLoading: false, followingLoading: false, followingMoreLoading: false });
     this.setAuthBlocked(false);
   },
@@ -224,11 +224,11 @@ require('../../shell/panel')(0, {
     const tabBar = typeof this.getShellDock === 'function' && this.getShellDock();
     if (tabBar) patchState(tabBar, { menuOpen: open, menuInstant: this.data.menuInstant });
   },
-  interactionBlocked() { return Boolean(this.data.authChecking || this.data.loginSheetOpen || this.data.composerOpen || this.data.unfollowTarget || this.data.membershipOpen || this.data.storyViewerMode || this.data.quoteOptions); },
+  interactionBlocked() { return Boolean(this.data.authChecking || this.data.composerOpen || this.data.unfollowTarget || this.data.membershipOpen || this.data.storyViewerMode || this.data.quoteOptions); },
   sheetCoversDock() {
-    const { commentPostId, composerOpen, quoteOptions, authChecking, loginSheetOpen, menuOpen, unfollowTarget, membershipOpen, storyViewerMode } = this.data;
+    const { commentPostId, composerOpen, quoteOptions, authChecking, menuOpen, unfollowTarget, membershipOpen, storyViewerMode } = this.data;
     return !this._unloaded && this._visible !== false && Boolean((commentPostId || composerOpen || quoteOptions) &&
-      !authChecking && !loginSheetOpen && !menuOpen && !unfollowTarget && !membershipOpen && !storyViewerMode);
+      !authChecking && !menuOpen && !unfollowTarget && !membershipOpen && !storyViewerMode);
   },
   setAuthBlocked(blocked) {
     const bar = typeof this.getShellDock === 'function' && this.getShellDock();
@@ -278,7 +278,7 @@ require('../../shell/panel')(0, {
       ...(accountChanged ? { menuOpen: false, composerOpen: false, composerMedia: null } : {}),
       ...(feedOwnerChanged ? { storyGroups: user ? stories.cached() || [] : [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
-      authChecking: false, loginSheetOpen: user ? false : this.data.loginSheetOpen,
+      authChecking: false,
       accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—', followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
     this.refreshFollowPresentation();
     if (accountChanged) this.setMenuTabBarOpen(false);
@@ -304,7 +304,6 @@ require('../../shell/panel')(0, {
   openMenu() {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.composerOpen) return;
     this.revealHomeChrome();
-    if (this.data.loginSheetOpen) return;
     this.closeAuthorMenu();
     if (this.data.loading) {
       this._openAfterRestore = true;
@@ -314,13 +313,8 @@ require('../../shell/panel')(0, {
     }
     this.setData({ authChecking: false });
     if (!this.data.user) {
-      if (typeof wx.navigateTo === 'function') {
-        this.setAuthBlocked(false);
-        wx.navigateTo({ url: '/pages/login/index' });
-        return;
-      }
-      this.setData({ loginSheetOpen: true });
-      this.setAuthBlocked(true);
+      this.setAuthBlocked(false);
+      wx.navigateTo({ url: '/pages/login/index' });
       return;
     }
     this.setAuthBlocked(false);
@@ -346,41 +340,16 @@ require('../../shell/panel')(0, {
     this.setMenuTabBarOpen(false);
   },
   stopMenuEvent() {},
-  async login() {
-    if (!this.data.loginSheetOpen || this.data.loading) return;
-    const version = this._viewVersion || 0;
-    this.setData({ loading: true, error: '' });
-    try {
-      const user = await userService.login();
-      if (!this.currentView(version)) return;
-      if (!user || !user._id) throw new Error('登录信息读取失败，请重试');
-      this.applyUser(user);
-      this.setData({ loading: false });
-      showAppToast({ title: '登录成功' });
-    } catch (error) {
-      if (this.currentView(version)) this.setData({ loginSheetOpen: true, error: error.message || '登录失败，请重试' });
-    } finally {
-      if (this.currentView(version)) this.setData({ loading: false });
-    }
-  },
   onLoginPageSuccess(user) {
     if (this._unloaded) return;
     this.applyUser(user);
-    this.setData({ loading: false, loginSheetOpen: false, authChecking: false, error: '' });
+    this.setData({ loading: false, authChecking: false, error: '' });
     this.setAuthBlocked(false);
   },
   onLoginPageCancel() {
     if (this._unloaded) return;
     this._openAfterRestore = false;
-    this.setData({ loading: false, loginSheetOpen: false, authChecking: false, error: '' });
-    this.setAuthBlocked(false);
-  },
-  cancelLogin() {
-    if (!this.data.loginSheetOpen) return;
-    userService.logout();
-    this._viewVersion = (this._viewVersion || 0) + 1;
-    this._openAfterRestore = false;
-    this.setData({ loading: false, loginSheetOpen: false, authChecking: false, error: '' });
+    this.setData({ loading: false, authChecking: false, error: '' });
     this.setAuthBlocked(false);
   },
   prepareMenuReturn() {

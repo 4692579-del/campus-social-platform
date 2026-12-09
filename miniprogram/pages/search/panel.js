@@ -42,8 +42,8 @@ require('../../shell/panel')(3, {
   cancelUnfollowPrompt: postActions.cancelUnfollowPrompt,
   confirmUnfollowPrompt: postActions.confirmUnfollowPrompt,
   data: { ...base.data, ...searchRefresh.data,
-    user:null, avatarSource:DEFAULT_AVATAR, avatarReady:true, loading:false, accountError:'', accountHint:'未登录',
-    menuOpen:false, menuInstant:false, authChecking:false, loginSheetOpen:false, membershipOpen:false,
+    user:null, avatarSource:DEFAULT_AVATAR, avatarReady:true, loading:false, accountHint:'未登录',
+    menuOpen:false, menuInstant:false, authChecking:false, membershipOpen:false,
     menuLikeCount:'—', followerCount:'—', followingCount:'—', menuItems, utilityMenuItems,
     hotPlatforms: [
       { key:'weibo', label:'微博', icon:'platform-weibo' },
@@ -124,7 +124,7 @@ require('../../shell/panel')(3, {
     this._menuAuthRequest = null;
     this._menuAvatarRequest = null;
     this.setData({ hotLoading:false, cuiHotLoading:false, cuiPromoMounted:false, cuiPromoReady:false, ...(this._menuNavigating ? {} : { menuOpen:false, chromeCompact:false }),
-      searchActive:false, loading:false, loginSheetOpen:false, authChecking:false });
+      searchActive:false, loading:false, authChecking:false });
     base.onHide.call(this);
   },
   onUnload() {
@@ -175,7 +175,7 @@ require('../../shell/panel')(3, {
     if (event.currentTarget.dataset.source === this.data.avatarSource && this.data.avatarSource !== DEFAULT_AVATAR)
       patchState(this, { avatarSource:DEFAULT_AVATAR, avatarReady:true });
   },
-  interactionBlocked() { return this.data.authChecking || this.data.loginSheetOpen || this.data.membershipOpen === true || Boolean(this.data.unfollowTarget); },
+  interactionBlocked() { return this.data.authChecking || this.data.membershipOpen === true || Boolean(this.data.unfollowTarget); },
   stopMenuEvent() {},
   openMenu() {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.interactionBlocked() || this._openingSearchEntry || this._openingResults || this._openingCuiPromoPost) return;
@@ -189,7 +189,7 @@ require('../../shell/panel')(3, {
   showAccountMenu(user) {
     this.pauseCuiPromo();
     this.applyMenuUser(user);
-    patchState(this, { menuOpen:true, menuInstant:false, loginSheetOpen:false, authChecking:false, accountError:'' });
+    patchState(this, { menuOpen:true, menuInstant:false, authChecking:false });
     this.syncNavigation();
     const session = users.searchSessionKey();
     const current = () => !this._unloaded && this._visible !== false && this.data.menuOpen && users.searchSessionKey() === session;
@@ -203,62 +203,29 @@ require('../../shell/panel')(3, {
   async confirmMenuAccount() {
     this.pauseCuiPromo();
     const request = this._menuAuthRequest = {};
-    patchState(this, { authChecking:true, accountError:'' });
+    patchState(this, { authChecking:true });
     this.syncNavigation();
-    let accountError = '';
     try {
       const user = await users.restore({ force:false });
       if (this._menuAuthRequest !== request) return;
       if (user) { this.showAccountMenu(user); return; }
-    } catch (error) { accountError = error.message || '账号信息暂不可用'; }
+    } catch (_) { /* 独立登录页负责重试账号验证。 */ }
     if (this._menuAuthRequest !== request) return;
-    if (typeof wx.navigateTo === 'function') {
-      patchState(this, { authChecking:false, loginSheetOpen:false, accountError });
-      this.syncNavigation();
-      wx.navigateTo({ url: '/pages/login/index' });
-      return;
-    }
-    patchState(this, { authChecking:false, loginSheetOpen:true, accountError });
+    patchState(this, { authChecking:false });
     this.syncNavigation();
+    wx.navigateTo({ url: '/pages/login/index' });
   },
   onLoginPageSuccess(user) {
     if (this._unloaded) return;
     this._searchSession = users.searchSessionKey();
     this.applyMenuUser(user);
-    patchState(this, { loading:false, loginSheetOpen:false, authChecking:false, accountError:'' });
+    patchState(this, { loading:false, authChecking:false });
     this.syncNavigation();
   },
   onLoginPageCancel() {
     if (this._unloaded) return;
     this._menuAuthRequest = null;
-    patchState(this, { loading:false, loginSheetOpen:false, authChecking:false, accountError:'' });
-    this.syncNavigation();
-    this.playCuiPromo();
-  },
-  async login() {
-    if (!this.data.loginSheetOpen || this.data.loading) return;
-    const request = this._menuAuthRequest = {};
-    patchState(this, { loading:true, accountError:'' });
-    try {
-      const user = await users.login();
-      if (this._menuAuthRequest === request) {
-        if (!user?._id) throw new Error('登录信息读取失败，请重试');
-        this._searchSession = users.searchSessionKey();
-        this.showAccountMenu(user);
-        showAppToast({ title:'登录成功' });
-      }
-    } catch (error) {
-      if (this._menuAuthRequest === request) patchState(this, { accountError:error.message || '登录失败，请重试' });
-    } finally {
-      if (this._menuAuthRequest === request) patchState(this, { loading:false });
-    }
-  },
-  cancelLogin() {
-    if (!this.data.loginSheetOpen) return;
-    this._menuAuthRequest = null;
-    users.logout();
-    this.applyMenuUser(null);
-    patchState(this, { loading:false, loginSheetOpen:false, authChecking:false, accountError:'' });
+    patchState(this, { loading:false, authChecking:false });
     this.syncNavigation();
     this.playCuiPromo();
   },

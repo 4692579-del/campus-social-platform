@@ -48,6 +48,7 @@ function partitionMedals(unlockedIds, equippedIds) {
 
 Page({
   data: {
+    admitted: false,
     navTop: 28,
     navButtonHeight: 32,
     navHeight: 72,
@@ -69,11 +70,15 @@ Page({
 
   onLoad(options = {}) {
     const viewer = userService.getCachedUser();
+    if (!viewer) return;
     const rawAccountId = typeof options.accountId === 'string' ? options.accountId : '';
-    const isVisitor = Boolean(options.visitor === '1' || (rawAccountId && (!viewer || rawAccountId !== viewer.accountId)));
+    const isVisitor = Boolean(options.visitor === '1' || (rawAccountId && rawAccountId !== viewer.accountId));
+    if (isVisitor && !/^[1-9][0-9]{7}$/.test(rawAccountId)) return;
     const accountId = isVisitor ? rawAccountId : '';
+    this._viewerId = viewer._id;
 
     const next = {
+      admitted: true,
       isVisitor,
       accountId,
       title: isVisitor ? 'TA的全部勋章' : '我的全部勋章',
@@ -113,7 +118,7 @@ Page({
 
   onShow() {
     this._visible = true;
-    this.refreshMedals(false);
+    return this.refreshMedals();
   },
 
   onHide() {
@@ -122,6 +127,7 @@ Page({
 
   onUnload() {
     this._unloaded = true;
+    this._openToken = (this._openToken || 0) + 1;
     this.clearCloseTimers();
     this.destroyRenderer();
   },
@@ -163,20 +169,26 @@ Page({
   },
 
   async refreshMedals(force = false) {
+    if (this._unloaded || this._visible === false || this._leaving) return;
+    if (!this._viewerId || userService.getCachedUser()?._id !== this._viewerId) {
+      this.exitMedalWall(true);
+      return;
+    }
     const reqVersion = (this._loadVersion || 0) + 1;
     this._loadVersion = reqVersion;
     if (!this.data.hasLoaded) this.setData({ loading: true, loadError: '' });
     try {
       const res = await userService.getMedals(this.data.accountId, { force });
-      if (this._unloaded || this._loadVersion !== reqVersion) return;
+      if (this._unloaded || this._leaving || this._loadVersion !== reqVersion) return;
+      if (userService.getCachedUser()?._id !== this._viewerId) {
+        if (this._visible) this.exitMedalWall(true);
+        return;
+      }
       this.applyMedalState(res.unlockedIds || [], res.equippedIds || []);
     } catch (err) {
-      if (this._unloaded || this._loadVersion !== reqVersion) return;
-      if (!userService.getCachedUser() || ['PROFILE_NOT_FOUND', 'SESSION_CHANGED'].includes(err?.code)) {
-        this.clearCloseTimers();
-        this.destroyRenderer();
-        this.setData({ hasLoaded: false, activeMedal: null, unlockedIds: [], equippedIds: [], unlockedMedals: [],
-          lockedMedals: [], loading: false, loadError: err.message || '勋章暂不可查看' });
+      if (this._unloaded || this._leaving || this._loadVersion !== reqVersion) return;
+      if (userService.getCachedUser()?._id !== this._viewerId || ['PROFILE_NOT_FOUND', 'SESSION_CHANGED', 'UNAUTHENTICATED'].includes(err?.code)) {
+        if (this._visible) this.exitMedalWall(true);
         return;
       }
       this.setData({
@@ -191,7 +203,11 @@ Page({
   },
 
   openMedal(event) {
-    if (this._busy) return;
+    if (this._busy || this._leaving) return;
+    if (userService.getCachedUser()?._id !== this._viewerId) {
+      this.exitMedalWall(true);
+      return;
+    }
     const id = event.currentTarget.dataset.id;
     const medalIndex = MEDAL_INDEX_MAP.get(id);
     if (medalIndex === undefined) return;
@@ -254,6 +270,10 @@ Page({
   toggleEquipActiveMedal() {
     const medal = this.data.activeMedal;
     if (this.data.isVisitor || !medal || !medal.unlocked) return;
+    if (this._leaving || userService.getCachedUser()?._id !== this._viewerId) {
+      this.exitMedalWall(true);
+      return;
+    }
 
     const current = this.data.equippedIds.slice();
     let nextIds;
@@ -388,10 +408,24 @@ Page({
       this.closeMedal();
       return;
     }
+    this.exitMedalWall();
+  },
+
+  exitMedalWall(invalidAccess = false) {
+    if (this._leaving) return;
+    this._leaving = true;
+    if (invalidAccess) {
+      this._openToken = (this._openToken || 0) + 1;
+      this._pendingEquippedIds = null;
+      this.clearCloseTimers();
+      this.destroyRenderer();
+      if (this.data.admitted) this.setData({ admitted: false });
+    }
+    const goHome = () => openTab({ url: '/pages/home/index', fail: () => { this._leaving = false; } });
     if (getCurrentPages().length > 1) {
-      wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
+      wx.navigateBack({ fail: goHome });
       return;
     }
-    openTab({ url: '/pages/home/index' });
+    goHome();
   },
 });

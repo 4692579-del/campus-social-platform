@@ -54,7 +54,7 @@ Page({
     ...clearVisitSelection(), ...clearPeopleSelection(), personSwipeCloseSeq: 0, personRemovalHeights: {},
     visitMenuId: '', visitActionDialog: null, visitPressId: '', visitRemovalHeights: {},
     visitMotionStyle: `${pressMotionStyle}--visit-exit-ms:${EXIT_MS}ms;--visit-reflow-ms:${REFLOW_MS}ms;`,
-    commentPostId: '', composerOpen: false, postPopover: null, quoteOptions: null, loginSheetOpen: false, loginLoading: false, loginError: '' },
+    commentPostId: '', composerOpen: false, postPopover: null, quoteOptions: null },
   onLoad() {
     const pages = getCurrentPages();
     const previousPage = pages[pages.length - 2];
@@ -68,7 +68,7 @@ Page({
     this._openingAuthor = false;
     this._openingFolder = false;
     this.syncSearchGlass();
-    this.applyUser();
+    if (!this.applyUser()) return;
     this.startPostUpdates();
     this.measureTabs();
     const keyword = historyKeyword(this._searchDraft);
@@ -109,7 +109,6 @@ Page({
   onUnload() {
     this.prepareReturn();
     this._unloaded = true;
-    this._authVersion = (this._authVersion || 0) + 1;
     this._retainedUnlikedIds?.clear();
     this.onHide();
   },
@@ -145,13 +144,13 @@ Page({
         searchQuery: '', searchKeyword: '',
         ...clearVisitSelection(), ...clearPeopleSelection(), personRemovalHeights: {}, visitMenuId: '', visitPressId: '', visitRemovalHeights: {} });
     } else if (this.data.user !== user) this.setData({ user });
+    if (!user && this._visible && !this._unloaded) this.leaveHistory();
     return user;
   },
   onLoggedIn() { this.applyUser(); this.loadActive(); },
-  cancelLogin() { gate.cancelLogin.call(this); this.applyUser(); },
   refreshFollowPresentation() {},
   interactionBlocked() {
-    return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.folderDialog || this.data.visitActionDialog || this.data.quoteOptions);
+    return Boolean(this.data.composerOpen || this.data.unfollowTarget || this.data.folderDialog || this.data.visitActionDialog || this.data.quoteOptions);
   },
   selectTab(event) {
     const tabIndex = Number(event.currentTarget.dataset.index);
@@ -802,7 +801,8 @@ Page({
     this.loadBookmarkFolders(true);
   },
   openBookmarkFolder(event) {
-    if (this._unloaded || !this._visible || this.interactionBlocked() || this.data.postPopover || this._openingFolder) return;
+    if (this._unloaded || !this._visible || !this.data.user || this._session !== users.searchSessionKey() ||
+        this.interactionBlocked() || this.data.postPopover || this._openingFolder) return;
     const id = event.currentTarget.dataset.id;
     const folder = this.data.bookmarkFolders.find(item => item.id === id);
     if (!folder) return;
@@ -1149,6 +1149,10 @@ Page({
     if (this.data.managingVisits) { this.closeVisitManagement(); return; }
     if (this.data.managingPeople) { this.closePeopleManagement(); return; }
     if (this._swipedPersonId) { this.closePersonSwipe(); return; }
+    this.leaveHistory();
+  },
+  leaveHistory() {
+    if (this._returning) return;
     this._returning = true;
     const fallback = this._returnPage?.route === 'pages/search/index' ? '/pages/search/index' : '/pages/home/index';
     const navigate = () => wx.navigateBack({ fail: () => openTab({ url: fallback, fail: () => { this._returning = false; } }) });

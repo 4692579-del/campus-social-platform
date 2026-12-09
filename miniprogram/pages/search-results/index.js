@@ -29,7 +29,7 @@ Page({
     navTop: 28, navButtonHeight: 32, navHeight: 72,
     posts: [], userRows: [], squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false,
     squareError: '', usersError: '', squareCursor: '', usersCursor: '', squareHasMore: false, usersHasMore: false,
-    queryReady: false, queryError: '', needsLogin: false, loginSheetOpen: false, loginLoading: false, loginError: '',
+    queryReady: false, queryError: '', needsLogin: false,
     commentPostId: '', composerOpen: false, quoteOptions: null, unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
   },
   onLoad(options) {
@@ -43,9 +43,9 @@ Page({
   },
   onHide() {
     this._visible = false; this._requests = {}; this._viewVersion = (this._viewVersion || 0) + 1;
-    this._authVersion = (this._authVersion || 0) + 1; this.stopPostUpdates();
+    this.stopPostUpdates();
     if (!this.commentsUsingNativeMedia()) this.closeComments();
-    this.setData({ squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false, loginSheetOpen: false, loginLoading: false });
+    this.setData({ squareLoading: false, usersLoading: false, squareMoreLoading: false, usersMoreLoading: false });
   },
   onUnload() { this._unloaded = true; this._visible = false; this._requests = {}; this.stopPostUpdates(); },
   onResize() {
@@ -70,7 +70,7 @@ Page({
   },
   // 搜索页没有个人统计展示，不额外请求当前账号的关注总数。
   refreshFollowPresentation() {},
-  interactionBlocked() { return Boolean(this.data.loginSheetOpen || this.data.loginLoading || this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions); },
+  interactionBlocked() { return Boolean(this.data.composerOpen || this.data.unfollowTarget || this.data.quoteOptions); },
   onInput(event) { this.setData({ keyword: event.detail.value }); },
   removeAuthor() {
     this.setData({ accountId: '' });

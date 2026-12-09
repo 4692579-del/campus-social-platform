@@ -9,8 +9,8 @@
       </view>
     </view>
   </view>
-  <scroll-view class="news-feed" style="top:{{navHeight}}px;" scroll-y="{{!postPopover && !commentPostId && !loginSheetOpen}}" enhanced show-scrollbar="{{false}}"
-    refresher-enabled="{{!postPopover && !commentPostId && !loginSheetOpen}}" refresher-triggered="{{nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}"
+  <scroll-view class="news-feed" style="top:{{navHeight}}px;" scroll-y="{{!postPopover && !commentPostId}}" enhanced show-scrollbar="{{false}}"
+    refresher-enabled="{{!postPopover && !commentPostId}}" refresher-triggered="{{nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}"
     refresher-default-style="none" refresher-background="#FFFFFF" bindrefresherpulling="pullHomeFeed" bindrefresherrefresh="refreshFeed"
     bindrefresherrestore="restoreHomePull" bindrefresherabort="cancelHomePull" bindtouchend="releaseHomePull" bindtouchcancel="cancelHomePull"
     bindscrolltolower="loadMoreFeed" lower-threshold="160">

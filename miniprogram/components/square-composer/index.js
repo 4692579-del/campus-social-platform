@@ -36,7 +36,7 @@ Component({
       { key: 'followers', label: '我的粉丝' }, { key: 'following', label: '我的关注' }],
     declarationOptions: declarations,
     quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '',
-    loginSheetOpen: false, loginLoading: false, loginError: '', emojiOpen: false, emojiChoices, editorCursor: -1 },
+    emojiOpen: false, emojiChoices, editorCursor: -1 },
   lifetimes: {
     attached() { this.measure(); return this.initialize(); },
     detached() {
@@ -45,7 +45,6 @@ Component({
       this._unloaded = true;
       this.clearMediaMotionTimers();
       this._mediaSizes?.clear();
-      this._authVersion = (this._authVersion || 0) + 1;
       clearTimeout(this._closeTimer);
       clearTimeout(this._limitHintTimer);
       this.resetSettingsClose();
@@ -292,7 +291,7 @@ Component({
       if (this.data.emojiOpen) this.setData({ emojiOpen: false });
     },
     toggleEmoji() {
-      if (this.busy() || this._pageHidden || !this.data.editorReady || !this.data.user || this.data.loginSheetOpen || this.data.panel || this.data.exitConfirmVisible) return;
+      if (this.busy() || this._pageHidden || !this.data.editorReady || !this.data.user || this.data.panel || this.data.exitConfirmVisible) return;
       if (users.getCachedUser()?._id !== this.data.user._id) return;
       if (this.data.emojiOpen) { this.closeEmoji(); return; }
       const ticket = this._emojiSession = { version: users.getSessionVersion() };
@@ -305,7 +304,7 @@ Component({
       this.setData({ emojiOpen: true, editorFocused: false, editorFocusRequested: false });
     },
     chooseEmoji(event) {
-      if (!this.data.emojiOpen || this.busy() || this._pageHidden || this.data.loginSheetOpen || this._emojiSession?.version !== users.getSessionVersion()) return;
+      if (!this.data.emojiOpen || this.busy() || this._pageHidden || this._emojiSession?.version !== users.getSessionVersion()) return;
       const next = insertEmoji(this.data.content, event.currentTarget.dataset.emoji, this._editorSelection, 150);
       if (!next) return;
       if (next.limited) { this.showLimitHint(); return; }
@@ -323,7 +322,7 @@ Component({
       if (this.data.optimizing) this.setData({ optimizing: false });
     },
     showOptimizeHelp() {
-      if (this.busy() || this.data.optimizing || !this.data.canOptimize || this.data.optimizeHelpUsed || this.data.panel || this.data.exitConfirmVisible || this.data.loginSheetOpen) return;
+      if (this.busy() || this.data.optimizing || !this.data.canOptimize || this.data.optimizeHelpUsed || this.data.panel || this.data.exitConfirmVisible) return;
       // 仅本次打开期间记忆，提示不请求模型、不保存草稿或改变原生焦点。
       this.setData({ optimizeHelpUsed: true, optimizeHelpVisible: true });
     },
@@ -331,7 +330,7 @@ Component({
       if (this.data.optimizeHelpVisible) this.setData({ optimizeHelpVisible: false });
     },
     async optimizeContent() {
-      if (this.busy() || this.data.optimizing || !this.data.canOptimize || this.data.panel || this.data.exitConfirmVisible || this.data.loginSheetOpen) return;
+      if (this.busy() || this.data.optimizing || !this.data.canOptimize || this.data.panel || this.data.exitConfirmVisible) return;
       const user = users.getCachedUser(), version = users.getSessionVersion();
       if (!user || !this.data.user || user._id !== this.data.user._id) { this.requestLogin(); return; }
       this.closeEmoji();
@@ -721,7 +720,7 @@ Component({
       this._editorFocusUntil = Date.now() + Math.max(KEYBOARD_RESIZE_GRACE_MS, duration);
     },
     openPanel(event) {
-      if (this.busy() || this._pageHidden || this.data.settingsSheetClosing || this.data.loginSheetOpen || this.data.exitConfirmVisible) return;
+      if (this.busy() || this._pageHidden || this.data.settingsSheetClosing || this.data.exitConfirmVisible) return;
       const panel = event.currentTarget.dataset.panel;
       if (!['settings', 'options', 'declaration', 'destination'].includes(panel)) return;
       const activePanel = this.data.panel;
@@ -803,13 +802,12 @@ Component({
       this.closeEmoji();
       this.hideLimitHint();
       this._closing = true;
-      this._authVersion = (this._authVersion || 0) + 1;
-      this.setData({ closing: true, editorFocused: false, editorFocusRequested: false, panel: '', settingsMenuClosing: false, settingsSheetClosing: false, exitConfirmVisible: false, loginSheetOpen: false });
+      this.setData({ closing: true, editorFocused: false, editorFocusRequested: false, panel: '', settingsMenuClosing: false, settingsSheetClosing: false, exitConfirmVisible: false });
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       this._closeTimer = setTimeout(() => { if (!this._unloaded) this.triggerEvent('close', { published, edited }); }, 260);
     },
     publish() {
-      if (this.busy() || !this.data.canPublish || this.data.loginSheetOpen || this.data.panel || this.data.exitConfirmVisible) return;
+      if (this.busy() || !this.data.canPublish || this.data.panel || this.data.exitConfirmVisible) return;
       const user = users.getCachedUser(), version = users.getSessionVersion();
       if (!user || !this.data.user || user._id !== this.data.user._id) { this.requestLogin(); return; }
       this._requestId = this._requestId || token();
