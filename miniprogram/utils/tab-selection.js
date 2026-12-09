@@ -144,7 +144,6 @@ function frameStyles(frames) {
 
 function createTabSelection(now = () => Date.now()) {
   let flight = null, sequence = 0, pending = null;
-  const bars = new Map();
   function makeFlight(index, current, startedAt) {
     const to = tabPosition(index);
     const from = current.position;
@@ -171,14 +170,11 @@ function createTabSelection(now = () => Date.now()) {
     pending = { id: flight.id, index, at: now() };
     return flight.id;
   }
-  function start(index, id, keepPending = false) {
+  function start(index, id) {
     if (pendingIndex() !== index || flight.id !== id || flight.startedAt !== null) return false;
     flight.startedAt = now();
-    if (!keepPending) pending = null;
+    pending = null;
     return true;
-  }
-  function acknowledge(index) {
-    if (pendingIndex() === index && flight.startedAt !== null) pending = null;
   }
   function rollback(id, index) {
     if (!flight || flight.id !== id) return false;
@@ -188,16 +184,7 @@ function createTabSelection(now = () => Date.now()) {
     return true;
   }
   function pendingIndex() { return pending && now() - pending.at < HANDOFF_TIMEOUT ? pending.index : null; }
-  function register(index, bar) { bars.set(index, bar); }
-  function unregister(index, bar) { if (bars.get(index) === bar) bars.delete(index); }
-  function prepare(index, source) {
-    const target = bars.get(index);
-    if (!target || target === source) return false;
-    target.paintSelection(index, { compact: false });
-    return true;
-  }
-  return { read, begin, start, acknowledge, rollback, pendingIndex, register, unregister, prepare };
+  return { read, begin, start, rollback };
 }
 
-// 缓存页从交接帧起跑，首次打开的页面接续来源页已开始的动画。
-module.exports = { ...createTabSelection(), createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT };
+module.exports = { createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT };

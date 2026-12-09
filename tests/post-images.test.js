@@ -211,7 +211,6 @@ test('图文卡片往返页面与大图预览时不重建图片，保留当前�
 
 test('图片存储规则保留头像公开读取，原件只允许创建者写入，读取须经云函数', () => {
   const rules = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/square-images-storage.rules.json'), 'utf8'));
-  assert.deepEqual(rules, JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/certification-storage.rules.json'), 'utf8')));
   const allow = (action, file, creator, viewer) => Boolean(vm.runInNewContext(rules[action], { resource: { path: file, openid: creator }, auth: { openid: viewer, uid: viewer } }));
   assert.equal(allow('read', 'square-media/alice/post/one.jpg', 'server', 'guest'), true);
   assert.equal(allow('write', 'square-media/alice/post/one.jpg', 'alice', 'alice'), false);

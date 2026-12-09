@@ -30,7 +30,7 @@ module.exports = { methods: {
       this.setData({ profileUser: null, coverFileID: '', ownPosts: [], quotePosts: [], repostPosts: [], albumImages: [], pinnedPostId: '',
         repostsLoading: false, repostsMoreLoading: false, repostsHasMore: false, repostsOffset: 0, repostsError: '',
         postsHasMore: false, quotesHasMore: false, albumHasMore: false, postsOffset: 0, quotesOffset: 0, albumOffset: 0, postCountText: '动态',
-        likeCount: '—', followingCount: '—', followerCount: '—', followKnown: false, profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album', repostTab: 'quotes' },
+        likeCount: '—', followingCount: '—', followerCount: '—', profileFollowing: false, profileBlocked: false, followBusy: false, followError: '', loading: false, error: '', profileUnavailable: false, postsError: '', quotesError: '', albumError: '', mediaTab: 'album', repostTab: 'quotes' },
       () => this.syncContentIndicator?.());
     }
     const useLoginPage = !viewer && !checking && this._visible !== false && typeof wx.navigateTo === 'function';

@@ -65,7 +65,6 @@ Page({
     showcasePhase: 'idle',
     landingReveal: false,
     hasDragged: false,
-    equipBusy: false,
   },
 
   onLoad(options = {}) {

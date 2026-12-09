@@ -37,7 +37,7 @@ require('../../shell/panel')(0, {
   ...homeRefresh,
   ...homeScrollChrome.methods,
   data: {
-    followByAccount: {}, followKnown: false, profileFollowing: false, followBusy: false, followError: '',
+    followByAccount: {}, profileFollowing: false, followBusy: false, followError: '',
     ...homeScrollChrome.data,
     user: null, identity: describeUser(null), avatarFailed: false,
     homeAvatarSource: DEFAULT_AVATAR, homeAvatarReady: true,

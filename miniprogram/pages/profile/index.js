@@ -57,7 +57,7 @@ Page({
   ...publicProfile.methods,
   data: {
     unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
-    followKnown: false, profileFollowing: false, followBusy: false, followError: '',
+    profileFollowing: false, followBusy: false, followError: '',
     isVisitor: false, profileUser: null, profileAccountId: '', profileUnavailable: false, profileBlocked: false, user: null, loading: false, error: '', identity: describeUser(null),
     coverBusy: false, coverRetry: false, coverFailed: false, coverFileID: '',
     joinedText: '', isVerified: false, certificationAction: '去认证',

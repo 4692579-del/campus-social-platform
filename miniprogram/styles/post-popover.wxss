@@ -1,19 +1,6 @@
 @import "../custom-tab-bar/nav-glass.wxss";
 .post-popover-layer { position: fixed; z-index: 190; inset: 0; }
 .post-popover-backdrop { position: absolute; inset: 0; background: transparent; }
-.post-popover-trigger-pulse { animation: post-trigger-pulse 460ms both; }
-@keyframes post-trigger-pulse {
-  0% {
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(.28, .42, .42, 1);
-  }
-  46% {
-    transform: scale(1.08);
-    animation-timing-function: cubic-bezier(.36, 0, .28, 1);
-  }
-  100% { transform: scale(1); }
-}
-@keyframes post-trigger-pulse-reduced { to { transform: none; } }
 .post-popover {
   position: absolute; opacity: 1;
   transition: transform 200ms cubic-bezier(.45, .05, .7, .65), opacity 140ms ease-in 60ms;
@@ -130,7 +117,6 @@
 .post-popover-option image { width: 30rpx; height: 30rpx; flex-shrink: 0; }
 .post-popover-option.is-platform-option text { flex: 0 0 2em; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
-  .post-popover-trigger-pulse { animation: post-trigger-pulse-reduced 1ms both; }
   .post-popover { transition: none; }
   .post-popover .post-popover-surface, .post-popover .post-popover-items, .post-popover-surface > .dock-glass-backdrop { animation: none; }
 }

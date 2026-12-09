@@ -19,7 +19,7 @@ Page({
   ...postActions,
   data: {
     unfollowTarget: null, unfollowClosing: false, unfollowBusy: false,
-    followByAccount: {}, followKnown: false, profileFollowing: false, followBusy: false, followError: '', detailFollowMotion: null,
+    followByAccount: {}, profileFollowing: false, followBusy: false, followError: '', detailFollowMotion: null,
     user: null, postId: '', isNews: false, posts: [], commentMounts: [], focusReplyId: '', loading: false, error: '', unavailable: false, composerOpen: false, quoteOptions: null,
     navTop: 28, navButtonHeight: 32, navHeight: 72,
     loginSheetOpen: false, loginLoading: false, loginError: '',

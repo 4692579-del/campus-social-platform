@@ -30,7 +30,7 @@ async function fixture(target = '87654321') {
   vm.runInNewContext(fs.readFileSync('miniprogram/services/square.js','utf8'),context);const square=context.module.exports;
   await Promise.all([square.getFollowProfile(target),square.getFollowProfile(viewer.accountId)]);
   const page={...loadPostActions(users,square,wx),_visible:true,interactionBlocked(){return Boolean(this.data.unfollowTarget);},
-    data:{isVisitor:true,profileAccountId:target,profileUser:{accountId:target,nickname:'对方',avatarFileID:'avatar'},user:viewer,profileFollowing:false,followKnown:true,followBusy:false,followError:'',followingCount:0,followerCount:0,followByAccount:{},unfollowTarget:null,unfollowClosing:false,unfollowBusy:false,posts:[row]},
+    data:{isVisitor:true,profileAccountId:target,profileUser:{accountId:target,nickname:'对方',avatarFileID:'avatar'},user:viewer,profileFollowing:false,followBusy:false,followError:'',followingCount:0,followerCount:0,followByAccount:{},unfollowTarget:null,unfollowClosing:false,unfollowBusy:false,posts:[row]},
     setData(patch){if(Object.hasOwn(patch,'profileFollowing'))paints.push(patch.profileFollowing);applyPageData(this.data,patch);}};
   page.startPostUpdates();
   return {page,calls,toasts,square,paints,row,users,wx,resolve(error){assert.ok(requests.length,'缺少待保存的关注请求');requests.shift()(error);},switchUser(){viewer={_id:'bob',accountId:'23456789'};session++;page.data.user=viewer;page.data.profileFollowing=false;page.closeUnfollowPrompt(true);square.cachedFollowState(target);}};

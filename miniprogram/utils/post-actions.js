@@ -119,12 +119,12 @@ module.exports = {
     if (typeof square.getFollowProfile !== 'function' || this._unloaded || this._visible === false) return;
     const viewer = users.getCachedUser(), account = snapshot();
     if (this._unfollowPrompt && (!current(this, this._unfollowPrompt.account))) this.closeUnfollowPrompt(true);
-    if (!viewer) { this.setData({ followKnown: false, profileFollowing: false, followingCount: '—', followerCount: '—' }); return; }
+    if (!viewer) { this.setData({ profileFollowing: false, followingCount: '—', followerCount: '—' }); return; }
     const target = this.data.isVisitor ? this.data.profileAccountId : viewer.accountId;
     const apply = value => {
       if (!value || !current(this, account) || this.data.isVisitor && this.data.profileUnavailable) return;
       const patch = { followingCount: value.followingCount, followerCount: value.followerCount };
-      if (this.data.isVisitor) { patch.followError = ''; patch.followKnown = true; patch.profileFollowing = Boolean(square.cachedFollowState(target)?.following); }
+      if (this.data.isVisitor) { patch.followError = ''; patch.profileFollowing = Boolean(square.cachedFollowState(target)?.following); }
       const changed = Object.fromEntries(Object.entries(patch).filter(([key, value]) => this.data[key] !== value));
       if (Object.keys(changed).length) this.setData(changed);
     };
@@ -148,7 +148,7 @@ module.exports = {
   paintFollowPresentation(accountId) {
     const state = square.cachedFollowState(accountId) || { accountId, following: false, version: 0 }, patch = {};
     if (this.data.followByAccount) patch[`followByAccount.${accountId}`] = state;
-    if (this.data.isVisitor && this.data.profileAccountId === accountId) Object.assign(patch, { profileFollowing: state.following, followKnown: true, followError: '' });
+    if (this.data.isVisitor && this.data.profileAccountId === accountId) Object.assign(patch, { profileFollowing: state.following, followError: '' });
     const viewer = users.getCachedUser(), profileId = this.data.isVisitor ? this.data.profileAccountId : viewer && viewer.accountId;
     const stats = typeof square.cachedFollowProfile === 'function' && square.cachedFollowProfile(profileId);
     if (stats) Object.assign(patch, { followingCount: stats.followingCount, followerCount: stats.followerCount });

@@ -166,7 +166,7 @@ test('访客模式同步展示缓存，viewer与主页作者分离，只有目�
 
 test('后台资料刷新保留已经确认的真实关注统计，不先清空为破折号', () => {
   const f = pageFixture(); f.page.onLoad({ accountId: target.accountId });
-  f.page.setData({ followingCount: 18, followerCount: 36, profileFollowing: true, followKnown: true });
+  f.page.setData({ followingCount: 18, followerCount: 36, profileFollowing: true });
   f.page.applyPublicProfile({ ...target, bio: '后台更新的简介' });
   assert.equal(f.page.data.followingCount, 18); assert.equal(f.page.data.followerCount, 36);
   assert.equal(f.page.data.profileFollowing, true);
