@@ -310,15 +310,6 @@ Component({
         this.close();
       }
     },
-    prevStory() {
-      const prev = this.data.slideIndex - 1;
-      if (prev >= 0) {
-        this.showSlide(prev, true);
-      } else {
-        this._elapsed = 0;
-        this.setData({ progress: 0 });
-      }
-    },
     onStageTouchStart(event) {
       if (this.data.viewersOpen || this.data.closing) return;
       const touch = event.touches && event.touches[0];
