@@ -103,7 +103,7 @@ page .post-popover-layer { z-index: 310; }
 .profile-header-controls { position: absolute; left: 0; right: 0; pointer-events: none; }
 .profile-header-controls .profile-menu-toggle { position: absolute; left: 24rpx; top: 0; }
 .profile-header-controls .profile-search-button, .profile-header-controls .profile-more-button { position: absolute; top: 0; }
-.menu-item::after, .menu-logout::after { border: 0; }
+.menu-item::after { border: 0; }
 .profile-page { padding-bottom: calc(32rpx + env(safe-area-inset-bottom)); }
 .profile-album { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6rpx; padding: 16rpx; }
 .profile-album .profile-album-photo { display: block; width: 100%; height: calc((100vw - 44rpx) / 3); }

@@ -21,7 +21,6 @@ const reasons = [
 ];
 const postLists = ['posts', 'followingPosts', 'ownPosts', 'quotePosts', 'repostPosts', 'bookmarks'];
 const postListOffsets = { posts: 'feedOffset', ownPosts: 'postsOffset', quotePosts: 'quotesOffset', repostPosts: 'repostsOffset' };
-const popup = (name, options) => new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
 function snapshot() { const user = users.getCachedUser(); return { id: user && user._id, version: users.getSessionVersion() }; }
 function current(page, account) {
   const user = users.getCachedUser();
