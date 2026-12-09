@@ -70,17 +70,6 @@
   "srcMiniprogramRoot": "miniprogram/",
   "packOptions": {
     "ignore": [
-      { "type": "file", "value": "images/tab-bar/bookmarks-active.png" },
-      { "type": "file", "value": "images/tab-bar/bookmarks.png" },
-      { "type": "file", "value": "images/tab-bar/home-active.png" },
-      { "type": "file", "value": "images/tab-bar/home.png" },
-      { "type": "file", "value": "images/tab-bar/messages.png" },
-      { "type": "file", "value": "images/tab-bar/profile-active.png" },
-      { "type": "file", "value": "images/tab-bar/profile.png" },
-      { "type": "file", "value": "images/tab-bar/replies-active.png" },
-      { "type": "file", "value": "images/tab-bar/replies.png" },
-      { "type": "file", "value": "images/tab-bar/reposts-active.png" },
-      { "type": "file", "value": "images/tab-bar/reposts.png" }
     ],
     "include": [
       { "type": "folder", "value": "pages/xiaocui-about" }
