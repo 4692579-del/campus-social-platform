@@ -77,7 +77,7 @@ const moreEvent = { detail: { id: id(1), profilePosts: true, anchor: postMenuAnc
 test('置顶菜单仅限本人主页动态；其他已置顶、首页、引用标签及他人都没有入口', async () => {
   for (const args of [{ pinnedPostId: id(2) }, { route: 'pages/home/index' }, { selectedContent: 'reposts' }, { own: false }]) {
     const f = menuFixture(args), pending = f.page.managePost(moreEvent);
-    assert.equal(f.page.data.postPopover.options.length, 2); f.page.closePostPopover(true); await pending;
+    assert.equal(f.page.data.postPopover.options.some(option => option.key === 'pin'), false); f.page.closePostPopover(true); await pending;
   }
   const f = menuFixture(), pending = f.page.managePost(moreEvent);
   assert.equal(f.page.data.postPopover.options.find(option => option.key === 'pin').label, '置顶'); await choosePostMenu(f.page, 'pin'); await pending;

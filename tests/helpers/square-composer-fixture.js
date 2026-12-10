@@ -1,6 +1,5 @@
-const fs = require('node:fs');
+const { runSource } = require('./vm-source');
 const path = require('node:path');
-const vm = require('node:vm');
 const { applyPageData } = require('./post-actions-fixture');
 
 const user = { _id: 'alice', accountId: '12345678', nickname: '真实昵称', avatarFileID: 'cloud://test/avatar.png', role: 'user', certificationStatus: 'unverified' };
@@ -39,14 +38,14 @@ function composerFixture(options = {}) {
     getSelectedTextRange: options.getSelectedTextRange,
   };
   const gate = { module: { exports: {} }, require: () => users, wx };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/utils/login-gate.js'), 'utf8'), gate);
+  runSource(path.join(__dirname, '../../miniprogram/utils/login-gate.js'), gate);
   const drafts = { module: { exports: {} }, require: () => require('../../miniprogram/utils/post-view'), wx };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/services/post-drafts.js'), 'utf8'), drafts);
+  runSource(path.join(__dirname, '../../miniprogram/services/post-drafts.js'), drafts);
   const queue = { module: { exports: {} }, wx, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     require: name => ({ './user': users, './square': square, './post-images': media, './post-drafts': drafts.module.exports,
       '../utils/cui-refresh-drawing': require('../../miniprogram/utils/cui-refresh-drawing') }[name]) };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/services/publish-queue.js'), 'utf8'), queue);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/components/square-composer/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../../miniprogram/services/publish-queue.js'), queue);
+  runSource(path.join(__dirname, '../../miniprogram/components/square-composer/index.js'), {
     Component: value => { definition = value; }, wx,
     setTimeout(fn, delay) { if (delay > 2500 && !options.manualOptimizationDelay) { queueMicrotask(fn); return ++timerId; } const id = ++timerId; timers.set(id, fn); delays.set(id, delay); return id; }, clearTimeout(id) { timers.delete(id); delays.delete(id); },
     require: name => name.includes('services/user') ? users : name.includes('services/square') ? square :

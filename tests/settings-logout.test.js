@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { sections } = require('../miniprogram/pages/settings/content');
 const dockMaterial = require('../miniprogram/utils/dock-transparency');
 
@@ -30,7 +30,7 @@ function fixture({ loggedIn = true, section = 'account', saveHours } = {}) {
     },
     logout() { logoutCount++; user = null; sessionVersion++; },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/settings/section.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/settings/section.js'), {
     Page: value => { definition = value; },
     setTimeout(callback, delay) { assert.equal(delay, 220); const key = {}; timers.set(key, callback); return key; },
     clearTimeout(key) { timers.delete(key); },

@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { loadPostActions, applyPageData, postMenuAnchor, choosePostMenu } = require('./helpers/post-actions-fixture');
 
 const user = { _id: 'alice', accountId: '12345678', certificationStatus: 'unverified' };
@@ -67,13 +66,13 @@ function fixture(options = {}) {
     navigateTo(args) { routes.push(args.url); args.complete?.(); },
     switchTab: args => routes.push(args.url), nextTick: fn => fn() };
   const gateContext = { module: { exports: {} }, require: () => users, wx };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/login-gate.js'), 'utf8'), gateContext);
+  runSource(path.join(__dirname, '../miniprogram/utils/login-gate.js'), gateContext);
   const detailRequire = name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') :
     name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.includes('services/user') ? users : name.includes('services/square') ? square :
       name.includes('login-gate') ? gateContext.module.exports : name.includes('post-actions') ? loadPostActions(users, square, wx) :
         require('../miniprogram/utils/post-view');
   detailRequire.async = options.loadBrowsingHistory || (() => Promise.resolve(require('../miniprogram/pages/history/browsing-history')));
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/square-detail/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/square-detail/index.js'), {
     Page: value => { definition = value; }, wx,
     getCurrentPages: () => options.returnPage ? [options.returnPage, page] : [page],
     require: detailRequire,

@@ -1,7 +1,6 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 const stories = require('../cloudfunctions/userServiceNode20/stories');
 const config = require('../cloudfunctions/userServiceNode20/config.json');
@@ -61,7 +60,7 @@ test('到期时刻立即不可读取，批量清理只标记已到期的时刻�
 test('只有云定时触发上下文可调用到期删除，客户端伪造事件走普通鉴权', async () => {
   let context, cleaned = 0;
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../cloudfunctions/userServiceNode20/index'), 'utf8'), {
+  runSource(require.resolve('../cloudfunctions/userServiceNode20/index'), {
     exports: module.exports,
     require(name) {
       if (name === 'wx-server-sdk') return { init() {}, database() {}, getWXContext: () => context };

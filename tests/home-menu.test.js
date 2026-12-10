@@ -1,9 +1,9 @@
+const { runSource } = require('./helpers/vm-source');
 const { loadPostActions, applyPageData, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { describeUser } = require('../miniprogram/utils/user-role');
 const menuConfig = require('../miniprogram/utils/account-menu');
 const dockMaterial = require('../miniprogram/utils/dock-transparency');
@@ -55,7 +55,7 @@ test('每块彩色内容在脱落时才从原位清除，飞散使用同一块�
   }
 });
 
-test('首页广场的已删除卡片先消散再收起占位，切换标签会完成移除', async () => {
+test('首页广场的已删除卡片先消散再收起占位，切换标签时保留到动效结束', async () => {
   const row = { _id: 'p_' + 'a'.repeat(40), content: '动态', author: { accountId: user.accountId } };
   const next = { ...row, _id: 'p_' + 'b'.repeat(40), images: ['cloud://test/photo.jpg'] };
   const f = fixture({ cachedUser: user, cachedFeed: { items: [row, next], hasMore: false, nextOffset: 2 } });
@@ -82,6 +82,8 @@ test('首页广场的已删除卡片先消散再收起占位，切换标签会�
   assert.equal(f.page.data.posts[1], nextNode);
   assert.equal(f.page.confirmPostRemoval(motion), true);
   await tapTab(f.page, 'campus');
+  assert.equal(removals, 0);
+  canvas.renderFrame(SWEEP_MS + GRAIN_LIFE_MS);
   assert.equal(removals, 1);
   assert.equal(f.page.data.postRemoval, null);
   assert.equal(f.page.data.posts[0], nextNode);
@@ -345,7 +347,7 @@ function fixture(options = {}) {
   const refreshContext = { module: { exports: {} }, require: () => require('../miniprogram/utils/cui-refresh-drawing'),
     setTimeout: setTimer, clearTimeout: clearTimer, Date: options.Date || Date, wx: {} };
   if (options.nextTick) refreshContext.wx.nextTick = options.nextTick;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/home-refresh.js'), 'utf8'), refreshContext);
+  runSource(path.join(__dirname, '../miniprogram/utils/home-refresh.js'), refreshContext);
   const routes = [], navigation = [], toasts = [], modals = [], requests = [], feedRequests = [], bar = {};
   const service = {
     getCachedUser: () => options.cachedUser || null,
@@ -366,10 +368,10 @@ function fixture(options = {}) {
     cachedPost: () => null, cachedFeed: () => options.cachedFeed || null, consumePublication: () => false, list: async args => {
     feedRequests.push(args); return options.list ? options.list(args) : { items: [], hasMore: false, nextOffset: 0 };
   } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/panel.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/home/panel.js'), {
     Page: value => { definition = value; },
     setTimeout: setTimer, clearTimeout: clearTimer,
-    require: name => name.endsWith('/services/stories') ? { cached: () => null } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { getStorageSync: key => options[key], showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
+    require: name => name.endsWith('/services/publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } : name.endsWith('/services/stories') ? { cached: () => null, onChange: () => () => {}, list: async () => [] } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { getStorageSync: key => options[key], showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
     wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: key => options[key],
       ...(options.nextTick ? { nextTick: options.nextTick } : {}),
       navigateTo: value => { routes.push(value.url); navigation.push(value); }, switchTab: value => routes.push(value.url),
@@ -730,7 +732,7 @@ test('认证入口连接原有认证页，未登录头像先弹登录，其他�
   guest.page.openMenu();
   assert.equal(guest.page.data.menuOpen, false);
   assert.deepEqual(guest.routes, ['/pages/login/index']);
-  guest.page.logout();
+  guest.page.selectMenuItem({ currentTarget: { dataset: { key: "logout" } } });
   assert.equal(guest.modals.length, 0);
   guest.page.selectMenuItem({ currentTarget: { dataset: { key: 'certification' } } });
   assert.deepEqual(guest.routes, ['/pages/login/index', '/pages/login/index']);
@@ -802,7 +804,7 @@ test('菜单跳转期间阻止重复跳转和收起；跳转失败保留菜单�
   f.page.openProfile();
   f.page.selectMenuItem({ currentTarget: { dataset: { key: 'certification' } } });
   f.page.closeMenu();
-  f.page.logout();
+  f.page.selectMenuItem({ currentTarget: { dataset: { key: "logout" } } });
   assert.equal(f.routes.length, 1);
   assert.equal(f.page.data.menuOpen, true);
   assert.equal(f.bar.menuOpen, true);
@@ -922,11 +924,11 @@ test('首页Cui起伏等待真实刷新，不清空已有动态，重复下拉�
   assert.equal(f.page._pullRefresh, null);
 });
 
-test('已有首屏请求时Cui起伏等待同一请求；失败保留内容并收起，离开后不干扰新刷新', async () => {
+test('已有主动刷新请求时Cui起伏等待同一请求；失败保留内容并收起，离开后不干扰新刷新', async () => {
   let fail;
   const f = fixture({ list: () => new Promise((resolve, reject) => { fail = reject; }) });
   f.page.data.posts = [{ _id: 'old', content: '已有内容', author: {} }];
-  const existing = f.page.loadFeed(false);
+  const existing = f.page.loadFeed(true);
   const refreshing = f.page.refreshFeed();
   assert.equal(f.feedRequests.length, 1); assert.equal(f.page.data.pullRefreshing, true);
   fail(new Error('网络失败')); await existing; await refreshing;

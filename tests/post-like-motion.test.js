@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
-const source = fs.readFileSync('miniprogram/components/square-post/index.js', 'utf8');
 
 test('头像菜单事件仅首页启用，详情及其他列表不改变头像点击行为', () => {
   const f = fixture(); f.c.avatarMenu(); assert.equal(f.events.length, 0);
@@ -15,7 +14,7 @@ test('头像菜单事件仅首页启用，详情及其他列表不改变头像�
 function fixture(options = {}) {
   let definition, now = 1000, timerId = 0;
   const timers = new Map(), writes = [], events = [], toasts = [];
-  vm.runInNewContext(source, { Component: value => { definition = value; },
+  runSource('miniprogram/components/square-post/index.js', { Component: value => { definition = value; },
     require: () => require('../miniprogram/utils/post-image-layout'),
     Date: { now: () => now }, setTimeout: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; },
     clearTimeout: id => timers.delete(id),

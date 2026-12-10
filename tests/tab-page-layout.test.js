@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const layout = require('../miniprogram/utils/tab-page-layout');
 
 test('四个原生标签页保持同样的全屏视窗、顶部计算和白色背景，不混用系统顶栏', () => {
@@ -36,7 +36,7 @@ test('占位页切换只同步变化的导航状态，不重复写顶部、不�
       getMenuButtonBoundingClientRect() { apiCalls.push('capsule'); return { top: 60, height: 32 }; } };
     const context = { module: { exports: {} }, require: () => layout,
       wx: new Proxy(api, { get(target, key) { assert.ok(key in target, '不得调用业务或路由 API：' + String(key)); return target[key]; } }) };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/secondary-tab-page.js'), 'utf8'), context);
+    runSource(path.join(__dirname, '../miniprogram/utils/secondary-tab-page.js'), context);
     factory = context.module.exports;
     const definition = factory(index, { data: { keyword: '尚未提交' } });
     const bar = { data: { selected: -1, menuOpen: false, authBlocked: false, commentsOpen: false, composerOpen: false },

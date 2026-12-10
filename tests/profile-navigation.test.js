@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
 const { navigationLayout, defaultGeometry, navigationState, navigationOpacity, pullState } = require('../miniprogram/pages/profile/profile-navigation');
 const { describeUser } = require('../miniprogram/utils/user-role');
@@ -66,12 +66,12 @@ function fixture(options = {}) {
   const updates = [], measures = [], scrollReads = [], timers = new Map();
   const users = { getCachedUser: () => null };
   const square = { cachedOwnFeed: () => options.feed || null };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/profile/index.js'), {
     Page: value => { definition = value; }, Date: class extends Date { static now() { return now; } },
     setTimeout: (fn, delay) => { const id = ++timerSequence; timers.set(id, { fn, delay, at: now + delay }); return id; }, clearTimeout: id => timers.delete(id),
-    require: name => name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, {}) :
+    require: name => name.endsWith('/services/publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } : name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? ({ openTab: args => options.wx?.switchTab?.(args) }) : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, {}) :
       name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : users,
-    wx: { getWindowInfo: () => info, getMenuButtonBoundingClientRect: () => capsule, ...options.wx },
+    wx: { getWindowInfo: () => info, getMenuButtonBoundingClientRect: () => capsule, navigateTo() {}, ...options.wx },
   });
   const page = { ...definition, data: structuredClone(definition.data), _visible: true,
     setData(values, callback) { updates.push(values); Object.assign(this.data, values); callback?.(); },

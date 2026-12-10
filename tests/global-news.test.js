@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
 const { createNewsService, TTL } = require('../cloudfunctions/userServiceNode20/news-service');
@@ -222,7 +221,7 @@ test('新闻页进入共用详情，返回保留列表，分页追加并拒绝�
   };
   const wx = { navigateTo: options => routes.push(options.url), navigateBack: () => routes.push('back') };
   const dependencies = { user: users, square, 'login-gate': {}, 'post-actions': loadPostActions(users, square, wx) };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/global-news/index.js', 'utf8'), {
+  runSource('miniprogram/pages/global-news/index.js', {
     wx, Page: value => { definition = value; },
     require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : dependencies[name.split('/').at(-1)] || require('../miniprogram/utils/' + name.split('/').at(-1)),
   });

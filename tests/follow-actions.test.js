@@ -1,7 +1,6 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -27,7 +26,7 @@ async function fixture(target = '87654321') {
   }}};
   const context={module:{exports:{}},wx,require:name=>name==='./user'?users:require('../miniprogram/utils/'+name.split('/').pop())};
   require('./helpers/cache-modules')(context);
-  vm.runInNewContext(fs.readFileSync('miniprogram/services/square.js','utf8'),context);const square=context.module.exports;
+  runSource('miniprogram/services/square.js',context);const square=context.module.exports;
   await Promise.all([square.getFollowProfile(target),square.getFollowProfile(viewer.accountId)]);
   const page={...loadPostActions(users,square,wx),_visible:true,interactionBlocked(){return Boolean(this.data.unfollowTarget);},
     data:{isVisitor:true,profileAccountId:target,profileUser:{accountId:target,nickname:'对方',avatarFileID:'avatar'},user:viewer,profileFollowing:false,followBusy:false,followError:'',followingCount:0,followerCount:0,followByAccount:{},unfollowTarget:null,unfollowClosing:false,unfollowBusy:false,posts:[row]},
@@ -71,7 +70,7 @@ test('搜索推荐即时播放关注和取关动画，后台失败只回退目�
   const accountId = '10000001';
   const f = await fixture(accountId);
   let definition;
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js', 'utf8'), {
+  runSource('miniprogram/pages/search/panel.js', {
     wx: f.wx,
     require(name) {
       if (name === '../../shell/panel') return (_, panel) => { definition = panel; };

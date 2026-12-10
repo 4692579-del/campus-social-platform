@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 const { describeUser } = require('../miniprogram/utils/user-role');
 
@@ -130,7 +130,7 @@ function pageFixture(result, options = {}) {
     getCachedPublicAccountInfo:()=>options.publicInfo||null,getCachedPublicProfile:()=>options.publicProfile||null,
     getPublicAccountInfo:async(accountId,args)=>{calls.push({accountId,...args});return typeof result==='function'?result():result;},
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/account-about/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/account-about/index.js'), {
     require: () => service, Page: page => { definition = page; },
     wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
       setClipboardData: args => {
@@ -266,7 +266,7 @@ test('离开页面清除旧账号资料并忽略迟到响应；重新进入或�
 test('主页加入日期可进入账号页，学校名称已移出主页且新页面已注册', () => {
   let definition;
   const routes = [];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/profile/index.js'), {
     Page: value => { definition = value; }, require: name => name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('user-role') ? { describeUser } : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : {},
     wx: { navigateTo: value => routes.push(value.url) },
   });

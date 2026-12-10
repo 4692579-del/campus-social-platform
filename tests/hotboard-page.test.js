@@ -1,4 +1,5 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const { runSource } = require('./helpers/vm-source');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const queryTools=require('../miniprogram/utils/search-query');
 const { applyPageData, loadPostActions, postMenuAnchor, choosePostMenu } = require('./helpers/post-actions-fixture');
 const flush=async()=>{for(let n=0;n<20;n++)await Promise.resolve();};
@@ -6,7 +7,7 @@ const makeBoard=(type='weibo',count=20)=>({type,updateTime:'2026-11-21T16:24:00.
 function clientFixture(read){
   const calls=[];let now=100000000;const context={module:{exports:{}},Date:class extends Date{static now(){return now;}},wx:{cloud:{callFunction:async value=>{calls.push(value);return read(value,calls.length);}}}};
   require('./helpers/cache-modules')(context);
-  vm.runInNewContext(fs.readFileSync('miniprogram/services/hotboard.js','utf8'),context);
+  runSource('miniprogram/services/hotboard.js',context);
   return {client:context.module.exports,calls,advance:ms=>{now+=ms;}};
 }
 test('客户端仅调用自有云函数，合并平台请求和短时缓存，保留后台过期与真实失败状态',async()=>{
@@ -29,7 +30,7 @@ function pageFixture(read, api = {}, pendingIndex = () => null, account = {}){
     getSessionVersion: () => 0, consumeSearchEntry: () => null, getPublicProfile: async () => null, ...account.users };
   const square = { getFollowStates: async () => [], ...account.square };
   const wx = { hideKeyboard() {}, navigateTo: value => routes.push(value.url), showToast() {}, ...api };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js','utf8'),{
+  runSource('miniprogram/pages/search/panel.js',{
     Page:value=>{definition=value;},require:name=> name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') :name === './refresh' ? refresh : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('utils/post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('services/hotboard')?hot:name.includes('services/user')?users:name.includes('tab-selection')?{pendingIndex}:name.includes('search-query')?queryTools:()=>base,
     wx,
   });
@@ -81,7 +82,10 @@ test('Cui热榜宣传片和词条之间展示固定账号，新登录会话可�
   assert.deepEqual(Array.from(f.page.data.recommendations, row => row.accountId), ids);
   const event = accountId => ({ currentTarget: { dataset: { accountId } } });
   await f.page.followRecommendation(event(ids[0]));
-  await f.page.followRecommendation(event(ids[0]));
+  const unfollow = f.page.followRecommendation(event(ids[0]));
+  assert.equal(f.page.data.unfollowTarget.accountId, ids[0]);
+  f.page.closeUnfollowPrompt(true);
+  assert.equal(await unfollow, false);
   assert.deepEqual(writes, [[ids[0], true]]);
   assert.equal(f.page.data.recommendations[0].following, true);
   f.page.openRecommendation(event(ids[1]));
@@ -124,7 +128,7 @@ test('搜索下拉刷新只重新查询当前榜单，保留已有词条并在�
     setTimeout(fn, delay) { timers.set(fn, { fn, delay }); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
   };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/refresh.js', 'utf8'), context);
+  runSource('miniprogram/pages/search/refresh.js', context);
   const runTimer = delay => {
     const timer = [...timers.values()].find(timer => timer.delay === delay);
     assert.ok(timer);

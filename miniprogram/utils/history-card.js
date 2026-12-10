@@ -1,4 +1,4 @@
-const { cachedSize } = require('../../utils/post-image-layout');
+const { cachedSize } = require('./post-image-layout');
 
 const PRESS_MS = 230;
 const RENDER_GRACE_MS = 24;

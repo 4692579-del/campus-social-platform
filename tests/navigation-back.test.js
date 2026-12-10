@@ -1,7 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const { saveBlur } = require('../miniprogram/utils/dock-blur');
 const { glassMaterialStyle } = require('../miniprogram/utils/dock-transparency');
 
@@ -15,11 +15,11 @@ function fixture(deferRender = false, component = 'navigation-back') {
     clearTimeout(fn) { timers.delete(fn); },
   };
   const press = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/utils/glass-button-press'), 'utf8'), { ...timersContext, module: press });
+  runSource(require.resolve('../miniprogram/utils/glass-button-press'), { ...timersContext, module: press });
   const storage = new Map();
   const api = { getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value) };
   const componentPath = component === 'profile-nav-button' ? '../miniprogram/pages/profile/components' : '../miniprogram/components';
-  vm.runInNewContext(fs.readFileSync(require.resolve(`${componentPath}/${component}/index`), 'utf8'), {
+  runSource(require.resolve(`${componentPath}/${component}/index`), {
     Component: value => { definition = value; }, wx: api,
     require: name => name.endsWith('/glass-button-press') ? press.exports : require(`../miniprogram/${name.replace('../../', '')}`),
   });

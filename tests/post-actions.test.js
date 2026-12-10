@@ -25,7 +25,7 @@ function fixture(options = {}) {
       if (options.deletePost) await options.deletePost(id);
       stored = null;
     },
-    reportPost: async (id, reason) => { reports.push({ id, reason }); return { alreadyReported: false }; },
+    reportPost: async (id, reason) => { reports.push({ id, reason }); return options.reportPost ? options.reportPost() : { alreadyReported: false }; },
   };
   const wx = { showActionSheet: args => sheets.push(args), showModal: args => modals.push(args), showToast: args => toasts.push(args.title),
     navigateBack: () => routes.push('back'), switchTab: args => routes.push(args.url) };
@@ -316,9 +316,10 @@ test('快速确认等待真实粒子出现才请求删除，云端拒绝后恢�
   const canvas = controlRemovalCanvas(f.page, { width: 375, height: 210, top: 120, bottom: 330 });
   const deleting = f.page.managePost(event);
   await choosePostMenu(f.page, 'delete');
-  assert.equal(f.page.data.postRemoval.phase, 'prepare');
+  assert.equal(f.page.data.postRemoval, undefined);
+  assert.deepEqual(f.deleted, []);
   f.modals[0].success({ confirm: true });
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(f.page.data.postRemoval.phase, 'prepare');
   assert.deepEqual(f.deleted, []);
   await canvas.finishCapture();
@@ -377,6 +378,26 @@ test('别人的动态提供举报而非删除，选择原因并确认后真实�
 test('未登录管理动态时打开登录，保留删除和举报入口的身份校验', async () => {
   const guest = fixture({ guest: true }); await guest.page.managePost(event);
   assert.equal(guest.logins.length, 1); assert.equal(guest.sheets.length, 0);
+});
+
+test('动态举报等待云端确认，失败没有成功提示，换号后不提示旧结果', async () => {
+  for (const outcome of ['failure', 'duplicate', 'switched']) {
+    let settle, reject;
+    const f = fixture({ post: { isOwn: false, author: { accountId: '87654321' } },
+      reportPost: () => new Promise((resolve, fail) => { settle = resolve; reject = fail; }) });
+    const pending = f.page.managePost(event);
+    await choosePostMenu(f.page, 'report');
+    await choosePostMenu(f.page, 'spam');
+    f.modals[0].success({ confirm: true });
+    await new Promise(setImmediate);
+    assert.equal(f.reports.length, 1);
+    assert.deepEqual(f.toasts, []);
+    if (outcome === 'switched') f.switchUser();
+    if (outcome === 'failure') reject(new Error('网络故障'));
+    else settle({ alreadyReported: outcome === 'duplicate' });
+    await pending;
+    assert.deepEqual(f.toasts, outcome === 'switched' ? [] : [outcome === 'failure' ? '网络故障' : '你已举报过这条动态']);
+  }
 });
 
 

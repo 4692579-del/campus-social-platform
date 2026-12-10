@@ -1,3 +1,4 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,7 +30,7 @@ function fixture(options = {}) {
   };
   const context = { module: { exports: {} }, wx, require: name => name === './user' ? users :
     name.endsWith('/post-media') ? require('../miniprogram/utils/post-media') : { token: () => `photo_${++serial}` } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/post-images.js'), 'utf8'), context);
+  runSource(path.join(__dirname, '../miniprogram/services/post-images.js'), context);
   return { service: context.module.exports, calls, uploads, previews, wx, setUser(value) { user = value; version++; } };
 }
 const image = (key = 'one') => ({ key, path: '/tmp/' + key + '.jpg', type: 'jpg', fileID: '' });
@@ -158,7 +159,7 @@ test('上传迟到响应不能写入新账号；预览解析云文件并复用�
 test('图片轮播预览使用当前动态全部图片与点击位置，预览期间不能重复调用，也不触发详情跳转', async () => {
   let definition, finish;
   const previews = [], events = [];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/square-post/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/components/square-post/index.js'), {
     Component: value => { definition = value; }, require: name => name.includes('/utils/') ? require('../miniprogram/utils/' + name.split('/').pop()) : ({ previewImages: (...args) => { previews.push(args); return new Promise(resolve => { finish = resolve; }); } }), wx: { showToast() {} },
   });
   const files = ['cloud://test.bucket/a.jpg', 'cloud://test.bucket/b.jpg'];
@@ -173,7 +174,7 @@ test('图片轮播预览使用当前动态全部图片与点击位置，预览�
 
 test('图文卡片往返页面与大图预览时不重建图片，保留当前图片和展开正文，同组图片更新不复位', () => {
   let definition;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/square-post/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/components/square-post/index.js'), {
     Component: value => { definition = value; }, require: name => require('../miniprogram/utils/' + name.split('/').pop()), wx: {},
   });
   const post = { _id: 'first', content: '真实正文', author: { nickname: '真实用户' }, images: ['one', 'two', 'three'] };

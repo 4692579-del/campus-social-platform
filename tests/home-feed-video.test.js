@@ -1,3 +1,4 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,7 +11,7 @@ const video = fileID => ({ fileID, type: 'video', width: 320, height: 180 });
 function fixture(resolve = async file => 'https://example.test/' + file, previewMedia) {
   let definition;
   const requests = [], paused = [], playback = [];
-  vm.runInNewContext(fs.readFileSync('miniprogram/components/square-post/index.js', 'utf8'), {
+  runSource('miniprogram/components/square-post/index.js', {
     Component: value => { definition = value; },
     require: name => name.endsWith('/post-images') ? {
       resolveVideoPlayback(file) { requests.push(file); return resolve(file); },

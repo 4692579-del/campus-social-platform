@@ -1,11 +1,10 @@
-const fs = require('node:fs');
+const { loadWxModule, runSource } = require('./vm-source');
 const path = require('node:path');
-const vm = require('node:vm');
 
 function loadPostActions(users, square, wx = {}, getCurrentPages = () => [], publishQueue = {}) {
   const context = { module: { exports: {} }, wx, getCurrentPages, setTimeout, clearTimeout,
-    require: name => name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('publish-queue') ? publishQueue : require(path.join('../../miniprogram/utils', name)) };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/utils/post-actions.js'), 'utf8'), context);
+    require: name => name === './glass-dialog' ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('publish-queue') ? publishQueue : require(path.join('../../miniprogram/utils', name)) };
+  runSource(path.join(__dirname, '../../miniprogram/utils/post-actions.js'), context);
   return context.module.exports;
 }
 function applyPageData(data, values) {
@@ -40,7 +39,7 @@ function controlRemovalCanvas(page, rect) {
     };
     return { getSessionVersion: () => 0 };
   } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../miniprogram/utils/post-removal-motion.js'), 'utf8'), context);
+  runSource(path.join(__dirname, '../../miniprogram/utils/post-removal-motion.js'), context);
   Object.assign(page, context.module.exports);
   page.selectComponent = () => ({});
   page.createSelectorQuery = () => {

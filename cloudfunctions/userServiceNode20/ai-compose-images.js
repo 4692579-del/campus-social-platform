@@ -1,5 +1,6 @@
 const { aiError } = require('./ai-errors');
 const { imageType } = require('./square-images');
+const { ownedUpload, IMAGE_NAME } = require('./square-uploads');
 
 // 发布编辑器专用：仅解析当前真实账号的私有上传，绝不复制到公开成品目录。
 function createComposeImageResolver(cloud, options = {}) {
@@ -8,12 +9,7 @@ function createComposeImageResolver(cloud, options = {}) {
     try {
       if (!Array.isArray(files) || !files.length || files.length > 9 || new Set(files).size !== files.length ||
         !/^[A-Za-z0-9_-]{1,80}$/.test(user && user._id || '') || !/^[A-Za-z0-9_-]+$/.test(identity && identity.env || '')) throw new Error();
-      const prefix = `square-uploads/${user._id}/`;
-      for (const file of files) {
-        if (typeof file !== 'string' || file.length > 512 || !file.startsWith(`cloud://${identity.env}.`)) throw new Error();
-        const filePath = file.slice(file.indexOf('/', 8) + 1);
-        if (!filePath.startsWith(prefix) || !/^[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/.test(filePath.slice(prefix.length))) throw new Error();
-      }
+      if (files.some(file => !ownedUpload(file, user._id, identity.env, IMAGE_NAME))) throw new Error();
       const resolve = async () => {
         let next = 0;
         // 按文件签名和5MB上限校验原件，同时最多读取两张，避免九图并发占满内存。

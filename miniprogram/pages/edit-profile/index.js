@@ -7,7 +7,7 @@ function showAppToast(options) {
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const publishQueue = require('../../services/publish-queue');
-const { exportAvatar } = require('./avatar-export');
+const { exportAvatar } = require('../../utils/avatar-export');
 const AVATAR_MIN_CROP_EDGE = 256;
 
 function wxCall(name, options) {

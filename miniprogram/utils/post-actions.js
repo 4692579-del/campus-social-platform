@@ -518,12 +518,8 @@ module.exports = {
         if (!current(this, account) || !reason) return;
         const confirm = await showGlassModal(this, { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
         if (!confirm.confirm || !current(this, account)) return;
-        showAppToast({ title: '举报已提交', icon: 'none' });
-        square.reportPost(id, reason.key).then(result => {
-          if (current(this, account) && result?.alreadyReported) showAppToast({ title: '你已举报过这条动态', icon: 'none' });
-        }).catch(error => {
-          if (current(this, account)) showAppToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
-        });
+        const result = await square.reportPost(id, reason.key);
+        if (current(this, account)) showAppToast({ title: result?.alreadyReported ? '你已举报过这条动态' : '举报已提交', icon: 'none' });
       }
     } catch (error) {
       if (current(this, account) && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });

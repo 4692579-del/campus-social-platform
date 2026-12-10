@@ -12,7 +12,7 @@ const postActions = require('../../utils/post-actions');
 const gate = require('../../utils/login-gate');
 const { postPreview } = require('../../utils/post-view');
 const { rememberSize } = require('../../utils/post-image-layout');
-const { emptyColumns, cardFor, columnsFor, pressMotionStyle, pressPeakDelay, RENDER_GRACE_MS } = require('./history-card');
+const { emptyColumns, cardFor, columnsFor, pressMotionStyle, pressPeakDelay, RENDER_GRACE_MS } = require('../../utils/history-card');
 const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 

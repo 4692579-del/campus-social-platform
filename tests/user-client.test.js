@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
+const { profileSaveQueue } = require('./helpers/profile-save-queue');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 test('个人主页搜索条件只交给同会话的下一次搜索页，失败票据不清除更新入口，退出不串号',async()=>{
   const f=clientFixture(async()=>({result:{success:true,user:{_id:'alice',accountId:'12345678'}}}));await f.service.login();
@@ -100,7 +100,7 @@ function clientFixture(callFunction, options = {}) {
     },
   };
   require('./helpers/cache-modules')(context);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/user.js'), 'utf8'), context);
+  runSource(path.join(__dirname, '../miniprogram/services/user.js'), context);
   return { service: context.module.exports, storage, app, requests };
 }
 
@@ -483,6 +483,7 @@ function editFixture({ failSave = false, failUpload = false } = {}) {
   const navigation = [];
   let page;
   const service = {
+    getSessionVersion: () => 0,
     getCachedUser: () => null, getCachedAccountInfo: () => null, getCachedCertification: () => null,
     async restore() { return { _id: 'alice', nickname: '旧昵称', avatarFileID: '' }; },
     async updateProfile(profile) {
@@ -491,10 +492,7 @@ function editFixture({ failSave = false, failUpload = false } = {}) {
       return profile;
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/edit-profile/index.js'), 'utf8'), {
-    Page: definition => { page = definition; }, require: () => service,
-    console: { error() {} }, Date, Math,
-    wx: {
+  const wx = {
       cloud: { uploadFile: async args => {
         uploads.push(args);
         if (failUpload) throw new Error('上传失败');
@@ -503,13 +501,18 @@ function editFixture({ failSave = false, failUpload = false } = {}) {
       showToast: value => toasts.push(value.title),
       navigateBack: () => navigation.push('back'),
       switchTab: () => navigation.push('profile'),
-    },
+    };
+  const publish = profileSaveQueue(service, wx);
+  runSource(path.join(__dirname, '../miniprogram/pages/edit-profile/index.js'), {
+    Page: definition => { page = definition; }, require: name => name.endsWith("/publish-queue") ? publish.queue : service,
+    console: { error() {} }, Date, Math,
+    wx,
   });
   const instance = { ...page, data: { ...page.data }, setData(value) { Object.assign(this.data, value); } };
-  return { page: instance, uploads, saves, toasts, navigation, allowSave() { failSave = false; }, allowUpload() { failUpload = false; } };
+  return { page: instance, ...publish, uploads, saves, toasts, navigation, allowSave() { failSave = false; }, allowUpload() { failUpload = false; } };
 }
 
-test('新头像先上传再保存，使用表单最终昵称，成功才返回', async () => {
+test('新头像先上传再保存，使用表单最终昵称，进度完成后通知保存', async () => {
   const f = editFixture();
   await f.page.loadProfile();
   f.page.onChooseAvatar({ detail: { avatarUrl: '/tmp/photo.png' } });
@@ -517,23 +520,28 @@ test('新头像先上传再保存，使用表单最终昵称，成功才返回',
   assert.match(f.uploads[0].cloudPath, /^avatars\/alice\/.+\.png$/);
   assert.equal(f.saves[0].nickname, '新昵称');
   assert.match(f.saves[0].avatarFileID, /^cloud:\/\//);
-  assert.deepEqual(f.toasts, ['资料已保存']);
+  await new Promise(setImmediate);
+  f.finish();
+  assert.equal(f.queue.snapshot().label, '资料已保存');
   assert.deepEqual(f.navigation, ['back']);
 });
 
-test('保存失败不提示成功或返回，重试复用已上传头像', async () => {
+test('保存失败由队列提示，重试复用已上传头像', async () => {
   const f = editFixture({ failSave: true });
   await f.page.loadProfile();
   f.page.onChooseAvatar({ detail: { avatarUrl: '/tmp/photo.jpg' } });
   await f.page.save({ detail: { value: { nickname: '新昵称' } } });
-  assert.equal(f.page.data.error, '服务暂不可用');
+  await new Promise(setImmediate);
+  assert.equal(f.queue.snapshot().error, '服务暂不可用');
   assert.equal(f.page.data.saving, false);
   assert.deepEqual(f.toasts, []);
-  assert.deepEqual(f.navigation, []);
+  assert.deepEqual(f.navigation, ['back']);
   f.allowSave();
-  await f.page.save({ detail: { value: { nickname: '新昵称' } } });
+  f.queue.retryCurrent();
+  await new Promise(setImmediate);
   assert.equal(f.uploads.length, 1);
-  assert.deepEqual(f.toasts, ['资料已保存']);
+  f.finish();
+  assert.equal(f.queue.snapshot().label, '资料已保存');
 });
 
 test('头像上传失败不写入临时路径、不提交资料，可以重试', async () => {
@@ -543,13 +551,15 @@ test('头像上传失败不写入临时路径、不提交资料，可以重试',
   await f.page.save({ detail: { value: { nickname: '新昵称' } } });
   assert.equal(f.uploads.length, 1);
   assert.equal(f.saves.length, 0);
-  assert.equal(f.page.data.error, '上传失败');
+  assert.equal(f.queue.snapshot().error, '上传失败');
   assert.deepEqual(f.toasts, []);
   assert.equal(f.page.data.saving, false);
   f.allowUpload();
-  await f.page.save({ detail: { value: { nickname: '新昵称' } } });
+  f.queue.retryCurrent();
+  await new Promise(setImmediate);
   assert.equal(f.saves.length, 1);
-  assert.deepEqual(f.toasts, ['资料已保存']);
+  f.finish();
+  assert.equal(f.queue.snapshot().label, '资料已保存');
 });
 
 test('空白昵称不上传头像或提交资料', async () => {

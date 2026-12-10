@@ -1,12 +1,11 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 function fixture() {
   const context = { module: { exports: {} } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/header-motion.wxs'), 'utf8'), context);
+  runSource(path.join(__dirname, '../miniprogram/pages/home/header-motion.wxs'), context);
   const handlers = context.module.exports, state = {}, styles = [], forwarded = [];
   const owner = {
     getState: () => state,

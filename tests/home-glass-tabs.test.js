@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const tabPageLayout = require('../miniprogram/utils/tab-page-layout');
 const tabsSettings = require('../miniprogram/components/home-glass-tabs/tabs-settings');
@@ -184,12 +184,16 @@ function createTabsHarness(options = {}) {
   let timerSeq = 0;
 
   const wxApi = {
+    createOffscreenCanvas: ({ width, height }) => ({ getContext: () => ({
+      clearRect() {}, scale() {}, fillText() {}, measureText: () => ({}),
+      getImageData: () => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    }) }),
     getWindowInfo: () => ({ pixelRatio: options.dpr ?? 2, windowWidth: 375, windowHeight: 812 }),
     nextTick: cb => cb(),
   };
 
   let definition;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/home-glass-tabs/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/components/home-glass-tabs/index.js'), {
     Component: value => { definition = value; },
     require: name => {
       if (name === '../../utils/tab-page-layout') return tabPageLayout;
@@ -262,7 +266,7 @@ function createTabsHarness(options = {}) {
               } : null;
             }
             if (op.selector === '.hgt-root') {
-              const rect = { width: op.type === 'fields' ? '347px' : 347, height: op.type === 'fields' ? '37px' : 37, left: 14, top: 100 };
+              const rect = { width: 347, height: 37, left: 14, top: 100 };
               op.cb?.(rect);
               return rect;
             }
@@ -297,10 +301,11 @@ function createTabsHarness(options = {}) {
   };
 }
 
-test('顶部标签文字与玻璃分开渲染，滑动保留轨道和边缘折射', () => {
+test('顶部标签复用静态与选中文字纹理，滑动保留轨道和边缘折射', () => {
   assert.doesNotMatch(tabsRenderer.TABS_FRAG, /uPremult|uOutline/);
   assert.match(tabsRenderer.TABS_FRAG, /uTrackRect/);
-  assert.doesNotMatch(tabsRenderer.TABS_FRAG, /uTextRect|sampleRefractedText/);
+  assert.match(tabsRenderer.TABS_FRAG, /uTextRect/);
+  assert.match(tabsRenderer.TABS_FRAG, /vec4 textSample = sampleRefractedText/);
   assert.match(tabsRenderer.TABS_FRAG, /sampleTrackDispersion/);
 
   // 常驻壳面板不使用 display:none 隐藏以保护 WebGL2 画布，搜索页视频由 cuiPromoMounted 在隐藏后卸载防止穿透与黑闪
@@ -314,7 +319,7 @@ test('顶部标签文字与玻璃分开渲染，滑动保留轨道和边缘折�
   h.mount();
 
   assert.equal(h.comp.data.webglActive, true);
-  assert.equal(h.glMock.texUploadCount, 0);
+  assert.equal(h.glMock.texUploadCount, 2);
   const restUniforms = draws.at(-1);
   // 静止时使用纯白胶囊，边缘折射 power 为 0。
   assert.equal(restUniforms.uGlassMix, 0);
@@ -482,7 +487,7 @@ test('页面隐藏、遮挡拦截与 WebGL 上下文丢失恢复均不残留卡�
   h.replaceCanvasMock();
   lost.triggerContextRestored();
   assert.equal(h.comp.data.webglActive, true);
-  assert.equal(h.glMock.texUploadCount, 0);
+  assert.equal(h.glMock.texUploadCount, 2);
 
   h.detach();
 });

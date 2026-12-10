@@ -1,9 +1,9 @@
-const { loadPostActions, applyPageData, choosePostMenu, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
+const { loadWxModule, runSource } = require('./helpers/vm-source');
+const { loadPostActions, applyPageData, choosePostMenu, postMenuAnchor, controlRemovalCanvas } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { describeUser } = require('../miniprogram/utils/user-role');
 
 const user = { _id: 'alice', nickname: '本人', role: 'user', certificationStatus: 'unverified' };
@@ -51,16 +51,17 @@ function fixture(options = {}) {
     reportUser: options.reportUser,
     subscribeOwnStats(listener) { statsListeners.add(listener); return () => statsListeners.delete(listener); },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.js'), 'utf8'), {
+  const wx = { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
+      navigateTo: args => routes.push(args.url), showToast: options.showToast || (() => {}),
+      createSelectorQuery: () => ({ in() { return this; }, select() { return this; }, boundingClientRect(fn) { this.resolve = fn; return this; }, scrollOffset() { return this; }, exec() { this.resolve?.(postMenuAnchor); } }), showModal: options.showModal, stopPullDownRefresh() {} };
+  runSource(path.join(__dirname, '../miniprogram/pages/profile/index.js'), {
     Page: value => { definition = value; }, setTimeout: options.setTimeout || setTimeout, clearTimeout: options.clearTimeout || clearTimeout,
-    require: name => name.includes('display-patch') ? require('../miniprogram/utils/display-patch') :
-      name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, { showToast() {}, navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } :
+    require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('display-patch') ? require('../miniprogram/utils/display-patch') :
+      name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } :
       name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('post-images') ? { resolveVideoPlayback: options.resolveVideoPlayback } :
       name.includes('publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } :
-        name.includes('post-drafts') ? options.drafts : name.includes('history-card') ? require('../miniprogram/pages/profile/history-card') : users,
-    wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
-      navigateTo: args => routes.push(args.url), showToast: options.showToast || (() => {}),
-      showActionSheet: options.showActionSheet, showModal: options.showModal, stopPullDownRefresh() {} },
+        name.includes('post-drafts') ? options.drafts : name.includes('history-card') ? require('../miniprogram/utils/history-card') : users,
+    wx,
   });
   const page = { ...definition, data: structuredClone(definition.data), setData(values, callback) { applyPageData(this.data, values); callback?.(); } };
   return { page, calls, routes, statsListeners, setUser: value => { if ((current && current._id) !== (value && value._id)) { session++; cached = null; albumCache = null; quoteCache = null; repostCache = null; options.cachedStats = null; } current = value; page.applyUser(value); } };
@@ -103,61 +104,60 @@ test('个人主页动态菜单进入草稿列表，只用当前账号草稿打�
   assert.equal(owners.length, 3);
 });
 
-test('访客主页原生菜单在确认后才提交用户举报，取消和过期确认不写数据', async () => {
-  const reports = [], toasts = [], sheets = [];
-  let confirm;
+test('访客主页菜单在确认后才提交用户举报，取消和过期确认不写数据', async () => {
+  const reports = [], toasts = [], confirmations = [];
+  let confirmReport;
   const f = fixture({
-    showActionSheet(args) { sheets.push(args); },
-    showModal(args) { confirm = args.success; },
-    reportUser: async (...args) => { reports.push(args); return { alreadyReported: false }; },
+    showModal: args => confirmations.push(args),
+    reportUser: (...args) => { reports.push(args); return new Promise(resolve => { confirmReport = resolve; }); },
     showToast: args => toasts.push(args.title),
   });
+  const settle = () => new Promise(setImmediate);
+  const keys = () => Array.from(f.page.data.postPopover.options, option => option.key);
   f.page.onLoad();
   await f.page.openProfileUserMenu();
-  assert.equal(sheets.length, 0);
-  Object.assign(f.page.data, { isVisitor: true, profileUser: { accountId: '10000002' } });
-  f.page.data.navActionsOpacity = 0;
+  assert.equal(f.page.data.postPopover, null);
+  Object.assign(f.page.data, { isVisitor: true, profileUser: { accountId: '10000002' }, navActionsOpacity: 0 });
   await f.page.openProfileUserMenu();
-  assert.equal(sheets.length, 0);
+  assert.equal(f.page.data.postPopover, null);
   f.page.data.navActionsOpacity = 1;
   const canceled = f.page.openProfileUserMenu();
-  await f.page.openProfileUserMenu();
-  assert.equal(sheets.length, 1);
-  assert.deepEqual(Array.from(sheets[0].itemList), ['举报用户', '拉黑用户']);
-  sheets.shift().success({ tapIndex: 1 });
-  await Promise.resolve();
-  confirm({ confirm: false }); await canceled;
+  await settle(); await f.page.openProfileUserMenu();
+  assert.deepEqual(keys(), ['report', 'block']);
+  await choosePostMenu(f.page, 'block');
+  confirmations.shift().success({ confirm: false }); await canceled;
+  assert.deepEqual(reports, []);
   assert.deepEqual(toasts, []);
-  assert.equal(reports.length, 0);
   const dismissed = f.page.openProfileUserMenu();
-  sheets.shift().fail({ errMsg: 'showActionSheet:fail cancel' });
+  await settle(); f.page.closePostPopover(true);
   await dismissed;
   assert.equal(f.page.data.postPopover, null);
-  assert.deepEqual(toasts, []);
   const pickReport = async () => {
-    sheets.shift().success({ tapIndex: 0 });
-    await Promise.resolve();
-    assert.deepEqual(Array.from(sheets[0].itemList), ['垃圾广告', '违法违规', '色情低俗', '辱骂骚扰', '其他问题']);
-    sheets.shift().success({ tapIndex: 0 });
+    await settle();
+    await choosePostMenu(f.page, 'report');
+    assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.label), ['垃圾广告', '违法违规', '色情低俗', '辱骂骚扰', '其他问题']);
+    await choosePostMenu(f.page, 'spam');
   };
   const first = f.page.openProfileUserMenu();
   await pickReport();
-  assert.equal(reports.length, 0);
-  confirm({ confirm: true }); await first;
+  assert.deepEqual(reports, []);
+  confirmations.shift().success({ confirm: true }); await settle();
   assert.deepEqual(reports, [['10000002', 'spam']]);
+  assert.deepEqual(toasts, []);
+  confirmReport({ alreadyReported: false }); await first;
   assert.equal(toasts.at(-1), '举报已提交');
   const stale = f.page.openProfileUserMenu();
   await pickReport();
   f.page._visible = false;
-  confirm({ confirm: true }); await stale;
+  confirmations.shift().success({ confirm: true }); await stale;
   assert.equal(reports.length, 1);
   f.page._visible = true;
   const late = f.page.openProfileUserMenu();
+  await settle();
   f.page.cancelPublicReads = () => {};
   f.page.onHide();
-  sheets.shift().success({ tapIndex: 0 });
   await late;
-  assert.equal(sheets.length, 0);
+  assert.equal(f.page.data.postPopover, null);
   assert.equal(reports.length, 1);
 });
 

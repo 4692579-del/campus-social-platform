@@ -1,13 +1,12 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { describeUser } = require('../miniprogram/utils/user-role');
 
 function pageFixture(service) {
   let definition;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/admin/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/admin/index.js'), {
     Page: page => { definition = page; }, require: () => service,
     wx: { stopPullDownRefresh() {}, switchTab() {} },
   });

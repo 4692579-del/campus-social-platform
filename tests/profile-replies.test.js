@@ -1,7 +1,6 @@
+const { loadWxModule, runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { applyPageData } = require('./helpers/post-actions-fixture');
 const row = (n = 1) => ({ _id: 'r_' + String(n).padStart(40, '0'), postId: 'p_' + 'a'.repeat(40), sortKey: String(n),
   context: { _id: 'p_' + 'a'.repeat(40), author: { nickname: '同学' }, content: '原动态' },
@@ -20,13 +19,14 @@ function fixture(options = {}) {
     deleteReply: async (postId, id) => { calls.push({ type: 'delete', postId, id }); if (options.remove) return options.remove();
       cached.items = cached.items.filter(item => item._id !== id); listener({}); },
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/profile/components/profile-replies/index.js'), 'utf8'), {
+  const wx = { showToast: args => toasts.push(args.title), showActionSheet: args => args.success({ tapIndex: 0 }), showModal: args => args.success({ confirm: true }) };
+  runSource(require.resolve('../miniprogram/pages/profile/components/profile-replies/index.js'), {
     Component: value => { definition = value; },
-    require: name => name.includes('services/user') ? { getCachedUser: () => current, getSessionVersion: () => version }
+    require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('services/user') ? { getCachedUser: () => current, getSessionVersion: () => version }
       : name.includes('services/square') ? square : name.includes('post-images') ? { previewImages: async (files, selected) => calls.push({ type: 'preview', files, selected }) }
       : name.includes('comment-press') ? require('../miniprogram/utils/comment-press')
       : name.includes('comment-threads') ? require('../miniprogram/utils/comment-threads') : require('../miniprogram/utils/post-view'),
-    wx: { showToast: args => toasts.push(args.title), showActionSheet: args => args.success({ tapIndex: 0 }), showModal: args => args.success({ confirm: true }) },
+    wx,
   });
   const c = { ...definition.methods, data: { ...structuredClone(definition.data), active: options.active !== false, viewer: current, accountId: options.accountId || '' },
     setData(value, done) { patches.push(value); applyPageData(this.data, value); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
@@ -60,7 +60,7 @@ test('历史正文与回复按钮分别定位和选中对象，图片预览用�
   assert.deepEqual(Array.from(f.calls.at(-1).files), ['one', 'two', 'three']); assert.equal(f.calls.at(-1).selected, 'two');
   await f.c.manageComment(click(item)); assert.equal(f.c.data.items.length, 0); f.detach();
   const failed = fixture({ cached: { items: [row()], hasMore: false, nextCursor: '' }, remove: async () => { throw new Error('删除失败'); } });
-  await failed.attach(); await failed.c.manageComment(click(row()));
+  await failed.attach(); await failed.c.manageComment(click(row())); await new Promise(setImmediate);
   assert.equal(failed.c.data.items.length, 1); assert.equal(failed.toasts.at(-1), '删除失败'); failed.detach();
 });
 test('后台更新失败保留已有内容；账号变更后迟到响应不能恢复旧列表', async () => {

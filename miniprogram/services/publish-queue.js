@@ -324,7 +324,7 @@ function isDraftPublishing(userId, draftId) {
 }
 
 function enqueuePostPublish(payload) {
-  if ((payload.repostPostId || payload.draftId || currentJob?.repostPostId || currentJob?.draftId) && publishing()) return '';
+  if (publishing()) return '';
   const job = {
     kind: 'post',
     id: `post-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -341,7 +341,7 @@ function enqueuePostPublish(payload) {
 }
 
 function enqueueProfileSave(payload) {
-  if ((currentJob?.repostPostId || currentJob?.draftId) && publishing()) return '';
+  if (publishing()) return '';
   const job = {
     kind: 'profile',
     id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

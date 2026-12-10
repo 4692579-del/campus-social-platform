@@ -1,6 +1,6 @@
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
-const { describeApplication } = require('./certification-view');
+const { describeApplication } = require('../../utils/certification-view');
 
 Page({
   data: { status: 'pending', items: [], loading: true, loadingMore: false, authorized: false,

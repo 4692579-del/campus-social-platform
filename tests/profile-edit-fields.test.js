@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
+const { profileSaveQueue } = require('./helpers/profile-save-queue');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 
 test('保存简介、生日与封面为同一个资料更新，不改变认证，并兼容旧版昵称头像保存', async () => {
@@ -88,9 +88,10 @@ function editFixture(options = {}) {
   const context = {
     Page: value => { definition = value; },
     require(name) {
-      if (name !== './avatar-export') return service;
+      if (name.endsWith('/publish-queue')) return publish.queue;
+      if (name !== '../../utils/avatar-export') return service;
       const module = { exports: {} };
-      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/edit-profile/avatar-export.js'), 'utf8'), { module, wx: context.wx });
+      runSource(path.join(__dirname, '../miniprogram/utils/avatar-export.js'), { module, wx: context.wx });
       return module.exports;
     },
     console: { error() {} },
@@ -120,7 +121,8 @@ function editFixture(options = {}) {
       showToast: args => toasts.push(args.title), navigateBack: () => navigation.push('back'), switchTab: () => navigation.push('profile'),
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/edit-profile/index.js'), 'utf8'), context);
+  const publish = profileSaveQueue(service, context.wx);
+  runSource(path.join(__dirname, '../miniprogram/pages/edit-profile/index.js'), context);
   const page = {
     ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); },
     createSelectorQuery() {
@@ -128,7 +130,7 @@ function editFixture(options = {}) {
       return query;
     },
   };
-  return { page, user, uploads, saves, navigation, toasts, selections, crops, pictures, draws, exports, switchSession: () => { session++; } };
+  return { page, ...publish, user, uploads, saves, navigation, toasts, selections, crops, pictures, draws, exports, switchSession: () => { session++; } };
 }
 
 test('相册头像从原图裁剪，无损导出高清方图，确认保存后才上传', async () => {
@@ -202,6 +204,7 @@ test('完成时一次保存最终昵称、简介、生日和新图片；生日�
   await f.page.chooseCover();
   f.page.onBirthDateChange({ detail: { value: '2001-03-04' } });
   await f.page.save({ detail: { value: { nickname: '最终昵称', bio: ' 最终简介\n第二行 ' } } });
+  await new Promise(setImmediate);
   assert.equal(f.uploads.length, 2);
   assert.equal(f.saves.length, 1);
   assert.equal(f.saves[0].bio, '最终简介\n第二行');
@@ -228,7 +231,7 @@ test('简介或生日无效时不上传图片；取消相册不会显示错误',
   assert.equal(f.saves.length, 0);
 });
 
-test('服务失败重试不重复上传封面和头像，成功前不返回', async () => {
+test('服务失败重试不重复上传封面和头像，失败由发布队列提示', async () => {
   let attempts = 0;
   const f = editFixture({ updateProfile: async profile => { if (++attempts === 1) throw new Error('超时'); return profile; } });
   await f.page.onLoad();
@@ -236,11 +239,15 @@ test('服务失败重试不重复上传封面和头像，成功前不返回', as
   await f.page.chooseCover();
   const event = { detail: { value: { nickname: '昵称', bio: '简介' } } };
   await f.page.save(event);
-  assert.deepEqual(f.navigation, []);
-  assert.equal(f.page.data.saving, false);
-  await f.page.save(event);
-  assert.equal(f.uploads.length, 2);
+  await new Promise(setImmediate);
   assert.deepEqual(f.navigation, ['back']);
+  assert.equal(f.queue.snapshot().error, '超时');
+  f.queue.retryCurrent();
+  await new Promise(setImmediate);
+  assert.equal(f.uploads.length, 2);
+  assert.equal(f.saves.length, 2);
+  f.finish();
+  assert.equal(f.queue.snapshot().status, 'done');
 });
 
 test('离开编辑页后，迟到保存结果不再提示成功或跳转其他页面', async () => {
@@ -249,6 +256,9 @@ test('离开编辑页后，迟到保存结果不再提示成功或跳转其他�
   await f.page.onLoad();
   const saving = f.page.save({ detail: { value: { nickname: '昵称', bio: '简介' } } });
   f.page.onUnload(); resolve({}); await saving;
-  assert.deepEqual(f.navigation, []);
+  await new Promise(setImmediate);
+  f.finish();
+  assert.equal(f.queue.snapshot().label, '资料已保存');
+  assert.deepEqual(f.navigation, ['back']);
   assert.deepEqual(f.toasts, []);
 });

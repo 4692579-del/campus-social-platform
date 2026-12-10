@@ -1,7 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 
 const onboardingUrl = '/pages/onboarding/index?mode=production';
 
@@ -35,7 +35,7 @@ function loginPageFixture({ loginImpl = async () => ({ _id: 'u_1', nickname: 'æµ
     if (name === '../../utils/glass-dialog') return { showGlassModal() {} };
     throw new Error('Unexpected require: ' + name);
   }, { async: loadPackage });
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/login/index.js', 'utf8'), {
+  runSource('miniprogram/pages/login/index.js', {
     Page(value) { definition = value; },
     require: loadModule,
     getCurrentPages: () => pages,

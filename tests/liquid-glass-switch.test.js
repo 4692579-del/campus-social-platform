@@ -1,9 +1,9 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const base = path.resolve(__dirname, '../miniprogram/components/liquid-glass-switch');
 const load = name => require(path.resolve(base, name));
@@ -80,7 +80,7 @@ function mount({ checked = false, initialized = true, deferred = false, disabled
       return { data };
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(base, 'index.js'), 'utf8'), {
+  runSource(path.join(base, 'index.js'), {
     Component: value => { definition = value; },
     require: name => name.endsWith('/liquid-glass-lens') ? { defaultClock: () => now } : load(name),
     wx: {

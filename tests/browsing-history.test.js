@@ -1,7 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const history = require('../miniprogram/pages/history/browsing-history');
 const { accountMenuRoutes } = require('../miniprogram/utils/account-menu');
 const { fixture } = require('./helpers/certification-fixture');
@@ -115,7 +115,7 @@ function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: i
   profile = async id => ({ accountId: id, nickname: '同学' }), listLikedPosts = async () => ({ items: [], hasMore: false }),
   listBookmarkedPosts = async () => ({ items: [], hasMore: false }) } = {}) {
   let definition, account = { _id: 'alice' }, now = 0;
-  const calls = [], menus = [], timers = new Map();
+  const calls = [], timers = new Map();
   const source = { prepareMenuReturn: () => calls.push('prepare') };
   const users = { getCachedUser: () => account, searchSessionKey: () => account?._id || 'guest', getCachedPublicProfile: () => null,
     getPublicProfile: profile };
@@ -124,13 +124,13 @@ function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: i
   actions.openPost = event => calls.push(event.detail.id);
   const mods = { navigation: require('../miniprogram/shell/navigation'), user: users, square, 'browsing-history': history,
     'post-actions': actions, 'login-gate': {}, 'post-view': require('../miniprogram/utils/post-view'),
-    'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'history-card': require('../miniprogram/pages/history/history-card'), 'label-indicator': require('../miniprogram/utils/label-indicator'),
+    'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'history-card': require('../miniprogram/utils/history-card'), 'label-indicator': require('../miniprogram/utils/label-indicator'),
     'dock-transparency': require('../miniprogram/utils/dock-transparency') };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/history/index.js', 'utf8'), {
+  runSource('miniprogram/pages/history/index.js', {
     Page(value) { definition = value; },
     require(name) { return mods[name.split('/').pop()]; },
     getCurrentPages: () => [source, page],
-    wx: { ...storage, nextTick: fn => fn(), navigateBack: () => calls.push('back'), showActionSheet: menu => menus.push(menu),
+    wx: { ...storage, nextTick: fn => fn(), navigateBack: () => calls.push('back'),
       hideKeyboard: () => calls.push('hide-keyboard') },
     Date: { now: () => now },
     setTimeout(fn, delay) { timers.set(fn, now + delay); return fn; },
@@ -138,7 +138,7 @@ function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: i
   });
   const page = { ...definition, data: structuredClone(definition.data), setData(values, done) { applyPageData(this.data, values); done?.(); } };
   page.onLoad();
-  return { page, menus, calls, storage, switchAccount(id) { account = { _id: id }; },
+  return { page, calls, storage, switchAccount(id) { account = { _id: id }; },
     advance(ms) {
       now += ms;
       for (const [fn, due] of timers) if (due <= now) { timers.delete(fn); fn(); }
@@ -164,8 +164,8 @@ test('历史页拒绝换账号后的迟到结果，返回前准备显示侧栏',
 const cardEvent = id => ({ currentTarget: { dataset: { id } } });
 const visibleIds = page => Array.from(page.data.visitedColumns.flatMap(column => column.cards.map(card => card._id)));
 
-test('长按原生菜单可移除单条，批量模式支持全选、反选单张并只删除本机动态历史', async () => {
-  const { page, calls, menus, storage, advance } = historyPage();
+test('长按历史菜单可移除单条，批量模式支持全选、反选单张并只删除本机动态历史', async () => {
+  const { page, calls, storage, advance } = historyPage();
   const first = postId(3), second = postId(2), third = postId(1);
   for (const id of [third, second, first]) history.record('alice', 'visited', id, storage);
   history.record('alice', 'people', '12345678', storage);
@@ -177,18 +177,19 @@ test('长按原生菜单可移除单条，批量模式支持全选、反选单�
   assert.deepEqual(calls, [first]);
   page.openVisitMenu(cardEvent(first));
   assert.equal(page.data.visitMenuId, first);
-  assert.deepEqual(Array.from(menus[0].itemList), ['删除', '批量管理']);
+  assert.equal(page.data.visitActionDialog.id, first);
   page.openVisited(cardEvent(first));
   assert.deepEqual(calls, [first]);
-  menus[0].success({ tapIndex: 0 });
-  menus[0].complete();
+  page.chooseVisitDelete();
+  assert.equal(page.data.visitActionDialog.closing, true);
+  advance(210);
   assert.equal(page.data.visitMenuId, '');
   assert.deepEqual(history.read('alice', 'visited', storage), [second, third]);
   assert.equal(visibleIds(page).includes(first), false);
 
   page.openVisitMenu(cardEvent(second));
-  menus[1].success({ tapIndex: 1 });
-  menus[1].complete();
+  page.chooseVisitManage();
+  advance(210);
   page.selectAllVisits();
   assert.equal(page.data.allVisitsSelected, true);
   page.openVisited(cardEvent(third));
@@ -205,7 +206,7 @@ test('长按原生菜单可移除单条，批量模式支持全选、反选单�
 test('全选覆盖尚未加载的记录，迟到的分页不会恢复已移除的卡片', async () => {
   const pending = [];
   let defer = false;
-  const { page, menus, storage } = historyPage({ detail: id => {
+  const { page, advance, storage } = historyPage({ detail: id => {
     const row = { _id: id, content: '一条动态' };
     return defer ? new Promise(resolve => pending.push(() => resolve(row))) : Promise.resolve(row);
   } });
@@ -218,8 +219,8 @@ test('全选覆盖尚未加载的记录，迟到的分页不会恢复已移除�
   await Promise.resolve();
   assert.equal(pending.length, 2);
   page.openVisitMenu(cardEvent(ids.at(-1)));
-  menus[0].success({ tapIndex: 1 });
-  menus[0].complete();
+  page.chooseVisitManage();
+  advance(210);
   page.selectAllVisits();
   assert.equal(page.data.selectedVisitCount, 14);
   page.deleteSelectedVisits();
@@ -363,7 +364,7 @@ test('历史页与收藏夹子页均复用设置页同款 bottom-glass-search �
   // 验证 bottom-glass-search 与设置页一致同步液态玻璃材质，且禁用时复位键盘并拦截事件
   let componentDef;
   const events = [];
-  vm.runInNewContext(fs.readFileSync('miniprogram/components/bottom-glass-search/index.js', 'utf8'), {
+  runSource('miniprogram/components/bottom-glass-search/index.js', {
     Component(value) { componentDef = value; },
     require() { return { readGlassMaterial: () => '--dock-material-opacity:0.6;' }; },
     wx: {},
@@ -407,7 +408,7 @@ test('收藏夹子页底部搜索支持防抖、确认与清空恢复列表', as
     user: users, square, 'post-actions': actions, 'login-gate': {},
     'post-view': require('../miniprogram/utils/post-view'),
   };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/bookmark-folder/index.js', 'utf8'), {
+  runSource('miniprogram/pages/bookmark-folder/index.js', {
     Page(value) { definition = value; },
     require(name) { return mods[name.split('/').pop()]; },
     wx: {},
@@ -530,9 +531,9 @@ test('喜欢页按点赞时间排序，取消点赞后留在当前页直到离�
     if (index >= 0) this.setData({ [`posts[${index}].liked`]: updated.liked, [`posts[${index}].likeCount`]: updated.likeCount });
   };
   const mods = { navigation: require('../miniprogram/shell/navigation'), user: users, square, 'browsing-history': history, 'post-actions': actions, 'login-gate': {},
-    'post-view': require('../miniprogram/utils/post-view'), 'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'history-card': require('../miniprogram/pages/history/history-card'),
+    'post-view': require('../miniprogram/utils/post-view'), 'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'history-card': require('../miniprogram/utils/history-card'),
     'label-indicator': require('../miniprogram/utils/label-indicator'), 'dock-transparency': require('../miniprogram/utils/dock-transparency') };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/history/index.js', 'utf8'), {
+  runSource('miniprogram/pages/history/index.js', {
     Page(value) { definition = value; },
     require(name) { return mods[name.split('/').pop()]; },
     getCurrentPages: () => [page],

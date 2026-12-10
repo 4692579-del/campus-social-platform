@@ -165,7 +165,7 @@ test('补齐脚本逐页运行到完成，服务报错后停止且不声称已�
   const source = fs.readFileSync(path.join(__dirname, '../scripts/backfill-account-ids.devtools.js'), 'utf8');
   const requests = [], messages = [];
   await vm.runInNewContext(source, {
-    wx: { cloud: { callFunction: async ({ data }) => {
+    wx: { getStorageSync: () => undefined, cloud: { callFunction: async ({ data }) => {
       requests.push(data);
       return { result: { success: true, migration: data.cursor
         ? { scanned: 2, assigned: 1, done: true, nextCursor: 'end' }
@@ -176,7 +176,7 @@ test('补齐脚本逐页运行到完成，服务报错后停止且不声称已�
   assert.equal(requests[1].cursor, 'next');
   assert.match(messages.at(-1), /已有账号ID补齐完成/);
   messages.length = 0;
-  await vm.runInNewContext(source, { wx: { cloud: { callFunction: async () => ({ result: { success: false, message: '无权限' } }) } },
+  await vm.runInNewContext(source, { wx: { getStorageSync: () => undefined, cloud: { callFunction: async () => ({ result: { success: false, message: '无权限' } }) } },
     console: { info: value => messages.push(value), error: value => messages.push(value) } });
   assert.deepEqual(messages, ['ID账号补齐未完成：无权限']);
 });

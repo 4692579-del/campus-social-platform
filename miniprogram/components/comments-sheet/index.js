@@ -527,12 +527,8 @@ Component({
           if (!reason || !valid()) return;
           const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
           if (!confirm.confirm || !valid()) return;
-          showAppToast({ title: '举报已提交', icon: 'none' });
-          square.reportReply(this.data.postId, id, reason.key).then(result => {
-            if (valid() && result?.alreadyReported) showAppToast({ title: '你已举报过这条评论', icon: 'none' });
-          }).catch(error => {
-            if (valid()) showAppToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
-          });
+          const result = await square.reportReply(this.data.postId, id, reason.key);
+          if (valid()) showAppToast({ title: result?.alreadyReported ? '你已举报过这条评论' : '举报已提交', icon: 'none' });
         }
       } catch (error) {
         if (valid() && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });

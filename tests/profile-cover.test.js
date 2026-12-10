@@ -1,9 +1,8 @@
+const { loadWxModule, runSource } = require('./helpers/vm-source');
 const { loadPostActions, applyPageData } = require('./helpers/post-actions-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 const { describeUser } = require('../miniprogram/utils/user-role');
 
@@ -63,32 +62,33 @@ function pageFixture(options = {}) {
     logout() { requests.push('logout'); },
     updateCover: options.updateCover || (async fileID => ({ ...page.data.user, coverFileID: fileID })),
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.js'), 'utf8'), {
+  const wx = {
+    getWindowInfo: () => ({ statusBarHeight: 44, windowWidth: 375 }),
+    getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32, left: 278 }),
+    chooseMedia: args => { requests.push('choose');
+      if (options.choose) return options.choose(args);
+      args.success({ tempFiles: [{ tempFilePath: '/temp/cover.png' }] }); },
+    getImageInfo: args => args.success({ type: 'png', width: 1000 }),
+    compressImage: args => args.success({ tempFilePath: '/temp/compressed.png' }),
+    getFileSystemManager: () => ({ getFileInfo: args => args.success({ size: options.size || 1024 }) }),
+    cloud: { uploadFile: async args => { requests.push(args); return { fileID: 'cloud://test.bucket/' + args.cloudPath }; } },
+    showToast: args => toasts.push(args),
+    showModal: args => modals.push(args),
+    setNavigationBarColor: args => navigationColors.push(args.frontColor),
+    nextTick: callback => { if (options.deferRender) renderTasks.push(callback); else callback(); },
+    navigateBack: args => backCalls.push(args),
+    navigateTo: args => routes.push(args.url), switchTab: args => {
+      routes.push(args.url);
+      if (options.failSwitchTab && args.fail) args.fail();
+      if (args.complete) args.complete();
+    },
+  };
+  runSource(path.join(__dirname, '../miniprogram/pages/profile/index.js'), {
     Page: value => { definition = value; },
     getCurrentPages: () => [...(options.previousPages || []), page],
-    require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? { openTab(args) { routes.push(args.url); if (options.failSwitchTab) args.fail?.(); args.complete?.(); } } : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(service, {}, { showToast: args => toasts.push(args) }) : name.includes('services/square') ? { cachedOwnFeed: () => null, cachedAlbum: () => null, album: async () => ({ items: [], hasMore: false, nextOffset: 0 }), list: async () => ({ items: [], hasMore: false, nextOffset: 0 }) } :
+    require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.endsWith('/services/publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } : name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? { openTab(args) { routes.push(args.url); if (options.failSwitchTab) args.fail?.(); args.complete?.(); } } : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(service, {}, { showToast: args => toasts.push(args) }) : name.includes('services/square') ? { cachedOwnFeed: () => null, cachedAlbum: () => null, album: async () => ({ items: [], hasMore: false, nextOffset: 0 }), list: async () => ({ items: [], hasMore: false, nextOffset: 0 }) } :
       name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('user-role') ? { describeUser } : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : service,
-    wx: {
-      getWindowInfo: () => ({ statusBarHeight: 44, windowWidth: 375 }),
-      getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32, left: 278 }),
-      chooseMedia: args => { requests.push('choose');
-        if (options.choose) return options.choose(args);
-        args.success({ tempFiles: [{ tempFilePath: '/temp/cover.png' }] }); },
-      getImageInfo: args => args.success({ type: 'png', width: 1000 }),
-      compressImage: args => args.success({ tempFilePath: '/temp/compressed.png' }),
-      getFileSystemManager: () => ({ getFileInfo: args => args.success({ size: options.size || 1024 }) }),
-      cloud: { uploadFile: async args => { requests.push(args); return { fileID: 'cloud://test.bucket/' + args.cloudPath }; } },
-      showToast: args => toasts.push(args),
-      showModal: args => modals.push(args),
-      setNavigationBarColor: args => navigationColors.push(args.frontColor),
-      nextTick: callback => { if (options.deferRender) renderTasks.push(callback); else callback(); },
-      navigateBack: args => backCalls.push(args),
-      navigateTo: args => routes.push(args.url), switchTab: args => {
-        routes.push(args.url);
-        if (options.failSwitchTab && args.fail) args.fail();
-        if (args.complete) args.complete();
-      },
-    },
+    wx,
   });
   const page = { ...definition, data: structuredClone(definition.data), setData(values) { Object.assign(this.data, values); } };
   return { page, service, requests, toasts, routes, modals, navigationColors, backCalls, renderTasks };
@@ -183,21 +183,21 @@ test('展开菜单时同步推动底部导航，关闭、离开或卸载后恢�
   assert.equal(state.menuOpen, false);
 });
 
-test('侧栏退出只弹一次确认；取消保留账号和菜单，确认后清理登录并关闭菜单', () => {
+test('侧栏退出只弹一次确认；取消保留账号和菜单，确认后清理登录并关闭菜单', async () => {
   const f = pageFixture();
   f.page.applyUser({ ...ordinary, coverFileID: 'saved-cover' });
   f.page.openMenu();
   f.page.logout(); f.page.logout();
   assert.equal(f.modals.length, 1);
   assert.equal(f.page.data.confirmingLogout, true);
-  f.modals[0].success({ confirm: false }); f.modals[0].complete();
+  f.modals[0].success({ confirm: false }); await new Promise(setImmediate);
   assert.equal(f.page.data.user._id, ordinary._id);
   assert.equal(f.page.data.menuOpen, true);
   assert.equal(f.page.data.confirmingLogout, false);
   assert.equal(f.requests.length, 0);
   f.page.selectContent({ currentTarget: { dataset: { key: 'album' } } });
   f.page.logout();
-  f.modals[1].success({ confirm: true }); f.modals[1].complete();
+  f.modals[1].success({ confirm: true }); await new Promise(setImmediate);
   assert.deepEqual(f.requests, ['logout']);
   assert.equal(f.page.data.user, null);
   assert.equal(f.page.data.coverFileID, '');
@@ -208,7 +208,7 @@ test('侧栏退出只弹一次确认；取消保留账号和菜单，确认后�
   assert.equal(f.page.data.likeCount, '—');
 });
 
-test('退出确认期间切换账号、离开或卸载页面，迟到确认不会退出新账号', () => {
+test('退出确认期间切换账号、离开或卸载页面，迟到确认不会退出新账号', async () => {
   for (const action of ['switch', 'hide', 'unload']) {
     const f = pageFixture();
     f.page.applyUser(ordinary);
@@ -217,14 +217,14 @@ test('退出确认期间切换账号、离开或卸载页面，迟到确认不�
     if (action === 'switch') f.page.applyUser({ ...ordinary, _id: 'bob' });
     if (action === 'hide') f.page.onHide();
     if (action === 'unload') f.page.onUnload();
-    f.modals[0].success({ confirm: true }); f.modals[0].complete();
+    f.modals[0].success({ confirm: true }); await new Promise(setImmediate);
     assert.equal(f.requests.length, 0);
     assert.ok(f.page.data.user);
     if (action === 'switch') assert.equal(f.page.data.user._id, 'bob');
   }
 });
 
-test('未登录或资料忙碌时不能退出；确认窗口失败后可重试', () => {
+test('未登录或资料忙碌时不能退出；确认窗口失败后可重试', async () => {
   const f = pageFixture();
   f.page.logout();
   assert.equal(f.modals.length, 0);
@@ -233,7 +233,7 @@ test('未登录或资料忙碌时不能退出；确认窗口失败后可重试',
   f.page.setData({ loading: false, coverBusy: true }); f.page.logout();
   assert.equal(f.modals.length, 0);
   f.page.setData({ coverBusy: false }); f.page.logout();
-  f.modals[0].fail(); f.modals[0].complete();
+  f.modals[0].fail(); await new Promise(setImmediate);
   assert.equal(f.page.data.confirmingLogout, false);
   assert.equal(f.page.data.user._id, ordinary._id);
   assert.equal(f.toasts[0].title, '暂时无法确认，请重试');

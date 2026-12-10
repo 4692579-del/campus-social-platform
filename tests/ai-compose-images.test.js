@@ -25,7 +25,8 @@ test('发布识图拒绝其他账号、环境、认证材料、已发布图片�
   for (const files of [[], Array.from({ length: 10 }, (_, i) => file(i)), [file(0), file(0)], [null],
     ['https://example.com/x.png'], [file(0).replace('/alice/', '/bob/')], [file(0).replace('test.bucket', 'foreign.bucket')],
     [file(0).replace('square-uploads', 'square-media')], [file(0).replace('square-uploads', 'certification-proofs')],
-    [file(0).replace('photo_0', '../photo_0')], [file(0).replace('.png', '.svg')], [file(0) + '?x=1']]) {
+    [file(0).replace('photo_0', '../photo_0')], [file(0).replace('.png', '.svg')], [file(0) + '?x=1'],
+    [file(0).replace('test.bucket', 'test.')], [file(0).replace('test.bucket', 'test.bucket:443')]]) {
     await assert.rejects(resolve(files, user, identity), error => error.code === 'AI_IMAGES_UNAVAILABLE');
   }
   await assert.rejects(resolve([file(0)], user, {}), error => error.code === 'AI_IMAGES_UNAVAILABLE');

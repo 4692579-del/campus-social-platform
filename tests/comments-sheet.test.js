@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { applyPageData } = require('./helpers/post-actions-fixture');
 
 const user = { _id: 'alice' }, id = 'p_' + 'a'.repeat(40);
@@ -37,8 +37,8 @@ function fixture(options = {}) {
     clearTimeout: options.clearTimeout || clearTimeout,
   };
   const pressModule = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/utils/comment-press'), 'utf8'), { module: pressModule, ...timers });
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/comments-sheet/index.js'), 'utf8'), {
+  runSource(require.resolve('../miniprogram/utils/comment-press'), { module: pressModule, ...timers });
+  runSource(path.join(__dirname, '../miniprogram/components/comments-sheet/index.js'), {
     ...timers,
     Component: value => { definition = value; }, wx: { hideKeyboard(args) { keyboardHides++; if (options.hideKeyboard) options.hideKeyboard(args); }, showToast: value => toasts.push(value.title),
       showActionSheet: args => { requests.push({ type: 'sheet', itemList: args.itemList, itemColor: args.itemColor }); if (options.actionSheet) options.actionSheet(args); else args.success((options.choices || []).shift() || { tapIndex: 0 }); },
@@ -471,7 +471,7 @@ test('面板关闭后的迟到读取不更新组件；动态不可见时显示�
 
 test('动态卡片可进入详情，详情内不重复导航；原地展开和两条杠菜单保留', () => {
   let definition;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/square-post/index.js'), 'utf8'), { Component: value => { definition = value; }, require: () => require('../miniprogram/utils/post-image-layout') });
+  runSource(path.join(__dirname, '../miniprogram/components/square-post/index.js'), { Component: value => { definition = value; }, require: () => require('../miniprogram/utils/post-image-layout') });
   const events = [];
   const anchor = { left: 340, top: 160, width: 24, bottom: 184 };
   const component = { ...definition.methods, data: { post: { _id: id }, expanded: false }, setData(value) { Object.assign(this.data, value); }, triggerEvent(name, detail) { events.push({ name, detail }); },
@@ -497,8 +497,10 @@ const roots = count => ({ items: [{ ...rootComment, replyCount: count }], hasMor
 
 test('评论菜单区分本人删除与他人举报；删除子回复同步数量且保留编辑正文', async () => {
   const ownChild = { ...childComment, isOwn: true };
+  let confirmReport;
   const f = fixture({ cached: roots(1), list: () => roots(1), cachedChildren: { items: [ownChild], hasMore: false, nextOffset: 1 },
     children: () => ({ items: [ownChild], hasMore: false, nextOffset: 1 }),
+    report: () => new Promise(resolve => { confirmReport = resolve; }),
     remove: () => ({ deletedId: 'child', rootId: 'root', root: rootComment }) });
   await f.attach(); const c = f.component;
   await c.toggleThread(commentEvent('root'));
@@ -511,11 +513,14 @@ test('评论菜单区分本人删除与他人举报；删除子回复同步数�
   assert.equal(c.data.items[0].visibleChildren.length, 0); assert.equal(c.data.items[0].replyCount, 0);
   assert.equal(c.data.replyTarget, null); assert.equal(c.data.text, '保留草稿');
   assert.equal(f.events.at(-1).name, 'changed');
-  await c.manageComment(commentEvent('root'));
+  const reporting = c.manageComment(commentEvent('root'));
+  await new Promise(setImmediate);
   const sheets = f.requests.filter(row => row.type === 'comment-sheet');
   assert.equal(sheets.at(-2).own, false);
   assert.equal(sheets.at(-1).mode, 'report');
   assert.equal(f.requests.find(row => row.type === 'report').reason, 'spam');
+  assert.ok(!f.toasts.includes('举报已提交'));
+  confirmReport({ alreadyReported: false }); await reporting;
   assert.equal(f.toasts.at(-1), '举报已提交');
 });
 

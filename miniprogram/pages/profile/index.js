@@ -17,7 +17,7 @@ const { labelIndicator } = require('../../utils/label-indicator');
 const { showGlassModal } = require('../../utils/glass-dialog');
 const publishQueue = require('../../services/publish-queue');
 const drafts = require('../../services/post-drafts');
-const { columnsFor, coverHeight, pressMotionStyle, pressPeakDelay } = require('./history-card');
+const { columnsFor, coverHeight, pressMotionStyle, pressPeakDelay } = require('../../utils/history-card');
 const { videoSurfaceStyle } = require('../../utils/post-image-layout');
 const postImages = require('../../services/post-images');
 const publicProfile = require('./public-profile');
@@ -1184,14 +1184,18 @@ Page({
         if (!confirm.confirm || !active() || blocked !== this.data.profileBlocked) return;
         this.cancelPublicReads();
         this.applyProfileBlock(!blocked);
-        showAppToast({ title: blocked ? '已取消拉黑' : '已拉黑', icon: 'none' });
-        square.setBlock(accountId, !blocked).then(() => {
-          if (current() && blocked) this.refreshPublicProfile(true);
-        }).catch(error => {
-          if (!current()) return;
+        try {
+          const result = await square.setBlock(accountId, !blocked);
+          if (result?.blocked !== !blocked) throw new Error('拉黑状态确认失败，请刷新后重试');
+        } catch (error) {
+          if (!active()) return;
           this.applyProfileBlock(blocked);
           showAppToast({ title: error?.message || '操作失败，已恢复', icon: 'none' });
-        });
+          return;
+        }
+        if (!active()) return;
+        showAppToast({ title: blocked ? '已取消拉黑' : '已拉黑', icon: 'none' });
+        if (blocked) this.refreshPublicProfile(true);
         return;
       }
       if (choice !== 'report') return;
@@ -1203,12 +1207,8 @@ Page({
         confirmText: '提交举报', confirmColor: '#4775fa',
       });
       if (!confirm.confirm || !active()) return;
-      showAppToast({ title: '举报已提交', icon: 'none' });
-      square.reportUser(accountId, reason.key).then(result => {
-        if (current() && result?.alreadyReported) showAppToast({ title: '你已举报过该用户', icon: 'none' });
-      }).catch(error => {
-        if (current()) showAppToast({ title: error?.message || '举报提交失败，请重试', icon: 'none' });
-      });
+      const result = await square.reportUser(accountId, reason.key);
+      if (active()) showAppToast({ title: result?.alreadyReported ? '你已举报过该用户' : '举报已提交', icon: 'none' });
     } catch (error) {
       if (active() && !/cancel/i.test(error?.errMsg || '')) showAppToast({ title: error?.message || '操作失败，请重试', icon: 'none' });
     } finally {

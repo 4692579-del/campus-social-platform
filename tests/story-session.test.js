@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 function group(owner, digit) {
   const story = { _id: 'st_' + digit.repeat(40), isOwn: true, expiresAt: Date.now() + 60000 };
@@ -19,7 +18,7 @@ function fixture({ respond, clock, schedule, cancel } = {}) {
     clear() {}, write() {}, revision: () => 0,
   };
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/stories.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/services/stories.js'), {
     module,
     Date: clock ? { now: clock } : Date,
     setTimeout: schedule || setTimeout,
@@ -90,7 +89,7 @@ test('退出或换账号期间返回的删除确认不会调用删除服务', as
   const f = fixture();
   let definition, confirm;
   const mutations = [], events = [];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/story-viewer/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/components/story-viewer/index.js'), {
     Component: value => { definition = value; },
     require: name => ({
       '../../services/stories': { remove(id) { mutations.push(id); return Promise.resolve(); } },

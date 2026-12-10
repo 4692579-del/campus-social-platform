@@ -1,3 +1,4 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -65,7 +66,7 @@ test('云端按平台持久化缓存5分钟，同实例合并请求，不接受f
 test('HTTPS总超时会中断请求，超大或非JSON响应不能进入热榜缓存',async()=>{
   let deadline,destroyed=false;const context={module:{exports:{}},require:()=>require('node:https'),Buffer,process,
     setTimeout(fn,delay){assert.equal(delay,8000);deadline=fn;return 1;},clearTimeout(){}};
-  vm.runInNewContext(fs.readFileSync('cloudfunctions/hotboard/uapi.js','utf8'),context);
+  runSource('cloudfunctions/hotboard/uapi.js',context);
   const request=new EventEmitter();request.destroy=()=>{destroyed=true;};
   const load=context.module.exports.createUapiClient({getKey:()=>'',transport:{get:()=>request}});
   const pending=load('weibo');deadline();await assert.rejects(pending,error=>error.code==='HOTBOARD_TIMEOUT');assert.equal(destroyed,true);

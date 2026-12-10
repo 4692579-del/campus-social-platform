@@ -1,8 +1,7 @@
+const { loadWxModule, runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const schools = require('../miniprogram/pages/certification/schools');
 const serverSchoolNames = require('../cloudfunctions/userServiceNode20/school-names');
 
@@ -54,23 +53,24 @@ function fixture({ signedIn = user(), cachedUser = null, cachedCertification = n
       return withdraw ? withdraw() : { user: user(), application: null };
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/certification/index.js'), 'utf8'), {
-    Page: value => { definition = value; }, require: name => name.endsWith('/shell/navigation') ? { openTab: options => tabCalls.push(options) } : name === './schools' ? schools : service,
-    getCurrentPages: () => [...previousPages, page],
-    wx: {
-      chooseMedia(options) {
-        selections.push(options);
-        if (mediaError) options.fail(mediaError);
-        else options.success({ tempFiles: [{ tempFilePath: '/tmp/proof.png' }] });
-      },
-      getImageInfo: options => options.success({ type: 'png', width: 1200, height: 800 }),
-      compressImage: options => compressionError ? options.fail({ errMsg: 'not supported' }) : options.success({ tempFilePath: '/tmp/compressed.png' }),
-      getFileSystemManager: () => ({ readFile: options => options.success({ data: largeImage ? 'A'.repeat(1400000) : 'aW1hZ2U=' }) }),
-      showToast: options => toasts.push(options.title), switchTab: options => tabCalls.push(options), previewImage() {},
-      navigateBack: options => backCalls.push(options),
-      nextTick: callback => { if (deferRender) renderTasks.push(callback); else callback(); },
-      showModal: options => { confirmations.push(options); if (modal) modal(options); else options.success({ confirm }); },
+  const wx = {
+    chooseMedia(options) {
+      selections.push(options);
+      if (mediaError) options.fail(mediaError);
+      else options.success({ tempFiles: [{ tempFilePath: '/tmp/proof.png' }] });
     },
+    getImageInfo: options => options.success({ type: 'png', width: 1200, height: 800 }),
+    compressImage: options => compressionError ? options.fail({ errMsg: 'not supported' }) : options.success({ tempFilePath: '/tmp/compressed.png' }),
+    getFileSystemManager: () => ({ readFile: options => options.success({ data: largeImage ? 'A'.repeat(1400000) : 'aW1hZ2U=' }) }),
+    showToast: options => toasts.push(options.title), switchTab: options => tabCalls.push(options), previewImage() {},
+    navigateBack: options => backCalls.push(options),
+    nextTick: callback => { if (deferRender) renderTasks.push(callback); else callback(); },
+    showModal: options => { confirmations.push(options); if (modal) modal(options); else options.success({ confirm }); },
+  };
+  runSource(path.join(__dirname, '../miniprogram/pages/certification/index.js'), {
+    Page: value => { definition = value; }, require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.endsWith('/shell/navigation') ? { openTab: options => tabCalls.push(options) } : name === './schools' ? schools : service,
+    getCurrentPages: () => [...previousPages, page],
+    wx,
   });
   page = { ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); } };
   return { page, submissions, toasts, selections, withdrawals, confirmations, backCalls, tabCalls, renderTasks };

@@ -1,6 +1,7 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const { runSource } = require('./helpers/vm-source');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 function motion(){
-  const context={module:{exports:{}},getMath:()=>Math};vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/discovery-motion.wxs','utf8'),context);
+  const context={module:{exports:{}},getMath:()=>Math};runSource('miniprogram/pages/search/discovery-motion.wxs',context);
   const state={},nodes=new Map(),calls=[];
   const node=key=>{if(!nodes.has(key))nodes.set(key,{styles:{},setStyle(value){Object.assign(this.styles,value);}});return nodes.get(key);};
   const owner={getState:()=>state,selectComponent:node,callMethod:(method,value)=>calls.push({method,value})};

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { VIDEO_ERRORS } = require('./square-videos');
+const { ownedUpload, IMAGE_NAME, VIDEO_NAME } = require('./square-uploads');
 const followsModule = require('./square-follows');
 const searchModule = require('./square-search');
 const { BOT_ID, BOT, createSquareAI } = require('./square-ai');
@@ -89,9 +90,7 @@ function visible(post, id) {
 function imageFiles(value, user, identity, maximum = 9) {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > maximum || new Set(value).size !== value.length) fail('INVALID_IMAGES', `一次最多发送 ${maximum} 张不同的图片`);
-  const prefix = `cloud://${identity.env}.`;
-  const path = new RegExp(`^square-uploads/${user._id}/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|webp)$`);
-  if (value.some(file => typeof file !== 'string' || file.length > 512 || !identity.env || !file.startsWith(prefix) || !path.test(file.slice(file.indexOf('/', 8) + 1)))) {
+  if (value.some(file => !ownedUpload(file, user._id, identity.env, IMAGE_NAME))) {
     fail('INVALID_IMAGES', '请上传当前账号的图片，不能使用外链或其他账号的图片');
   }
   return value;
@@ -106,7 +105,6 @@ function postMedia(value, user, identity) {
   if (value === undefined) return [];
   if (!Array.isArray(value) || !value.length) fail('INVALID_MEDIA', '动态媒体参数不正确');
   checkPostMediaLimits(value);
-  const videoPath = new RegExp(`^square-uploads/${user._id}/[A-Za-z0-9_-]+\\.(mp4|video)$`);
   const files = new Set();
   return value.map(item => {
     if (!item || !['image', 'video'].includes(item.type) || Object.keys(item).some(key => !['type', 'fileID', 'poster'].includes(key))) fail('INVALID_MEDIA', '媒体参数不正确');
@@ -118,7 +116,7 @@ function postMedia(value, user, identity) {
       imageFiles([fileID], user, identity, 3);
       return { type, fileID };
     }
-    if (!identity.env || !fileID.startsWith(`cloud://${identity.env}.`) || fileID.length > 512 || !videoPath.test(fileID.slice(fileID.indexOf('/', 8) + 1))) fail('INVALID_MEDIA', '请上传当前账号的视频');
+    if (!ownedUpload(fileID, user._id, identity.env, VIDEO_NAME)) fail('INVALID_MEDIA', '请上传当前账号的视频');
     if (poster !== undefined) {
       imageFiles([poster], user, identity, 3);
       return { type, fileID, poster };
@@ -132,6 +130,17 @@ function createSquareService(db, options = {}) {
   const profileReads = new Map();
   const ai = createSquareAI(db, options);
   const accounts = createAccountIdService(db, options);
+  async function writeReport(user, reason, table, id, snapshot) {
+    const result = await db.runTransaction(async transaction => {
+      active((await transaction.collection('users').doc(user._id).get()).data);
+      const data = await snapshot(transaction);
+      const ref = transaction.collection(table).doc(id);
+      if ((await ref.get()).data) return true;
+      await ref.set({ data: { ...data, reporterId: user._id, reason, status: 'pending', createdAt: db.serverDate() } });
+      return false;
+    });
+    return { alreadyReported: result.result ?? result };
+  }
   async function profileOwner(accountId, viewer) {
     active(viewer);
     const found = await accounts.find(accountId);
@@ -635,19 +644,15 @@ function createSquareService(db, options = {}) {
       const id = postId(event.postId), target = commentId(event.replyId), reason = event.reason;
       if (!REPORT_REASONS.includes(reason)) fail('INVALID_POST', '请选择举报原因');
       const reportId = hash(`report:comment:${user._id}:${target}`);
-      let alreadyReported = false;
-      await db.runTransaction(async transaction => {
-        active((await transaction.collection('users').doc(user._id).get()).data);
+      const result = await writeReport(user, reason, tableFor(id, 'square_reports'), reportId, async transaction => {
         visible((await postRef(transaction, id).get()).data, id);
         const row = await getComment(target, id, transaction);
         if (row.rootId) await getComment(row.rootId, id, transaction);
         if (row.authorId === user._id) fail('FORBIDDEN', '不能举报自己的评论');
-        const ref = transaction.collection(tableFor(id, 'square_reports')).doc(reportId);
-        if ((await ref.get()).data) { alreadyReported = true; return; }
-        await ref.set({ data: { targetType: 'comment', postId: id, replyId: target, rootId: row.rootId || '',
-          reporterId: user._id, authorId: row.authorId, reason, status: 'pending', createdAt: db.serverDate(), commentContent: row.content, commentImages: row.images || [] } });
+        return { targetType: 'comment', postId: id, replyId: target, rootId: row.rootId || '',
+          authorId: row.authorId, commentContent: row.content, commentImages: row.images || [] };
       });
-      return { reportId, alreadyReported };
+      return { reportId, ...result };
     }
     if (action === 'deleteSquarePost') {
       const id = postId(event.postId);
@@ -676,32 +681,21 @@ function createSquareService(db, options = {}) {
       const target = await profileOwner(event.accountId, user);
       if (target._id === user._id) fail('FORBIDDEN', '不能举报自己');
       const refId = hash(`report:user:${user._id}:${target._id}`);
-      const result = await db.runTransaction(async transaction => {
-        active((await transaction.collection('users').doc(user._id).get()).data);
+      return writeReport(user, reason, 'square_reports', refId, async transaction => {
         const reported = await recheckProfile(target, transaction);
-        const ref = transaction.collection('square_reports').doc(refId);
-        if ((await ref.get()).data) return { alreadyReported: true };
-        await ref.set({ data: { targetType: 'user', reporterId: user._id, authorId: reported._id,
-          accountId: reported.accountId, nickname: reported.nickname || '', reason, status: 'pending', createdAt: db.serverDate() } });
-        return { alreadyReported: false };
+        return { targetType: 'user', authorId: reported._id, accountId: reported.accountId, nickname: reported.nickname || '' };
       });
-      return result.result ?? result;
     }
     if (action === 'reportSquarePost') {
       const id = postId(event.postId), reason = event.reason;
       if (!REPORT_REASONS.includes(reason)) fail('INVALID_POST', '请选择举报原因');
       const reportId = hash(`report:${user._id}:${id}`);
-      let alreadyReported = false;
-      await db.runTransaction(async transaction => {
-        active((await transaction.collection('users').doc(user._id).get()).data);
+      const result = await writeReport(user, reason, tableFor(id, 'square_reports'), reportId, async transaction => {
         const post = visible((await postRef(transaction, id).get()).data, id);
         if (post.authorId === user._id) fail('FORBIDDEN', '不能举报自己的动态');
-        const ref = transaction.collection(tableFor(id, 'square_reports')).doc(reportId);
-        if ((await ref.get()).data) { alreadyReported = true; return; }
-        await ref.set({ data: { postId: id, reporterId: user._id, authorId: post.authorId, reason,
-          status: 'pending', createdAt: db.serverDate(), postContent: post.content } });
+        return { postId: id, authorId: post.authorId, postContent: post.content };
       });
-      return { reportId, alreadyReported };
+      return { reportId, ...result };
     }
     if (action === 'editSquarePost') {
       const input = event.post;

@@ -52,23 +52,29 @@ function invalidatePublicProfile(accountId, { unavailable = false } = {}) {
   medalsCache.delete(accountId); medalReads.delete(accountId);
   publicProfileRevision++; medalsRevision++;
 }
-function getCachedPublicProfile(accountId) { return getCachedUser() && !unavailablePublicProfiles.has(accountId) && (publicProfiles.get(accountId)?.value || display.read(getCachedUser()._id, 'profile', 'user:' + accountId)) || null; }
+function getCachedPublicProfile(accountId) {
+  const viewer = getCachedUser();
+  if (!viewer || unavailablePublicProfiles.has(accountId)) return null;
+  return publicProfiles.get(accountId)?.value || display.read(viewer._id, 'profile', 'user:' + accountId) || null;
+}
 function seedPublicProfile(author) {
-  if (!getCachedUser() || !author || !/^[1-9][0-9]{7}$/.test(author.accountId || '') || publicProfiles.has(author.accountId) || unavailablePublicProfiles.has(author.accountId)) return;
-  const saved = display.read(getCachedUser()._id, 'profile', 'user:' + author.accountId);
+  const viewer = getCachedUser();
+  if (!viewer || !author || !/^[1-9][0-9]{7}$/.test(author.accountId || '') || publicProfiles.has(author.accountId) || unavailablePublicProfiles.has(author.accountId)) return;
+  const saved = display.read(viewer._id, 'profile', 'user:' + author.accountId);
   publicProfiles.set(author.accountId, { time: 0, value: { ...saved, accountId: author.accountId, nickname: author.nickname || '', avatarFileID: author.avatarFileID || '', isVerified: Boolean(author.verified),
     ...(author.officialVerified === true ? { officialVerified: true } : {}) } });
   if (publicProfiles.size > 64) publicProfiles.delete(publicProfiles.keys().next().value);
 }
 function getPublicProfile(accountId, { force = false } = {}) {
-  if (!getCachedUser()) return Promise.reject(Object.assign(new Error('请先登录后查看个人主页'), { code: 'UNAUTHENTICATED' }));
+  const viewer = getCachedUser();
+  if (!viewer) return Promise.reject(Object.assign(new Error('请先登录后查看个人主页'), { code: 'UNAUTHENTICATED' }));
   if (!/^[1-9][0-9]{7}$/.test(accountId || '')) return Promise.reject(new Error('该用户暂不可查看'));
   const cached = publicProfiles.get(accountId);
   if (!force && cached && fresh(cached.time)) return Promise.resolve(cached.value);
   if (publicProfileReads.has(accountId)) return publicProfileReads.get(accountId);
-  const version = sessionVersion, revision = publicProfileRevision, owner = getCachedUser()._id;
+  const version = sessionVersion, revision = publicProfileRevision, owner = viewer._id;
   const promise = request('getSquarePublicProfile', { accountId }, 'square').then(result => {
-    if (version !== sessionVersion || !getCachedUser() || getCachedUser()._id !== owner) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
+    if (version !== sessionVersion || getCachedUser()?._id !== owner) throw Object.assign(new Error('登录状态已变更'), { code: 'SESSION_CHANGED' });
     if (revision !== publicProfileRevision) throw Object.assign(new Error('资料已更新，请重试'), { code: 'PROFILE_CHANGED' });
     const profile = result && result.profile;
     if (!profile || profile.accountId !== accountId) throw new Error('个人主页读取失败，请更新云函数');
@@ -86,7 +92,9 @@ function getPublicProfile(accountId, { force = false } = {}) {
 }
 
 function getCachedPublicAccountInfo(accountId) {
-  return getCachedUser() && !unavailablePublicProfiles.has(accountId) && (publicAccountInfos.get(accountId)?.value || display.read(getCachedUser()._id, 'profile', 'info:' + accountId)) || null;
+  const viewer = getCachedUser();
+  if (!viewer || unavailablePublicProfiles.has(accountId)) return null;
+  return publicAccountInfos.get(accountId)?.value || display.read(viewer._id, 'profile', 'info:' + accountId) || null;
 }
 function getPublicAccountInfo(accountId, { force = false } = {}) {
   const viewer = getCachedUser();

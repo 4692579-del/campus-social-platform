@@ -1,5 +1,5 @@
 const userService = require('../../services/user');
-const { describeApplication } = require('./certification-view');
+const { describeApplication } = require('../../utils/certification-view');
 const { showGlassModal } = require('../../utils/glass-dialog');
 
 Page({

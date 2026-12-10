@@ -1,7 +1,8 @@
+const { choosePostMenu, postMenuAnchor } = require('./helpers/post-actions-fixture');
+const { loadWxModule, runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const { fixture } = require('./helpers/certification-fixture');
 const { applyPageData, loadPostActions } = require('./helpers/post-actions-fixture');
 const postId = n => 'p_' + n.toString(16).padStart(40, '0');
@@ -15,7 +16,7 @@ test('访客资料严格筛选公开字段，普通未认证用户可互看；�
   f.squarePosts.set(postId(3), { _id: postId(3), authorId: bob._id, scope: 'campus', status: 'published', content: '校园', likeCount: 99, sortKey: '03' });
   const read = identity => f.handle({ action: 'getSquarePublicProfile', accountId: bob.accountId }, identity);
   const result = await read(f.alice); assert.equal(result.success, true, result.message);
-  assert.deepEqual(Object.keys(result.square.profile).sort(), ['accountId', 'nickname', 'avatarFileID', 'coverFileID', 'bio', 'createdAt', 'isVerified', 'postCount', 'receivedLikes', 'blocked'].sort());
+  assert.deepEqual(Object.keys(result.square.profile).sort(), ['accountId', 'nickname', 'avatarFileID', 'coverFileID', 'bio', 'createdAt', 'equippedMedals', 'isVerified', 'postCount', 'receivedLikes', 'blocked'].sort());
   assert.equal(result.square.profile.blocked, false);
   assert.equal(result.square.profile.postCount, 1); assert.equal(result.square.profile.receivedLikes, 7);
   const opposite = await f.handle({ action: 'getSquarePublicProfile', accountId: alice.accountId }, f.bob); assert.equal(opposite.success, true);
@@ -132,9 +133,9 @@ function pageFixture(options = {}) {
     require('../miniprogram/utils/user-role');
   profileRequire.async = () => Promise.resolve(require('../miniprogram/pages/history/browsing-history'));
   const context = { module: { exports: {} }, require: profileRequire, wx };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/profile/public-profile.js', 'utf8'), context);
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/profile/index.js', 'utf8'), { wx, Page: value => { definition = value; },
-    require: name => name === './public-profile' ? context.module.exports : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('post-actions') ? loadPostActions(users, square, wx) :
+  runSource('miniprogram/pages/profile/public-profile.js', context);
+  runSource('miniprogram/pages/profile/index.js', { wx, Page: value => { definition = value; },
+    require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name === './public-profile' ? context.module.exports : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('post-actions') ? loadPostActions(users, square, wx) :
       name.includes('shell/navigation') ? require('../miniprogram/shell/navigation') : name.includes('publish-queue') ? { onPublished: () => () => {} } :
       name.includes('services/post-images') || name.includes('services/post-drafts') ? {} : name.startsWith('./') ? require('../miniprogram/pages/profile/' + name.slice(2)) : require('../miniprogram/utils/' + name.split('/').pop()), getCurrentPages: () => options.pages || [] });
   const page = { ...definition, route: 'pages/profile/index', data: structuredClone(definition.data), setData(patch, callback) { applyPageData(this.data, patch); callback?.(); } };
@@ -198,22 +199,37 @@ test('拉黑主页四个标签共享提示，旧列表请求不会恢复内容�
 
 test('主页确认拉黑后隐藏内容，菜单可取消拉黑并重新显示动态', async () => {
   let blocked = false;
+  let commit;
   const writes = [], choices = [];
   const f = pageFixture({
     read: async () => ({ ...target, blocked }),
-    setBlock: async (id, value) => { writes.push([id, value]); blocked = value; },
+    setBlock: (id, value) => {
+      writes.push([id, value]);
+      return new Promise(resolve => { commit = () => { blocked = value; resolve({ blocked }); }; });
+    },
     wx: {
-      showActionSheet(options) { choices.push(options.itemList[1]); options.success({ tapIndex: 1 }); },
+      createSelectorQuery: () => ({ in() { return this; }, select() { return this; }, boundingClientRect(fn) { this.resolve = fn; return this; }, scrollOffset() { return this; }, exec() { this.resolve?.(postMenuAnchor); } }),
       showModal(options) { options.success({ confirm: true }); },
     },
   });
   f.page.onLoad({ accountId: target.accountId });
   await f.page.onShow();
   assert.equal(f.page.data.ownPosts.length, 1);
-  await f.page.openProfileUserMenu();
+  const chooseBlock = async () => {
+    const menu = f.page.openProfileUserMenu();
+    await new Promise(setImmediate);
+    choices.push(f.page.data.postPopover.options.find(option => option.key === 'block').label);
+    await choosePostMenu(f.page, 'block');
+    await f.page.openProfileUserMenu();
+    assert.equal(f.page.data.postPopover, null);
+    commit();
+    await menu;
+    await new Promise(setImmediate);
+  };
+  await chooseBlock();
   assert.equal(f.page.data.profileBlocked, true);
   assert.equal(f.page.data.ownPosts.length, 0);
-  await f.page.openProfileUserMenu();
+  await chooseBlock();
   assert.deepEqual(choices, ['拉黑用户', '取消拉黑']);
   assert.deepEqual(writes, [[target.accountId, true], [target.accountId, false]]);
   assert.equal(f.page.data.profileBlocked, false);

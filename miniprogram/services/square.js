@@ -510,7 +510,16 @@ function saveComment(row, changed = false, notify = false) {
 function pendingComment(row) { const write = commentWrites.get(row._id); return write ? projectComment(row, write.desired) : row; }
 function previewPost(post) {
   const content = post.fullContent || post.content;
-  return { ...post, content: Array.from(content).slice(0, 280).join(''), fullContent: content, truncated: Array.from(content).length > 280 };
+  const points = Array.from(content);
+  return { ...post, content: points.slice(0, 280).join(''), fullContent: content, truncated: points.length > 280 };
+}
+function updatePostList(value, id, getPreview, insert = false) {
+  if (value.items.some(item => item._id === id)) {
+    value.items = value.items.map(item => item._id === id ? getPreview() : item);
+    return false;
+  }
+  if (insert) value.items = [getPreview(), ...value.items];
+  return insert;
 }
 function likedPost(post, liked) {
   if (!post) return null;
@@ -559,32 +568,33 @@ function updatePost(post, prepend = false) {
     return;
   }
   const firstPublication = prepend && !posts.has(post._id);
-  for (const cached of searchFeeds.values()) { if (prepend) cached.time = 0; if (cached.value.kind === 'square') cached.value.items = cached.value.items.map(row => row._id === post._id ? previewPost(post) : row); }
+  let preview;
+  const getPreview = () => preview || (preview = previewPost(post));
+  for (const cached of searchFeeds.values()) {
+    if (prepend) cached.time = 0;
+    if (cached.value.kind === 'square') updatePostList(cached.value, post._id, getPreview);
+  }
   posts.set(post._id, post);
   postTimes.set(post._id, Date.now());
-  if (followingFeed) followingFeed.value.items = followingFeed.value.items.map(row => row._id === post._id ? previewPost(post) : row);
-  if (feed) {
-    const found = feed.value.items.some(item => item._id === post._id);
-    feed.value.items = feed.value.items.map(item => item._id === post._id ? previewPost(post) : item);
-    if (prepend && !found) feed.value.items.unshift(previewPost(post));
-  } else if (prepend) feed = { time: 0, value: { items: [previewPost(post)], hasMore: true, nextOffset: 0 } };
+  if (followingFeed) updatePostList(followingFeed.value, post._id, getPreview);
+  if (feed) updatePostList(feed.value, post._id, getPreview, prepend);
+  else if (prepend) feed = { time: 0, value: { items: [getPreview()], hasMore: true, nextOffset: 0 } };
   for (const postType of ['all', 'posts', 'quotes', 'reposts']) {
     const cached = ownCache(postType), matches = ownMatches(post, postType);
     if (cached) {
-      const found = cached.value.items.some(item => item._id === post._id);
-      cached.value.items = cached.value.items.map(item => item._id === post._id ? previewPost(post) : item);
-      if (prepend && matches && !found) {
-        cached.value.items.unshift(previewPost(post));
+      if (updatePostList(cached.value, post._id, getPreview, prepend && matches)) {
         cached.value.nextOffset += 1;
         if (Number.isSafeInteger(cached.value.total)) cached.value.total += 1;
       }
       if (firstPublication && Number.isSafeInteger(cached.value.allTotal)) cached.value.allTotal += 1;
     } else if (prepend && matches) {
-      const saved = { time: 0, value: { items: [previewPost(post)], hasMore: true, nextOffset: 0 } };
+      const saved = { time: 0, value: { items: [getPreview()], hasMore: true, nextOffset: 0 } };
       if (postType === 'all') ownFeed = saved; else profileFeeds.set(postType, saved);
     }
   }
-  for (const [key, cached] of publicContent) if (!key.endsWith(':album')) cached.value.items = cached.value.items.map(row => row._id === post._id ? previewPost(post) : row);
+  for (const [key, cached] of publicContent) {
+    if (!key.endsWith(':album')) updatePostList(cached.value, post._id, getPreview);
+  }
   for (const listener of postListeners) {
     try { listener(post); } catch (error) { /* 页面观察者不能影响已完成的保存或缓存更新。 */ }
   }

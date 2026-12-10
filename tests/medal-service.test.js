@@ -1,0 +1,30 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fixture } = require('./helpers/certification-fixture');
+
+test('勋章根据账号真实状态解锁，只能保存自己已解锁的勋章', async () => {
+  const f = fixture({ serverTime: new Date().toISOString() });
+  const alice = await f.login();
+  const bob = await f.login(f.bob);
+  const call = (action, input, identity = f.alice) => f.handle({ action, ...input }, identity);
+  const get = (accountId, identity) => call('getMedals', { accountId }, identity);
+  const equip = medalIds => call('setEquippedMedals', { medalIds, accountId: bob.accountId, userId: bob._id });
+  assert.equal((await get(alice.accountId, {})).code, 'UNAUTHENTICATED');
+  const initial = await get();
+  assert.equal(initial.success, true, initial.message);
+  assert.deepEqual(initial.medals.unlockedIds, ['01']);
+  assert.equal((await equip(['02'])).code, 'MEDAL_LOCKED');
+  assert.equal((await equip(['99'])).code, 'INVALID_MEDALS');
+  assert.equal((await equip(['01', '02', '03', '04'])).code, 'MEDAL_LIMIT');
+  Object.assign(f.users.get(alice._id), { role: 'student', certificationStatus: 'approved', schoolId: 'fixture-school' });
+  const postId = 'p_' + 'a'.repeat(40);
+  f.squarePosts.set(postId, { _id: postId, authorId: alice._id, scope: 'square', status: 'published', likeCount: 550 });
+  const earned = await get();
+  assert.deepEqual(earned.medals.unlockedIds, ['01', '02', '10', '14']);
+  const saved = await equip(['02', '01', '02']);
+  assert.deepEqual(saved.medals.equippedIds, ['02', '01']);
+  assert.deepEqual((await get(alice.accountId, f.bob)).medals.equippedIds, ['02', '01']);
+  assert.deepEqual((await get(bob.accountId, f.bob)).medals.equippedIds, []);
+  f.users.get(alice._id).status = 'banned';
+  assert.equal((await get(alice.accountId, f.bob)).code, 'PROFILE_NOT_FOUND');
+});

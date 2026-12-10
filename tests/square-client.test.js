@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { postView } = require('../miniprogram/utils/post-view');
 
 const user = { _id: 'alice', nickname: '普通同学', role: 'user', certificationStatus: 'unverified', avatarFileID: '' };
@@ -255,7 +254,7 @@ function client(handler, clock = Date) {
   const context = { Date: clock, module: { exports: {} }, require: name => name.includes('comment-order') ? require('../miniprogram/utils/comment-order') : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : users,
     wx: { cloud: { callFunction: async args => { calls.push(args.data); return handler(args.data); } } } };
   require('./helpers/cache-modules')(context);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services/square.js'), 'utf8'), context);
+  runSource(path.join(__dirname, '../miniprogram/services/square.js'), context);
   return { service: context.module.exports, users, calls, login(value = user) { current = { ...value }; version++; } };
 }
 
@@ -984,8 +983,9 @@ test('发布页普通用户直接输入，仅明确保存后恢复草稿，并�
   f.page.onInput({ detail: { value: '未认证同学的想法' } });
   assert.equal(f.page.data.canPublish, true);
   assert.equal(f.storage.size, 0); f.page.saveAndClose();
-  assert.equal(f.storage.get('square.draft.alice').content, '未认证同学的想法');
-  const reopened = pageFixture({ storage: f.storage }); await reopened.attach();
+  const [draft] = f.drafts.list('alice');
+  assert.equal(draft.content, '未认证同学的想法');
+  const reopened = pageFixture({ storage: f.storage, draftId: draft.id }); await reopened.attach();
   assert.equal(reopened.page.data.content, '未认证同学的想法');
   reopened.page.onInput({ detail: { value: '😊'.repeat(151) } });
   assert.equal(reopened.page.data.count, 150);
@@ -995,16 +995,25 @@ test('发布页普通用户直接输入，仅明确保存后恢复草稿，并�
   assert.equal(Array.from(reopened.calls[0].content).length, 150);
 });
 
-test('发布请求失败保留编辑内容和幂等标识，不自动保存草稿，成功才收起面板', async () => {
+test('发布请求失败由顶部队列提示，重试保留正文和幂等标识', async () => {
   let failed = true;
   const f = pageFixture({ publish: async () => { if (failed) throw new Error('暂时无法连接'); return post(); } });
   await f.attach(); f.page.onInput({ detail: { value: '失败后可以重试' } });
   await f.page.publish();
-  assert.equal(f.page.data.error, '暂时无法连接'); assert.equal(f.events.length, 0);
+  await new Promise(setImmediate);
+  assert.equal(f.queue.snapshot().error, '暂时无法连接');
+  assert.equal(f.queue.snapshot().canRetry, true);
+  assert.equal(f.events.length, 0);
   assert.equal(f.page.data.content, '失败后可以重试'); assert.equal(f.storage.size, 0);
-  failed = false; await f.page.publish();
+  f.flushClose();
+  assert.deepEqual(f.events.map(event => [event.name, event.detail.published]), [['close', false]]);
+  failed = false; f.queue.retryCurrent();
+  await new Promise(setImmediate);
+  assert.deepEqual(f.calls.map(call => call.content), ['失败后可以重试', '失败后可以重试']);
   assert.equal(f.calls[0].id, f.calls[1].id);
-  f.flushClose(); assert.equal(f.events.at(-1).detail.published, true); assert.equal(f.storage.size, 0);
+  assert.equal(f.queue.snapshot().status, 'running');
+  assert.equal(f.queue.snapshot().error, '');
+  assert.equal(f.storage.size, 0);
 });
 
 test('首次评论读取迟于发送返回时保留刚发布的评论', async () => {

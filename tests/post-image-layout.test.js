@@ -1,3 +1,4 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
@@ -170,7 +171,7 @@ test('无效尺寸不污染缓存，极端图片有可见边界，尺寸缓存�
 
 function fixture(files) {
   let definition; const writes = [];
-  vm.runInNewContext(fs.readFileSync('miniprogram/components/square-post/index.js', 'utf8'), {
+  runSource('miniprogram/components/square-post/index.js', {
     Component: value => { definition = value; },
     require: name => name.endsWith('/post-media') ? require('../miniprogram/utils/post-media') : layout,
     wx: {},

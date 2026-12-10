@@ -1,7 +1,6 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const queryTools = require('../miniprogram/utils/search-query');
 const {loadPostActions,applyPageData} = require('./helpers/post-actions-fixture');
 const viewer = {_id:'alice',accountId:'12345678',role:'user'};
@@ -17,7 +16,7 @@ test('搜索参数按JSON传递，包含百分号、中文和符号时不被重�
 function entryFixture() {
   let definition,entry={accountId:target},key='alice:0',pending=null;
   const routes=[],toasts=[];
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search/panel.js','utf8'),{
+  runSource('miniprogram/pages/search/panel.js',{
     Page:value=>{definition=value;},require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('utils/post-actions') ? require('../miniprogram/utils/post-actions') : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name === './refresh' ? require('../miniprogram/pages/search/refresh') : name.includes('utils/account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('utils/tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('services/square') ? {} : name.includes('services/hotboard')?{cached:()=>null,load:async()=>{throw new Error('此测试不联网');}}:name.includes('services/user')?{getCachedUser:()=>null,restore:async()=>null,searchSessionKey:()=>key,consumeSearchEntry:()=>{const value=entry;entry=null;return value;}}:name.includes('tab-selection')?{pendingIndex:()=>pending}:name.includes('search-query')?queryTools:()=>({data:{},onLoad(){},onShow(){this._visible=true;}}),
     wx:{navigateTo:args=>routes.push(args),showToast:args=>toasts.push(args.title),hideKeyboard(){}},
   });
@@ -48,8 +47,8 @@ function searchEntryFixture() {
   };
   const users = { getCachedUser: () => user, searchSessionKey: () => `${user?._id || 'guest'}:${version}` };
   const history = { module: { exports: {} }, wx, require: () => queryTools };
-  vm.runInNewContext(fs.readFileSync('miniprogram/services/search-history.js', 'utf8'), history);
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search-entry/index.js', 'utf8'), {
+  runSource('miniprogram/services/search-history.js', history);
+  runSource('miniprogram/pages/search-entry/index.js', {
     wx, setTimeout, clearTimeout, Page: value => { definition = value; },
     require: name => name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? { openTab: wx.switchTab } : name.endsWith('services/user') ? users : name.endsWith('search-history') ? history.module.exports :
       require('../miniprogram/utils/' + name.split('/').pop()),
@@ -125,7 +124,7 @@ test('删除只写入当前账号并只移除目标搜索记录，存储失败�
 
 test('搜索记录区分纵向滚动和横向拖动，滑开后才可删除，右滑收回', () => {
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search-entry/history-swipe.wxs', 'utf8'), { module });
+  runSource('miniprogram/pages/search-entry/history-swipe.wxs', { module });
   const swipe = module.exports;
   const styles = {}, state = {}, calls = [];
   const owner = {
@@ -174,7 +173,7 @@ function resultsFixture(options={}) {
     cachedPost:()=>null,subscribePost:()=>()=>{},subscribeFollow:()=>()=>{},subscribeAI:()=>()=>{},consumePublication(){},cachedFollowProfile:()=>null,cachedFollowState:()=>null};
   const wx={navigateTo:args=>routes.push(args.url),navigateBack:()=>routes.push('back'),switchTab:args=>routes.push(args.url),showToast:args=>toasts.push(args.title),hideKeyboard(){}};
   const actions=loadPostActions(users,square,wx);
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/search-results/index.js','utf8'),{
+  runSource('miniprogram/pages/search-results/index.js',{
     Page:value=>{definition=value;},wx,
     require:name=>name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.includes('services/user')?users:name.includes('services/square')?square:name.includes('post-actions')?actions:name.includes('login-gate')?{requestLogin(){wx.navigateTo({url:'/pages/login/index'});}}:name.includes('search-query')?queryTools:name.includes('label-indicator')?require('../miniprogram/utils/label-indicator'):{postPreview:require('../miniprogram/utils/post-view').postPreview,nav(){}},
   });

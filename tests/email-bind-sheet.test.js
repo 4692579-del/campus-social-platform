@@ -1,3 +1,4 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -32,7 +33,7 @@ function sheetFixture({ securityRequest, completeSecurityLogin, loginChallenge =
   class FakeDate extends RealDate {
     static now() { return now(); }
   }
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/components/email-bind-sheet/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/components/email-bind-sheet/index.js'), {
     Component: value => { definition = value; },
     Date: FakeDate,
     setTimeout(callback, delay) { const entry = { callback, delay, cleared: false }; timeouts.push(entry); return entry; },
@@ -85,7 +86,7 @@ function sectionFixture({ security, loggedIn = true, show = true } = {}) {
     restore: () => Promise.resolve(user),
     securityRequest: () => Promise.resolve({ settings: security }),
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/settings/section.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/settings/section.js'), {
     Page: value => { definition = value; },
     setTimeout, clearTimeout,
     wx: {
@@ -702,7 +703,7 @@ test('全屏恢复页结构与登录两步验证一致，返回先回退组件�
   let challenge = { token: 'tk_rec', maskedEmail: '4••••5@qq.com' };
   const navCalls = [];
   let goBackResult = true;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/account-security/verify.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/account-security/verify.js'), {
     Page: value => { definition = value; },
     getCurrentPages: () => [
       { route: 'pages/login/index' },

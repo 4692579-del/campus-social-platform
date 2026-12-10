@@ -1,8 +1,7 @@
+const { loadWxModule, runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const detail = (extra = {}) => ({ _id: 'cert_u_' + 'a'.repeat(32), revision: 1, realName: '测试同学', schoolName: '测试大学',
   studentNumber: '001234', status: 'pending', hasProof: true, submittedAt: '2026-11-14T10:00:00Z', ...extra });
@@ -25,13 +24,14 @@ function fixture(kind = 'admin-certification-detail', options = {}) {
     },
     ...options.service,
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, `../miniprogram/pages/${kind}/index.js`), 'utf8'), {
-    Page: value => { definition = value; }, require: name => name.includes('services/user') ? service : require(`../miniprogram/pages/${kind}/certification-view`),
-    wx: {
-      showModal: value => { confirmations.push(value); value.success({ confirm: options.confirm !== false }); },
-      stopPullDownRefresh() {}, previewImage() {}, navigateBack() {}, switchTab() {}, redirectTo() {},
-      navigateTo: value => navigation.push(value.url),
-    },
+  const wx = {
+    showModal: value => { confirmations.push(value); value.success({ confirm: options.confirm !== false }); },
+    stopPullDownRefresh() {}, previewImage() {}, navigateBack() {}, switchTab() {}, redirectTo() {},
+    navigateTo: value => navigation.push(value.url),
+  };
+  runSource(path.join(__dirname, `../miniprogram/pages/${kind}/index.js`), {
+    Page: value => { definition = value; }, require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('services/user') ? service : require(`../miniprogram/utils/certification-view`),
+    wx,
   });
   const page = { ...definition, data: { ...definition.data }, setData(values) { Object.assign(this.data, values); } };
   if (page.onLoad) page.onLoad({ id: detail()._id });

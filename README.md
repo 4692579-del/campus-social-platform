@@ -8,7 +8,7 @@
 
 在微信开发者工具打开仓库根目录，按 `project.config.json` 中的基础库版本进行普通编译。主包源码位于 `miniprogram/`。云端能力依赖已有测试环境、集合、索引、权限及云函数配置。
 
-在仓库根目录运行 `node --test --test-concurrency=1 --test-reporter=tap tests`。测试使用本地夹具。云函数依赖的 Node 运行时以部署环境为准。
+使用 `.nvmrc` 指定的 Node 版本，在仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run check`。测试使用本地夹具。`npm test` 只运行测试，`npm run verify:wechat` 执行微信本地编译及包体积和质量扫描。运行 `node scripts/quality-output.cjs` 查看项目外的本地产物路径。分包对比、模拟器和真机回归见 [工程质量回归规范](docs/工程质量回归规范.md)。
 
 ## 云函数源码与回退
 

@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { patchDisplay } = require('../miniprogram/utils/display-patch');
 
 function device() {
@@ -25,7 +24,7 @@ function device() {
       if (modules.has(name)) return modules.get(name);
       const scope = { wx, console: { error() {} }, getApp: () => app, module: { exports: {} }, require: load,
         Date: class extends Date { static now() { return time; } } };
-      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/services', name + '.js'), 'utf8'), scope);
+      runSource(path.join(__dirname, '../miniprogram/services', name + '.js'), scope);
       modules.set(name, scope.module.exports);
       return scope.module.exports;
     }
@@ -137,7 +136,7 @@ test('同一用户换头像时保留已解码的原图，连续替换时忽略�
   let definition;
   const pending = new Map();
   const images = { eligible: () => true, cached: () => '', resolve: src => new Promise(resolve => pending.set(src, resolve)) };
-  vm.runInNewContext(fs.readFileSync('miniprogram/components/cached-photo/index.js', 'utf8'), {
+  runSource('miniprogram/components/cached-photo/index.js', {
     require: () => images, Component: value => { definition = value; },
   });
   const base = 'cloud://test.bucket/avatars/a/';

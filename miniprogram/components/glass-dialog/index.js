@@ -22,25 +22,20 @@ Component({
   },
   lifetimes: {
     detached() {
-      clearTimeout(this._closeTimer);
-      this._closeTimer = null;
-      if (this._resolve) {
-        const resolve = this._resolve;
-        this._resolve = null;
-        resolve({ confirm: false, cancel: true });
-      }
+      this.cancelPending();
     },
   },
   methods: {
     stopEvent() {},
-    open(options = {}) {
+    cancelPending() {
       clearTimeout(this._closeTimer);
       this._closeTimer = null;
-      if (this._resolve) {
-        const prev = this._resolve;
-        this._resolve = null;
-        prev({ confirm: false, cancel: true });
-      }
+      const resolve = this._resolve;
+      this._resolve = null;
+      resolve?.({ confirm: false, cancel: true });
+    },
+    open(options = {}) {
+      this.cancelPending();
       const showCancel = options.showCancel !== false;
       this.setData({
         visible: true,
@@ -62,12 +57,13 @@ Component({
       if (!this.data.visible || this.data.closing) return;
       clearTimeout(this._closeTimer);
       const resolve = this._resolve;
-      this._resolve = null;
       this.setData({ closing: true });
       this._closeTimer = setTimeout(() => {
+        if (this._resolve !== resolve) return;
         this._closeTimer = null;
+        this._resolve = null;
         this.setData({ visible: false, closing: false });
-        if (resolve) resolve({ confirm: Boolean(confirmed), cancel: !confirmed });
+        resolve?.({ confirm: Boolean(confirmed), cancel: !confirmed });
       }, 210);
     },
     onConfirm() {

@@ -101,7 +101,7 @@ VARIANTS = {
     'plus': [('', '#171B20'), ('-white', '#FFFFFF')],
     'ellipsis': [('', '#171B20'), ('-white', '#FFFFFF')],
     'chart-bars': [('-muted', '#687580')],
-    'message-circle': [('', '#171B20'), ('-muted', '#687580')],
+    'message-circle': [('', '#171B20')],
     'repeat': [('', '#171B20'), ('-muted', '#687580'), ('-active', '#4775FA')],
     'heart': [('', '#171B20'), ('-muted', '#687580'), ('-active', '#E34B76')],
     'heart-broken': [('-muted', '#687580'), ('-active', '#687580')],
@@ -113,7 +113,7 @@ VARIANTS = {
     'copy': [('', '#171B20'), ('-muted', '#687580')],
     'calendar': [('', '#171B20'), ('-muted', '#687580')],
     'chevron-left': [('', '#171B20'), ('-white', '#FFFFFF')],
-    'chevron-right': [('', '#171B20'), ('-muted', '#687580')],
+    'chevron-right': [('-muted', '#687580')],
     'chevron-down': [('', '#171B20'), ('-muted', '#687580')],
 }
 

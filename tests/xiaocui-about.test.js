@@ -1,15 +1,14 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 function fixture(options = {}) {
   let definition, version = 0, user = options.guest ? null : { _id: 'alice', nickname: '真实昵称' };
   let cache = options.cached || null, timerId = 0;
   const timers = new Map(), requests = [], navigation = [];
   const users = { getCachedUser: () => user, getSessionVersion: () => version, getCachedAIUsage: () => cache,
     restore: async () => user, getAIUsage: async args => { requests.push(args); return options.read ? options.read(args) : { usedPercent: 7.5, resetsAt: '2050-01-01T16:00:00Z' }; } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/xiaocui-about/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/pages/xiaocui-about/index.js'), {
     getCurrentPages: () => options.previousPage ? [options.previousPage, {}] : [],
     Page: value => { definition = value; }, require: () => users, Date,
     setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id),

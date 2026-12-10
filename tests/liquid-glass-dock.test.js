@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const { createTabSelection, DOCK_SLOT_COUNT, PUBLISH_SLOT } = require('../miniprogram/utils/tab-selection');
 const dockTransparency = require('../miniprogram/utils/dock-transparency');
@@ -300,7 +300,7 @@ function createDockHarness(options = {}) {
   };
 
   let definition;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/custom-tab-bar/index.js'), 'utf8'), {
+  runSource(path.join(__dirname, '../miniprogram/custom-tab-bar/index.js'), {
     Component: value => { definition = value; },
     require: name => {
       if (name === '../utils/dock-transparency') return dockTransparency;
@@ -451,7 +451,7 @@ test('主包正式图标纹理图集存在且尺寸精确匹配 9×192 格', () 
   assert.equal(height, 192);
 });
 
-test('四个底栏使用常驻 SVG，仅上传玻璃轮廓，不创建图标离屏画布', async () => {
+test('四个底栏使用常驻 SVG，上传玻璃轮廓及图标纹理，四个入口共享图集', async () => {
   dockTexture.clearDockTextureCache();
   const h = createDockHarness();
   const routes = ['pages/home/index', 'pages/inbox/index', 'pages/messages/index', 'pages/search/index'];
@@ -466,12 +466,12 @@ test('四个底栏使用常驻 SVG，仅上传玻璃轮廓，不创建图标离�
     await Promise.resolve();
     await Promise.resolve();
     assert.equal(inst.bar.data.webglActive, true, `${route} 应激活 WebGL2 渲染`);
-    assert.equal(inst.glMock.texUploadCount, 1, `${route} 只上传轮廓纹理`);
+    assert.equal(inst.glMock.texUploadCount, 3, `${route} 上传轮廓及普通与选中图标纹理`);
     instances.push(inst);
   }
 
-  assert.equal(h.offscreen.offscreen2dCount, 0);
-  assert.equal(h.offscreen.imageLoadCount, 0);
+  assert.equal(h.offscreen.offscreen2dCount, 2, "普通与选中图集只生成一次");
+  assert.equal(h.offscreen.imageLoadCount, 1, "共用图集只读取一次");
   for (const inst of instances) inst.detach();
   dockTexture.clearDockTextureCache();
 });
@@ -492,7 +492,7 @@ test('首帧未完成 WebGL2 绘制前保持 CSS 底栏，绘制完成后原子�
   await Promise.resolve();
   assert.equal(inst.bar.data.webglActive, true);
   assert.equal(inst.bar.data.backdropClipStyle, '');
-  assert.ok(inst.glMock.shaders.some(source => source.includes("const bool DRAW_ICONS = false;")));
+  assert.ok(inst.glMock.shaders.some(source => /uniform sampler2D uActive;/.test(source)));
 
   // 按住当前选中胶囊抬起：裁剪路径 setData 回调触发后才执行对应帧的 GL 绘制，避免白边残影。
   events.length = 0;
@@ -586,7 +586,7 @@ test('拖拽松手在常驻画布完成同一条吸附动画', async () => {
   assert.equal(home.bar.data.selected, 3);
   assert.deepEqual(h.routes, []);
   while (home.glMock.flushFrame()) h.advance(16);
-  assert.equal(home.glMock.texUploadCount, 1);
+  assert.equal(home.glMock.texUploadCount, 3);
   assert.equal(home.bar.data.backdropClipStyle, '');
   home.detach();
 });
@@ -611,13 +611,13 @@ test('页面滚动 80% 缩放与底栏拖拽共存：缓冲不重传纹理、拖
   home.ready();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(home.glMock.texUploadCount, 1);
+  assert.equal(home.glMock.texUploadCount, 3);
 
   // 滚动缩小至 80%：不重建 WebGL 纹理
   homePage.data.chromeCompact = true;
   home.bar.setDockScrollCompact(true);
   assert.equal(home.bar.data.compact, true);
-  assert.equal(home.glMock.texUploadCount, 1);
+  assert.equal(home.glMock.texUploadCount, 3);
 
   // 在 80% 紧凑态按住选中胶囊：视觉宽度为 335*0.8 = 268px
   const compactSlotWidth = ((335 - 10) / 5) * 0.8;
@@ -655,7 +655,7 @@ test('面板覆盖与登录隐藏均保留 WebGL 画布；侧栏遮罩层高于�
   home.ready();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(home.glMock.texUploadCount, 1);
+  assert.equal(home.glMock.texUploadCount, 3);
 
   // 打开再关闭评论、发布面板：不重新上传纹理、不丢失 webglActive
   home.bar.setData({ commentsOpen: true, sheetCoversDock: true });
@@ -665,7 +665,7 @@ test('面板覆盖与登录隐藏均保留 WebGL 画布；侧栏遮罩层高于�
   home.bar.setData({ authBlocked: true, sheetCoversDock: true });
   home.bar.setData({ authBlocked: false, sheetCoversDock: false });
   assert.equal(home.bar.data.webglActive, true);
-  assert.equal(home.glMock.texUploadCount, 1);
+  assert.equal(home.glMock.texUploadCount, 3);
 
   // 模拟后台 WebGL 上下文丢失与前台恢复：期间无缝回退 CSS，恢复后重新激活 WebGL2
   const lostMock = home.glMock;
@@ -675,7 +675,7 @@ test('面板覆盖与登录隐藏均保留 WebGL 画布；侧栏遮罩层高于�
   home.replaceCanvasMock();
   lostMock.triggerContextRestored();
   assert.equal(home.bar.data.webglActive, true);
-  assert.equal(home.glMock.texUploadCount, 1, '新上下文复用内存中的轮廓像素');
+  assert.equal(home.glMock.texUploadCount, 3, '新上下文复用内存中的轮廓像素');
 
   home.detach();
   assert.equal(home.glMock.loseContextCount, 1, '组件销毁时主动释放 WebGL 上下文槽位');
@@ -738,7 +738,7 @@ test('四个入口快速切换共用画布和纹理，中断从实际绘制位�
     home.glMock.flushFrame();
     assert.equal(home.bar._canvasNode, canvas);
     assert.equal(home.bar._glCanvas, renderer);
-    assert.equal(home.glMock.texUploadCount, 1);
+    assert.equal(home.glMock.texUploadCount, 3);
     assert.equal(home.bar.data.webglActive, true);
     assert.deepEqual(h.routes, []);
   }

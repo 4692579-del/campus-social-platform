@@ -1,8 +1,7 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { createDirectionTracker } = require('../miniprogram/utils/home-scroll-chrome');
 
 function fixture() {
@@ -11,7 +10,7 @@ function fixture() {
     Date: { now: () => now },
     wx: { getWindowInfo: () => ({ windowHeight: 800, statusBarHeight: 44 }) },
     setTimeout() { assert.fail('滚动尺寸不能依赖计时器或逐帧同步'); } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/home-scroll-chrome.js'), 'utf8'), context);
+  runSource(path.join(__dirname, '../miniprogram/utils/home-scroll-chrome.js'), context);
   const definition = context.module.exports, writes = [], navWrites = [];
   const bar = { data: { compact: false }, setData(values) { navWrites.push(values); Object.assign(this.data, values); } };
   const posts = [{ _id: 'real-post', images: ['cloud://real/photo.jpg'], imageIndex: 2 }];

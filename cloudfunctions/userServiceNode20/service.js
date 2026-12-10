@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { ownedUpload, DRAFT_NAME } = require('./square-uploads');
 const { createCertificationService, EXPECTED_CODES } = require('./certification');
 const { createCertificationReviewService, REVIEW_ACTIONS, REVIEW_CODES } = require('./certification-review');
 const { createAccountIdService, isAccountId, ACCOUNT_ID_CODES } = require('./account-id');
@@ -204,14 +205,8 @@ function createUserService(db, options) {
       }
       if (action === 'getPrivateMediaUrls') {
         const files = event.fileList;
-        const prefix = `cloud://${identity.env}.`;
-        const filename = /^[a-zA-Z0-9_-]{1,100}\.[a-zA-Z0-9]{1,8}$/;
-        const marker = `/square-uploads/${user._id}/`;
-        if (!identity.env || !Array.isArray(files) || files.length < 1 || files.length > 50 ||
-            files.some(file => typeof file !== 'string' || file.length > 512 || !file.startsWith(prefix) ||
-              !/^[a-zA-Z0-9-]+$/.test(file.slice(prefix.length, file.indexOf('/', prefix.length))) ||
-              !file.slice(file.indexOf('/', prefix.length)).startsWith(marker) ||
-              !filename.test(file.slice(file.indexOf('/', prefix.length) + marker.length)))) {
+        if (!Array.isArray(files) || files.length < 1 || files.length > 50 ||
+            files.some(file => !ownedUpload(file, user._id, identity.env, DRAFT_NAME))) {
           fail('FORBIDDEN', '只能读取当前账号的草稿媒体');
         }
         if (!options?.getPrivateMediaUrls) fail('SECURITY_NOT_READY', '草稿媒体服务尚未配置');

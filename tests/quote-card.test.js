@@ -1,13 +1,13 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const { applyPageData } = require('./helpers/post-actions-fixture');
 const quote = { _id: 'p_' + 'a'.repeat(40), content: '原动态全文', author: { nickname: '真实作者' }, images: ['one', 'two'] };
 function fixture() {
   let definition;
   const patches = [], routes = [], events = [], toasts = [];
-  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/quote-card/index.js'), 'utf-8'), {
+  runSource(require.resolve('../miniprogram/components/quote-card/index.js'), {
     Component: value => { definition = value; },
     require: name => require('../miniprogram/utils/' + name.split('/').pop()),
     wx: { navigateTo: args => routes.push(args.url), showToast: args => toasts.push(args.title) },

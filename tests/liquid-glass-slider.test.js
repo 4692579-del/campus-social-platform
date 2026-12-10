@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
 const tabPageLayout = require('../miniprogram/utils/tab-page-layout');
@@ -163,8 +163,8 @@ function createSliderComponentFixture(options = {}) {
     createSliderSession: () => sliderMotion.createSliderSession(() => now),
   };
 
-  vm.runInNewContext(
-    fs.readFileSync(path.join(miniprogram, 'packages/liquid-glass-lab/components/liquid-glass-slider/index.js'), 'utf8'),
+  runSource(
+    path.join(miniprogram, 'packages/liquid-glass-lab/components/liquid-glass-slider/index.js'),
     {
       Component: value => { definition = value; },
       require: name => {
@@ -540,7 +540,7 @@ test('液态玻璃设置页集成滑块组件：端点点击飞行、拖拽传�
     onTapJump: arg => calls.push(['jump', arg]),
   };
 
-  vm.runInNewContext(fs.readFileSync(settingsPage + '.js', 'utf8'), {
+  runSource(settingsPage + '.js', {
     Page: value => { definition = value; },
     wx: {
       getStorageSync: key => storage.get(key),

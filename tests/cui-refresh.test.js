@@ -1,10 +1,9 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const drawing = require('../miniprogram/utils/cui-refresh-drawing');
-const read = name => fs.readFileSync(path.join(__dirname, '../miniprogram', name), 'utf8');
+const sourcePath = name => path.join(__dirname, '../miniprogram', name);
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 function clock() {
@@ -27,7 +26,7 @@ function clock() {
 }
 function refreshFixture(load = async () => {}, nextTick) {
   const time = clock(), context = { ...time, module: { exports: {} }, require: () => drawing, wx: nextTick ? { nextTick } : {} };
-  vm.runInNewContext(read('utils/home-refresh.js'), context);
+  runSource(sourcePath('utils/home-refresh.js'), context);
   const states = [], writes = [], requests = [], posts = [{ _id: 'real', images: ['cloud://public/photo'] }];
   const page = {
     ...context.module.exports, data: { brandRefreshPhase: 'idle', pullRefreshing: false, nativeRefreshing: false, posts },
@@ -126,7 +125,7 @@ function rendererFixture() {
   const canvas = { getContext: () => ({ scale() {} }),
     requestAnimationFrame(fn) { const id = ++frameId; frames.set(id, fn); return id; },
     cancelAnimationFrame(id) { frames.delete(id); } };
-  vm.runInNewContext(read('components/cui-refresh/index.js'), {
+  runSource(sourcePath('components/cui-refresh/index.js'), {
     Component: value => { definition = value; }, Date: time.Date, wx: { getWindowInfo: () => ({ pixelRatio: 3 }) },
     require: () => ({ ...drawing, drawLogo: (...args) => paints.push(args.at(-1)) }),
   });

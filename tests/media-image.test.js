@@ -1,13 +1,12 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const layout = require('../miniprogram/utils/post-image-layout');
 
 function fixture(src, options = {}) {
   let definition, intersect, disconnected = 0;
   const patches = [], events = [];
-  vm.runInNewContext(fs.readFileSync('miniprogram/components/media-image/index.js', 'utf8'), {
+  runSource('miniprogram/components/media-image/index.js', {
     Component: value => { definition = value; }, require: () => layout,
   });
   const c = { ...definition.methods, data: { ...structuredClone(definition.data), src },

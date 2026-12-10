@@ -1,0 +1,21 @@
+{
+  "name": "cui-project-quality",
+  "private": true,
+  "engines": {
+    "node": "20.19.x"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-reporter=tap tests",
+    "test:parallel": "node --test --test-reporter=tap tests",
+    "test:coverage": "node scripts/test-coverage.cjs",
+    "lint": "eslint miniprogram cloudfunctions tests scripts",
+    "check": "npm run lint && npm run test:coverage",
+    "verify:wechat": "node scripts/verify-wechat.cjs"
+  },
+  "devDependencies": {
+    "c8": "10.1.3",
+    "eslint": "9.39.4",
+    "globals": "16.5.0",
+    "miniprogram-ci": "2.1.31"
+  }
+}

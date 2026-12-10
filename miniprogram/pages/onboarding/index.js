@@ -22,7 +22,7 @@ const {
 const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('./onboarding-service');
 const { nav } = require('../../utils/post-view');
 const { openTab } = require('../../shell/navigation');
-const { exportAvatar } = require('./avatar-export');
+const { exportAvatar } = require('../../utils/avatar-export');
 const { AVATAR_DIAMETER_RPX, drawCompleteMorphFrame, getTotalDuration } = require('./onboarding-complete-motion');
 const { COPY } = require('./complete-sweep-scene');
 const { playCompleteSweep } = require('./complete-sweep');

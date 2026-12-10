@@ -1,8 +1,8 @@
+const { runSource } = require('./helpers/vm-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/pages/onboarding/interests');
 const { validateNickname, normalizeGender } = require('../miniprogram/pages/onboarding/onboarding-profile');
@@ -56,9 +56,8 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
     if (moduleCache.has(resolved)) return moduleCache.get(resolved).exports;
     const mod = { exports: {} };
     moduleCache.set(resolved, mod);
-    const code = fs.readFileSync(resolved, 'utf8');
     const dir = path.dirname(resolved);
-    vm.runInNewContext(code, {
+    runSource(resolved, {
       module: mod,
       exports: mod.exports,
       wx: wxMock,
@@ -86,7 +85,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
     const absPath = path.resolve(__dirname, '..', relPath);
     const dir = path.dirname(absPath);
     let definition;
-    vm.runInNewContext(fs.readFileSync(absPath, 'utf8'), {
+    runSource(absPath, {
       Page(def) { definition = def; },
       wx: wxMock,
       console,

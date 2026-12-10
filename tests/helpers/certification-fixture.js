@@ -46,8 +46,10 @@ function fixture(options = {}) {
             return { list: [...groups].map(([id, members]) => {
               const total = { _id: id };
               for (const [key, value] of Object.entries(grouping)) if (key !== '_id') {
-                assert.equal(value.operation, 'sum');
-                total[key] = members.reduce((sum, row) => sum + (typeof row[value.field.slice(1)] === 'number' ? row[value.field.slice(1)] : 0), 0);
+                const numbers = members.map(row => typeof value.field === 'number' ? value.field : row[value.field.slice(1)]).filter(Number.isFinite);
+                if (value.operation === 'sum') total[key] = numbers.reduce((sum, number) => sum + number, 0);
+                else if (value.operation === 'max') total[key] = numbers.length ? Math.max(...numbers) : null;
+                else assert.fail('Unsupported aggregation: ' + value.operation);
               }
               return total;
             }) };
@@ -121,7 +123,7 @@ function fixture(options = {}) {
   const db = {
     RegExp: options => ({ operation: 'regex', ...options }),
     command: { exists: value => ({ operation: 'exists', value }), elemMatch: value => ({ operation: 'elemMatch', value }), lt: value => ({ operation: 'lt', value }), lte: value => ({ operation: 'lte', value }), gt: value => ({ operation: 'gt', value }), in: value => ({ operation: 'in', value }),
-      aggregate: { sum: field => ({ operation: 'sum', field }) } },
+      aggregate: { sum: field => ({ operation: 'sum', field }), max: field => ({ operation: 'max', field }) } },
     collection: name => collection(name, tables),
     serverDate: () => options.serverTime || '2026-11-14T10:00:00.000Z',
     async runTransaction(callback) {
