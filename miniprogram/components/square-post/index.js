@@ -6,6 +6,7 @@ function showAppToast(options) {
 
 const { rememberSize, imageLayout, patchImageLayout, cachedSize, STRIP_GAP_RPX } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
+const { businessCard, nextStatusChange } = require('../../utils/campus-business');
 
 const FEED_VIDEO_VISIBILITY = .6;
 const VIDEO_END_MARGIN = 2;
@@ -55,9 +56,10 @@ Component({
     ],
   },
   lifetimes: {
-    ready() { this._postReady = true; this.watchFeedVideo(); this.measureSevenLinePreview(); },
+    ready() { this._postReady = true; this.watchFeedVideo(); this.measureSevenLinePreview(); this.updateCampusStatus(); },
     detached() {
       this._unloaded = true;
+      if (this._campusStatusTimer) clearTimeout(this._campusStatusTimer);
       this.clearLikeMotion();
       this.clearReplyMotion();
       this.clearBookmarkMotion();
@@ -66,15 +68,17 @@ Component({
   },
   pageLifetimes: {
     resize() { this._stripViewportWidth = 0; this.measureSevenLinePreview(); },
-    hide() { this._pageHidden = true; this._moreMeasure = null; this.finishAvatarPulse(); this.finishMorePulse(); this.clearLikeMotion(); this.clearReplyMotion(); this.clearBookmarkMotion(); this.disconnectFeedVideo(); },
+    hide() { this._pageHidden = true; if (this._campusStatusTimer) clearTimeout(this._campusStatusTimer); this._moreMeasure = null; this.finishAvatarPulse(); this.finishMorePulse(); this.clearLikeMotion(); this.clearReplyMotion(); this.clearBookmarkMotion(); this.disconnectFeedVideo(); },
     show() {
       this._pageHidden = false;
       if (this._pendingImageLayout) { this._pendingImageLayout = false; this.updateImageLayout(); }
       this.watchFeedVideo();
       this.measureSevenLinePreview();
+      this.updateCampusStatus();
     },
   },
   observers: {
+    'post._id, post.campusBusiness': function () { if (this._postReady) this.updateCampusStatus(); },
     'post._id': function (id) {
       if (this._postId === id) return;
       this._moreMeasure = null;
@@ -142,6 +146,17 @@ Component({
     feedVideoEnabled() { this.watchFeedVideo(); },
   },
   methods: {
+    updateCampusStatus() {
+      if (this._pageHidden || this._unloaded) return;
+      const business = this.data.post?.scope === 'campus' && this.data.post.campusBusiness;
+      if (this._campusStatusTimer) clearTimeout(this._campusStatusTimer);
+      this._campusStatusTimer = null;
+      if (!business && !this.data.campusCard) return;
+      const now = Date.now(), campusCard = businessCard(business, now);
+      if (JSON.stringify(campusCard) !== JSON.stringify(this.data.campusCard)) this.setData({ campusCard });
+      const next = nextStatusChange(business, now);
+      if (Number.isFinite(next)) this._campusStatusTimer = setTimeout(() => this.updateCampusStatus(), Math.min(2147483647, Math.max(1, next - now)));
+    },
     measureSevenLinePreview() {
       const version = this._sevenLineMeasure = (this._sevenLineMeasure || 0) + 1;
       if (!this._postReady || this._unloaded || this._pageHidden || !this.data.sevenLinePreview || this.data.detail ||

@@ -1,3 +1,4 @@
+const { campusMediaPath } = require('../../utils/campus');
 const { hasDecodedSize, rememberSize } = require('../../utils/post-image-layout');
 Component({
   properties: { news: Boolean, src: String, mode: { type: String, value: 'aspectFill' }, lazyLoad: { type: Boolean, value: true } },
@@ -50,8 +51,19 @@ Component({
     },
     loadFailed(event) {
       if (!this.current(event) || this.data.ready || this.data.failed) return;
-      this.setData({ failed: true });
-      this.triggerEvent('error', { errMsg: '图片暂时无法加载' });
+      const fail = () => {
+        if (!this.current(event) || this.data.ready || this.data.failed) return;
+        this.setData({ failed: true });
+        this.triggerEvent('error', { errMsg: '图片暂时无法加载' });
+      };
+      const source = this._source, key = campusMediaPath(source);
+      if (!key || this._campusRenewal === key || this._hidden) { fail(); return; }
+      this._campusRenewal = key;
+      require('../../services/square').renewCampusMedia(source).then(url => {
+        if (!this.current(event) || this._hidden) return;
+        if (url === source) { fail(); return; }
+        this.syncSource(url);
+      }, fail);
     },
   },
 });

@@ -32,7 +32,7 @@ Page({
       this.setData({ unavailable: true });
       return;
     }
-    this.setData({ postId: options.id, isNews: options.id.startsWith('n_'), focusReplyId: /^[rc]_[a-f0-9]{40}$/.test(options.replyId || '') ? options.replyId : '' });
+    this.setData({ postId: options.id, isCampus: options.scope === 'campus', isNews: options.id.startsWith('n_'), focusReplyId: /^[rc]_[a-f0-9]{40}$/.test(options.replyId || '') ? options.replyId : '' });
     this.syncViewer();
   },
   onShow() {
@@ -74,7 +74,7 @@ Page({
         newsTranslation: null, translatingNews: false, detailFollowMotion: null });
     } else this.setData({ user: users.getCachedUser() });
     const cached = this.data.postId && square.cachedPost(this.data.postId);
-    if (cached) this.showPost(cached);
+    if (cached && (cached.scope === 'campus') === Boolean(this.data.isCampus)) this.showPost(cached);
     else if (this.data.posts.length && square.visiblePosts) {
       const visible = square.visiblePosts(this.data.posts);
       if (!visible.length) this.setData({ posts: [], unavailable: true });
@@ -126,14 +126,18 @@ Page({
     const version = users.getSessionVersion();
     const current = () => !this._unloaded && this._visible !== false && sequence === this._loadSequence && version === users.getSessionVersion();
     this.setData({ loading: !this.data.posts.length, error: '' });
-    const request = Promise.resolve().then(() => current() ? square.detail(this.data.postId, force) : null).then(post => {
+    const request = Promise.resolve().then(() => current() ? square.detail(this.data.postId, force, this.data.isCampus) : null).then(post => {
       if (!current()) return;
+      if (!post || (post.scope === 'campus') !== Boolean(this.data.isCampus)) {
+        this.setData({ posts: [], unavailable: true });
+        return;
+      }
       this.showPost(post);
       const ownerId = users.getCachedUser()?._id;
-      if (post?._id === this.data.postId && ownerId && this._browsingSession !== version && typeof require.async === 'function') {
+      if (post._id === this.data.postId && ownerId && this._browsingSession !== version && typeof require.async === 'function') {
         require.async('../history/browsing-history.js').then(history => {
           if (version === users.getSessionVersion() && users.getCachedUser()?._id === ownerId &&
-              this._browsingSession !== version && history.record(ownerId, 'visited', post._id, wx)) {
+              this._browsingSession !== version && history.record(ownerId, 'visited', post._id, wx, post.scope === 'campus' ? users.getCachedUser()?.schoolId : '')) {
             this._browsingSession = version;
           }
         }).catch(() => { /* 记录失败不影响详情。 */ });
@@ -143,7 +147,7 @@ Page({
         if (!this._unloaded && this._visible !== false && version !== users.getSessionVersion() && this.syncViewer()) this.loadPost();
         return;
       }
-      if (error.code === 'POST_NOT_FOUND' || error.code === 'USER_BLOCKED') {
+      if (['POST_NOT_FOUND', 'USER_BLOCKED', 'CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) {
         this._translationRequest = null;
         this.setData({ posts: [], unavailable: true, newsTranslation: null, translatingNews: false });
       }

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="86" height="86" viewBox="0 0 86 86">
+<!--
+WiFi loader animation - Only CSS by Milan Raring
+https://codepen.io/milanraring/pen/zYrYggg
+
+MIT License
+
+Copyright (c) Milan Raring
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+  <style>
+    circle { fill: none; stroke-width: 6px; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-100deg); transform-origin: center; }
+    .back { stroke: #b1cce1; }
+    .front { stroke: #537fa3; }
+    .outer circle { stroke-dasharray: 62.75 188.25; }
+    .outer .back { animation: campus-wifi-circle-outer 1.8s ease infinite 0.3s; }
+    .outer .front { animation: campus-wifi-circle-outer 1.8s ease infinite 0.15s; }
+    @keyframes campus-wifi-circle-outer {
+      0% { stroke-dashoffset: 25; }
+      25% { stroke-dashoffset: 0; }
+      65% { stroke-dashoffset: 301; }
+      80% { stroke-dashoffset: 276; }
+      100% { stroke-dashoffset: 276; }
+    }
+    .middle circle { stroke-dasharray: 42.5 127.5; }
+    .middle .back { animation: campus-wifi-circle-middle 1.8s ease infinite 0.25s; }
+    .middle .front { animation: campus-wifi-circle-middle 1.8s ease infinite 0.1s; }
+    @keyframes campus-wifi-circle-middle {
+      0% { stroke-dashoffset: 17; }
+      25% { stroke-dashoffset: 0; }
+      65% { stroke-dashoffset: 204; }
+      80% { stroke-dashoffset: 187; }
+      100% { stroke-dashoffset: 187; }
+    }
+    .inner circle { stroke-dasharray: 22 66; }
+    .inner .back { animation: campus-wifi-circle-inner 1.8s ease infinite 0.2s; }
+    .inner .front { animation: campus-wifi-circle-inner 1.8s ease infinite 0.05s; }
+    @keyframes campus-wifi-circle-inner {
+      0% { stroke-dashoffset: 9; }
+      25% { stroke-dashoffset: 0; }
+      65% { stroke-dashoffset: 106; }
+      80% { stroke-dashoffset: 97; }
+      100% { stroke-dashoffset: 97; }
+    }
+  </style>
+  <svg class="outer" x="0" y="0" width="86" height="86" viewBox="0 0 86 86">
+    <circle class="back" cx="43" cy="43" r="40"/>
+    <circle class="front" cx="43" cy="43" r="40"/>
+    <circle class="new" cx="43" cy="43" r="40"/>
+  </svg>
+  <svg class="middle" x="13" y="13" width="60" height="60" viewBox="0 0 60 60">
+    <circle class="back" cx="30" cy="30" r="27"/>
+    <circle class="front" cx="30" cy="30" r="27"/>
+  </svg>
+  <svg class="inner" x="26" y="26" width="34" height="34" viewBox="0 0 34 34">
+    <circle class="back" cx="17" cy="17" r="14"/>
+    <circle class="front" cx="17" cy="17" r="14"/>
+  </svg>
+</svg>

@@ -44,7 +44,7 @@ button::after { border: 0; }
 .comment-heading { display: flex; align-items: center; gap: 8rpx; color: #8d949d; font-size: 25rpx; line-height: 1.5; }
 .comment-heading > text:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comment-badge { width: 22rpx; height: 22rpx; flex-shrink: 0; }
-.comment-badge.is-student { width: 25rpx; height: 25rpx; }
+.comment-badge.is-student { width: 20rpx; height: 20rpx; }
 .comment-address { min-width: 0; color: #98a1ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comment-text { position: relative; top: -4rpx; display: block; margin-top: 6rpx; font-size: 28rpx; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .comment-meta { position: relative; top: -8rpx; display: flex; align-items: center; gap: 18rpx; min-height: 48rpx; margin-top: 4rpx; color: #a1a7af; font-size: 22rpx; }

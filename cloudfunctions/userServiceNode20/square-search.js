@@ -1,5 +1,7 @@
 const { XIAOCUI_ACCOUNT_ID, XIAOCUI_PROFILE, profileAppearance } = require('./xiaocui-profile');
 
+const { requireSchool, scopeFilter } = require('./campus');
+
 const ACTION = 'searchSquareContent';
 const CODES = ['INVALID_SEARCH', 'SEARCH_SCOPE_UNAVAILABLE'];
 const accountIdPattern = /^[1-9][0-9]{7}$/;
@@ -10,8 +12,8 @@ function createSearch(db, { active, fail, profileOwner, recheckProfile, present,
     ...(user.officialVerified === true ? { officialVerified: true } : {}) });
   return async (event, viewer) => {
     const kind = event.kind || 'square', accountId = event.accountId || '', cursor = event.cursor || '';
-    if (kind === 'campus') fail('SEARCH_SCOPE_UNAVAILABLE', '校园圈搜索暂未开放');
-    if (!['square', 'users'].includes(kind) || typeof event.keyword !== 'string') fail('INVALID_SEARCH', '搜索参数不正确');
+    const schoolId = kind === 'campus' ? requireSchool(viewer, event.schoolId) : '';
+    if (!['square', 'campus', 'users'].includes(kind) || typeof event.keyword !== 'string') fail('INVALID_SEARCH', '搜索参数不正确');
     const keyword = event.keyword.trim();
     if (Array.from(keyword).length > 100 || /[\u0000-\u001f\u007f]/.test(keyword) || !keyword && !accountId ||
       typeof accountId !== 'string' || accountId && !accountIdPattern.test(accountId) || typeof cursor !== 'string' || cursor.length > 100 || /[\u0000-\u0020]/.test(cursor)) fail('INVALID_SEARCH', '请输入有效的搜索内容');
@@ -37,11 +39,12 @@ function createSearch(db, { active, fail, profileOwner, recheckProfile, present,
         nextCursor: all.length > 20 ? rows[rows.length - 1]._id : '' };
     }
     if (owner && (await blockedAccounts(viewer, [accountId])).has(accountId)) return { ...query, items: [], hasMore: false, nextCursor: '' };
-    const filter = { scope: 'square', status: 'published', ...(owner ? { authorId: owner._id } : {}),
+    const filter = { ...scopeFilter(schoolId), status: 'published', ...(owner ? { authorId: owner._id } : {}),
       ...(keyword ? { content: db.RegExp({ regexp: escapeRegExp(keyword), options: 'i' }) } : {}), ...(cursor ? { sortKey: db.command.lt(cursor) } : {}) };
     const rows = (await db.collection('square_posts').where(filter).orderBy('sortKey', 'desc').limit(21).get()).data;
     const items = (await present(await excludeBlockedPosts(rows.slice(0, 20), viewer), viewer, true)).filter(row => accountIdPattern.test(row.author && row.author.accountId || ''));
     if (owner) await recheckProfile(owner);
+    if (schoolId) requireSchool((await db.collection('users').doc(viewer._id).get()).data, schoolId);
     return { ...query, items, hasMore: rows.length > 20, nextCursor: rows.length > 20 ? rows[19].sortKey : '' };
   };
 }

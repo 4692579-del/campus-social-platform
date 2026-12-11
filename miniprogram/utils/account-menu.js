@@ -5,16 +5,16 @@ function showAppToast(api, options) {
 }
 
 const menuItems = [
-  { key: 'profile', label: '个人资料', icon: 'user' },
-  { key: 'membership', label: '荟萃计划', icon: 'crown' },
-  { key: 'certification', label: '认证' },
-  { key: 'friends', label: '萃友', icon: 'users' },
-  { key: 'history', label: '历史', icon: 'history' },
-  { key: 'creator', label: '创作者空间', icon: 'pen-square' },
+  { key: 'profile', label: '个人资料', icon: 'menu-user' },
+  { key: 'membership', label: '荟萃计划', icon: 'menu-crown' },
+  { key: 'certification', label: '认证', icon: 'certification' },
+  { key: 'friends', label: '萃友', icon: 'menu-users' },
+  { key: 'history', label: '历史', icon: 'menu-history' },
+  { key: 'creator', label: '创作者空间', icon: 'menu-creator' },
 ];
 
 const utilityMenuItems = [
-  { key: 'xiaocui', label: '关于小萃AI', icon: 'xiaocui-black' },
+  { key: 'xiaocui', label: '关于小萃AI', icon: 'menu-xiaocui' },
   { key: 'settings', label: '设置', icon: 'settings' },
   { key: 'help', label: '帮助中心', icon: 'help-circle' },
 ];

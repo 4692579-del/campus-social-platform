@@ -1,0 +1,6 @@
+.campus-option-motion { transition: all .2s ease; }
+.campus-option-motion.campus-option-pressed { opacity: .72; }
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-option-motion { transition: none; }
+}

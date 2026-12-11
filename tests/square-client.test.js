@@ -251,12 +251,135 @@ function client(handler, clock = Date) {
   let current = { ...user }, version = 0;
   const calls = [];
   const users = { getCachedUser: () => current, getSessionVersion: () => version, logout: () => { current = null; version++; } };
-  const context = { Date: clock, module: { exports: {} }, require: name => name.includes('comment-order') ? require('../miniprogram/utils/comment-order') : name.includes('comment-state') ? require('../miniprogram/utils/comment-state') : users,
+  const context = { Date: clock, module: { exports: {} }, require: name => name === './user' ? users : require('../miniprogram/utils/' + name.split('/').pop()),
     wx: { cloud: { callFunction: async args => { calls.push(args.data); return handler(args.data); } } } };
   require('./helpers/cache-modules')(context);
   runSource(path.join(__dirname, '../miniprogram/services/square.js'), context);
   return { service: context.module.exports, users, calls, login(value = user) { current = { ...value }; version++; } };
 }
+
+test('校园动态只进校园会话缓存，媒体续签复用地址，换学校丢弃在途结果', async () => {
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  const id = 'p_' + 'c'.repeat(40), path = '/campus-media/alice/' + id + '/0-image.jpg';
+  const url = 'https://test.myqcloud.com' + path + '?sign=first';
+  const renewed = url.replace('sign=first', 'sign=renewed');
+  const campus = post({ _id: id, scope: 'campus', campusSection: 'help', images: [url] });
+  const ok = square => ({ result: { success: true, square } });
+  let now = Date.now(), finish;
+  class Clock extends Date { static now() { return now; } }
+  const f = client(data => {
+    if (data.action === 'listSquarePosts') return ok({ items: [post()], hasMore: false, nextOffset: 1 });
+    if (data.action === 'publishCampusPost') return ok({ post: campus });
+    if (data.action === 'getCampusMedia') {
+      assert.equal(data.path, path);
+      return ok({ url: renewed });
+    }
+    assert.equal(data.action, 'listCampusPosts');
+    const result = ok({ items: [campus], nextCursor: 'cursor', hasMore: false });
+    return data.category === 'help' ? result : new Promise(resolve => { finish = () => resolve(result); });
+  }, Clock);
+  f.login(student);
+  await f.service.list();
+  const initial = await f.service.listCampus({ category: 'help' });
+  assert.equal(initial.items[0]._id, id);
+  assert.equal(await f.service.renewCampusMedia(url), url);
+  now += 120001;
+  assert.equal(await f.service.renewCampusMedia(url), renewed);
+  assert.equal(await f.service.renewCampusMedia(url), renewed);
+  await f.service.publish('同校信息', 'campus-publish-request-1', [], 'none', '', undefined, '', { schoolId: 'school-a', category: 'help' });
+  assert.equal(f.service.consumeCampusPublication()._id, id);
+  assert.equal(f.service.consumePublication(), false);
+  assert.deepEqual(Array.from(f.service.cachedFeed().items, row => row._id), [post()._id]);
+  const stale = f.service.listCampus();
+  f.login({ ...student, schoolId: 'school-b' });
+  finish();
+  await assert.rejects(stale, { code: 'SESSION_CHANGED' });
+  assert.equal(f.service.cachedCampus('help'), null);
+  assert.equal(f.service.cachedPost(id), null);
+});
+
+test('取消二级选项后，旧云函数明确要求类型时才用同一提交标识补齐默认类型', async () => {
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  for (const [category, type] of [['missed-connections', 'looking'], ['lost-found', 'lost']]) {
+    const requestId = 'campus-legacy-type-request';
+    const f = client(data => {
+      assert.equal(data.action, 'publishCampusPost');
+      assert.equal(data.post.campusSection, category);
+      assert.equal(data.post.requestId, requestId);
+      if (!data.post.campusBusiness) return { result: { success: false, code: 'INVALID_CAMPUS_STATUS', message: '请选择发布类型' } };
+      assert.equal(data.post.campusBusiness.type, type);
+      return { result: { success: true, square: { post: post({ scope: 'campus', campusSection: category }) } } };
+    });
+    f.login(student);
+    const saved = await f.service.publish('校园动态', requestId, [], 'none', '', undefined, '', { schoolId: 'school-a', category });
+    assert.equal(saved.campusSection, category);
+    assert.equal(f.calls.length, 2);
+    assert.equal(f.calls[0].post.campusBusiness, undefined);
+  }
+  const f = client(() => ({ result: { success: false, code: 'INVALID_CAMPUS_STATUS', message: '请选择有效的活动起止时间' } }));
+  f.login(student);
+  await assert.rejects(f.service.publish('校园动态', 'campus-other-error-request', [], 'none', '', undefined, '',
+    { schoolId: 'school-a', category: 'missed-connections' }), /请选择有效的活动起止时间/);
+  assert.equal(f.calls.length, 1);
+});
+
+test('校园搜索和小萃主页回复使用校园会话缓存，公开主页预填过滤私有动态', async () => {
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  const campus = post({ _id: 'p_' + 'c'.repeat(40), scope: 'campus', campusSection: 'daily' });
+  const replyId = 'c_' + 'a'.repeat(40), official = '45214114';
+  const ok = square => ({ result: { success: true, square } });
+  const f = client(data => {
+    assert.equal(data.scope, 'campus');
+    assert.equal(data.schoolId, 'school-a');
+    if (data.action === 'searchSquareContent') return ok({ keyword: data.keyword, accountId: data.accountId, kind: 'campus', items: [campus], nextCursor: '', hasMore: false });
+    assert.equal(data.action, 'listSquareOwnReplies');
+    return ok({ scope: 'campus', profileAccountId: official, items: [{ _id: replyId, scope: 'campus', postId: campus._id, sortKey: '1',
+      reply: { _id: replyId, author: { isAI: true, accountId: official } }, context: { _id: campus._id, content: campus.content } }], nextCursor: '', hasMore: false });
+  });
+  f.login(student);
+  const found = await f.service.searchContent({ kind: 'campus', keyword: '内容' });
+  assert.equal(found.items[0]._id, campus._id);
+  assert.equal(f.service.cachedPublicContent(campus.author.accountId, 'posts'), null);
+  assert.equal(f.service.cachedPublicContent(campus.author.accountId, 'album'), null);
+  const replies = await f.service.listOwnReplies({ scope: 'campus', profileAccountId: official });
+  assert.equal(replies.items[0].postId, campus._id);
+  assert.equal(f.service.cachedProfileReplies(official), null);
+  f.login({ ...student, schoolId: 'school-b' });
+  assert.equal(f.service.cachedProfileReplies(official, 'campus'), null);
+  assert.equal(f.service.cachedSearch({ kind: 'campus', keyword: '内容' }), null);
+});
+
+test('校园圈收藏夹使用独立接口，学校或账号变更时丢弃迟到结果', async () => {
+  let finish;
+  let created = false;
+  const ok = square => ({ result: { success: true, square } });
+  const updated = { folders: [{ id: 'campus-default' }, { id: 'campus-only' }] };
+  const f = client(({ action }) => {
+    if (action === 'listBookmarkFolders') return ok({ folders: [{ id: 'default' }] });
+    if (action === 'listCampusBookmarkFolders') {
+      return created ? ok(updated) : new Promise(resolve => { finish = resolve; });
+    }
+    if (action === 'createCampusBookmarkFolder') { created = true; return ok(updated); }
+    assert.fail(action);
+  });
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  f.login(student);
+  await f.service.listBookmarkFolders();
+  const campus = f.service.listBookmarkFolders({ schoolId: 'school-a' });
+  assert.equal(f.calls.at(-1).schoolId, 'school-a');
+  await f.service.createBookmarkFolder('仅校园圈', 'school-a');
+  finish(ok({ folders: [{ id: 'campus-default' }] }));
+  assert.equal((await campus).folders.length, 2);
+  assert.equal(f.service.cachedBookmarkFolders('school-a').folders.length, 2);
+  assert.equal(f.service.cachedBookmarkFolders().folders[0].id, 'default');
+  created = false;
+  f.login({ ...student, schoolId: 'school-b' });
+  const late = f.service.listBookmarkFolders({ schoolId: 'school-b' });
+  f.login({ ...student, _id: 'another-account' });
+  finish(ok({ folders: [{ id: 'campus-default' }] }));
+  await assert.rejects(late, { code: 'SESSION_CHANGED' });
+  assert.equal(f.service.cachedBookmarkFolders('school-a'), null);
+});
 
 test('最热与最新各用自己的缓存和分页，换账号隔离迟到结果，旧云函数回包不冒充最热', async () => {
   const id = post()._id;

@@ -1,0 +1,12 @@
+/* WiFi loader animation - Only CSS by Milan Raring - https://codepen.io/milanraring/pen/zYrYggg (MIT notice in the original SVG adaptation). */
+.campus-wifi-scene { position: absolute; z-index: 1; top: 0; right: 0; width: 31%; height: 100%; pointer-events: none; }
+.campus-wifi-stage { position: absolute; top: 23rpx; left: 50%; width: 64rpx; height: 64rpx; transform: translateX(-50%); }
+.campus-wifi-stage .campus-wifi-arcs { top: -11rpx; left: -11rpx; width: 86rpx; height: 86rpx; }
+.campus-wifi-text { position: absolute; bottom: -40rpx; display: flex; justify-content: center; align-items: center; text-transform: lowercase; font-weight: 500; font-size: 14rpx; letter-spacing: 0.2rpx; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #4b6275; }
+.campus-wifi-sweep { position: absolute; left: 0; color: #537fa3; animation: campus-wifi-text-animation 3.6s ease infinite; }
+.is-completed .campus-wifi-text { color: #636468; }
+@keyframes campus-wifi-text-animation {
+  0% { clip-path: inset(0 100% 0 0); }
+  50% { clip-path: inset(0); }
+  100% { clip-path: inset(0 0 0 100%); }
+}

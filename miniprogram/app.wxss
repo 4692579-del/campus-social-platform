@@ -1,4 +1,5 @@
 @import "./styles/avatar.wxss";
+@import "./styles/official-badge.wxss";
 @import "./styles/post-popover.wxss";
 @import "./styles/bottom-sheet-handle.wxss";
 @import "./styles/quote-options.wxss";

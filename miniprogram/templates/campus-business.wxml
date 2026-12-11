@@ -1,0 +1,67 @@
+<import src="./xiaocui-icon.wxml" />
+<import src="./campus-searching-contacts.wxml" />
+<template name="campus-help-cube-piece">
+  <view class="help-cube" style="{{placement}}">
+    <view wx:for="{{['Y(0deg)', 'Y(90deg)', 'Y(180deg)', 'Y(270deg)', 'X(90deg)', 'X(-90deg)']}}"
+      wx:for-item="faceRotation" wx:key="*this" class="help-cube-face" style="transform:rotate{{faceRotation}} translateZ(2em)" />
+  </view>
+</template>
+
+<template name="campus-business">
+  <view class="campus-card campus-card-{{card.theme}} {{card.completed ? 'is-completed' : ''}}" data-frame="{{frame}}">
+    <campus-card-background wx:if="{{!card.completed}}" class="campus-card-animation" theme="{{card.theme}}" />
+    <view wx:if="{{card.theme === 'help' && !card.completed}}" class="help-cube-scene" aria-hidden="true">
+      <view class="help-cube-assembly">
+        <view class="help-cube-group help-cube-inner">
+          <template
+            wx:for="{{['-4em,-4em,0em', '-4em,0em,-4em', '-4em,0em,0em', '-4em,0em,4em', '-4em,4em,0em',
+                     '0em,-4em,-4em', '0em,-4em,0em', '0em,-4em,4em', '0em,0em,-4em', '0em,0em,0em',
+                     '0em,0em,4em', '0em,4em,-4em', '0em,4em,0em', '0em,4em,4em', '4em,-4em,0em',
+                     '4em,0em,-4em', '4em,0em,0em', '4em,0em,4em', '4em,4em,0em']}}"
+            wx:key="*this" is="campus-help-cube-piece" data="{{placement: 'transform:translate3d(' + item + ')'}}" />
+        </view>
+        <view class="help-cube-group help-cube-outer">
+          <view wx:for="{{['1,1,1', '1,1,-1', '1,-1,1', '1,-1,-1', '-1,1,1', '-1,1,-1', '-1,-1,1', '-1,-1,-1']}}"
+            wx:key="*this" class="help-cube-corner" style="transform:scale3d({{item}}) translate3d(4em,4em,4em)">
+            <template is="campus-help-cube-piece" />
+          </view>
+        </view>
+      </view>
+    </view>
+    <view wx:elif="{{card.theme === 'partners'}}" class="campus-partners-art" aria-hidden="true">
+      <image wx:if="{{card.completed}}" class="campus-card-art" src="{{card.art}}" mode="aspectFit" data-src="{{card.art}}" />
+      <template wx:else is="xiaocui-icon" data="{{bodySrc: '/images/campus-business/partners-xiaocui.png'}}" />
+    </view>
+    <template wx:elif="{{card.theme === 'connection'}}" is="campus-searching-contacts" />
+    <view wx:elif="{{card.theme === 'lost'}}" class="campus-wifi-scene" aria-hidden="true">
+      <view class="campus-wifi-stage">
+        <image class="campus-card-art campus-wifi-arcs" src="{{card.art}}" mode="aspectFit" data-src="{{card.art}}" />
+        <view class="campus-wifi-text">
+          <text>searching</text>
+          <text wx:if="{{!card.completed}}" class="campus-wifi-sweep">searching</text>
+        </view>
+      </view>
+    </view>
+    <image wx:elif="{{card.art}}" class="campus-card-art" src="{{card.art}}" mode="aspectFit" data-src="{{card.art}}" aria-hidden="true" />
+    <view wx:elif="{{card.month}}" class="campus-card-ticket" data-frame="{{frame}}">
+      <text class="campus-card-month" data-frame="{{frame}}">{{card.month}}</text>
+      <view class="campus-card-date">
+        <image class="campus-card-date-art" src="{{card.dateArt}}" data-src="{{card.dateArt}}" mode="aspectFit" aria-hidden="true" />
+        <text class="campus-card-day" data-frame="{{frame}}" data-digit="0" aria-label="{{card.day}}日">{{card.day[0]}}</text>
+        <text class="campus-card-day" data-frame="{{frame}}" data-digit="1" aria-hidden="true">{{card.day[1]}}</text>
+      </view>
+      <text class="campus-card-weekday" data-frame="{{frame}}">{{card.weekday}}</text>
+    </view>
+    <view class="campus-card-copy">
+      <text class="campus-card-heading" data-frame="{{frame}}">{{card.heading}}</text>
+      <view class="campus-card-status-line">
+        <text class="campus-card-label" data-frame="{{frame}}">{{card.label}}</text>
+        <campus-status-motion wx:if="{{card.motion}}" class="campus-card-motion" kind="{{card.motion}}" />
+      </view>
+      <view wx:if="{{card.caption}}" class="campus-card-caption">
+        <text class="campus-card-caption-line" data-frame="{{frame}}">{{card.caption}}</text>
+        <text wx:if="{{card.endText}}" class="campus-card-caption-end" data-frame="{{frame}}">{{card.endText}}</text>
+      </view>
+    </view>
+  </view>
+</template>

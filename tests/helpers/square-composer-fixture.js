@@ -10,9 +10,12 @@ function composerFixture(options = {}) {
     getCachedUser: () => current, getSessionVersion: () => version,
     restore: async () => { requests.push('restore'); return options.restore ? options.restore() : current; },
   };
-  const square = { cachedPost: () => options.cachedQuote || null, detail: async id => options.detail ? options.detail(id) : { _id: id, content: '真实被引用动态', images: [] }, optimizeContent: async (content, images = []) => { requests.push({ optimize: content, ...(images.length ? { images } : {}) }); return options.optimize ? options.optimize(content, images) : '优化后的内容'; }, publish: async (content, id, images = [], declaration = 'none', quotePostId = '', media) => {
-    calls.push({ content, id, ...(images.length ? { images } : {}), ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(media ? { media } : {}) });
+  const square = { cachedPost: () => options.cachedQuote || null, detail: async id => options.detail ? options.detail(id) : { _id: id, content: '真实被引用动态', images: [] }, optimizeContent: async (content, images = []) => { requests.push({ optimize: content, ...(images.length ? { images } : {}) }); return options.optimize ? options.optimize(content, images) : '优化后的内容'; }, publish: async (content, id, images = [], declaration = 'none', quotePostId = '', media, _repostPostId, destination) => {
+    calls.push({ content, id, ...(images.length ? { images } : {}), ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(media ? { media } : {}), ...(destination ? { destination } : {}) });
     return options.publish ? options.publish(content, id, images, declaration, quotePostId) : { _id: 'p_' + 'a'.repeat(40), content, images, declaration, ...(quotePostId ? { quotePostId } : {}) };
+  }, editPost: async (id, content, images, declaration, attachments, business) => {
+    calls.push({ editingId: id, content, images, declaration, attachments, business });
+    return options.editPost ? options.editPost(id, content, business) : { _id: id, content };
   } };
   const media = {
     chooseImages: async (...args) => options.chooseImages ? options.chooseImages(...args) : [],
@@ -34,6 +37,7 @@ function composerFixture(options = {}) {
     setStorageSync(key, value) { if (options.failStorage) throw new Error('storage full'); storage.set(key, value); },
     removeStorageSync(key) { if (options.failRemoveStorage) throw new Error('storage unavailable'); storage.delete(key); }, hideKeyboard() { requests.push('hideKeyboard'); },
     showToast: args => toasts.push(args.title),
+    vibrateShort: options.vibrateShort,
     navigateTo(args) { requests.push(args.url); args.complete?.(); },
     getSelectedTextRange: options.getSelectedTextRange,
   };
@@ -54,7 +58,8 @@ function composerFixture(options = {}) {
           require(name.replace('../../utils/', '../../miniprogram/utils/')),
   });
   const component = { ...definition.methods, data: { ...structuredClone(definition.data), initialQuote: options.initialQuote || null, quoteOwnerId: options.quoteOwnerId || 'alice',
-      draftId: options.draftId || '', draftOwnerId: options.draftOwnerId || 'alice', initialMedia: options.initialMedia || null },
+      initialEdit: options.initialEdit || null, editOwnerId: options.editOwnerId || 'alice',
+      draftId: options.draftId || '', draftOwnerId: options.draftOwnerId || 'alice', initialMedia: options.initialMedia || null, initialCampus: options.initialCampus === true },
     setData(values, done) { applyPageData(this.data, values); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
   return { component, page: component, calls, storage, events, toasts, requests, timers, delays, queue: queue.module.exports, drafts: drafts.module.exports,
     attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),

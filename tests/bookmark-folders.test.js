@@ -41,3 +41,40 @@ test('并发创建收藏夹执行同一个上限，非法名称不落库', async
   const result = await f.handle({ action: 'listBookmarkFolders' }, f.alice);
   assert.equal(new Set(result.square.folders.map(folder => folder.id)).size, 5);
 });
+
+test('校园圈按真实账号和学校隔离收藏夹，事务内重新核验认证，广场数据独立', async () => {
+  const f = fixture();
+  const alice = await f.login();
+  const bob = await f.login(f.bob);
+  function school(user, schoolId) {
+    const record = f.users.get(user._id);
+    f.users.set(user._id, { ...record, schoolId, role: schoolId ? 'student' : 'user',
+      certificationStatus: schoolId ? 'approved' : 'unverified' });
+  }
+  const call = (action, input = {}, identity = f.alice) => f.handle({ action, schoolId: 'a', ...input }, identity);
+  assert.equal((await call('listCampusBookmarkFolders')).code, 'CAMPUS_SCHOOL_REQUIRED');
+  school(alice, 'a');
+  school(bob, 'a');
+  const results = await Promise.all([call('listCampusBookmarkFolders'), call('listCampusBookmarkFolders')]);
+  assert.ok(results.every(result => result.square.defaultFolderId === 'campus-default'));
+  assert.equal(f.users.get(alice._id).campusBookmarkGroups.length, 1);
+  const square = await call('createBookmarkFolder', { name: '广场专用' });
+  const campus = await call('createCampusBookmarkFolder', { name: '校园专用' });
+  const folderId = campus.square.createdId;
+  assert.equal((await call('listCampusBookmarkedPosts', { folderId })).square.folderName, '校园专用');
+  assert.equal((await call('listCampusBookmarkedPosts', { folderId, userId: alice._id }, f.bob)).code, 'FOLDER_NOT_FOUND');
+  assert.equal((await call('deleteCampusBookmarkFolder', { folderId: square.square.createdId })).code, 'FOLDER_NOT_FOUND');
+  assert.equal((await call('deleteBookmarkFolder', { folderId })).code, 'FOLDER_NOT_FOUND');
+  school(alice, 'b');
+  assert.equal((await call('listCampusBookmarkFolders')).code, 'CAMPUS_SCHOOL_CHANGED');
+  assert.deepEqual((await call('listCampusBookmarkFolders', { schoolId: 'b' })).square.folders.map(folder => folder.id), ['campus-default']);
+  school(alice, 'a');
+  f.hooks.beforeTransaction = () => school(alice, '');
+  assert.equal((await call('deleteCampusBookmarkFolder', { folderId })).code, 'CAMPUS_SCHOOL_REQUIRED');
+  f.hooks.beforeTransaction = null;
+  school(alice, 'a');
+  const removed = await call('deleteCampusBookmarkFolder', { folderId });
+  assert.deepEqual(removed.square.folders.map(folder => folder.id), ['campus-default']);
+  assert.equal((await call('deleteCampusBookmarkFolder', { folderId: 'campus-default' })).code, 'FOLDER_LAST');
+  assert.equal((await call('listBookmarkFolders')).square.folders[1].name, '广场专用');
+});

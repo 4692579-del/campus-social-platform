@@ -1,18 +1,19 @@
+<wxs module="badge" src="../utils/official-badge.wxs" />
 <template name="account-menu">
 <view class="account-menu profile-menu-layer {{menuOpen ? 'is-open' : ''}}" aria-hidden="{{!menuOpen}}" bindtap="closeMenu" catchtouchmove="stopMenuEvent">
     <view class="menu-backdrop" bindtap="closeMenu" aria-role="button" aria-label="关闭菜单"></view>
     <view class="menu-panel" catchtap="stopMenuEvent" role="dialog" aria-modal="true" aria-label="个人主页菜单">
       <view class="menu-account" style="padding-top: calc({{navHeight}}px + 70rpx);">
         <cached-photo class="menu-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" bindtap="openProfile" aria-role="button" aria-label="进入个人主页" />
-        <view class="menu-nickname">{{user ? user.nickname : accountHint || '未登录'}}</view>
+        <view class="menu-nickname official-name-row"><text>{{user ? user.nickname : accountHint || '未登录'}}</text><image wx:if="{{badge.isOfficial(user)}}" class="official-badge-icon" src="/images/verification/verified.png" mode="aspectFit" aria-label="Cui官方" /></view>
         <view class="menu-account-stats"><view><text class="menu-stat-count">{{menuLikeCount}}</text><text>获赞</text></view><view><text class="menu-stat-count">{{followerCount}}</text><text>粉丝</text></view><view><text class="menu-stat-count">{{followingCount}}</text><text>关注</text></view></view>
       </view>
       <scroll-view class="menu-scroll" scroll-y="{{menuOpen}}">
         <view class="menu-items">
-          <button size="mini" wx:for="{{menuItems}}" wx:key="key" class="menu-item" data-key="{{item.key}}" bindtap="selectMenuItem"><view wx:if="{{item.key === 'certification'}}" class="menu-item-icon menu-student-icon"><image src="/images/verification/student.svg" mode="aspectFit" /></view><image wx:else class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" /><text>{{item.label}}</text></button>
+          <button size="mini" wx:for="{{menuItems}}" wx:key="key" class="menu-item" data-key="{{item.key}}" bindtap="selectMenuItem"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" /><text>{{item.label}}</text></button>
         </view>
         <view class="menu-utilities">
-          <view wx:for="{{utilityMenuItems}}" wx:key="key" class="menu-utility-section"><button size="mini" class="menu-item menu-utility-item" data-key="{{item.key}}" bindtap="selectMenuItem"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" /><text>{{item.label}}</text></button></view>
+          <view wx:for="{{utilityMenuItems}}" wx:key="key" class="menu-utility-section"><button size="mini" class="menu-item menu-utility-item" data-key="{{item.key}}" bindtap="selectMenuItem"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" /><text>{{item.label}}</text></button></view>
         </view>
       </scroll-view>
     </view>

@@ -1,6 +1,6 @@
 const { token } = require('../utils/post-view');
 
-const storageKey = owner => `square.draft.${owner}`;
+const storageKey = (owner, schoolId) => schoolId ? 'campus.draft.' + JSON.stringify([owner, schoolId]) : `square.draft.${owner}`;
 
 function ownsUpload(owner, fileID) {
   return typeof fileID === 'string' && fileID.startsWith('cloud://') && fileID.includes(`/square-uploads/${owner}/`);
@@ -16,41 +16,41 @@ function normalize(owner, draft) {
   return { ...draft, images };
 }
 
-function list(owner) {
+function list(owner, schoolId = '') {
   if (!owner) return [];
-  const stored = wx.getStorageSync(storageKey(owner));
+  const stored = wx.getStorageSync(storageKey(owner, schoolId));
   const rows = Array.isArray(stored?.items) ? stored.items : typeof stored?.content === 'string'
     ? [{ ...stored, id: 'legacy', revision: 'legacy' }] : [];
   return rows.filter(row => row?.id && row.revision && typeof row.content === 'string').map(row => normalize(owner, row));
 }
 
-function get(owner, id) {
-  return list(owner).find(draft => draft.id === id);
+function get(owner, id, schoolId) {
+  return list(owner, schoolId).find(draft => draft.id === id);
 }
 
-function save(owner, id, revision, snapshot) {
-  const rows = list(owner);
+function save(owner, id, revision, snapshot, schoolId) {
+  const rows = list(owner, schoolId);
   if (id && !rows.some(draft => draft.id === id && draft.revision === revision)) return null;
   const draft = normalize(owner, { ...snapshot, id: id || token(), revision: token() });
-  wx.setStorageSync(storageKey(owner), { items: [draft, ...rows.filter(row => row.id !== draft.id)] });
+  wx.setStorageSync(storageKey(owner, schoolId), { items: [draft, ...rows.filter(row => row.id !== draft.id)] });
   return draft;
 }
 
-function remove(owner, id, revision) {
+function remove(owner, id, revision, schoolId) {
   if (!id) return true;
-  const rows = list(owner);
+  const rows = list(owner, schoolId);
   const draft = rows.find(row => row.id === id);
   if (!draft) return true;
   if (draft.revision !== revision) return false;
   const items = rows.filter(row => row.id !== id);
-  if (items.length) wx.setStorageSync(storageKey(owner), { items });
-  else wx.removeStorageSync(storageKey(owner));
+  if (items.length) wx.setStorageSync(storageKey(owner, schoolId), { items });
+  else wx.removeStorageSync(storageKey(owner, schoolId));
   return true;
 }
 
-function unusedUploads(owner, files) {
+function unusedUploads(owner, files, schoolId = '') {
   const referenced = new Set();
-  for (const draft of list(owner)) {
+  for (const draft of [...list(owner), ...(schoolId ? list(owner, schoolId) : [])]) {
     for (const image of draft.images) {
       referenced.add(image.fileID);
       if (image.poster) referenced.add(image.poster.fileID);

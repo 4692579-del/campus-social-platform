@@ -1,0 +1,21 @@
+.official-name-row {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.official-name-row > text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.official-badge-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 22rpx;
+  height: 22rpx;
+}

@@ -1,8 +1,10 @@
+const { sameScope } = require('./campus');
+const { presentation } = require('./campus-business');
 const ID = /^p_[a-f0-9]{40}$/;
 const sourceId = row => row?.repostPostId || row?.quotePostId;
 // 只读取数据库中的当前成品；不保存客户端传来的引用快照或私有原图路径。
 function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts) {
-  return async function quoteViews(rows, viewer) {
+  return async function quoteViews(rows, viewer, schoolId) {
     const records = new Map();
     let ids = rows.map(sourceId).filter(id => ID.test(id || ''));
     for (let depth = 0; depth < 3 && ids.length; depth++) {
@@ -11,7 +13,7 @@ function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts) {
         const batch = missing.slice(start, start + 20);
         const result = await db.collection('square_posts').where({ _id: db.command.in(batch) }).limit(20).get();
         for (const id of batch) records.set(id, null);
-        for (const row of result.data) if (row.scope === 'square' && row.status === 'published') records.set(row._id, row);
+        for (const row of result.data) if (sameScope(row, schoolId ? 'campus' : 'square', schoolId) && row.status === 'published') records.set(row._id, row);
       }
       ids = missing.map(id => sourceId(records.get(id))).filter(id => ID.test(id || ''));
     }
@@ -20,16 +22,18 @@ function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts) {
     const authors = await profilesFor([...new Set(visible.map(row => row.authorId))]);
     function view(id, seen = new Set(), depth = 0) {
       if (!ID.test(id || '')) return null;
-      if (depth >= 3 || seen.has(id)) return { _id: id, collapsed: true };
+      if (depth >= 3 || seen.has(id)) return { _id: id, ...(schoolId ? { scope: 'campus' } : {}), collapsed: true };
       const row = allowed.get(id);
-      if (!row) return { _id: id, unavailable: true };
+      if (!row) return { _id: id, ...(schoolId ? { scope: 'campus' } : {}), unavailable: true };
       const next = new Set([...seen, id]);
       if (row.repostPostId) {
         const source = view(row.repostPostId, next, depth + 1);
-        return { ...source, _id: id, repostPostId: row.repostPostId, ...(source?.author?.accountId ? { repostAuthorAccountId: source.author.accountId } : {}),
+        const { campusBusiness: _business, ...original } = source || {};
+        return { ...original, _id: id, repostPostId: row.repostPostId, ...(source?.author?.accountId ? { repostAuthorAccountId: source.author.accountId } : {}),
           author: authors.get(row.authorId), createdAt: row.createdAt, declaration: 'repost' };
       }
-      return { _id: id, author: authors.get(row.authorId), content: row.content || '', images: row.images || [], ...(row.media ? { media: row.media } : {}),
+      const business = schoolId && presentation(row);
+      return { _id: id, ...(schoolId ? { scope: 'campus', campusSection: row.campusSection } : {}), ...(business ? { campusBusiness: business } : {}), author: authors.get(row.authorId), content: row.content || '', images: row.images || [], ...(row.media ? { media: row.media } : {}),
         createdAt: row.createdAt, declaration: declarations.includes(row.declaration) ? row.declaration : 'none',
         ...(row.quotePostId ? { quote: view(row.quotePostId, next, depth + 1) } : {}) };
     }

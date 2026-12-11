@@ -5,6 +5,7 @@ function showAppToast(options) {
 }
 
 const userService = require('../../services/user');
+const { campusSchool, campusSections } = require('../../utils/campus');
 const { describeUser } = require('../../utils/user-role');
 const { menuItems, utilityMenuItems, accountMenuRoutes } = require('../../utils/account-menu');
 const square = require('../../services/square');
@@ -26,6 +27,7 @@ const HOME_TABS = [
   { key: 'following', label: '关注' },
 ];
 const FEED_FIELDS = {
+  campus: { posts: 'campusPosts', loading: 'campusLoading', error: 'campusError', more: 'campusHasMore', position: 'campusCursor', appending: 'campusMoreLoading' },
   square: { posts: 'posts', loading: 'feedLoading', error: 'feedError', more: 'feedHasMore', position: 'feedOffset', appending: 'feedMoreLoading' },
   following: { posts: 'followingPosts', loading: 'followingLoading', error: 'followingError', more: 'followingHasMore', position: 'followingCursor', appending: 'followingMoreLoading' },
 };
@@ -53,6 +55,8 @@ require('../../shell/panel')(0, {
     storyPublishPulse: 0, storyTargetRect: null,
     posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: false, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
     followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false,
+    campusSchoolId: '', campusCategory: '', campusCategoryScrollLeft: 0, campusPosts: [], campusLoading: false, campusError: '', campusHasMore: false,
+    campusCursor: '', campusMoreLoading: false, campusCategories: [{ key: '', label: '全部' }, ...campusSections],
     tabs: HOME_TABS,
   },
   onLoad() {
@@ -71,6 +75,10 @@ require('../../shell/panel')(0, {
         if (this._unloaded) return;
         if (detail?.type === 'profile' && detail.user) { this.applyUser(detail.user); return; }
         if (detail?.type === 'post') {
+          if (detail.scope === 'campus') {
+            if (this._visible !== false && this.data.shellActive !== false) this.showCampusPublication();
+            return;
+          }
           if (square.consumePublication()) this.setHomeTab('square');
           if (!detail.edited && detail.postId) {
             clearTimeout(this._enterPostTimer);
@@ -99,6 +107,7 @@ require('../../shell/panel')(0, {
     const account = this.refreshUser(false);
     patchState(this, { menuOpen });
     if (square.consumePublication()) this.setHomeTab('square');
+    this.showCampusPublication();
     this.syncNavigation();
     if (this.isPostFeed()) this.loadFeed(false);
     if (!this._unsubStories) {
@@ -113,6 +122,7 @@ require('../../shell/panel')(0, {
     return account;
   },
   onHide() {
+    this.cancelCampusCategoryCenter();
     this._unsubPublishQueue?.();
     this._unsubPublishQueue = null;
     this._unsubStories?.();
@@ -190,6 +200,7 @@ require('../../shell/panel')(0, {
     this.finishBrandBounce();
   },
   onResize(event) {
+    this.cancelCampusCategoryCenter();
     this.closeAuthorMenu();
     this.closePostPopover(true);
     this._homeWidth = event.size.windowWidth || this._homeWidth || 375;
@@ -200,6 +211,7 @@ require('../../shell/panel')(0, {
     if (key === this.data.activeTab) return;
     const activeTabIndex = HOME_TABS.findIndex(tab => tab.key === key);
     if (activeTabIndex < 0) return;
+    this.cancelCampusCategoryCenter();
     if (this.data.quoteOptions) {
       this.clearQuoteOptions();
       this.syncNavigation();
@@ -268,6 +280,12 @@ require('../../shell/panel')(0, {
     this._followPreviewOwner = followOwner;
     if (feedOwnerChanged) { this.finishPostRemoval(); this.closeAuthorMenu(); this.closePostPopover(true); this.clearQuoteOptions(); }
     const accountChanged = Boolean(previousId && previousId !== (user && user._id));
+    const schoolId = campusSchool(user), campusChanged = schoolId !== this.data.campusSchoolId || feedOwnerChanged;
+    if (campusChanged) {
+      this.cancelCampusCategoryCenter();
+      if (this._feedRequests) delete this._feedRequests.campus;
+    }
+    if (campusChanged && this.data.campusSchoolId) this.closeComments();
     const avatarChanged = previousId !== (user && user._id) ||
       (this.data.user && this.data.user.avatarFileID || '') !== (user && user.avatarFileID || '');
     const avatarSource = user && user.avatarFileID || DEFAULT_AVATAR;
@@ -276,6 +294,9 @@ require('../../shell/panel')(0, {
     patchState(this, { user, identity: describeUser(user), error,
       ...(avatarChanged ? { homeAvatarSource: avatarSource, homeAvatarReady: avatarSource === DEFAULT_AVATAR, avatarFailed: false } : {}),
       ...(accountChanged ? { menuOpen: false, composerOpen: false, composerMedia: null } : {}),
+      ...(campusChanged ? { campusSchoolId: schoolId, campusCategory: '', campusCategoryScrollLeft: 0, campusPosts: [], campusLoading: false,
+        campusError: '', campusHasMore: false, campusCursor: '', campusMoreLoading: false,
+        ...(this.data.campusSchoolId ? { composerOpen: false, composerMedia: null } : {}) } : {}),
       ...(feedOwnerChanged ? { storyGroups: user ? stories.cached() || [] : [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
       authChecking: false,
@@ -291,7 +312,7 @@ require('../../shell/panel')(0, {
       else if (this.data.posts.length) this.setData({ posts: [] });
       if (this.isPostFeed()) this.loadFeed(false);
       this.loadStories(true);
-    }
+    } else if (campusChanged && this._visible && this.data.activeTab === 'campus') this.loadFeed(true);
   },
   onHomeAvatarLoad(event) {
     if (event && event.currentTarget && event.currentTarget.dataset.source !== this.data.homeAvatarSource) return;
@@ -371,7 +392,7 @@ require('../../shell/panel')(0, {
   },
   isPostFeed() { return Boolean(FEED_FIELDS[this.data.activeTab]); },
   canRefreshFeed() {
-    return !this._postRemoval && (this.data.activeTab === 'square' || (this.data.activeTab === 'following' && Boolean(userService.getCachedUser())));
+    return !this._postRemoval && (this.data.activeTab === 'campus' && Boolean(this.data.campusSchoolId) || this.data.activeTab === 'square' || (this.data.activeTab === 'following' && Boolean(userService.getCachedUser())));
   },
   activeFeedPosts() { return this.data[FEED_FIELDS[this.data.activeTab]?.posts] || []; },
   onFollowingChanged(event) {
@@ -459,17 +480,18 @@ require('../../shell/panel')(0, {
   },
   followSessionKey() { const user = userService.getCachedUser(); return `${user ? user._id : 'guest'}:${userService.getSessionVersion()}`; },
   postRemovalTarget(id) {
-    if (this.data.activeTab === 'square' && this.data.posts.some(post => post._id === id)) return 'home';
+    if (['square', 'campus'].includes(this.data.activeTab) && this.activeFeedPosts().some(post => post._id === id)) return 'home';
   },
-  restorePostRemovalFeed() {
-    const cached = square.cachedFeed();
-    if (cached) this.showFeed(cached);
+  restorePostRemovalFeed(motion) {
+    const tab = square.isCampusPost?.(motion?.id) ? 'campus' : 'square';
+    const cached = tab === 'campus' ? square.cachedCampus(this.data.campusCategory) : square.cachedFeed();
+    if (cached) this.showFeed(cached, tab);
   },
   followAuthorKey(post) { return post.author && post.author.accountId ? 'account:' + post.author.accountId : 'post:' + post._id; },
   refreshFollowPreviews() {
     if (this._unloaded) return;
     const patch = {};
-    for (const post of [...this.data.posts, ...this.data.followingPosts]) {
+    for (const post of [...this.data.posts, ...this.data.followingPosts, ...this.data.campusPosts]) {
       const record = this._followPreviewState && this._followPreviewState.get(this.followAuthorKey(post));
       const state = square.cachedFollowState && square.cachedFollowState(post.author && post.author.accountId);
       if (record && state && !state.following) { if (record.timer) clearTimeout(record.timer); this._followPreviewState.delete(this.followAuthorKey(post)); }
@@ -532,7 +554,7 @@ require('../../shell/panel')(0, {
     return request;
   },
   showFeed(result, tab = 'square') {
-    if (tab === 'square' && this._postRemoval) {
+    if (this._postRemoval && tab !== 'following' && (tab === 'campus') === Boolean(square.isCampusPost?.(this._postRemoval.id))) {
       this._postRemoval.feedUpdated = true;
       return;
     }
@@ -558,7 +580,7 @@ require('../../shell/panel')(0, {
         }
       });
     }
-    const position = tab === 'following' ? result.nextCursor : result.nextOffset;
+    const position = tab === 'square' ? result.nextOffset : result.nextCursor;
     if (this.data[fields.more] !== result.hasMore) values[fields.more] = result.hasMore;
     if (this.data[fields.position] !== position) values[fields.position] = position;
     if (Object.keys(values).length) this.setData(values);
@@ -568,7 +590,9 @@ require('../../shell/panel')(0, {
   loadFeed(force = false, append = false) {
     const tab = this.data.activeTab, fields = FEED_FIELDS[tab];
     if (!fields || this._unloaded || this._visible === false) return;
-    const following = tab === 'following';
+    const following = tab === 'following', campus = tab === 'campus';
+    const category = this.data.campusCategory, schoolId = this.data.campusSchoolId;
+    if (campus && (!schoolId || schoolId !== campusSchool(userService.getCachedUser()))) return;
     if (following && !userService.getCachedUser()) return;
     const requests = this._feedRequests || (this._feedRequests = {});
     if (requests[tab]) {
@@ -586,16 +610,22 @@ require('../../shell/panel')(0, {
     requests[tab] = request;
     const version = this._viewVersion || 0, session = this.followSessionKey();
     const ownsRequest = () => this.currentView(version) && this._feedRequests?.[tab] === request;
-    const current = () => ownsRequest() && session === this.followSessionKey();
-    const cached = following ? square.cachedFollowingFeed() : square.cachedFeed();
+    const current = () => ownsRequest() && session === this.followSessionKey() && (!campus || schoolId === campusSchool(userService.getCachedUser()) && category === this.data.campusCategory);
+    const cached = campus ? square.cachedCampus(category) : following ? square.cachedFollowingFeed() : square.cachedFeed();
     if (cached) this.showFeed(cached, tab);
     patchState(this, { [fields.loading]: !this.data[fields.posts].length && !cached, [fields.appending]: append, [fields.error]: '' });
     request.promise = (async () => {
       try {
         const position = this.data[fields.position];
-        const result = following ? await square.listFollowing({ force, cursor: append ? position : '' }) : await square.list({ force, offset: append ? position : 0 });
+        const result = campus ? await square.listCampus({ category, force, cursor: append ? position : '' }) :
+          following ? await square.listFollowing({ force, cursor: append ? position : '' }) : await square.list({ force, offset: append ? position : 0 });
         if (current()) this.showFeed(result, tab);
       } catch (error) {
+        if (current() && campus && ['CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) {
+          this.setData({ campusPosts: [], campusHasMore: false, campusCursor: '' });
+          this.closeComments();
+          this.refreshUser(true);
+        }
         if (current() && (force || append || !this.data[fields.posts].length) && !['SESSION_CHANGED', 'BLOCK_CHANGED'].includes(error.code)) this.setData({ [fields.error]: error.message || '动态读取失败，请稍后重试' });
       } finally {
         if (current()) patchState(this, { [fields.loading]: false, [fields.appending]: false });
@@ -615,7 +645,10 @@ require('../../shell/panel')(0, {
     if (!this.data.user) { this.revealHomeChrome(); this.openMenu(); return; }
     this.closeAuthorMenu();
     this.stopHomeRefresh();
-    this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
+    const initial = event?.quotePost || event?.editPost;
+    const campus = initial ? initial.scope === 'campus' : event?.mediaImport ? event.mediaImport.campus === true : this.data.activeTab === 'campus';
+    if (campus && !this.data.campusSchoolId) return;
+    this.setData({ composerOpen: true, composerCampus: campus, composerCategory: initial?.campusSection || event?.mediaImport?.category || this.data.campusCategory, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
       composerMedia: event?.mediaImport || null, composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '' });
     this.revealHomeChrome();
     this.syncNavigation();
@@ -633,9 +666,66 @@ require('../../shell/panel')(0, {
     }
     this.syncNavigation();
   },
-  openCampusCertification() {
-    if (!this.data.user) { this.openMenu(); return; }
-    wx.navigateTo({ url: '/pages/certification/index' });
+  campusEntry(event) {
+    if (!this.data.campusSchoolId || this.data.activeTab !== 'campus') return;
+    const title = event.currentTarget.dataset.label;
+    showAppToast({ title: title + '暂未开放', icon: 'none' });
+  },
+  selectCampusCategory(event) {
+    const category = event.currentTarget.dataset.key;
+    if (!this.data.campusSchoolId || this.data.activeTab !== 'campus' || this.interactionBlocked() ||
+      !this.data.campusCategories.some(item => item.key === category)) return;
+    const request = this._campusCategoryCenter = {};
+    const center = () => this.centerCampusCategory(category, request);
+    if (category === this.data.campusCategory) return center();
+    this.stopHomeRefresh();
+    this.finishPostRemoval();
+    if (this._feedRequests) delete this._feedRequests.campus;
+    this.setData({ campusCategory: category, campusPosts: [], campusHasMore: false, campusCursor: '', campusError: '' }, center);
+    return this.loadFeed(false);
+  },
+  cancelCampusCategoryCenter() { this._campusCategoryCenter = null; },
+  centerCampusCategory(category, request) {
+    const version = this._viewVersion || 0;
+    const session = this.followSessionKey();
+    const current = () => this._campusCategoryCenter === request && this.currentView(version) &&
+      this.data.activeTab === 'campus' && this.data.campusCategory === category && this.followSessionKey() === session;
+    if (!current() || typeof this.createSelectorQuery !== 'function') return;
+    const query = this.createSelectorQuery();
+    query.select('.campus-category-scroll').fields({ size: true, scrollOffset: true });
+    query.select('.campus-categories').boundingClientRect();
+    query.select('.campus-category.is-current').boundingClientRect();
+    query.exec(([viewport, strip, selected] = []) => {
+      if (!current() || !viewport?.width || !strip?.width || !selected?.width) return;
+      const center = selected.left - strip.left + selected.width / 2;
+      const target = Math.max(0, Math.min(center - viewport.width / 2, strip.width - viewport.width));
+      if (target !== this.data.campusCategoryScrollLeft) {
+        this.setData({ campusCategoryScrollLeft: target });
+      } else if (Math.abs(target - viewport.scrollLeft) > 0.5) {
+        // A manual swipe can move the native scroll view while its bound target stays the same.
+        this.setData({ campusCategoryScrollLeft: viewport.scrollLeft }, () => {
+          if (current()) this.setData({ campusCategoryScrollLeft: target });
+        });
+      }
+    });
+  },
+  showCampusPublication() {
+    const post = square.consumeCampusPublication?.();
+    if (!post || !this.data.campusSchoolId || this.data.campusSchoolId !== campusSchool(userService.getCachedUser())) return;
+    this.stopHomeRefresh();
+    if (this._feedRequests) delete this._feedRequests.campus;
+    this.setHomeTab('campus');
+    const category = this.data.campusCategory && this.data.campusCategory === post.campusSection ? post.campusSection : '';
+    if (category !== this.data.campusCategory) this.setData({ campusCategory: category, campusPosts: [], campusHasMore: false, campusCursor: '' });
+    const cached = square.cachedCampus(category);
+    if (cached) this.showFeed(cached, 'campus');
+    else this.showFeed({ items: [post], nextCursor: '', hasMore: false }, 'campus');
+    clearTimeout(this._enterPostTimer);
+    this.setData({ enteringPostId: post._id });
+    this._enterPostTimer = setTimeout(() => {
+      if (!this._unloaded && this.data.enteringPostId === post._id) this.setData({ enteringPostId: '' });
+    }, 640);
+    return this.loadFeed(true);
   },
   loadStories(force = false) {
     if (this._unloaded || this._visible === false) return;

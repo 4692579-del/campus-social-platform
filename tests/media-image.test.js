@@ -7,7 +7,7 @@ function fixture(src, options = {}) {
   let definition, intersect, disconnected = 0;
   const patches = [], events = [];
   runSource('miniprogram/components/media-image/index.js', {
-    Component: value => { definition = value; }, require: () => layout,
+    Component: value => { definition = value; }, require: name => name.endsWith('/campus') ? require('../miniprogram/utils/campus') : layout,
   });
   const c = { ...definition.methods, data: { ...structuredClone(definition.data), src },
     setData(patch) { patches.push(patch); Object.assign(this.data, patch); },

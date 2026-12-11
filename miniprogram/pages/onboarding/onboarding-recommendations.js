@@ -1,4 +1,4 @@
-const { describeInterests, normalizeInterestIds } = require('./interests');
+const { describeInterests, normalizeInterestIds } = require('../../utils/interests');
 
 // 引导中预设的推荐主题和账号说明，按公开账号 ID 匹配。
 const RECOMMENDED_ACCOUNTS = [

@@ -8,7 +8,7 @@ function imageType(bytes) {
   return '';
 }
 function createSquareImageProcessor(cloud) {
-  return async (files, { userId, postId }) => {
+  return async (files, { userId, postId, schoolId }) => {
     const result = new Array(files.length);
     let next = 0;
     // 同时最多处理三张，避免九张原图同时占用云函数内存。
@@ -22,7 +22,7 @@ function createSquareImageProcessor(cloud) {
         if (!type) throw Object.assign(new Error('图片格式无效或超过 5MB，请重新选择'), { code: 'INVALID_IMAGES' });
         const digest = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
         // 公开成品由服务端写入，客户端不能在发布后替换图片。
-        const cloudPath = `square-media/${userId}/${postId}/${index}-${digest}.${type}`;
+        const cloudPath = `${schoolId ? 'campus-media' : 'square-media'}/${userId}/${postId}/${index}-${digest}.${type}`;
         result[index] = (await cloud.uploadFile({ cloudPath, fileContent: bytes })).fileID;
       }
     }));

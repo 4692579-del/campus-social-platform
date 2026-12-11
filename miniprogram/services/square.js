@@ -1,5 +1,7 @@
 const display = require('./display-cache');
 const users = require('./user');
+const { campusMediaPath, campusSchool } = require('../utils/campus');
+const { clearCampusSizes } = require('../utils/post-image-layout');
 const { projectComment, reactComment } = require('../utils/comment-state');
 const { newestComments, oldestComments, hottestComments } = require('../utils/comment-order');
 const TTL = 60000;
@@ -7,10 +9,20 @@ let ownStats = null, statsRevision = 0;
 const ownStatsListeners = new Set();
 let ownHistory = null, historyRevision = 0;
 let bookmarkFoldersCache = null, bookmarkFoldersRevision = 0;
+const campusHistories = new Map(), campusStats = new Map();
+let campusStatsRevision = 0;
+let campusPin = null;
+const campusFeeds = new Map(), campusPostIds = new Set(), campusMedia = new Map();
+let campusPublication = null, campusFeedRevision = 0;
+const campusFolderCache = new Map(), campusFolderRevisions = new Map();
 const historyListeners = new Set();
 function subscribeHistory(listener) { historyListeners.add(listener); return () => historyListeners.delete(listener); }
 function historyChanged(invalidate = false) {
-  if (invalidate) { historyRevision++; if (ownHistory) ownHistory.time = 0; for (const cached of publicHistories.values()) cached.time = 0; }
+  if (invalidate) {
+    historyRevision++;
+    if (ownHistory) ownHistory.time = 0;
+    for (const cache of [publicHistories, campusHistories]) for (const entry of cache.values()) entry.time = 0;
+  }
   for (const listener of historyListeners) { try { listener({ invalidated: invalidate }); } catch (error) { /* 展示不影响保存。 */ } }
 }
 let owner, generation = 0, feed = null, ownFeed = null, albumFeed = null, mutation = 0, removals = 0, published = false;
@@ -30,9 +42,12 @@ let blockRevision = 0;
 let blockedUsers = null, blockedUsersRevision = 0;
 function invalidatePublicContent(accountId) {
   publicEpoch.set(accountId, (publicEpoch.get(accountId) || 0) + 1); historyRevision++;
-  for (const key of publicContent.keys()) if (key.startsWith(accountId + ':')) publicContent.delete(key);
+  for (const key of publicContent.keys()) if (key.startsWith(accountId + ':') || key.startsWith('campus:' + accountId + ':')) publicContent.delete(key);
   publicHistories.delete(accountId);
+  campusHistories.delete(accountId);
+  campusStats.delete(accountId);
   profileVideos.delete(accountId);
+  profileVideos.delete('campus:' + accountId);
 }
 function clearPublicAccount(accountId) {
   unavailablePublicAccounts.add(accountId);
@@ -62,7 +77,7 @@ function rememberBlock(accountId, blocked) {
   invalidatePublicContent(accountId);
   if (feed) { feed.value.items = visiblePosts(feed.value.items); feed.time = 0; }
   if (followingFeed) { followingFeed.value.items = visiblePosts(followingFeed.value.items); followingFeed.time = 0; }
-  for (const cached of searchFeeds.values()) if (cached.value.kind === 'square') {
+  for (const cached of searchFeeds.values()) if (cached.value.kind !== 'users') {
     cached.value.items = visiblePosts(cached.value.items); cached.time = 0;
   }
   for (const [id, post] of posts) {
@@ -130,7 +145,7 @@ function orderProfileItems(items, pinnedPostId) {
   const time = row => new Date(row.createdAt && row.createdAt.$date || row.createdAt).getTime() || 0;
   return items.slice().sort((a, b) => Number(b._id === pinnedPostId) - Number(a._id === pinnedPostId) || time(b) - time(a) || b._id.localeCompare(a._id));
 }
-function cachedProfilePin() { session(); return profilePin; }
+function cachedProfilePin(scope = 'square') { session(); return scope === 'campus' ? campusPin : profilePin; }
 function saveProfilePin(value) {
   if (typeof value.pinnedPostId !== 'string' || !Number.isSafeInteger(value.pinVersion) || value.pinVersion < 0) throw new Error('置顶状态暂不可用，请更新云函数');
   if (profilePin && profilePin.pinVersion > value.pinVersion) return;
@@ -151,12 +166,23 @@ const commentGone = row => deletedComments.has(row._id) || row.rootId && deleted
 function subscribeAI(listener) { aiListeners.add(listener); return () => aiListeners.delete(listener); }
 function session() {
   const current = users.getCachedUser();
-  const key = `${current ? current._id : 'guest'}:${users.getSessionVersion()}`;
+  const key = [current?._id || 'guest', users.getSessionVersion(), campusBookmarkSchool()].join(':');
   if (key === owner) return key;
 
   bookmarkWrites.clear();
   bookmarkFoldersCache = null;
   bookmarkFoldersRevision++;
+  campusFolderCache.clear();
+  campusFeeds.clear();
+  campusHistories.clear();
+  campusStats.clear();
+  campusStatsRevision++;
+  campusPin = null;
+  campusMedia.clear();
+  clearCampusSizes();
+  campusPostIds.clear();
+  campusPublication = null;
+  campusFolderRevisions.clear();
   blockedAccounts.clear();
   blockWrites.clear();
   blockRevision++;
@@ -360,8 +386,16 @@ function subscribeOwnStats(listener) { ownStatsListeners.add(listener); return (
 function invalidateOwnStats() {
   statsRevision += 1;
   if (ownStats) ownStats.time = 0;
+  notifyStats('square');
+}
+function invalidateCampusStats() {
+  campusStatsRevision++;
+  campusStats.clear();
+  notifyStats('campus');
+}
+function notifyStats(scope) {
   for (const listener of ownStatsListeners) {
-    try { listener(); } catch (error) { /* 展示刷新不影响已确认操作。 */ }
+    try { listener(scope); } catch (error) { /* 展示刷新不影响已确认操作。 */ }
   }
 }
 function getOwnStats({ force = false } = {}) {
@@ -408,7 +442,7 @@ function cachedCommentList(store, id, rootId = '') {
   session();
   if (deleted.has(id) || deletedComments.has(rootId)) return null;
   const key = rootId ? id + ':' + rootId : id;
-  if (!store.has(key)) {
+  if (!campusPostIds.has(id) && !store.has(key)) {
     const saved = snapshot('comments:' + key);
     if (saved && Array.isArray(saved.items)) {
       saved.time = 0;
@@ -424,23 +458,31 @@ function cachedReplies(id, sort = 'latest') {
   session();
   return deleted.has(id) ? null : hotReplies.get(id) || null;
 }
-function cachedOwnReplies() { session(); ownHistory ||= savedEntry('history:'); return ownHistory && ownHistory.value; }
-function listOwnReplies({ cursor = '', force = false, profileAccountId = '' } = {}) {
+function cachedOwnReplies(scope = 'square') {
   session();
-  const cached = profileAccountId ? publicHistories.get(profileAccountId) : ownHistory;
+  if (scope === 'campus') return campusHistories.get('')?.value || null;
+  ownHistory ||= savedEntry('history:'); return ownHistory && ownHistory.value;
+}
+function listOwnReplies({ cursor = '', force = false, profileAccountId = '', scope = 'square' } = {}) {
+  session();
+  const campus = scope === 'campus';
+  const lookup = () => campus ? campusHistories.get(profileAccountId) : profileAccountId ? publicHistories.get(profileAccountId) : ownHistory;
+  const cached = lookup();
   if (!force && !cursor && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
   const revision = historyRevision;
-  return readDisplay('history:' + profileAccountId, `own-replies:${profileAccountId || 'self'}:${cursor}:${revision}`, async () => {
+  return readDisplay(campus ? '' : 'history:' + profileAccountId, `own-replies:${scope}:${profileAccountId || 'self'}:${cursor}:${revision}`, async () => {
     const versions = new Map(commentVersions);
     let result;
-    try { result = await call('listSquareOwnReplies', { cursor, ...(profileAccountId ? { profileAccountId } : {}) }, true); }
+    try { result = await call('listSquareOwnReplies', { cursor, ...(profileAccountId ? { profileAccountId } : {}), ...(campus ? { scope, schoolId: campusBookmarkSchool() } : {}) }, true); }
     catch (error) { if (profileAccountId && error.code === 'PROFILE_NOT_FOUND') clearPublicAccount(profileAccountId); throw error; }
     if (revision !== historyRevision) throw Object.assign(new Error('回复记录已更新，请重试'), { code: 'HISTORY_CHANGED' });
     if (profileAccountId && result.profileAccountId !== profileAccountId) throw new Error('个人回复服务需要更新');
-    const previous = profileAccountId ? publicHistories.get(profileAccountId) : ownHistory;
+    const previous = lookup();
+    if ((result.scope === 'campus') !== campus) throw new Error('回复记录暂不可用');
     if (!Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' ||
       result.hasMore && (!result.nextCursor || result.nextCursor === cursor)) throw new Error('回复记录暂不可用');
-    const rows = result.items.filter(item => item.reply && item._id === item.reply._id && !deleted.has(item.postId) && !commentGone(item.reply)).map(item => {
+    if (campus) for (const item of result.items) if (item.scope === 'campus' && item.postId) rememberCampus({ _id: item.postId });
+    const rows = result.items.filter(item => (item.scope === 'campus') === campus && item.reply && item._id === item.reply._id && !deleted.has(item.postId) && !commentGone(item.reply)).map(item => {
       const current = comments.get(item._id);
       let reply = pendingComment(current && versions.get(item._id) !== commentVersions.get(item._id) ? current : item.reply);
       const blocked = Boolean(item.reply.hiddenByAncestor) || [...(reply.ancestorIds || []), reply.rootId].filter(Boolean).some(key => comments.get(key)?.folded);
@@ -455,7 +497,10 @@ function listOwnReplies({ cursor = '', force = false, profileAccountId = '' } = 
     const items = [...new Map([...(cursor && previous ? previous.value.items : []), ...rows].map(item => [item._id, item])).values()]
       .sort((a, b) => b.sortKey.localeCompare(a.sortKey));
     const saved = { time: Date.now(), value: { ...result, items } };
-    if (profileAccountId) { unavailablePublicAccounts.delete(profileAccountId); publicHistories.set(profileAccountId, saved); if (publicHistories.size > 32) publicHistories.delete(publicHistories.keys().next().value); } else ownHistory = saved;
+    if (campus) {
+      campusHistories.set(profileAccountId, saved);
+      if (campusHistories.size > 32) campusHistories.delete(campusHistories.keys().next().value);
+    } else if (profileAccountId) { unavailablePublicAccounts.delete(profileAccountId); publicHistories.set(profileAccountId, saved); if (publicHistories.size > 32) publicHistories.delete(publicHistories.keys().next().value); } else ownHistory = saved;
     return saved.value;
   });
 }
@@ -491,7 +536,7 @@ function saveComment(row, changed = false, notify = false) {
   for (const ranked of hotReplies.values()) if (ranked.items.some(item => item._id === row._id)) {
     ranked.items = hottestComments(ranked.items.map(item => item._id === row._id ? row : item));
   }
-  for (const history of [ownHistory, ...publicHistories.values()].filter(Boolean)) {
+  for (const history of [ownHistory, ...publicHistories.values(), ...campusHistories.values()].filter(Boolean)) {
     history.value.items = history.value.items.map(item => {
       if (row.folded && [...(item.reply.ancestorIds || []), item.reply.rootId].includes(row._id)) return { ...item,
         reply: { ...item.reply, folded: true, hiddenByAncestor: true, content: '', images: [] }, context: { folded: true, content: '', imageCount: 0 } };
@@ -531,6 +576,15 @@ function bookmarkedPost(post, bookmarked) {
   const delta = Boolean(post.bookmarked) === bookmarked ? 0 : bookmarked ? 1 : -1;
   return { ...post, bookmarked, bookmarkCount: Math.max(0, (Number(post.bookmarkCount) || 0) + delta) };
 }
+function latestQuoteBusiness(quote) {
+  if (!quote || quote.scope !== 'campus' || quote.unavailable || quote.collapsed) return quote;
+  const saved = posts.get(quote._id)?.campusBusiness;
+  const business = saved && saved.version > (quote.campusBusiness?.version ?? -1) ? saved : quote.campusBusiness;
+  const child = latestQuoteBusiness(quote.quote);
+  return business === quote.campusBusiness && child === quote.quote ? quote :
+    { ...quote, ...(business ? { campusBusiness: business } : {}), ...(child ? { quote: child } : {}) };
+}
+
 function pendingReactions(post) {
   const write = likeWrites.get(post._id);
   let value = write ? likedPost(post, write.desired) : post;
@@ -538,6 +592,11 @@ function pendingReactions(post) {
   if (bookmark) value = bookmarkedPost(value, bookmark.desired);
   const current = posts.get(post._id);
   if (current && (current.quoteVersion || 0) > (value.quoteVersion || 0)) value = { ...value, quoteCount: current.quoteCount, quoteVersion: current.quoteVersion, quoted: current.quoted };
+  if (value.scope === 'campus' && current?.campusBusiness && current.campusBusiness.version > (value.campusBusiness?.version ?? -1)) {
+    value = { ...value, campusBusiness: current.campusBusiness };
+  }
+  const quote = latestQuoteBusiness(value.quote);
+  if (quote !== value.quote) value = { ...value, quote };
   return visiblePostSources(value);
 }
 function subscribePost(listener) { postListeners.add(listener); return () => postListeners.delete(listener); }
@@ -549,6 +608,31 @@ function cacheCompletePost(post) {
 function updatePost(post, prepend = false) {
   if (deleted.has(post._id)) return;
   post = pendingReactions(post);
+  if (post.scope === 'campus') {
+    rememberCampus(post);
+    cacheCompletePost(post);
+    for (const [category, entry] of campusFeeds) {
+      const insert = prepend && (!category || post.campusSection === category);
+      if (insert) entry.time = 0;
+      updatePostList(entry.value, post._id, () => previewPost(post), insert);
+    }
+    for (const [key, cached] of publicContent) {
+      if (!key.startsWith('campus:')) continue;
+      if (key.endsWith(':album')) { if (prepend || post.editedAt) cached.time = 0; continue; }
+      const ownKey = 'campus::';
+      const insert = prepend && key.startsWith(ownKey) && post.isOwn && ownMatches(post, key.slice(ownKey.length));
+      if (updatePostList(cached.value, post._id, () => previewPost(post), insert)) cached.value.nextOffset++;
+      if (insert) cached.time = 0;
+    }
+    for (const cached of searchFeeds.values()) if (cached.value.kind === 'campus') {
+      updatePostList(cached.value, post._id, () => previewPost(post));
+      if (prepend || post.editedAt) cached.time = 0;
+    }
+    for (const listener of postListeners) {
+      try { listener(post); } catch (_) { /* 页面监听不影响保存。 */ }
+    }
+    return;
+  }
   if (post.contentType === 'news') {
     const previous = posts.get(post._id);
     if (previous) {
@@ -610,10 +694,37 @@ function removedQuote(quote) {
   return nested === quote.quote ? quote : { ...quote, quote: nested };
 }
 function removePost(id, knownOwn = false) {
+  if (campusPostIds.has(id)) {
+    campusFeedRevision++;
+    deleted.add(id);
+    revisions.set(id, ++mutation);
+    posts.delete(id); postTimes.delete(id); replies.delete(id); hotReplies.delete(id);
+    for (const key of children.keys()) if (key.startsWith(id + ':')) children.delete(key);
+    for (const entry of campusFeeds.values()) entry.value.items = entry.value.items.filter(row => row._id !== id);
+    for (const [key, entry] of publicContent) if (key.startsWith('campus:')) {
+      const before = entry.value.items.length;
+      entry.value.items = entry.value.items.filter(row => row._id !== id && row.postId !== id);
+      if (before !== entry.value.items.length) entry.value.nextOffset = Math.max(0, entry.value.nextOffset - 1);
+      if (entry.value.pinnedPostId === id) entry.value.pinnedPostId = '';
+      entry.time = 0;
+    }
+    videosRevision++;
+    for (const entry of searchFeeds.values()) if (entry.value.kind === 'campus') { entry.value.items = entry.value.items.filter(row => row._id !== id); entry.time = 0; }
+    if (campusPin?.pinnedPostId === id) campusPin = { pinnedPostId: '', pinVersion: campusPin.pinVersion + 1 };
+    for (const entry of campusHistories.values()) entry.value.items = entry.value.items.filter(row => row.postId !== id);
+    for (const [key, entry] of profileVideos) if (key.startsWith('campus:')) { entry.value.items = entry.value.items.filter(row => row.postId !== id); entry.time = 0; }
+    invalidateCampusStats();
+    historyChanged(true);
+    for (const post of posts.values()) if (post.scope === 'campus') {
+      const next = visiblePostSources(post);
+      if (next !== post) updatePost(next);
+    }
+    return;
+  }
   for (const cached of searchFeeds.values()) if (cached.value.kind === 'square') { cached.value.items = cached.value.items.filter(row => row._id !== id); cached.time = 0; }
   if (followingFeed) { followingFeed.value.items = followingFeed.value.items.filter(row => row._id !== id); followingFeed.time = 0; }
   if (profilePin && profilePin.pinnedPostId === id) { pinRevision++; saveProfilePin({ pinnedPostId: '', pinVersion: profilePin.pinVersion + 1 }); }
-  for (const history of [ownHistory, ...publicHistories.values()].filter(Boolean)) history.value.items = history.value.items.filter(item => item.postId !== id);
+  for (const history of [ownHistory, ...publicHistories.values(), ...campusHistories.values()].filter(Boolean)) history.value.items = history.value.items.filter(item => item.postId !== id);
   for (const [key, cached] of publicContent) { const oldLength = cached.value.items.length; cached.value.items = cached.value.items.filter(row => key.endsWith(':album') ? row.postId !== id : row._id !== id); if (!key.endsWith(':album') && cached.value.items.length !== oldLength) cached.value.nextOffset = Math.max(0, cached.value.nextOffset - 1); if (cached.value.pinnedPostId === id) cached.value.pinnedPostId = ''; cached.time = 0; }
   historyChanged(true);
   invalidateOwnStats();
@@ -707,6 +818,7 @@ function confirmReaction(data, post) {
   });
 }
 function invalidateMutation(action, data) {
+  if (action.includes('CampusBookmarkFolder')) return;
   if (action.includes('BookmarkFolder')) {
     display.invalidateKeys('square', key => key === 'folders' || key.startsWith('bookmarked:'));
   } else if (action === 'setSquareFollow') {
@@ -721,13 +833,19 @@ function invalidateMutation(action, data) {
   }
 }
 function saveConfirmedFeed(post) {
+  if (post?.scope === 'campus') return;
   if (writing || likeWrites.size || bookmarkWrites.size || commentWrites.size || followWrites.size) return;
   const account = displayOwner();
   if (feed) display.write(account, 'square', 'feed', feed.value, 6 * 3600000);
   if (post) display.write(account, 'square', 'post:' + post._id, post, 6 * 3600000);
 }
 async function call(action, data = {}, authenticated = false) {
-  const mutation = /^(set|publish|edit|delete|create|rename|process)/.test(action);
+  session();
+  const id = data.postId || data.post?.postId;
+  const campusTarget = data.campus === true || action !== 'getSquarePost' && id && campusPostIds.has(id);
+  const campus = Boolean(campusTarget || data.scope === 'campus' || action.includes('Campus'));
+  if (campusTarget) data = { ...data, campus: true, schoolId: campusBookmarkSchool() };
+  const mutation = !campus && /^(set|publish|edit|delete|create|rename|process)/.test(action);
   if (mutation) { writing++; display.fence(); }
   try {
     const result = await requestSquare(action, data, authenticated);
@@ -737,7 +855,7 @@ async function call(action, data = {}, authenticated = false) {
     }
     return result;
   } catch (error) {
-    if (/NOT_FOUND|FORBIDDEN|BLOCKED|UNAVAILABLE_POST/.test(error.code || '')) display.clear(undefined, 'square');
+    if (!campus && /NOT_FOUND|FORBIDDEN|BLOCKED|UNAVAILABLE_POST/.test(error.code || '')) display.clear(undefined, 'square');
     throw error;
   } finally {
     if (mutation) { writing--; display.fence(); }
@@ -754,7 +872,7 @@ async function requestSquare(action, data, authenticated) {
   catch (error) {
     session();
     if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
-    if (action === 'prepareSquareVideo' || action === 'publishSquarePost' && data.post?.media?.some(item => item.type === 'video')) throw publishConnectionError(error, action === 'prepareSquareVideo');
+    if (action === 'prepareSquareVideo' || ['publishSquarePost', 'publishCampusPost'].includes(action) && data.post?.media?.some(item => item.type === 'video')) throw publishConnectionError(error, action === 'prepareSquareVideo');
     throw new Error(action === 'listSquareBlockedUsers' ? '黑名单暂时无法读取，请稍后重试' : action === 'translateNews' ? '小萃翻译暂时无法连接，请稍后重试' :
       action === 'listNewsPosts' ? '暂时无法连接全球新闻，请稍后重试' : '暂时无法连接广场，请稍后重试');
   }
@@ -769,6 +887,7 @@ async function requestSquare(action, data, authenticated) {
         action === 'listSquareVideos' ? '视频服务需要更新，请重新部署 userService 云函数' :
         action === 'listSquareLikedPosts' ? '喜欢列表服务尚未更新' :
         action === 'listSquareBookmarkedPosts' ? '书签列表服务尚未更新，请联系管理员' :
+        action.includes('Campus') ? '校园圈服务尚未更新，请联系管理员' :
         action === 'editSquarePost' ? '编辑动态服务尚未更新' :
         action === 'reportSquareUser' ? '用户举报服务需要更新，请重新部署 userService 云函数' :
         action === 'setSquareBlock' ? '拉黑服务需要更新，请重新部署 userService 云函数' :
@@ -776,7 +895,7 @@ async function requestSquare(action, data, authenticated) {
         ['listSquareReplyChildren', 'setSquareCommentState', 'listSquareOwnReplies', 'getSquareReplyContext'].includes(action) ? '评论服务需要更新，请重新部署 userService 云函数' : '动态广场暂时无法连接，请稍后重试'), { code: result && result.code });
   }
   if (!result.square) throw new Error('动态读取失败，请重试');
-  return result.square;
+  return data.campus || data.scope === 'campus' || action.includes('Campus') ? stableCampusMedia(result.square) : result.square;
 }
 function merged(key, request) {
   if (pending.has(key)) return pending.get(key);
@@ -888,7 +1007,8 @@ function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}
     return saved.value;
   });
 }
-function listLikedPosts({ cursor = '' } = {}) {
+function listLikedPosts({ cursor = '', schoolId = '' } = {}) {
+  if (schoolId) return requestCampusRows('listCampusLikedPosts', { cursor }, schoolId);
   session();
   const blockVersion = blockRevision;
   return readDisplay(cursor ? null : 'liked', `liked:${cursor}:${blockVersion}`, async () => {
@@ -919,7 +1039,8 @@ function cachedBookmarkedPosts() {
     (bookmarkWrites.get(post._id)?.confirmed?.bookmarked ?? post.bookmarked)))
     .sort((a, b) => b.bookmarkSortKey.localeCompare(a.bookmarkSortKey));
 }
-function listBookmarkedPosts({ cursor = '', folderId = '' } = {}) {
+function listBookmarkedPosts({ cursor = '', folderId = '', schoolId = '' } = {}) {
+  if (schoolId) return requestCampusRows('listCampusBookmarkedPosts', { cursor, folderId }, schoolId);
   session();
   const blockVersion = blockRevision;
   return readDisplay(cursor ? null : 'bookmarked:' + folderId, `bookmarked:${folderId}:${cursor}:${blockVersion}`, async () => {
@@ -939,7 +1060,103 @@ function listBookmarkedPosts({ cursor = '', folderId = '' } = {}) {
     return { ...result, items };
   });
 }
-function cachedBookmarkFolders() {
+function rememberCampus(post) {
+  if (!post?._id) return;
+  // 未带板块参数的查找失败只代表公开入口不可见。
+  if (!campusPostIds.has(post._id)) deleted.delete(post._id);
+  campusPostIds.add(post._id);
+  if (post.quote) rememberCampus(post.quote);
+  if (post.repostPostId) campusPostIds.add(post.repostPostId);
+}
+function isCampusPost(id) { session(); return campusPostIds.has(id); }
+function stableCampusMedia(value) {
+  const key = campusMediaPath(value);
+  if (key) {
+    const now = Date.now();
+    const old = campusMedia.get(key);
+    if (old && old.until > now) return old.url;
+    if (campusMedia.size >= 512) campusMedia.delete(campusMedia.keys().next().value);
+    campusMedia.set(key, { url: value, until: now + 90000 });
+  } else if (Array.isArray(value)) return value.map(stableCampusMedia);
+  else if (value && typeof value === 'object' && Object.prototype.toString.call(value) === '[object Object]') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, stableCampusMedia(item)]));
+  }
+  return value;
+}
+async function renewCampusMedia(url) {
+  const key = campusMediaPath(url);
+  if (!key) return url;
+  session();
+  const schoolId = campusBookmarkSchool();
+  if (!schoolId) throw Object.assign(new Error('校园圈仅对已认证学生开放'), { code: 'CAMPUS_SCHOOL_REQUIRED' });
+  const known = campusMedia.get(key);
+  if (known?.until > Date.now()) return known.url;
+  return merged('campus-media:' + key, async () => {
+    const result = await requestCampus('getCampusMedia', { path: key }, schoolId);
+    if (campusMediaPath(result.url) !== key) throw new Error('媒体暂时无法查看，请稍后重试');
+    return result.url;
+  });
+}
+function cachedCampus(category = '') {
+  session();
+  const entry = campusFeeds.get(category);
+  return entry ? { ...entry.value, items: visiblePosts(entry.value.items) } : null;
+}
+function listCampus({ category = '', cursor = '', force = false } = {}) {
+  session();
+  const schoolId = campusBookmarkSchool(), entry = campusFeeds.get(category);
+  if (!schoolId) return Promise.reject(Object.assign(new Error('校园圈仅对已认证学生开放'), { code: 'CAMPUS_SCHOOL_REQUIRED' }));
+  if (!force && !cursor && entry && Date.now() - entry.time < TTL) return Promise.resolve(cachedCampus(category));
+  const before = new Map(revisions), version = campusFeedRevision;
+  return merged(['campus', category, cursor, version].join(':'), async () => {
+    const result = await call('listCampusPosts', { schoolId, category, cursor }, true);
+    if (version !== campusFeedRevision) return listCampus({ category, force: true });
+    const page = result.items.map(post => {
+      rememberCampus(post);
+      const saved = posts.get(post._id);
+      return pendingReactions(saved && before.get(post._id) !== revisions.get(post._id) ? saved : post);
+    }).filter(post => !deleted.has(post._id));
+    for (const post of page) cacheCompletePost(post);
+    const previous = cursor ? campusFeeds.get(category)?.value.items || [] : [];
+    const items = [...new Map([...previous, ...page].map(post => [post._id, previewPost(post)])).values()];
+    campusFeeds.set(category, { time: Date.now(), value: { ...result, items } });
+    return cachedCampus(category);
+  });
+}
+function consumeCampusPublication() { session(); const value = campusPublication; campusPublication = null; return value; }
+
+function campusBookmarkSchool() {
+  const user = users.getCachedUser();
+  return campusSchool(user);
+}
+async function requestCampus(action, payload, schoolId) {
+  const currentSchool = () => {
+    if (campusBookmarkSchool() !== schoolId) throw Object.assign(
+      new Error('学校认证已变更，请重新进入校园圈'), { code: 'CAMPUS_SCHOOL_CHANGED' });
+  };
+  currentSchool();
+  const result = await call(action, { ...payload, schoolId }, true);
+  currentSchool();
+  return result;
+}
+async function requestCampusRows(action, params, schoolId) {
+  session();
+  const before = new Map(revisions);
+  const result = await requestCampus(action, params, schoolId);
+  const items = visiblePosts(result.items.map(post => {
+    rememberCampus(post);
+    const local = posts.get(post._id), changed = before.get(post._id) !== revisions.get(post._id);
+    const row = pendingReactions(changed && local ? { ...post, ...local } : post);
+    if (!deleted.has(row._id)) cacheCompletePost(row);
+    return row;
+  }));
+  return { ...result, items };
+}
+function cachedBookmarkFolders(schoolId = '') {
+  if (schoolId) {
+    session();
+    return campusBookmarkSchool() === schoolId ? campusFolderCache.get(schoolId)?.value || null : null;
+  }
   session(); bookmarkFoldersCache ||= savedEntry('folders');
   return users.getCachedUser() && bookmarkFoldersCache ? bookmarkFoldersCache.value : null;
 }
@@ -947,9 +1164,21 @@ function invalidateBookmarkFolders() {
   bookmarkFoldersRevision++;
   if (bookmarkFoldersCache) bookmarkFoldersCache.time = 0;
 }
-function listBookmarkFolders({ force = false } = {}) {
+function listBookmarkFolders({ force = false, schoolId = '' } = {}) {
   session();
   if (!users.getCachedUser()) return Promise.reject(Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' }));
+  if (schoolId) {
+    const cached = campusBookmarkSchool() === schoolId && campusFolderCache.get(schoolId);
+    if (!force && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
+    const revision = campusFolderRevisions.get(schoolId) || 0;
+    return merged(JSON.stringify(['campusFolders', schoolId, revision]), async () => {
+      const result = await requestCampus('listCampusBookmarkFolders', {}, schoolId);
+      if (revision !== (campusFolderRevisions.get(schoolId) || 0)) return listBookmarkFolders({ force: true, schoolId });
+      if (!Array.isArray(result?.folders)) throw new Error('校园圈收藏夹加载失败');
+      campusFolderCache.set(schoolId, { value: result, time: Date.now() });
+      return result;
+    });
+  }
   if (!force && bookmarkFoldersCache && Date.now() - bookmarkFoldersCache.time < TTL) {
     return Promise.resolve(bookmarkFoldersCache.value);
   }
@@ -964,57 +1193,72 @@ function listBookmarkFolders({ force = false } = {}) {
     return result;
   });
 }
-async function mutateBookmarkFolders(action, payload) {
+async function mutateBookmarkFolders(action, payload, schoolId) {
   session();
   if (!users.getCachedUser()) throw Object.assign(new Error('请先登录'), { code: 'UNAUTHENTICATED' });
   const version = generation;
-  const result = await call(action, payload, true);
+  const result = schoolId
+    ? await requestCampus(action.replace('BookmarkFolder', 'CampusBookmarkFolder'), payload, schoolId)
+    : await call(action, payload, true);
   session();
   if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
   if (!result || !Array.isArray(result.folders)) throw new Error('收藏夹操作失败，请重试');
-  bookmarkFoldersRevision++;
-  bookmarkFoldersCache = { value: result, time: Date.now() };
+  const entry = { value: result, time: Date.now() };
+  if (schoolId) {
+    campusFolderRevisions.set(schoolId, (campusFolderRevisions.get(schoolId) || 0) + 1);
+    campusFolderCache.set(schoolId, entry);
+  } else {
+    bookmarkFoldersRevision++;
+    bookmarkFoldersCache = entry;
+  }
   return result;
 }
-function createBookmarkFolder(name) { return mutateBookmarkFolders('createBookmarkFolder', { name }); }
-function renameBookmarkFolder(folderId, name) { return mutateBookmarkFolders('renameBookmarkFolder', { folderId, name }); }
-function setDefaultBookmarkFolder(folderId) { return mutateBookmarkFolders('setDefaultBookmarkFolder', { folderId }); }
-function deleteBookmarkFolder(folderId) { return mutateBookmarkFolders('deleteBookmarkFolder', { folderId }); }
+function createBookmarkFolder(name, schoolId) { return mutateBookmarkFolders('createBookmarkFolder', { name }, schoolId); }
+function renameBookmarkFolder(folderId, name, schoolId) { return mutateBookmarkFolders('renameBookmarkFolder', { folderId, name }, schoolId); }
+function setDefaultBookmarkFolder(folderId, schoolId) { return mutateBookmarkFolders('setDefaultBookmarkFolder', { folderId }, schoolId); }
+function deleteBookmarkFolder(folderId, schoolId) { return mutateBookmarkFolders('deleteBookmarkFolder', { folderId }, schoolId); }
 function searchKey(keyword, accountId, kind) { return JSON.stringify([String(keyword || '').trim(), accountId || '', kind || 'square']); }
 function cachedSearch({ keyword = '', accountId = '', kind = 'square' } = {}) {
-  session(); const key = searchKey(keyword, accountId, kind), cached = restoreEntry(searchFeeds, key, 'search:' + key);
+  session(); const key = searchKey(keyword, accountId, kind), cached = kind === 'campus' ? searchFeeds.get(key) : restoreEntry(searchFeeds, key, 'search:' + key);
   if (!cached) return null;
-  if (kind === 'square') cached.value.items = visiblePosts(cached.value.items.filter(row => !deleted.has(row._id)).map(row => posts.has(row._id) ? previewPost(posts.get(row._id)) : row));
+  if (kind !== 'users') cached.value.items = visiblePosts(cached.value.items.filter(row => !deleted.has(row._id)).map(row => posts.has(row._id) ? previewPost(posts.get(row._id)) : row));
   return cached.value;
 }
 function searchContent({ keyword = '', accountId = '', kind = 'square', cursor = '', force = false } = {}) {
   session(); keyword = String(keyword).trim(); const key = searchKey(keyword, accountId, kind), cached = searchFeeds.get(key);
   if (!force && !cursor && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedSearch({ keyword, accountId, kind }));
-  const revision = removals, epoch = publicEpoch.get(accountId) || 0, before = new Map(revisions), blockVersion = blockRevision;
-  return readDisplay('search:' + key, `search:${key}:${cursor}:${revision}:${epoch}:${blockVersion}`, async () => {
+  const revision = removals, epoch = publicEpoch.get(accountId) || 0, before = new Map(revisions), blockVersion = blockRevision, campusVersion = campusFeedRevision;
+  const campus = kind === 'campus';
+  return readDisplay(campus ? '' : 'search:' + key, `search:${key}:${cursor}:${revision}:${epoch}:${blockVersion}`, async () => {
     let result;
-    try { result = await call('searchSquareContent', { keyword, accountId, kind, cursor }, Boolean(accountId || kind === 'users')); }
+    try { result = await call('searchSquareContent', { keyword, accountId, kind, cursor, ...(campus ? { scope: 'campus', schoolId: campusBookmarkSchool() } : {}) }, Boolean(accountId || kind !== 'square')); }
     catch (error) { if (accountId && error.code === 'PROFILE_NOT_FOUND') { clearPublicAccount(accountId); if (typeof users.invalidatePublicProfile === 'function') users.invalidatePublicProfile(accountId, { unavailable: true }); } throw error; }
-    if (revision !== removals || epoch !== (publicEpoch.get(accountId) || 0) || kind === 'square' && blockVersion !== blockRevision) throw Object.assign(new Error('搜索内容已更新，请重试'), { code: 'SEARCH_CHANGED' });
+    if (revision !== removals || campus && campusVersion !== campusFeedRevision || epoch !== (publicEpoch.get(accountId) || 0) || kind !== 'users' && blockVersion !== blockRevision) throw Object.assign(new Error('搜索内容已更新，请重试'), { code: 'SEARCH_CHANGED' });
     if (result.kind !== kind || result.keyword !== keyword || result.accountId !== accountId || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' || result.hasMore && (!result.nextCursor || result.nextCursor === cursor)) throw new Error('搜索服务需要更新，请部署完整 userService');
-    const rows = kind === 'square' ? visiblePosts(result.items.filter(row => !deleted.has(row._id)).map(row => pendingReactions(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row))) : result.items;
-    const previous = searchFeeds.get(key), id = row => kind === 'square' ? row._id : row.accountId;
+    if (campus) for (const row of result.items) if (row.scope === 'campus') rememberCampus(row);
+    const rows = kind !== 'users' ? visiblePosts(result.items.filter(row => (row.scope === 'campus') === campus && !deleted.has(row._id)).map(row => pendingReactions(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row))) : result.items;
+    const previous = searchFeeds.get(key), id = row => kind === 'users' ? row.accountId : row._id;
     const items = [...new Map([...(cursor && previous ? previous.value.items : []), ...rows].map(row => [id(row), row])).values()];
     searchFeeds.set(key, { value: { ...result, items }, time: Date.now() });
     if (searchFeeds.size > 32) searchFeeds.delete(searchFeeds.keys().next().value);
-    if (kind === 'square') for (const row of rows) cacheCompletePost(row);
+    if (kind !== 'users') for (const row of rows) cacheCompletePost(row);
     return cachedSearch({ keyword, accountId, kind });
   });
 }
 
-function cachedProfileReplies(accountId) { session(); return unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId) ? null : restoreEntry(publicHistories, accountId, 'history:' + accountId)?.value || null; }
-function cachedPublicContent(accountId, kind) {
+function cachedProfileReplies(accountId, scope = 'square') {
+  session();
+  if (unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId)) return null;
+  return (scope === 'campus' ? campusHistories.get(accountId) : restoreEntry(publicHistories, accountId, 'history:' + accountId))?.value || null;
+}
+function cachedPublicContent(accountId, kind, scope = 'square') {
   session();
   if (!users.getCachedUser() || unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId)) return null;
-  const key = `${accountId}:${kind}`;
-  let cached = restoreEntry(publicContent, key, 'public:' + key);
-  if (!cached && ['posts', 'quotes', 'reposts', 'album'].includes(kind)) {
-    const known = [...posts.values()].filter(row => row.author && row.author.accountId === accountId && !deleted.has(row._id));
+  const campus = scope === 'campus';
+  const key = campus ? 'campus:' + accountId + ':' + kind : accountId + ':' + kind;
+  let cached = campus ? publicContent.get(key) : restoreEntry(publicContent, key, 'public:' + key);
+  if (!cached && !campus && ['posts', 'quotes', 'reposts', 'album'].includes(kind)) {
+    const known = [...posts.values()].filter(row => row.author && row.author.accountId === accountId && row.scope !== 'campus' && !deleted.has(row._id));
     const items = kind === 'album' ? known.filter(row => !row.repostPostId).flatMap(row => (row.images || []).map((fileID, index) => ({ _id: `${row._id}_${index}`, postId: row._id, fileID, createdAt: row.createdAt, index }))) :
       orderProfileItems(known.filter(row => ownMatches(row, kind)).map(previewPost), '');
     if (items.length) { cached = { time: 0, value: { profileAccountId: accountId, items, hasMore: true, nextOffset: 0 } }; publicContent.set(key, cached); }
@@ -1023,21 +1267,32 @@ function cachedPublicContent(accountId, kind) {
   if (kind !== 'album') cached.value.items = orderProfileItems(visiblePosts(cached.value.items.map(row => posts.has(row._id) ? previewPost(posts.get(row._id)) : row)), kind === 'posts' ? cached.value.pinnedPostId : '');
   return cached.value;
 }
-function listPublicContent(accountId, kind, { force = false, offset = 0 } = {}) {
+function listPublicContent(accountId, kind, { force = false, offset = 0, scope = 'square' } = {}) {
   session();
-  if (!/^[1-9][0-9]{7}$/.test(accountId || '') || !['posts', 'quotes', 'reposts', 'album'].includes(kind)) return Promise.reject(new Error('个人主页参数不正确'));
-  const key = `${accountId}:${kind}`, cached = publicContent.get(key);
-  if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedPublicContent(accountId, kind));
-  return readDisplay('public:' + key, `public:${key}:${offset}:${publicEpoch.get(accountId) || 0}`, async () => {
-    const removalVersion = removals, before = new Map(revisions), epoch = publicEpoch.get(accountId) || 0;
+  const campus = scope === 'campus', mine = campus && !accountId;
+  if (!mine && !/^[1-9][0-9]{7}$/.test(accountId || '') || !['posts', 'quotes', 'reposts', 'album'].includes(kind)) return Promise.reject(new Error('个人主页参数不正确'));
+  const key = campus ? 'campus:' + accountId + ':' + kind : accountId + ':' + kind, cached = publicContent.get(key);
+  if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedPublicContent(accountId, kind, scope));
+  return readDisplay(campus ? '' : 'public:' + key, `public:${key}:${offset}:${publicEpoch.get(accountId) || 0}`, async () => {
+    const removalVersion = removals, before = new Map(revisions), epoch = publicEpoch.get(accountId) || 0, version = campusFeedRevision;
     let result;
-    try { result = await call(kind === 'album' ? 'listSquareAlbum' : 'listSquarePosts', { profileAccountId: accountId, offset,
+    try { result = await call(kind === 'album' ? 'listSquareAlbum' : 'listSquarePosts', { ...(mine ? kind === 'album' ? {} : { mine: true } : { profileAccountId: accountId }), offset, ...(campus ? { scope, schoolId: campusBookmarkSchool() } : {}),
       ...(kind !== 'album' ? { postType: kind } : {}) }, true); }
     catch (error) { if (epoch === (publicEpoch.get(accountId) || 0) && error.code === 'PROFILE_NOT_FOUND') clearPublicAccount(accountId); throw error; }
     if (epoch !== (publicEpoch.get(accountId) || 0)) throw Object.assign(new Error('个人主页状态已变化'), { code: 'PROFILE_CHANGED' });
-    if (result.profileAccountId !== accountId || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || !Number.isSafeInteger(result.nextOffset)) throw new Error('个人主页服务需要更新，请部署 userService');
-    if (removalVersion !== removals) throw new Error('动态已更新，请刷新后重试');
-    const incoming = kind === 'album' ? result.items.filter(row => !deleted.has(row.postId)) : result.items.filter(row => !deleted.has(row._id)).map(row =>
+    if ((!mine && result.profileAccountId !== accountId) || (result.scope === 'campus') !== campus || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || !Number.isSafeInteger(result.nextOffset)) throw new Error('个人主页服务需要更新，请部署 userService');
+    if (removalVersion !== removals || campus && version !== campusFeedRevision) throw Object.assign(new Error('动态已更新，请刷新后重试'), { code: 'PROFILE_CHANGED' });
+    if (campus) for (const row of result.items) {
+      if (row.scope !== 'campus') continue;
+      if (kind === 'album') rememberCampus({ _id: row.postId });
+      else rememberCampus(row);
+    }
+    if (campus && mine && kind === 'posts') {
+      if (campusPin && result.pinVersion < campusPin.pinVersion) Object.assign(result, campusPin);
+      else campusPin = { pinnedPostId: result.pinnedPostId || '', pinVersion: result.pinVersion || 0 };
+    }
+    const scopedRows = result.items.filter(row => (row.scope === 'campus') === campus);
+    const incoming = kind === 'album' ? scopedRows.filter(row => !deleted.has(row.postId)) : scopedRows.filter(row => !deleted.has(row._id)).map(row =>
       pendingReactions(before.get(row._id) !== revisions.get(row._id) && posts.has(row._id) ? previewPost(posts.get(row._id)) : row));
     const previous = publicContent.get(key);
     let items = offset && previous ? [...new Map([...previous.value.items, ...incoming].map(row => [row._id, row])).values()] : incoming;
@@ -1051,22 +1306,29 @@ function listPublicContent(accountId, kind, { force = false, offset = 0 } = {}) 
     return saved.value;
   });
 }
-function detail(id, force = false) {
+function detail(id, force = false, campus = false) {
   session();
-  try { unavailable(id); } catch (error) { return Promise.reject(error); }
-  if (!force && posts.has(id) && (!id.startsWith('n_') || (posts.get(id).detailReady && !posts.get(id).bodyMissing)) && Date.now() - postTimes.get(id) < TTL) return Promise.resolve(cachedPost(id));
+  if (!campus && campusPostIds.has(id)) return Promise.reject(Object.assign(new Error('动态不存在或已不可见'), { code: 'POST_NOT_FOUND' }));
+  if (!campus || campusPostIds.has(id)) {
+    try { unavailable(id); } catch (error) { return Promise.reject(error); }
+  }
+  if (!force && posts.has(id) && (posts.get(id).scope === 'campus') === campus && (!id.startsWith('n_') || (posts.get(id).detailReady && !posts.get(id).bodyMissing)) && Date.now() - postTimes.get(id) < TTL) return Promise.resolve(cachedPost(id));
   const blockVersion = blockRevision;
-  return readDisplay('post:' + id, `post:${id}:${blockVersion}`, async () => {
+  return readDisplay(campus ? '' : 'post:' + id, `${campus ? 'campus-post' : 'post'}:${id}:${blockVersion}`, async () => {
     const revision = revisions.get(id);
     let result;
-    try { result = await call('getSquarePost', { postId: id }); }
+    try { result = await call('getSquarePost', { postId: id, ...(campus ? { campus: true } : {}) }); }
     catch (error) {
       if (error.code === 'POST_NOT_FOUND') {
         if (id.startsWith('n_')) { deleted.add(id); posts.delete(id); postTimes.delete(id); }
-        else removePost(id);
+        else if (campusPostIds.has(id) === campus) removePost(id);
       }
       throw error;
     }
+    if (!result.post || (result.post.scope === 'campus') !== campus) {
+      throw Object.assign(new Error('动态不存在或已不可见'), { code: 'POST_NOT_FOUND' });
+    }
+    if (campus) rememberCampus(result.post);
     unavailable(id);
     if (blockedAccounts.has(result.post?.author?.accountId)) throw Object.assign(new Error('对方已被你拉黑'), { code: 'USER_BLOCKED' });
     if (!id.startsWith('n_') && blockVersion !== blockRevision) throw Object.assign(new Error('拉黑关系已更新，请重试'), { code: 'BLOCK_CHANGED' });
@@ -1094,7 +1356,7 @@ function readComments(id, rootId, { offset, force, sort }) {
   const type = rootId ? 'listSquareReplyChildren' : 'listSquareReplies';
   const params = { postId: id, ...(rootId ? { rootId } : {}), ...(hot ? { sort: 'hot' } : {}) };
   if (!force && !offset && store.has(key) && Date.now() - store.get(key).time < TTL) return Promise.resolve(store.get(key));
-  return readDisplay(hot ? '' : 'comments:' + key, `replies:${key}:${hot ? 'hot:' : ''}${offset}`, async () => {
+  return readDisplay(hot || campusPostIds.has(id) ? '' : 'comments:' + key, `replies:${key}:${hot ? 'hot:' : ''}${offset}`, async () => {
     const revision = revisions.get(id);
     const versions = new Map(commentVersions);
     const beforeRemovals = commentRemovals;
@@ -1118,14 +1380,14 @@ function readComments(id, rootId, { offset, force, sort }) {
     return value;
   });
 }
-async function prepareVideos(requestId, media, story = false) {
+async function prepareVideos(requestId, media, story = false, schoolId = '') {
   session();
   const owner = generation;
   for (const [index, item] of media.entries()) {
     if (item.type !== 'video') continue;
     session();
     if (generation !== owner) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
-    const input = { requestId, index, media: item, ...(story ? { scope: 'story' } : {}) };
+    const input = { requestId, index, media: item, ...(story ? { scope: 'story' } : schoolId ? { scope: 'campus', schoolId } : {}) };
     const started = Date.now();
     try {
       await call('prepareSquareVideo', input, true);
@@ -1143,18 +1405,35 @@ async function prepareVideos(requestId, media, story = false) {
     }
   }
 }
-async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media, repostPostId = '') {
+async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media, repostPostId = '', destination) {
+  const schoolId = destination?.schoolId;
+  const category = destination?.category;
+  if (schoolId && campusBookmarkSchool() !== schoolId) throw Object.assign(new Error('学校认证已变更，请重新进入校园圈'), { code: 'CAMPUS_SCHOOL_CHANGED' });
   if (quotePostId && !/^p_[a-f0-9]{40}$/.test(quotePostId)) throw new Error('引用的动态无效');
   if (repostPostId && !/^p_[a-f0-9]{40}$/.test(repostPostId)) throw new Error('转发的动态无效');
   let result;
   try {
     const preparedVideos = (media || []).some(item => item.type === 'video');
-    if (preparedVideos) await prepareVideos(requestId, media);
-    result = await call('publishSquarePost', { ...(preparedVideos ? { preparedVideos } : {}), post: { content, requestId, scope: 'square', ...(images.length ? { images } : {}), ...(media ? { media } : {}),
-      ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(repostPostId ? { repostPostId } : {}) } }, true);
+    if (preparedVideos) await prepareVideos(requestId, media, false, schoolId);
+    const action = schoolId ? 'publishCampusPost' : 'publishSquarePost';
+    const request = { ...(schoolId ? { schoolId } : {}), ...(preparedVideos ? { preparedVideos } : {}), post: { content, requestId,
+      ...(schoolId ? { scope: 'campus', campusSection: category, ...(destination.business ? { campusBusiness: destination.business } : {}) } : { scope: 'square' }), ...(images.length ? { images } : {}), ...(media ? { media } : {}),
+      ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(repostPostId ? { repostPostId } : {}) } };
+    const legacyType = category === 'missed-connections' ? 'looking' : category === 'lost-found' ? 'lost' : '';
+    session();
+    const owner = generation;
+    try { result = await call(action, request, true); }
+    catch (error) {
+      // 旧版在发布写入前拒绝缺少的类型字段，沿用原请求标识补上对应默认类型。
+      if (!schoolId || !legacyType || repostPostId || destination.business ||
+          error.code !== 'INVALID_CAMPUS_STATUS' || error.message !== '请选择发布类型') throw error;
+      session();
+      if (owner !== generation || schoolId !== campusBookmarkSchool()) throw error;
+      result = await call(action, { ...request, post: { ...request.post, campusBusiness: { type: legacyType } } }, true);
+    }
   } catch (error) {
     if (error.code !== 'VIDEO_PUBLICATION_UNCONFIRMED') throw error;
-    try { result = await call('getSquarePublication', { requestId }, true); }
+    try { result = await call('getSquarePublication', { requestId, ...(schoolId ? { scope: 'campus', schoolId } : {}) }, true); }
     catch (statusError) { if (statusError.code === 'SESSION_CHANGED') throw statusError; }
     if (!result?.post) throw error;
   }
@@ -1162,6 +1441,14 @@ async function publish(content, requestId, images = [], declaration = 'none', qu
   revisions.set(result.post._id, ++mutation);
   updatePost(result.post, true);
   if (result.quotedPost) updatePost(result.quotedPost);
+  if (schoolId) {
+    campusFeedRevision++;
+    videosRevision++;
+    for (const [key, entry] of profileVideos) if (key.startsWith('campus:')) entry.time = 0;
+    campusPublication = result.post;
+    invalidateCampusStats();
+    return result.post;
+  }
   const added = result.post.repostPostId ? [] : (result.post.images || []).map((fileID, index) => ({ _id: `${result.post._id}_${index}`, postId: result.post._id, fileID, createdAt: result.post.createdAt, index }));
   if (added.length) {
     const previous = albumFeed && albumFeed.value;
@@ -1177,7 +1464,26 @@ async function publish(content, requestId, images = [], declaration = 'none', qu
   saveConfirmedFeed(result.post);
   return result.post;
 }
-async function editPost(id, content, images = [], declaration = 'none', media) {
+async function setCampusBusinessStatus(id, status, version) {
+  session();
+  const post = cachedPost(id), schoolId = campusBookmarkSchool();
+  if (!schoolId || post?.scope !== 'campus' || !post.isOwn) throw new Error('这条动态无法管理');
+  const result = await call('setCampusBusinessStatus', { postId: id, campus: true, schoolId, status, version }, true);
+  if (schoolId !== campusBookmarkSchool() || result.postId !== id || !result.campusBusiness) throw new Error('校园动态状态读取失败');
+  const latest = cachedPost(id);
+  if (latest && result.campusBusiness.version >= (latest.campusBusiness?.version || 0)) {
+    revisions.set(id, ++mutation);
+    updatePost({ ...latest, campusBusiness: result.campusBusiness });
+    for (const row of posts.values()) {
+      if (row.scope !== 'campus' || !row.quote) continue;
+      const quote = latestQuoteBusiness(row.quote);
+      if (quote !== row.quote) updatePost({ ...row, quote });
+    }
+  }
+  return cachedPost(id)?.campusBusiness || result.campusBusiness;
+}
+
+async function editPost(id, content, images = [], declaration = 'none', media, campusBusiness) {
   session();
   if (!/^p_[a-f0-9]{40}$/.test(id || '')) throw new Error('动态参数无效');
   const result = await call('editSquarePost', {
@@ -1186,11 +1492,17 @@ async function editPost(id, content, images = [], declaration = 'none', media) {
       content,
       ...(media ? { media } : { images }),
       declaration,
+      ...(campusBusiness ? { campusBusiness } : {}),
     },
   }, true);
   revisions.set(result.post._id, ++mutation);
   // 原位更新所有已缓存列表与详情，不改变动态排序位置。
   updatePost(result.post, false);
+  if (result.post.scope === 'campus') {
+    videosRevision++;
+    for (const [key, entry] of profileVideos) if (key.startsWith('campus:')) entry.time = 0;
+    return result.post;
+  }
   if (albumFeed) albumFeed.time = 0;
   const cachedVideos = profileVideos.get('');
   if (cachedVideos) { videosRevision++; cachedVideos.time = 0; }
@@ -1215,35 +1527,39 @@ function album({ force = false, offset = 0 } = {}) {
     return albumFeed.value;
   });
 }
-function cachedProfileVideos(accountId = '') {
+function cachedProfileVideos(accountId = '', scope = 'square') {
   session();
-  return unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId) ? null : restoreEntry(profileVideos, accountId, 'videos:' + accountId)?.value || null;
+  if (unavailablePublicAccounts.has(accountId) || blockedAccounts.has(accountId)) return null;
+  return (scope === 'campus' ? profileVideos.get('campus:' + accountId) : restoreEntry(profileVideos, accountId, 'videos:' + accountId))?.value || null;
 }
-function listProfileVideos(accountId = '', { force = false, cursor = '' } = {}) {
+function listProfileVideos(accountId = '', { force = false, cursor = '', scope = 'square' } = {}) {
   session();
-  const cached = profileVideos.get(accountId);
+  const campus = scope === 'campus', key = campus ? 'campus:' + accountId : accountId;
+  const cached = profileVideos.get(key);
   if (!force && !cursor && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
   const epoch = publicEpoch.get(accountId), revision = videosRevision;
-  return readDisplay('videos:' + accountId, `profile-videos:${accountId}:${cursor}:${epoch}:${revision}`, async () => {
+  return readDisplay(campus ? '' : 'videos:' + accountId, `profile-videos:${key}:${cursor}:${epoch}:${revision}`, async () => {
     let result;
-    try { result = await call('listSquareVideos', { cursor, ...(accountId ? { profileAccountId: accountId } : {}) }, true); }
+    try { result = await call('listSquareVideos', { cursor, ...(accountId ? { profileAccountId: accountId } : {}), ...(campus ? { scope, schoolId: campusBookmarkSchool() } : {}) }, true); }
     catch (error) {
       if (accountId && error.code === 'PROFILE_NOT_FOUND' && epoch === publicEpoch.get(accountId)) clearPublicAccount(accountId);
       throw error;
     }
-    if (epoch !== publicEpoch.get(accountId) || !accountId && revision !== videosRevision) {
+    if (epoch !== publicEpoch.get(accountId) || (campus || !accountId) && revision !== videosRevision) {
       throw Object.assign(new Error('视频列表已变化，请刷新'), { code: 'PROFILE_CHANGED' });
     }
     if ((accountId && result.profileAccountId !== accountId) || !Array.isArray(result.items) ||
         typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' ||
         result.hasMore !== Boolean(result.nextCursor) || (cursor && result.nextCursor === cursor)) throw new Error('视频列表暂不可用');
-    const previous = profileVideos.get(accountId)?.value;
+    if ((result.scope === 'campus') !== campus) throw new Error('视频列表暂不可用');
+    const previous = profileVideos.get(key)?.value;
     if (cursor && previous?.nextCursor !== cursor) return previous;
-    const incoming = result.items.filter(item => !deleted.has(item.postId));
+    const incoming = result.items.filter(item => (item.scope === 'campus') === campus && !deleted.has(item.postId));
+    if (campus) for (const row of incoming) rememberCampus({ _id: row.postId });
     const items = cursor ? [...new Map([...previous.items, ...incoming].map(item => [item._id, item])).values()] : incoming;
     const value = { items, hasMore: result.hasMore, nextCursor: result.nextCursor };
     unavailablePublicAccounts.delete(accountId);
-    profileVideos.set(accountId, { time: cursor ? profileVideos.get(accountId).time : Date.now(), value });
+    profileVideos.set(key, { time: cursor ? profileVideos.get(key).time : Date.now(), value });
     if (profileVideos.size > 64) profileVideos.delete(profileVideos.keys().next().value);
     return value;
   });
@@ -1283,7 +1599,14 @@ async function saveReaction(id, kind, writes, write) {
       if (!valid()) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
       unavailable(id);
       if (!result.post || typeof result.post[field] !== 'boolean') throw new Error(message);
-      if (isLike && !id.startsWith('n_')) invalidateOwnStats();
+      if (campusPostIds.has(id)) {
+        const schoolId = campusBookmarkSchool();
+        if (isLike) invalidateCampusStats();
+        else {
+          campusFolderCache.delete(schoolId);
+          campusFolderRevisions.set(schoolId, (campusFolderRevisions.get(schoolId) || 0) + 1);
+        }
+      } else if (isLike && !id.startsWith('n_')) invalidateOwnStats();
       else if (!isLike && !id.startsWith('n_')) invalidateBookmarkFolders();
       write.confirmed = merge(result.post);
       if (result.post[field] !== target) throw new Error(message);
@@ -1300,9 +1623,13 @@ async function saveReaction(id, kind, writes, write) {
       writes.delete(id);
       revisions.set(id, ++mutation);
       if (write.confirmed) updatePost(merge(write.confirmed));
-      if (feed) feed.time = 0;
-      if (ownFeed) ownFeed.time = 0;
-      for (const cached of profileFeeds.values()) cached.time = 0;
+      if (campusPostIds.has(id)) {
+        for (const entry of campusFeeds.values()) entry.time = 0;
+      } else {
+        if (feed) feed.time = 0;
+        if (ownFeed) ownFeed.time = 0;
+        for (const cached of profileFeeds.values()) cached.time = 0;
+      }
       postTimes.delete(id);
     }
     throw error;
@@ -1442,7 +1769,7 @@ async function deletePost(id) {
   if (result.deletedId !== id) throw new Error('删除未确认，请重试');
   removePost(id, true);
   if (result.quotedPost) updatePost(result.quotedPost);
-  saveConfirmedFeed();
+  if (!campusPostIds.has(id)) saveConfirmedFeed();
   return id;
 }
 async function setProfilePin(id, pinned) {
@@ -1453,17 +1780,20 @@ async function setProfilePin(id, pinned) {
     const result = await call('setSquareProfilePin', { postId: id, pinned }, true);
     unavailable(id);
     if (!result.post || result.post._id !== id || result.pinnedPostId !== (pinned ? id : '')) throw new Error('置顶未确认，请重试');
-    if (profilePin && profilePin.pinVersion > result.pinVersion) throw Object.assign(new Error('置顶状态已变化，请刷新后重试'), { code: 'PIN_CHANGED' });
-    pinRevision++;
-    saveProfilePin(result);
+    const campus = result.post.scope === 'campus';
+    const previous = campus ? campusPin : profilePin;
+    if (previous && previous.pinVersion > result.pinVersion) throw Object.assign(new Error('置顶状态已变化，请刷新后重试'), { code: 'PIN_CHANGED' });
+    if (campus) campusPin = { pinnedPostId: result.pinnedPostId, pinVersion: result.pinVersion };
+    else { pinRevision++; saveProfilePin(result); }
     updatePost(result.post);
-    const cached = profileFeeds.get('posts');
+    const cached = campus ? publicContent.get('campus::posts') : profileFeeds.get('posts');
     if (cached) {
+      if (campus) Object.assign(cached.value, campusPin);
       if (!cached.value.items.some(row => row._id === id)) cached.value.items.push(previewPost(result.post));
       cached.value.items = orderProfileItems(cached.value.items, result.pinnedPostId);
       cached.time = 0;
     }
-    return profilePin;
+    return campus ? campusPin : profilePin;
   } finally { if (pinWrite === ticket) pinWrite = null; }
 }
 async function deleteReply(id, replyId) {
@@ -1472,7 +1802,7 @@ async function deleteReply(id, replyId) {
   unavailable(id);
   deletedComments.add(replyId); commentRemovals += 1;
   if (!id.startsWith('n_')) {
-    for (const history of [ownHistory, ...publicHistories.values()].filter(Boolean)) history.value.items = history.value.items.filter(item => !commentGone(item.reply)).map(item =>
+    for (const history of [ownHistory, ...publicHistories.values(), ...campusHistories.values()].filter(Boolean)) history.value.items = history.value.items.filter(item => !commentGone(item.reply)).map(item =>
       item.context._id === replyId ? { ...item, context: { unavailable: true } } : item);
     historyChanged(true);
   }
@@ -1514,4 +1844,17 @@ async function reportPost(id, reason) {
   return call('reportSquarePost', { postId: id, reason }, true);
 }
 function consumePublication() { session(); const value = published; published = false; return value; }
-module.exports = { isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+function getCampusProfileStats(accountId, force = false) {
+  session();
+  const schoolId = campusBookmarkSchool(), saved = campusStats.get(accountId);
+  if (!force && saved && Date.now() - saved.time < TTL) return Promise.resolve(saved.value);
+  const revision = campusStatsRevision;
+  return merged('campus-stats:' + accountId + ':' + revision, async () => {
+    const result = await requestCampus('getSquarePublicProfile', { scope: 'campus', accountId }, schoolId);
+    if (revision !== campusStatsRevision || result.scope !== 'campus') throw new Error('校园统计已更新');
+    if (campusStats.size >= 32) campusStats.delete(campusStats.keys().next().value);
+    campusStats.set(accountId, { time: Date.now(), value: result.profile });
+    return result.profile;
+  });
+}
+module.exports = { setCampusBusinessStatus, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

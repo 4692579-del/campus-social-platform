@@ -4,14 +4,13 @@ function showAppToast(options) {
   if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
 }
 
-const { INTEREST_GROUPS, normalizeInterestIds } = require('./interests');
+const { INTEREST_GROUPS, MAX_INTEREST_COUNT, INTEREST_LIMIT_MESSAGE, normalizeInterestIds,
+  profileInterestIds, interestSelectionError } = require('../../utils/interests');
 const { describeRecommendationMatch } = require('./onboarding-recommendations');
 const {
   NICKNAME_MAX_LENGTH,
   GENDER_OPTIONS,
   GENDER_REQUIRED_MESSAGE,
-  MIN_INTEREST_COUNT,
-  INTEREST_REQUIRED_MESSAGE,
   WELCOME_STEP_INDEX,
   ONBOARDING_STEPS,
   countCodePoints,
@@ -22,6 +21,8 @@ const {
 const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('./onboarding-service');
 const { nav } = require('../../utils/post-view');
 const { openTab } = require('../../shell/navigation');
+const users = require('../../services/user');
+const publishQueue = require('../../services/publish-queue');
 const { exportAvatar } = require('../../utils/avatar-export');
 const { AVATAR_DIAMETER_RPX, drawCompleteMorphFrame, getTotalDuration } = require('./onboarding-complete-motion');
 const { COPY } = require('./complete-sweep-scene');
@@ -99,7 +100,7 @@ Page({
     selectedInterestCount: 0,
     interestError: '',
     interestErrorPhase: '',
-    interestRequiredMessage: INTEREST_REQUIRED_MESSAGE,
+    editingInterests: false,
     interestRevealActive: false,
     interestRevealPhase: 'a',
     interestLeaving: false,
@@ -130,9 +131,24 @@ Page({
     displayNickname: '新同学',
   },
 
-  async onLoad() {
+  async onLoad(options = {}) {
     this.syncNavLayout();
     this.syncViewport(wx.getWindowInfo?.());
+    if (options.mode === 'profile-interests') {
+      const user = users.getCachedUser();
+      if (!user) return this.leaveInterestEditor();
+      this._interestEditor = { owner: user._id, session: users.getSessionVersion() };
+      const interests = profileInterestIds(user);
+      this.setData({
+        editingInterests: true,
+        step: 1,
+        ready: true,
+        selectedInterests: interests,
+        selectedInterestMap: buildInterestMap(interests),
+        selectedInterestCount: interests.length,
+      });
+      return;
+    }
     this._adapter = createOnboardingAdapter();
 
     let initial;
@@ -329,6 +345,10 @@ Page({
   onShow() {
     const wasHidden = this._completeHidden;
     this._completeHidden = false;
+    if (this._interestEditor) {
+      if (!this.isInterestEditorCurrent() || this._interestEditor.saved) this.leaveInterestEditor();
+      return;
+    }
     if (this.data.ready && !this._adapter.isCurrent()) {
       this.returnToLogin();
       return;
@@ -785,6 +805,10 @@ Page({
   },
 
   onBackTap() {
+    if (this._interestEditor) {
+      if (!this.data.submitting) this.leaveInterestEditor();
+      return;
+    }
     if (this._unloaded || this._returningToLogin || this.data.step === 3 || this.data.finishing ||
       this._transitionLocked || this.data.welcomeExiting || this.data.avatarChoosing) return;
     if (this.data.submitting) {
@@ -814,6 +838,7 @@ Page({
 
   onPrimaryAction() {
     if (!this.data.ready || this._unloaded || this._returningToLogin || this._transitionLocked || this.data.finishing || this.data.submitting || this.data.welcomeExiting) return;
+    if (this._interestEditor) return this.saveProfileInterests();
     if (!this._adapter.isCurrent()) return this.returnToLogin();
     if (this.data.step === WELCOME_STEP_INDEX) {
       return this.startWelcomeExit();
@@ -828,13 +853,7 @@ Page({
       return this.goToStep(1);
     }
     if (this.data.step === 1) {
-      if (this.data.selectedInterestCount < MIN_INTEREST_COUNT) {
-        this.setData({
-          interestError: INTEREST_REQUIRED_MESSAGE,
-          interestErrorPhase: this.data.interestErrorPhase === 'a' ? 'b' : 'a',
-        });
-        return;
-      }
+      if (!this.validateInterestCount()) return;
       return this.openFollowStep();
     }
     if (this.data.step === 2) {
@@ -982,10 +1001,24 @@ Page({
   },
 
   // --- 第二步：兴趣选择 ---
+  showInterestError(message) {
+    this.setData({ interestError: message, interestErrorPhase: this.data.interestErrorPhase === 'a' ? 'b' : 'a' });
+  },
+
+  validateInterestCount() {
+    const message = interestSelectionError(this.data.selectedInterestCount);
+    if (message) this.showInterestError(message);
+    return !message;
+  },
+
   toggleInterest(event) {
     const id = event?.detail?.id;
-    if (!id) return;
+    if (!id || this.data.step !== 1 || this.data.submitting || this._unloaded) return;
     const selected = Boolean(this.data.selectedInterestMap[id]);
+    if (!selected && this.data.selectedInterestCount >= MAX_INTEREST_COUNT) {
+      this.showInterestError(INTEREST_LIMIT_MESSAGE);
+      return;
+    }
     const nextList = selected
       ? this.data.selectedInterests.filter(item => item !== id)
       : normalizeInterestIds([...this.data.selectedInterests, id]);
@@ -993,8 +1026,52 @@ Page({
       selectedInterests: nextList,
       [`selectedInterestMap.${id}`]: !selected,
       selectedInterestCount: nextList.length,
-      interestError: nextList.length >= MIN_INTEREST_COUNT ? '' : this.data.interestError,
+      interestError: interestSelectionError(nextList.length) ? this.data.interestError : '',
     });
+  },
+
+  isInterestEditorCurrent() {
+    const editor = this._interestEditor;
+    return !this._unloaded && editor && users.getSessionVersion() === editor.session &&
+      users.getCachedUser()?._id === editor.owner;
+  },
+
+  leaveInterestEditor() {
+    if (this._leavingInterestEditor) return;
+    this._leavingInterestEditor = true;
+    wx.navigateBack({ fail: () => openTab({
+      url: '/pages/home/index', fail: () => {
+        this._leavingInterestEditor = false;
+        if (!this._unloaded) this.setData({ submitting: false });
+      },
+    }) });
+  },
+
+  saveProfileInterests() {
+    if (this._leavingInterestEditor) return;
+    if (!this.isInterestEditorCurrent()) return this.leaveInterestEditor();
+    if (!this.validateInterestCount()) return;
+    const editor = this._interestEditor;
+    this.setData({ submitting: true, interestError: '' });
+    const id = publishQueue.enqueueProfileSave({
+      userId: editor.owner,
+      sessionVersion: editor.session,
+      profile: { interests: [...this.data.selectedInterests] },
+      onSaved: () => {
+        if (!this.isInterestEditorCurrent()) return;
+        editor.saved = true;
+        if (!this._completeHidden) this.leaveInterestEditor();
+      },
+      onSaveError: error => {
+        if (!this.isInterestEditorCurrent()) return;
+        this.setData({ submitting: false });
+        if (!this._completeHidden) showAppToast({ title: error?.message || '兴趣保存失败，请重试', icon: 'none' });
+      },
+    });
+    if (!id) {
+      this.setData({ submitting: false });
+      showAppToast({ title: '请等待当前任务完成', icon: 'none' });
+    }
   },
 
   // --- 第三步：推荐关注 ---
@@ -1018,7 +1095,7 @@ Page({
     try {
       const recommendations = this.data.recommendations.length ? this.data.recommendations : await this.prefetchRecommendations();
       if (this._openingFollow !== opening || this._unloaded || this._returningToLogin || this.data.step !== 1
-        || this.data.selectedInterestCount < MIN_INTEREST_COUNT) return;
+        || interestSelectionError(this.data.selectedInterestCount)) return;
       if (!this._adapter.isCurrent()) return this.returnToLogin();
       if (!recommendations) return showAppToast({ title: '推荐暂时无法获取，请重试', icon: 'none' });
       return this.goToStep(2);
@@ -1033,53 +1110,15 @@ Page({
     const index = this.data.recommendations.findIndex(item => item.accountId === accountId);
     if (index < 0) return;
     const following = !this.data.recommendations[index].followed;
-    this.applyFollow(index, following, true);
-    const writes = this._followWrites ||= new Map();
-    const existing = writes.get(accountId);
-    if (existing) {
-      existing.desired = following;
-      return existing.promise;
-    }
-
-    const write = { confirmed: !following, desired: following };
-    writes.set(accountId, write);
-    const save = () => this.saveFollow(accountId, write).finally(() => writes.delete(accountId));
-    write.promise = this._followQueue ? this._followQueue.then(save) : save();
-    this._followQueue = write.promise;
-    return write.promise;
-  },
-
-  applyFollow(index, following, animate) {
-    const { accountId } = this.data.recommendations[index];
-    const followedIds = following ? [...new Set([...this.data.followedIds, accountId])] : this.data.followedIds.filter(id => id !== accountId);
+    const followedIds = following ? [...this.data.followedIds, accountId] : this.data.followedIds.filter(id => id !== accountId);
     const token = (Math.abs(this.data.followMotionTokens[accountId] || 0) + 1) * (following ? 1 : -1);
     this.setData({
       [`recommendations[${index}].followed`]: following,
-      followMotionTokens: { ...this.data.followMotionTokens, [accountId]: animate ? token : 0 },
+      followMotionTokens: { ...this.data.followMotionTokens, [accountId]: token },
       followedIds,
       followedCount: followedIds.length,
       followError: this.data.followError && followedIds.length < MIN_FOLLOW_COUNT,
     });
-  },
-
-  async saveFollow(accountId, write) {
-    const active = () => !this._unloaded && !this._returningToLogin && this._adapter.isCurrent();
-    while (active()) {
-      const target = write.desired;
-      try {
-        await this._adapter.setFollow(accountId, target);
-        write.confirmed = target;
-        if (write.desired === target) return active();
-      } catch (_) {
-        if (!active()) return false;
-        if (write.desired !== target) continue;
-        const index = this.data.recommendations.findIndex(item => item.accountId === accountId);
-        this.applyFollow(index, write.confirmed, false);
-        if (this.data.step === 2 && !this._completeHidden) showAppToast({ title: '关注状态保存失败，请重试', icon: 'none' });
-        return false;
-      }
-    }
-    return active();
   },
 
   async completeLogin() {
@@ -1088,11 +1127,6 @@ Page({
     const active = () => this._completionAttempt === attempt && this.data.step === 2
       && !this._unloaded && !this._returningToLogin && !this._completeHidden;
     try {
-      const pending = [...(this._followWrites?.values() || [])];
-      const results = await Promise.all(pending.map(write => write.promise));
-      if (!active()) return;
-      if (!this._adapter.isCurrent()) return this.returnToLogin();
-      if (results.includes(false) || this.data.followedCount < MIN_FOLLOW_COUNT) return;
       const result = await this._adapter.completeOnboarding({
         profile: { nickname: this.data.nickname, gender: this.data.gender, avatarPath: this._avatarPath },
         interests: this.data.selectedInterests,

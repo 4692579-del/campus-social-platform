@@ -1,10 +1,12 @@
+<wxs module="badge" src="../../utils/official-badge.wxs" />
 <import src="../../templates/xiaocui-icon.wxml" />
 <view class="ob-page {{transitionsReady ? 'is-ready' : ''}} {{finishing ? 'is-finishing' : ''}}"
   style="{{viewportHeight ? '--ob-viewport-height:' + viewportHeight + 'px;' : ''}}--ob-nav-height:{{navHeight}}px;" bindtap="closeGenderSelect">
   <!-- 公共顶部区域：与微信右上角胶囊同一行垂直居中对齐，右侧对称避让胶囊不重叠 -->
   <view class="ob-header {{step === 3 ? 'is-complete' : ''}}" style="height: {{navHeight}}px;">
     <view class="ob-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
-      <view class="ob-nav-side is-left" style="width: {{navSideWidth}}px;">
+      <navigation-back wx:if="{{editingInterests}}" class="ob-interest-back" disabled="{{submitting}}" bind:back="onBackTap" />
+      <view wx:else class="ob-nav-side is-left" style="width: {{navSideWidth}}px;">
         <button
           class="ob-back-btn"
           hover-class="ob-back-btn-pressed"
@@ -24,6 +26,7 @@
       </view>
 
       <view
+        wx:if="{{!editingInterests}}"
         class="ob-progress {{step < 0 ? 'is-hidden' : ''}} {{completeMorphActive ? 'is-morphed' : ''}}"
         role="progressbar"
         aria-hidden="{{step < 0 || completeMorphActive}}"
@@ -55,6 +58,7 @@
   <view class="ob-stage">
     <!-- 开场引导：第一步之前 -->
     <view
+      wx:if="{{!editingInterests}}"
       class="ob-panel ob-panel-welcome {{step === -1 ? 'is-active' : 'is-prev'}}"
       aria-hidden="{{step !== -1}}"
     >
@@ -89,6 +93,7 @@
 
     <!-- 第一步：个人资料 -->
     <view
+      wx:if="{{!editingInterests}}"
       class="ob-panel ob-panel-profile {{step === 0 ? 'is-active' : step > 0 ? 'is-prev' : 'is-next'}} {{step === 0 && !profileRevealActive ? 'is-reveal-pending' : ''}} {{profileRevealActive ? 'is-revealing is-phase-' + profileRevealPhase : ''}}"
       aria-hidden="{{step !== 0}}"
     >
@@ -210,9 +215,9 @@
           <view class="ob-hero-head ob-interest-head">
             <text class="ob-title" aria-role="heading">你对什么感兴趣？</text>
             <view class="ob-subtitle-row">
-              <text class="ob-subtitle">选择你喜欢的内容，让萃更懂你。</text>
+              <text class="ob-subtitle">{{editingInterests ? '选择你喜欢的内容，让朋友更了解你。' : '选择你喜欢的内容，让萃更懂你。'}}</text>
               <text class="ob-field-error ob-subtitle-error {{interestError ? 'is-visible ob-error-shake-' + interestErrorPhase : ''}}"
-                aria-role="alert" aria-hidden="{{!interestError}}">{{interestRequiredMessage}}</text>
+                aria-role="alert" aria-hidden="{{!interestError}}">{{interestError}}</text>
             </view>
           </view>
 
@@ -233,12 +238,13 @@
         bindtap="onPrimaryAction"
         disabled="{{submitting || finishing}}"
       >
-        <text>继续</text>
+        <text>{{editingInterests ? (submitting ? '正在保存' : '保存') : '继续'}}</text>
       </button>
     </view>
 
     <!-- 第三步：推荐关注 -->
     <view
+      wx:if="{{!editingInterests}}"
       class="ob-panel ob-panel-follow {{step === 2 ? 'is-active' : step > 2 ? 'is-prev' : 'is-next'}}"
       aria-hidden="{{step !== 2}}"
     >
@@ -273,11 +279,11 @@
                     <view class="ob-user-heading">
                       <text class="ob-user-name">{{item.nickname}}</text>
                       <image
-                        wx:if="{{item.officialVerified || item.isVerified}}"
-                        class="ob-user-badge {{item.officialVerified ? '' : 'is-student'}}"
-                        src="/images/verification/{{item.officialVerified ? 'verified.png' : 'student.svg'}}"
+                        wx:if="{{badge.isOfficial(item) || item.isVerified}}"
+                        class="ob-user-badge {{badge.isOfficial(item) ? '' : 'is-student'}}"
+                        src="/images/verification/{{badge.isOfficial(item) ? 'verified.png' : 'student.svg'}}"
                         mode="aspectFit"
-                        aria-label="{{item.officialVerified ? 'Cui官方' : '学生已认证'}}"
+                        aria-label="{{badge.isOfficial(item) ? 'Cui官方' : '学生已认证'}}"
                       />
                     </view>
                     <text class="ob-user-handle">@{{item.accountId}}</text>
@@ -316,6 +322,7 @@
 
     <!-- 第四步：完成入驻 -->
     <view
+      wx:if="{{!editingInterests}}"
       class="ob-panel {{step === 3 ? 'is-active' : 'is-next'}}"
       aria-hidden="{{step !== 3}}"
       bindtouchstart="onCompleteTouchStart"

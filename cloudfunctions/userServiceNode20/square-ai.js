@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { schoolOf, sameScope } = require('./campus');
 const { aiError, messageFor } = require('./ai-errors');
 const { createAIUsage } = require('./ai-usage');
 const { requireOpenComments } = require('./square-comment-policy');
@@ -22,6 +23,10 @@ function createSquareAI(db, options) {
   }
   async function process(postId, targetId, user, identity) {
     if (!/^p_[a-f0-9]{40}$/.test(postId || '') || !/^[rc]_[a-f0-9]{40}$/.test(targetId || '')) throw error('INVALID_POST', 'AI 回复参数不正确');
+    const actorSchool = schoolOf(user);
+    const permittedPost = (post, actor) => post?.status === 'published' &&
+      (sameScope(post) || sameScope(post, 'campus', actorSchool) && schoolOf(actor) === actorSchool);
+    const memberOfThread = (row, post) => row?.postId === postId && row.status === 'published' && sameScope(row, post.scope, post.schoolId);
     const lease = crypto.randomBytes(12).toString('hex');
     let job, claimed = false;
     try { await db.runTransaction(async tx => {
@@ -32,7 +37,7 @@ function createSquareAI(db, options) {
       const target = (await tx.collection(table(targetId)).doc(targetId).get()).data;
       job = (await jobRef(tx, targetId).get()).data;
       if (!job || job.requesterId !== user._id || job.postId !== postId) throw error('FORBIDDEN', '只能处理自己唤起的 AI 回复');
-      if (!post || post.scope !== 'square' || post.status !== 'published' || !target || target.postId !== postId || target.status !== 'published') throw error('POST_NOT_FOUND', '动态或评论已不可见');
+      if (!permittedPost(post, account) || !memberOfThread(target, post)) throw error('POST_NOT_FOUND', '动态或评论已不可见');
       await requireOpenComments(tx, post);
       if (target.askAI !== true) throw error('INVALID_POST', '请通过“问问小萃”按钮唤起 AI');
       if (job.status === 'done' || job.status === 'unavailable' || job.attempts >= 2 && job.status !== 'processing') return;
@@ -64,14 +69,14 @@ function createSquareAI(db, options) {
       if (!options.generateAI) throw error('AI_NOT_CONFIGURED', 'AI 尚未配置');
       const post = (await db.collection('square_posts').doc(postId).get()).data;
       const target = (await db.collection(table(targetId)).doc(targetId).get()).data;
-      if (!post || post.status !== 'published' || post.scope !== 'square' || !target || target.status !== 'published') throw error('POST_NOT_FOUND', '动态或评论已不可见');
+      if (!permittedPost(post, user) || !memberOfThread(target, post)) throw error('POST_NOT_FOUND', '动态或评论已不可见');
       await requireOpenComments(db, post);
       const imageFiles = Array.isArray(post.images) ? [...post.images] : [];
       const commentFiles = Array.isArray(target.images) ? [...target.images] : [];
       const rootId = target.rootId || target._id;
       const root = rootId === targetId ? target : (await db.collection('square_replies').doc(rootId).get()).data;
       const parent = target.replyToId ? (await db.collection(table(target.replyToId)).doc(target.replyToId).get()).data : null;
-      if (!post || post.status !== 'published' || post.scope !== 'square' || !target || target.status !== 'published' || !root || root.status !== 'published') throw error('POST_NOT_FOUND', '动态或评论已不可见');
+      if (!memberOfThread(root, post) || (target.replyToId && !memberOfThread(parent, post))) throw error('POST_NOT_FOUND', '动态或评论已不可见');
       const context = { post: Array.from(post.content || '').slice(0, 2000).join(''), hasImages: Boolean(imageFiles.length || commentFiles.length),
         root: root && root.content || '', previous: parent && parent.content || '', comment: target.content };
       stage = 'usage';
@@ -100,10 +105,15 @@ function createSquareAI(db, options) {
           db.collection('users').doc(user._id).get(),
         ]);
         if (!account.data || account.data.status !== 'active') throw error('ACCOUNT_DISABLED', '账号暂不可使用');
-        if (!latestPost.data || latestPost.data.scope !== 'square' || latestPost.data.status !== 'published' ||
-          !latestTarget.data || latestTarget.data.status !== 'published' || !latestRoot.data || latestRoot.data.status !== 'published' ||
+        if (!permittedPost(latestPost.data, account.data) ||
+          !memberOfThread(latestTarget.data, latestPost.data) || !memberOfThread(latestRoot.data, latestPost.data) ||
           JSON.stringify(latestPost.data.images || []) !== JSON.stringify(imageFiles) ||
           JSON.stringify(latestTarget.data.images || []) !== JSON.stringify(commentFiles)) throw error('POST_NOT_FOUND', '动态或评论已不可见');
+      }
+      if (post.scope === 'campus') {
+        const [current, latestPost] = await Promise.all([db.collection('users').doc(user._id).get(), db.collection('square_posts').doc(postId).get()]);
+        if (!permittedPost(latestPost.data, current.data)) throw error('POST_NOT_FOUND', '动态或评论已不可见');
+        await requireOpenComments(db, latestPost.data);
       }
       stage = 'generate';
       const generated = await options.generateAI(context, { images });
@@ -126,14 +136,14 @@ function createSquareAI(db, options) {
         const latestRoot = (await tx.collection('square_replies').doc(rootId).get()).data;
         const exists = (await tx.collection('square_reply_children').doc(replyId).get()).data;
         if (!latest || latest.lease !== lease || latest.status !== 'processing') return;
-        if (!account || account.status !== 'active' || !latestPost || latestPost.scope !== 'square' || latestPost.status !== 'published' ||
-          !latestTarget || latestTarget.status !== 'published' || !latestRoot || latestRoot.status !== 'published') throw error('POST_NOT_FOUND', '动态或评论已不可见');
+        if (!account || account.status !== 'active' || !permittedPost(latestPost, account) ||
+          !memberOfThread(latestTarget, latestPost) || !memberOfThread(latestRoot, latestPost)) throw error('POST_NOT_FOUND', '动态或评论已不可见');
         await requireOpenComments(tx, latestPost);
         if (images.length && (JSON.stringify(latestPost.images || []) !== JSON.stringify(imageFiles) ||
           JSON.stringify(latestTarget.images || []) !== JSON.stringify(commentFiles))) throw error('POST_NOT_FOUND', '动态或评论配图已变更');
         if (!exists) {
           await usage.commit(tx, reservation, Array.from(content).length);
-          await tx.collection('square_reply_children').doc(replyId).set({ data: { scope: 'square', status: 'published', postId,
+          await tx.collection('square_reply_children').doc(replyId).set({ data: { scope: post.scope, ...(post.scope === 'campus' ? { schoolId: post.schoolId } : {}), status: 'published', postId,
             authorId: BOT_ID, content, rootId, replyToId: targetId, replyToAuthorId: user._id,
             ancestorIds: [...(target.ancestorIds || []), targetId], likeCount: 0, replyCount: 0,
             createdAt: db.serverDate(), sortKey: `${String(now()).padStart(16, '0')}_${replyId}` } });

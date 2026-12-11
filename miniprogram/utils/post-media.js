@@ -1,3 +1,4 @@
+const { campusMediaPath } = require('./campus');
 const { rememberSize } = require('./post-image-layout');
 
 const MAX_POST_MEDIA = 9;
@@ -24,6 +25,8 @@ function postMedia(post) {
 
 function publishedMediaType(fileID) {
   if (typeof fileID !== 'string') return '';
+  const campus = campusMediaPath(fileID);
+  if (campus) return campus.split('.').at(-1);
   return fileID.match(/^cloud:\/\/[^/?#]+\/square-media\/[\w-]+\/[\w-]+\/[\w-]+\.(jpg|png|webp|mp4)$/)?.[1] || '';
 }
 

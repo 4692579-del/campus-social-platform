@@ -517,6 +517,7 @@ test('评论菜单区分本人删除与他人举报；删除子回复同步数�
   await new Promise(setImmediate);
   const sheets = f.requests.filter(row => row.type === 'comment-sheet');
   assert.equal(sheets.at(-2).own, false);
+  assert.equal(sheets.at(-2).canDelete, false);
   assert.equal(sheets.at(-1).mode, 'report');
   assert.equal(f.requests.find(row => row.type === 'report').reason, 'spam');
   assert.ok(!f.toasts.includes('举报已提交'));
@@ -540,6 +541,27 @@ test('删除取消或失败保留评论，切换账号后菜单不得继续提�
   assert.equal(changed.requests.some(row => row.type === 'delete'), false);
   const guest = fixture({ guest: true, cached: data, list: () => data }); await guest.attach();
   await guest.component.manageComment(commentEvent('root')); assert.equal(guest.events.at(-1).name, 'login');
+});
+
+test('动态作者长按操作可举报也可删除他人评论，云端确认后才移除', async () => {
+  const data = { ...roots(0), canModerateComments: true };
+  let finishDelete;
+  const f = fixture({ cached: data, list: () => data, choices: ['report', 'spam', 'delete'],
+    remove: () => new Promise(resolve => { finishDelete = resolve; }) });
+  await f.attach();
+  const c = f.component;
+  await c.manageComment(commentEvent('root'));
+  const menu = f.requests.find(row => row.type === 'comment-sheet');
+  assert.equal(menu.own, false);
+  assert.equal(menu.canDelete, true);
+  assert.ok(f.requests.some(row => row.type === 'report' && row.reason === 'spam'));
+  const removing = c.manageComment(commentEvent('root'));
+  await new Promise(setImmediate);
+  assert.equal(typeof finishDelete, 'function');
+  assert.equal(c.data.items.length, 1);
+  finishDelete({ deletedId: 'root' });
+  await removing;
+  assert.equal(c.data.items.length, 0);
 });
 
 test('评论区挂载共用玻璃弹窗，隐藏再显示后忽略上一轮迟到的删除确认', async () => {

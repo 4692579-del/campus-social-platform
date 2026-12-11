@@ -12,6 +12,7 @@ const { CLOSE_DURATION, popoverLayout } = require('./post-popover');
 const { showGlassModal } = require('./glass-dialog');
 const { readGlassMaterial } = require('./dock-transparency');
 const { reusablePostMedia } = require('./post-media');
+const { currentStatus, statusChoices } = require('./campus-business');
 
 const QUOTE_OPTIONS_CLOSE_MS = 220;
 
@@ -19,7 +20,7 @@ const reasons = [
   { key: 'spam', label: '垃圾广告' }, { key: 'illegal', label: '违法违规' },
   { key: 'sexual', label: '色情低俗' }, { key: 'abuse', label: '辱骂骚扰' }, { key: 'other', label: '其他问题' },
 ];
-const postLists = ['posts', 'followingPosts', 'ownPosts', 'quotePosts', 'repostPosts', 'bookmarks'];
+const postLists = ['posts', 'campusPosts', 'followingPosts', 'ownPosts', 'quotePosts', 'repostPosts', 'bookmarks'];
 const postListOffsets = { posts: 'feedOffset', ownPosts: 'postsOffset', quotePosts: 'quotesOffset', repostPosts: 'repostsOffset' };
 function snapshot() { const user = users.getCachedUser(); return { id: user && user._id, version: users.getSessionVersion() }; }
 function current(page, account) {
@@ -104,9 +105,11 @@ function paintReactions(page, id, post) {
     if (Number.isSafeInteger(post.likeCount) && (Number(row.likeCount) || 0) !== count) values[`${key}[${index}].likeCount`] = count;
     if (typeof post.bookmarked === 'boolean' && Boolean(row.bookmarked) !== post.bookmarked) values[`${key}[${index}].bookmarked`] = post.bookmarked;
     if (Number.isSafeInteger(post.bookmarkCount) && (Number(row.bookmarkCount) || 0) !== bookmarkCount) values[`${key}[${index}].bookmarkCount`] = bookmarkCount;
-    if (post.contentType === 'news') {
+    if (post.contentType === 'news' || post.scope === 'campus') {
       if (Number.isSafeInteger(post.replyCount) && row.replyCount !== post.replyCount) values[`${key}[${index}].replyCount`] = post.replyCount;
     }
+    if (post.campusBusiness && post.campusBusiness.version >= (row.campusBusiness?.version ?? -1) &&
+      JSON.stringify(row.campusBusiness) !== JSON.stringify(post.campusBusiness)) values[`${key}[${index}].campusBusiness`] = post.campusBusiness;
     if (Number.isSafeInteger(post.quoteCount) && row.quoteCount !== post.quoteCount) values[`${key}[${index}].quoteCount`] = post.quoteCount;
     if (typeof post.quoted === 'boolean' && row.quoted !== post.quoted) values[`${key}[${index}].quoted`] = post.quoted;
     if (post.quote && JSON.stringify(row.quote) !== JSON.stringify(post.quote)) values[`${key}[${index}].quote`] = post.quote;
@@ -307,7 +310,7 @@ module.exports = {
       this.syncNavigation?.();
       return;
     }
-    const mediaImport = { ownerId: users.getCachedUser()._id, sessionVersion: options.sessionVersion, items };
+    const mediaImport = { ...(post.scope === 'campus' ? { campus: true, category: post.campusSection } : {}), ownerId: users.getCachedUser()._id, sessionVersion: options.sessionVersion, items };
     if (typeof this.openComposer === 'function') this.openComposer({ mediaImport });
     else if (typeof this.publishPost === 'function') this.publishPost({ mediaImport });
     else this.setData({ composerOpen: true, composerMedia: mediaImport, composerQuote: null, composerQuoteOwnerId: '', composerEdit: null, composerEditOwnerId: '' });
@@ -318,8 +321,11 @@ module.exports = {
     this.clearQuoteOptions();
     this.syncNavigation?.();
     if (options.sessionVersion !== users.getSessionVersion() || this.interactionBlocked?.() || !login(this)) return;
-    const job = publishQueue.enqueuePostPublish({ userId: users.getCachedUser()._id, sessionVersion: options.sessionVersion,
-      requestId: token(), content: '', repostPostId: options.postId });
+    const post = find(this, options.postId), user = users.getCachedUser();
+    if (!post) return;
+    const destination = post.scope === 'campus' ? { schoolId: user.schoolId, category: post.campusSection } : undefined;
+    const job = publishQueue.enqueuePostPublish({ userId: user._id, sessionVersion: options.sessionVersion,
+      requestId: token(), content: '', repostPostId: options.postId, ...(destination ? { destination } : {}) });
     if (!job) showAppToast({ title: '有内容正在发布，请稍后再试', icon: 'none' });
   },
   closeQuoteOptions() {
@@ -340,7 +346,7 @@ module.exports = {
     const id = event.detail.id;
     if (!/^[pn]_[a-f0-9]{40}$/.test(id || '')) return;
     this._openingPost = true;
-    wx.navigateTo({ url: `/pages/square-detail/index?id=${encodeURIComponent(id)}`, fail: () => {
+    wx.navigateTo({ url: `/pages/square-detail/index?id=${encodeURIComponent(id)}${square.isCampusPost?.(id) || findListed(this, id)?.scope === 'campus' ? '&scope=campus' : ''}`, fail: () => {
       this._openingPost = false;
       if (!this._unloaded && this._visible !== false) showAppToast({ title: '动态打开失败，请重试', icon: 'none' });
     } });
@@ -421,14 +427,36 @@ module.exports = {
   onPostPopoverSelect(event) {
     const { kind, action } = event.currentTarget.dataset;
     if (kind === 'author') return this.selectAuthorAction(event);
-    if (this.data.postPopover?.options.some(option => option.key === action)) this.closePostPopover(false, action);
+    const menu = this.data.postPopover;
+    if (!menu || menu.closing) return;
+    const option = menu.options.find(item => item.key === action);
+    if (option?.opensSecondary && menu.secondaryOptions?.length) {
+      if (!menu.secondaryOpen) this.setData({ 'postPopover.secondaryOpen': true, 'postPopover.selectedKey': action });
+      return;
+    }
+    const onPrimarySelect = this._postPopover?.onPrimarySelect;
+    if (option && onPrimarySelect) {
+      if (menu.selectedKey !== action) {
+        onPrimarySelect(action);
+        this.setData({ 'postPopover.selectedKey': action });
+      }
+      return;
+    }
+    if (option || (menu.secondaryOpen && menu.secondaryOptions.some(item => item.key === action))) {
+      this.closePostPopover(false, action);
+    }
   },
-  openPostPopover(anchor, options, label, { kind = 'post', centered = false, selectedKey = '', ...layoutOptions } = {}) {
+  openPostPopover(anchor, options, label, { kind = 'post', centered = false, selectedKey = '',
+    secondaryOptions, secondarySelectedKey = '', secondaryOpen = false, onPrimarySelect, ...layoutOptions } = {}) {
     if (this._postPopover) return Promise.resolve('');
-    const layout = popoverLayout(wx, anchor, options.length, { alignRight: true, ...layoutOptions });
+    const layout = popoverLayout(wx, anchor, Math.max(options.length, secondaryOptions?.length || 0), {
+      alignRight: true, ...layoutOptions, expandRight: Boolean(secondaryOptions?.length), secondaryOpen,
+    });
     return new Promise(resolve => {
-      this._postPopover = { resolve, closing: false };
-      this.setData({ postPopover: { ...layout, options, label, kind, centered, selectedKey, closing: false } });
+      this._postPopover = { resolve, closing: false, onPrimarySelect };
+      this.setData({ postPopover: { ...layout, options, label, kind, centered, selectedKey, closing: false,
+        ...(secondaryOptions?.length ? { secondaryOptions, secondarySelectedKey, secondaryOpen } : {}),
+      } });
     });
   },
   closePostPopover(immediate = false, choice = '') {
@@ -456,15 +484,18 @@ module.exports = {
     if (typeof this.stopHomeRefresh === 'function') this.stopHomeRefresh();
     const own = user.accountId && post.author && post.author.accountId ? post.author.accountId === user.accountId :
       post.isOwn === true && this.data.user && this.data.user._id === user._id;
+    const canManageBusiness = own && post.scope === 'campus' && statusChoices(post.campusBusiness).length > 0;
     const account = snapshot();
     this._postMenuBusy = true;
     try {
-      const pinContext = () => own && this.route === 'pages/profile/index' && this.data.selectedContent === 'posts' && this.data.postScope === 'square' &&
+      const pinContext = () => own && this.route === 'pages/profile/index' && this.data.selectedContent === 'posts' && this.data.postScope === (post.scope === 'campus' ? 'campus' : 'square') &&
         event.detail.profilePosts === true && !post.quotePostId && !post.repostPostId && (this.data.ownPosts || []).some(row => row._id === id);
-      const pinnedId = square.cachedProfilePin?.()?.pinnedPostId ?? this.data.pinnedPostId ?? '';
+      const pinnedId = square.cachedProfilePin?.(post.scope)?.pinnedPostId ?? this.data.pinnedPostId ?? '';
       const canManagePin = pinContext() && (!pinnedId || pinnedId === id);
       const choices = own ? [
         ...(!post.repostPostId ? [{ key: 'edit', label: '编辑动态', icon: 'pen-square' }] : []),
+        ...(post.campusBusinessSetupRequired ? [{ key: 'campus-setup', label: '补充业务信息', icon: 'pen-square' }] : []),
+        ...(canManageBusiness ? [{ key: 'campus-status', label: '更改状态', icon: 'change-status' }] : []),
         { key: 'analytics', label: '查看数据分析', icon: 'post-analytics' },
         { key: 'delete', label: '删除动态', icon: 'trash-red', danger: true },
       ] : [
@@ -474,18 +505,34 @@ module.exports = {
       if (canManagePin) choices.push({ key: 'pin', label: pinnedId === id ? '取消置顶' : '置顶', icon: 'pin' });
       const choice = await this.openPostPopover(anchor, choices, '动态操作', { kind: 'post-actions' });
       if (!current(this, account)) return;
-      if (choice === 'edit' && own) {
+      if (choice === 'campus-status' && canManageBusiness && findListed(this, id)) {
+        const business = find(this, id)?.campusBusiness;
+        const options = statusChoices(business);
+        if (!options.length) return;
+        const currentKey = currentStatus(business).key;
+        const selectedKey = options.some(option => option.key === currentKey) ? currentKey : options[1].key;
+        const status = await this.openPostPopover(anchor, options, '更改状态', { kind: 'post-actions', selectedKey });
+        if (!current(this, account) || !findListed(this, id) || status === selectedKey || !options.some(option => option.key === status)) return;
+        const saved = await square.setCampusBusinessStatus(id, status, business.version);
+        if (current(this, account)) {
+          paintReactions(this, id, { scope: 'campus', campusBusiness: saved });
+          showAppToast({ title: '状态已更新', icon: 'none' });
+        }
+        return;
+      }
+      if ((choice === 'edit' || choice === 'campus-setup' && post.campusBusinessSetupRequired) && own) {
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
-        if (typeof this.openComposer === 'function') this.openComposer({ editPost: post });
-        else if (typeof this.publishPost === 'function') this.publishPost({ editPost: post });
-        else this.setData({ composerOpen: true, composerEdit: post, composerEditOwnerId: user._id, composerMedia: null });
+        const editPost = choice === 'campus-setup' ? { ...post, campusBusinessSetupRequested: true } : post;
+        if (typeof this.openComposer === 'function') this.openComposer({ editPost });
+        else if (typeof this.publishPost === 'function') this.publishPost({ editPost });
+        else this.setData({ composerOpen: true, composerEdit: editPost, composerEditOwnerId: user._id, composerMedia: null });
         return;
       }
       if (choice === 'pin' && canManagePin) {
         if (!pinContext()) return;
         await square.setProfilePin(id, pinnedId !== id);
         if (!current(this, account)) return;
-        const saved = square.cachedOwnFeed('posts');
+        const saved = post.scope === 'campus' ? square.cachedPublicContent('', 'posts', 'campus') : square.cachedOwnFeed('posts');
         if (saved && typeof this.showOwnPosts === 'function') this.showOwnPosts(saved);
         showAppToast({ title: pinnedId === id ? '已取消置顶' : '已置顶', icon: 'none' });
         return;
@@ -493,22 +540,18 @@ module.exports = {
       if (choice === 'delete' && own) {
         const confirm = await showGlassModal(this, { title: '删除动态', content: '确定删除这条动态吗？删除后将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
         if (!confirm.confirm || !current(this, account)) return;
-        const needsMotion = Boolean(this.postRemovalTarget?.(id));
-        const motion = needsMotion ? this.prepareDeletedPost(id) : null;
+        const motion = this.postRemovalTarget?.(id) ? this.prepareDeletedPost(id) : null;
         const remove = () => {
           const latest = snapshot();
           if (this._unloaded || latest.id !== account.id || latest.version !== account.version) return;
           sync(this, id, true);
         };
         try {
-          if (needsMotion) {
-            if (motion && !await this.animateDeletedPost(motion, remove)) {
-              if (!current(this, account)) return;
-            }
-            if (!current(this, account)) return;
-          }
+          const animated = motion && await this.animateDeletedPost(motion, remove);
+          if (!animated && motion && this._postRemoval === motion) this.finishPostRemoval();
+          if (!current(this, account)) return;
           await square.deletePost(id);
-          if (!motion || !this.confirmPostRemoval(motion)) remove();
+          if (!animated || !this.confirmPostRemoval(motion)) remove();
         } finally {
           if (motion && this._postRemoval === motion && !motion.confirmed) this.finishPostRemoval();
         }

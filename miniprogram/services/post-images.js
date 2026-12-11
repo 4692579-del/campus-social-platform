@@ -1,4 +1,5 @@
 const users = require('./user');
+const { campusMediaPath } = require('../utils/campus');
 const { token } = require('../utils/post-view');
 const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_VIDEO_LIMIT_MESSAGE } = require('../utils/post-media');
 const MAX_IMAGES = 9, MAX_BYTES = 5 * 1024 * 1024;
@@ -113,7 +114,12 @@ async function uploadFiles(images, onUploaded = () => {}, onProgress = () => {},
         if (allowPublished && image.sourceFileID) {
           const type = publishedMediaType(image.sourceFileID);
           if (!type || type !== image.type) throw new Error('影音内容已失效，请重新选择');
-          try { image.path = (await wx.cloud.downloadFile({ fileID: image.sourceFileID })).tempFilePath; }
+          try {
+            const file = image.sourceFileID.startsWith('cloud://') ? await wx.cloud.downloadFile({ fileID: image.sourceFileID }) :
+              await native('downloadFile', { url: await require('./square').renewCampusMedia(image.sourceFileID) });
+            if (file.statusCode && file.statusCode !== 200) throw new Error();
+            image.path = file.tempFilePath;
+          }
           catch (_) { throw new Error('影音内容读取失败，请稍后重试'); }
           unchanged(owner);
         }
@@ -162,7 +168,9 @@ async function resolveFiles(files) {
     for (const file of result.fileList || []) if (file.status === 0 && file.tempFileURL) urls.set(file.fileID, { url: file.tempFileURL, until: Date.now() + 5 * 60000 });
   }
   unchanged(owner);
-  const resolved = files.map(file => file.startsWith('cloud://') ? urls.get(file) && urls.get(file).url : file);
+  const resolved = await Promise.all(files.map(file => file.startsWith('cloud://') ? urls.get(file)?.url :
+    campusMediaPath(file) ? require('./square').renewCampusMedia(file) : file));
+  unchanged(owner);
   if (resolved.some(file => !file)) throw new Error('媒体暂时无法查看，请稍后重试');
   return resolved;
 }

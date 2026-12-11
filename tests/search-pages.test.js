@@ -175,7 +175,7 @@ function resultsFixture(options={}) {
   const actions=loadPostActions(users,square,wx);
   runSource('miniprogram/pages/search-results/index.js',{
     Page:value=>{definition=value;},wx,
-    require:name=>name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.includes('services/user')?users:name.includes('services/square')?square:name.includes('post-actions')?actions:name.includes('login-gate')?{requestLogin(){wx.navigateTo({url:'/pages/login/index'});}}:name.includes('search-query')?queryTools:name.includes('label-indicator')?require('../miniprogram/utils/label-indicator'):{postPreview:require('../miniprogram/utils/post-view').postPreview,nav(){}},
+    require:name=>name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.includes('services/user')?users:name.includes('services/square')?square:name.includes('post-actions')?actions:name.includes('login-gate')?{requestLogin(){wx.navigateTo({url:'/pages/login/index'});}}:name.includes('search-query')?queryTools:name.endsWith('/campus')?require('../miniprogram/utils/campus'):name.includes('label-indicator')?require('../miniprogram/utils/label-indicator'):{postPreview:require('../miniprogram/utils/post-view').postPreview,nav(){}},
   });
   const page={...definition,route:'pages/search-results/index',data:structuredClone(definition.data),setData(patch){applyPageData(this.data,patch);},selectComponent:()=>options.nativeMedia?{isNativeMediaActive:()=>true}:null};
   const query=options.query||{keyword:'校园',accountId:''};page.onLoad({query:encodeURIComponent(JSON.stringify(query))});

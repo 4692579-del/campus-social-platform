@@ -1,3 +1,4 @@
+<wxs module="badge" src="../../utils/official-badge.wxs" />
 <import src="../../custom-tab-bar/nav-glass.wxml" />
 <import src="../../templates/post-popover.wxml" />
 <import src="../../templates/quote-options.wxml" />
@@ -25,9 +26,10 @@
   <view class="history-tabs icon-tabs" role="tablist" aria-label="历史记录">
     <view wx:for="{{tabs}}" wx:key="key" class="icon-tab-group">
       <button size="mini" class="history-tab icon-tab {{tabIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="selectTab" aria-role="tab" aria-selected="{{tabIndex === index}}" hover-class="none">
-        <view class="icon-tab-label">
+        <view id="history-tab-text-{{index}}" class="icon-tab-label">
           <view class="icon-tab-slot tab-reveal" aria-hidden="true"><image class="icon-tab-image tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
-          <text id="history-tab-text-{{index}}">{{item.label}}</text>
+          <text id="history-tab-caption-{{index}}">{{item.label}}</text>
+          <image wx:if="{{item.scoped && tabIndex === index}}" id="history-tab-arrow-{{index}}" class="history-scope-arrow {{postPopover.kind === 'history-scope' && !postPopover.closing ? 'is-open' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" aria-hidden="true" />
         </view>
       </button>
     </view>
@@ -42,7 +44,9 @@
             <button size="mini" class="history-selection-action history-selection-delete" hover-class="none" disabled="{{!managingVisits || !selectedVisitCount}}" bindtap="deleteSelectedVisits">删除</button>
           </view>
         </view>
-        <scroll-view class="history-visit-scroll" scroll-y="{{tabIndex === 0}}" data-kind="visited" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+        <scroll-view class="history-visit-scroll" scroll-y="{{tabIndex === 0 && (historyScopes.visited === 'square' || campusSchoolId) && !postPopover}}" data-kind="visited" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
+          <view wx:if="{{historyScopes.visited === 'campus' && !campusSchoolId}}" class="history-state">校园圈浏览记录暂不可用</view>
+          <view wx:else>
           <view class="history-columns">
             <view wx:for="{{visitedColumns}}" wx:for-item="column" wx:key="key" class="history-column history-column-{{column.key}}">
               <view wx:for="{{column.cards}}" wx:for-item="card" wx:key="_id"
@@ -61,6 +65,7 @@
             </view>
           </view>
           <template is="history-status" data="{{status:state.visited, empty:!visitedColumns[0].cards.length && !visitedColumns[1].cards.length, kind:'visited', message:'还没有浏览过动态', query:searchKeyword, searching:searchingKind === 'visited'}}" />
+          </view>
         </scroll-view>
       </view>
       <view class="history-panel history-people {{managingPeople ? 'is-managing' : ''}}" aria-hidden="{{tabIndex !== 1}}">
@@ -125,7 +130,7 @@
                 <view class="history-person">
                   <cached-photo class="history-person-avatar avatar-outline" src="{{item.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
                   <view class="history-person-info">
-                    <view class="history-person-heading"><text>{{item.nickname}}</text><image wx:if="{{item.isVerified || item.officialVerified}}" class="history-person-badge" src="/images/verification/{{item.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{item.officialVerified ? 'Cui官方' : '学生已认证'}}" /></view>
+                    <view class="history-person-heading"><text>{{item.nickname}}</text><image wx:if="{{item.isVerified || badge.isOfficial(item)}}" class="history-person-badge" src="/images/verification/{{badge.isOfficial(item) ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{badge.isOfficial(item) ? 'Cui官方' : '学生已认证'}}" /></view>
                     <text class="history-person-id">@{{item.accountId}}</text>
                   </view>
                   <image wx:if="{{!managingPeople}}" class="history-person-arrow" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" />
@@ -138,7 +143,8 @@
         </scroll-view>
       </view>
       <scroll-view class="history-panel {{!searchKeyword ? 'history-bookmarks-home' : ''}}" scroll-y="{{tabIndex === 2 && !postPopover && !quoteOptions && !folderDialog && !commentPostId && !composerOpen && !unfollowTarget}}" data-kind="bookmarks" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 2}}">
-        <block wx:if="{{!searchKeyword}}">
+        <view wx:if="{{historyScopes.bookmarks === 'campus' && !campusSchoolId}}" class="history-state">完成学校认证后，即可加入校园圈</view>
+        <block wx:elif="{{!searchKeyword}}">
           <view wx:if="{{folderError && !bookmarkFolders.length}}" class="history-state">
             <text>{{folderError}}</text>
             <button class="history-button" bindtap="retryFolders">重试</button>
@@ -214,7 +220,10 @@
         </block>
       </scroll-view>
       <scroll-view class="history-panel" scroll-y="{{tabIndex === 3 && !postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 3}}">
-        <template is="history-reaction-posts" data="{{items:posts, user, status:state.likes, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
+        <view wx:if="{{historyScopes.likes === 'campus' && !campusSchoolId}}" class="history-state">校园圈喜欢记录暂不可用</view>
+        <view wx:else>
+          <template is="history-reaction-posts" data="{{items:posts, user, status:state.likes, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
+        </view>
       </scroll-view>
     </view>
   </view>
@@ -287,6 +296,6 @@
   </view>
 </view>
 <glass-dialog id="glass-dialog" />
-<template is="post-popover" data="{{menu:postPopover, closing:postPopover.closing, label:postPopover.label, options:postPopover.options, kind:postPopover.kind || 'post', selectedKey:postPopover.selectedKey || ''}}" />
+<template is="post-popover" data="{{menu:postPopover, closing:postPopover.closing, label:postPopover.label, options:postPopover.options, kind:postPopover.kind || 'post', centered:postPopover.centered, selectedKey:postPopover.selectedKey || ''}}" />
 <template is="quote-options" data="{{quoteOptions: quoteOptions}}" />
 <publish-progress-bar />

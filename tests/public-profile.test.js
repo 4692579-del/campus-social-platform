@@ -7,6 +7,27 @@ const { fixture } = require('./helpers/certification-fixture');
 const { applyPageData, loadPostActions } = require('./helpers/post-actions-fixture');
 const postId = n => 'p_' + n.toString(16).padStart(40, '0');
 
+test('兴趣只写到可信会话所属账号，校验合法选项和数量，访客读取已保存兴趣', async () => {
+  const f = fixture(), alice = await f.login(), bob = await f.login(f.bob);
+  const { ALL_INTERESTS, MAX_INTEREST_COUNT } = require('../miniprogram/utils/interests');
+  const interests = ALL_INTERESTS.slice(0, MAX_INTEREST_COUNT).map(item => item.id);
+  const save = values => f.handle({ action: 'updateProfile', userId: bob._id, profile: { interests: values } }, f.alice);
+  for (const values of [interests.slice(0, 2), [...interests, ALL_INTERESTS[8].id], ['gaming', 'music', 'forged'], ['gaming', 'music', 'music']]) {
+    assert.equal((await save(values)).code, 'INVALID_INTERESTS');
+  }
+  assert.equal(f.users.get(alice._id).interests, undefined);
+  for (let offset = 0; offset < ALL_INTERESTS.length; offset += 3) {
+    const selection = ALL_INTERESTS.slice(offset, offset + 3).map(item => item.id);
+    assert.equal((await save(selection)).success, true);
+  }
+  assert.deepEqual((await save(interests)).user.interests, interests);
+  assert.equal(f.users.get(alice._id).nickname, alice.nickname);
+  assert.equal(f.users.get(alice._id).nicknameChangeCount, 0);
+  assert.equal(f.users.get(bob._id).interests, undefined);
+  const result = await f.handle({ action: 'getSquarePublicProfile', accountId: alice.accountId }, f.bob);
+  assert.deepEqual(result.square.profile.interests, interests);
+});
+
 test('访客资料严格筛选公开字段，普通未认证用户可互看；目标失效不泄露资料', async () => {
   const f = fixture(), alice = await f.login(), bob = await f.login(f.bob);
   Object.assign(f.users.get(bob._id), { nickname: '对方', bio: '公开简介', avatarFileID: 'cloud://test/avatars/bob/photo.jpg', coverFileID: 'cloud://test/avatars/bob/cover.jpg',
@@ -130,7 +151,7 @@ function pageFixture(options = {}) {
   const wx = { getWindowInfo: () => ({ windowWidth: 375, windowHeight: 800, statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }),
     navigateTo: args => routes.push(args.url), navigateBack: args => routes.push({ back: args.delta }), switchTab: args => routes.push(args.url), showToast() {}, ...options.wx };
   const profileRequire = name => name.includes('services/user') ? users : name.includes('services/square') ? square :
-    require('../miniprogram/utils/user-role');
+    name.includes('shell/navigation') ? require('../miniprogram/shell/navigation') : require('../miniprogram/utils/' + name.split('/').pop());
   profileRequire.async = () => Promise.resolve(require('../miniprogram/pages/history/browsing-history'));
   const context = { module: { exports: {} }, require: profileRequire, wx };
   runSource('miniprogram/pages/profile/public-profile.js', context);
@@ -156,6 +177,7 @@ test('从搜索页侧栏打开自己的主页时，返回搜索页并预先恢�
 test('访客模式同步展示缓存，viewer与主页作者分离，只有目标公开内容被请求', async () => {
   const f = pageFixture(); f.page.onLoad({ accountId: target.accountId });
   assert.equal(f.page.data.user._id, viewer._id); assert.equal(f.page.data.profileUser.nickname, target.nickname); assert.equal(f.page.data.authChecking, false);
+  assert.deepEqual(Array.from(f.page.data.contentTabs, tab => tab.key), ['posts', 'replies', 'reposts', 'album']);
   await f.page.onShow(); assert.equal(f.page.data.ownPosts[0].author.accountId, target.accountId);
   assert.equal(f.page.data.likeCount, 8); assert.equal(f.page.data.followerCount, '—');
   f.page.editProfile(); f.page.openAdmin(); f.page.openCertification(); await f.page.chooseCover();

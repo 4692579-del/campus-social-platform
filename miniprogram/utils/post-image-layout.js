@@ -1,5 +1,6 @@
-// 仅缓存公开动态图片的已解码尺寸，不保存图片、临时URL或账号状态。
-const sizes = new Map(), MAX_ENTRIES = 256;
+const { campusMediaPath } = require('./campus');
+// 校园尺寸只保留在当前会话，键使用文件路径，签名更新不改变媒体比例。
+const sizes = new Map(), campusSizes = new Map(), MAX_ENTRIES = 256;
 const round = value => Math.round(value * 100) / 100;
 const postContentWidth = detail => detail ? 686 : 588;
 
@@ -27,10 +28,11 @@ const CUI_MAX_MEDIA_ITEMS = 9;       // 萃 Cui 单条动态最多 9 项媒体�
 
 function rememberSize(file, width, height) {
   if (typeof file !== 'string' || !file || !Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1 || width > 1000000 || height > 1000000) return false;
-  const previous = sizes.get(file);
+  const path = campusMediaPath(file), cache = path ? campusSizes : sizes, key = path || file;
+  const previous = cache.get(key);
   if (previous && previous.width === width && previous.height === height) return false;
-  sizes.delete(file); sizes.set(file, { width, height });
-  if (sizes.size > MAX_ENTRIES) sizes.delete(sizes.keys().next().value);
+  cache.delete(key); cache.set(key, { width, height });
+  if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value);
   return true;
 }
 
@@ -212,7 +214,7 @@ function layoutFromSizes(dimensions = [], detail = false, contentWidth, { quote 
 }
 
 function imageLayout(files = [], detail = false, contentWidth, options = {}) {
-  return layoutFromSizes(files.map(file => sizes.get(file)), detail, contentWidth, options);
+  return layoutFromSizes(files.map(cachedSize), detail, contentWidth, options);
 }
 
 function videoSurfaceStyle(width, height, size, tolerance = 4) {
@@ -241,9 +243,14 @@ function patchImageLayout(patch, current, next, prefix = '') {
 
 // 仅作已解码提示；新节点仍须收到自身load事件才能显示图片。
 function hasDecodedSize(file) { return sizes.has(file); }
-function cachedSize(file) { return sizes.get(file); }
+function cachedSize(file) {
+  const path = campusMediaPath(file);
+  return path ? campusSizes.get(path) : sizes.get(file);
+}
+function clearCampusSizes() { campusSizes.clear(); }
 
 module.exports = {
+  clearCampusSizes,
   rememberSize,
   imageLayout,
   layoutFromSizes,

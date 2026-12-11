@@ -113,19 +113,20 @@ test('书签独立保存，只返回本人可见动态，游标在移除首条�
 
 function historyPage({ storage = deviceStorage(), detail = async id => ({ _id: id, content: '一条动态' }),
   profile = async id => ({ accountId: id, nickname: '同学' }), listLikedPosts = async () => ({ items: [], hasMore: false }),
-  listBookmarkedPosts = async () => ({ items: [], hasMore: false }) } = {}) {
-  let definition, account = { _id: 'alice' }, now = 0;
+  listBookmarkedPosts = async () => ({ items: [], hasMore: false }), listBookmarkFolders,
+  viewer = { _id: 'alice' } } = {}) {
+  let definition, account = viewer, now = 0;
   const calls = [], timers = new Map();
   const source = { prepareMenuReturn: () => calls.push('prepare') };
   const users = { getCachedUser: () => account, searchSessionKey: () => account?._id || 'guest', getCachedPublicProfile: () => null,
     getPublicProfile: profile };
-  const square = { detail, listLikedPosts, listBookmarkedPosts, cachedPost: () => null, visiblePosts: rows => rows, isBlocked: () => false };
+  const square = { detail, listLikedPosts, listBookmarkedPosts, listBookmarkFolders, cachedPost: () => null, visiblePosts: rows => rows, isBlocked: () => false };
   const actions = Object.fromEntries(['closeComments', 'closePostPopover', 'clearQuoteOptions', 'closeUnfollowPrompt', 'startPostUpdates', 'stopPostUpdates', 'commentsUsingNativeMedia'].map(key => [key, () => {}]));
   actions.openPost = event => calls.push(event.detail.id);
   const mods = { navigation: require('../miniprogram/shell/navigation'), user: users, square, 'browsing-history': history,
     'post-actions': actions, 'login-gate': {}, 'post-view': require('../miniprogram/utils/post-view'),
     'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'history-card': require('../miniprogram/utils/history-card'), 'label-indicator': require('../miniprogram/utils/label-indicator'),
-    'dock-transparency': require('../miniprogram/utils/dock-transparency') };
+    'dock-transparency': require('../miniprogram/utils/dock-transparency'), 'user-role': require('../miniprogram/utils/user-role') };
   runSource('miniprogram/pages/history/index.js', {
     Page(value) { definition = value; },
     require(name) { return mods[name.split('/').pop()]; },
@@ -163,6 +164,72 @@ test('历史页拒绝换账号后的迟到结果，返回前准备显示侧栏',
 
 const cardEvent = id => ({ currentTarget: { dataset: { id } } });
 const visibleIds = page => Array.from(page.data.visitedColumns.flatMap(column => column.cards.map(card => card._id)));
+
+test('历史页按板块展示浏览和喜欢记录，切换板块时隔离收藏夹请求', async () => {
+  const folders = [];
+  let finishCampus;
+  const likes = [];
+  const detailRequests = [];
+  const squarePost = { _id: postId(1), scope: 'square', content: '广场动态', liked: true };
+  const campusPost = { _id: postId(2), scope: 'campus', content: '校园动态', liked: true };
+  const { page, storage } = historyPage({
+    viewer: { _id: 'alice', role: 'student', certificationStatus: 'approved', schoolId: 'school-a' },
+    detail: async (id, _force, campus = false) => {
+      detailRequests.push([id, campus]);
+      return campus ? campusPost : squarePost;
+    },
+    listLikedPosts: async ({ schoolId }) => {
+      likes.push(schoolId);
+      return { items: [schoolId ? campusPost : squarePost], hasMore: false };
+    },
+    listBookmarkFolders: ({ schoolId }) => {
+      folders.push(schoolId);
+      if (schoolId) return new Promise(resolve => { finishCampus = resolve; });
+      return Promise.resolve({ folders: [{ id: 'default' }] });
+    },
+  });
+  page.createSelectorQuery = () => ({
+    select() { return this; }, boundingClientRect() { return this; },
+    exec(done) { done([{ left: 30, width: 60, top: 45, bottom: 80 }, { left: 0, width: 375, bottom: 96 }]); },
+  });
+  let choose;
+  page.openPostPopover = (_, options, __, menu) => {
+    assert.equal(options.map(option => option.key).join(','), 'square,campus');
+    assert.equal(menu.selectedKey, page.data.historyScopes[page.data.tabs[page.data.tabIndex].key]);
+    return new Promise(resolve => { choose = resolve; });
+  };
+  const tab = index => page.selectTab({ currentTarget: { dataset: { index } } });
+  async function pick(index, scope) {
+    const opening = tab(index);
+    await Promise.resolve();
+    choose(scope);
+    return opening;
+  }
+  history.record('alice', 'visited', squarePost._id, storage);
+  history.record('alice', 'visited', campusPost._id, storage, 'school-a');
+  history.record('alice', 'visited', postId(3), storage, 'school-b');
+  await page.onShow();
+  assert.deepEqual(visibleIds(page), [squarePost._id]);
+  await pick(0, 'campus');
+  assert.equal(page.data.historyScopes.visited, 'campus');
+  assert.deepEqual(visibleIds(page), [campusPost._id]);
+  assert.deepEqual(detailRequests, [[squarePost._id, false], [campusPost._id, true]]);
+  assert.equal(page.canManageVisits(), true);
+  await tab(3);
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [squarePost._id]);
+  await pick(3, 'campus');
+  assert.deepEqual(likes, [undefined, 'school-a']);
+  assert.deepEqual(Array.from(page.data.posts, row => row._id), [campusPost._id]);
+  await tab(2);
+  const campus = pick(2, 'campus');
+  await new Promise(setImmediate);
+  assert.deepEqual(folders, [undefined, 'school-a']);
+  await pick(2, 'square');
+  finishCampus({ folders: [{ id: 'campus-default' }] });
+  await campus;
+  assert.equal(page.data.bookmarkFolders[0].id, 'default');
+  assert.equal(page.data.historyScopes.likes, 'campus');
+});
 
 test('长按历史菜单可移除单条，批量模式支持全选、反选单张并只删除本机动态历史', async () => {
   const { page, calls, storage, advance } = historyPage();
@@ -406,7 +473,7 @@ test('收藏夹子页底部搜索支持防抖、确认与清空恢复列表', as
   const mods = {
     navigation: require('../miniprogram/shell/navigation'),
     user: users, square, 'post-actions': actions, 'login-gate': {},
-    'post-view': require('../miniprogram/utils/post-view'),
+    'post-view': require('../miniprogram/utils/post-view'), 'user-role': require('../miniprogram/utils/user-role'),
   };
   runSource('miniprogram/pages/bookmark-folder/index.js', {
     Page(value) { definition = value; },
@@ -532,7 +599,8 @@ test('喜欢页按点赞时间排序，取消点赞后留在当前页直到离�
   };
   const mods = { navigation: require('../miniprogram/shell/navigation'), user: users, square, 'browsing-history': history, 'post-actions': actions, 'login-gate': {},
     'post-view': require('../miniprogram/utils/post-view'), 'post-image-layout': require('../miniprogram/utils/post-image-layout'), 'history-card': require('../miniprogram/utils/history-card'),
-    'label-indicator': require('../miniprogram/utils/label-indicator'), 'dock-transparency': require('../miniprogram/utils/dock-transparency') };
+    'label-indicator': require('../miniprogram/utils/label-indicator'), 'dock-transparency': require('../miniprogram/utils/dock-transparency'),
+    'user-role': require('../miniprogram/utils/user-role') };
   runSource('miniprogram/pages/history/index.js', {
     Page(value) { definition = value; },
     require(name) { return mods[name.split('/').pop()]; },

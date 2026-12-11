@@ -1,0 +1,304 @@
+/* Searching For Contacts by Tucker Massad (CodePen WNaWqMQ).
+ * Adapted under MIT. See LICENSE-searching-for-contacts.txt.
+ */
+.sc-scene {
+  --sc-paper: #f6dfe8;
+  --sc-edge: #d3a0b7;
+  --sc-ink: #965e77;
+  --sc-metal: #bb7e9a;
+  --sc-light: #e7b8cd;
+  --sc-shadow: #925871;
+  --sc-highlight: #fff3f8;
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  width: 31%;
+  height: 100%;
+  pointer-events: none;
+}
+.is-completed .sc-scene {
+  --sc-paper: #ececee;
+  --sc-edge: #c6c6ca;
+  --sc-ink: #77777f;
+  --sc-metal: #a5a5ac;
+  --sc-light: #dadade;
+  --sc-shadow: #7d7d85;
+  --sc-highlight: #fafafa;
+}
+
+.sc-stage,
+.sc-card,
+.sc-card .sc-avatar,
+.sc-magnifier,
+.sc-magnifier .sc-glass,
+.sc-magnifier .sc-handle,
+.sc-magnifier .sc-handle .sc-grip {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.sc-stage {
+  height: 96rpx;
+  width: 96rpx;
+}
+.sc-card {
+  width: 80rpx;
+  height: 38.4rpx;
+  background-color: var(--sc-paper);
+  border-radius: 1.28rpx;
+  border-bottom: 2.56rpx solid var(--sc-edge);
+  animation: campus-sc-card 4s ease-in-out infinite;
+  overflow: hidden;
+  opacity: 0;
+  box-sizing: content-box;
+  box-shadow: inset 0 .6rpx 0 var(--sc-highlight);
+}
+.sc-card:nth-child(2) {
+  animation-delay: 2s;
+}
+.sc-card .sc-avatar {
+  left: -40rpx;
+  width: 20.8rpx;
+  height: 20.8rpx;
+  background-color: var(--sc-edge);
+  border-radius: 1.28rpx;
+  z-index: 3;
+}
+.sc-card .sc-avatar::before {
+  content: "";
+  margin: auto;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  top: -4.8rpx;
+  height: 7.2rpx;
+  width: 7.2rpx;
+  background-color: var(--sc-ink);
+  border-radius: 50%;
+}
+.sc-card .sc-avatar::after {
+  content: "";
+  margin: auto;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  top: 12.8rpx;
+  height: 8rpx;
+  width: 12.8rpx;
+  background-color: var(--sc-ink);
+  border-top-left-radius: 50%;
+  border-top-right-radius: 50%;
+}
+.sc-card .sc-lines {
+  position: absolute;
+  top: 13.6rpx;
+  right: 12.8rpx;
+  width: 32rpx;
+  height: 2.4rpx;
+  background-color: var(--sc-ink);
+}
+.sc-card .sc-lines::before {
+  content: "";
+  margin: auto;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  top: 5.6rpx;
+  width: 38.4rpx;
+  height: 2.4rpx;
+  background-color: var(--sc-ink);
+}
+.sc-card .sc-lines::after {
+  content: "";
+  margin: auto;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  top: 10.4rpx;
+  width: 35.2rpx;
+  height: 2.4rpx;
+  background-color: var(--sc-ink);
+}
+@keyframes campus-sc-card {
+  0% {
+    opacity: 0;
+    top: -96rpx;
+    width: 0;
+  }
+  1% {
+    opacity: 1;
+    top: -96rpx;
+    width: 0;
+  }
+  10% {
+    top: -96rpx;
+    width: 80rpx;
+  }
+  20% {
+    top: 0;
+    width: 80rpx;
+  }
+  25% {
+    top: 0;
+    width: 80rpx;
+  }
+  35% {
+    top: 0;
+    width: 80rpx;
+  }
+  50% {
+    top: 96rpx;
+    width: 80rpx;
+  }
+  65% {
+    opacity: 1;
+    top: 96rpx;
+    width: 0;
+  }
+  100% {
+    opacity: 0;
+    top: 96rpx;
+    width: 0;
+  }
+}
+.sc-magnifier {
+  width: 48rpx;
+  height: 48rpx;
+  border: 4.48rpx solid var(--sc-metal);
+  border-radius: 50%;
+  animation: campus-sc-scan 2s ease-in-out infinite;
+  animation-delay: 0.5s;
+  transform: rotate(37.5deg) scale(.85);
+  left: 48rpx;
+  top: 0;
+  box-sizing: content-box;
+  box-shadow: inset 0 1rpx 1.8rpx var(--sc-shadow), 0 .7rpx 1.4rpx var(--sc-shadow), 0 -.6rpx 0 var(--sc-highlight);
+}
+.sc-magnifier::before {
+  content: "";
+  position: absolute;
+  left: -3.84rpx;
+  top: -1.6rpx;
+  height: 51.2rpx;
+  width: 51.2rpx;
+  border-radius: 50%;
+  opacity: 0.8;
+  border-left: 1.92rpx solid var(--sc-highlight);
+  transform: rotate(15deg);
+  box-sizing: content-box;
+}
+.sc-magnifier::after {
+  content: "";
+  position: absolute;
+  left: -1.28rpx;
+  top: -1.6rpx;
+  height: 51.2rpx;
+  width: 51.2rpx;
+  border-radius: 50%;
+  opacity: 0.8;
+  border-right: 1.92rpx solid var(--sc-highlight);
+  transform: rotate(15deg);
+  box-sizing: content-box;
+}
+.sc-magnifier .sc-glass {
+  height: 48rpx;
+  width: 48rpx;
+  border-radius: 50%;
+  background-color: white;
+  opacity: 0.35;
+}
+.sc-magnifier .sc-handle {
+  height: 32rpx;
+  width: 11.2rpx;
+  border-radius: 2.4rpx;
+  background-color: var(--sc-metal);
+  top: 76.8rpx;
+  background-image: linear-gradient(115deg, var(--sc-shadow), var(--sc-metal) 43%, var(--sc-light));
+  box-shadow: inset 0 .65rpx .8rpx var(--sc-highlight);
+}
+.sc-magnifier .sc-handle::after {
+  content: "";
+  position: absolute;
+  border-top-right-radius: 9.6rpx;
+  left: 1.6rpx;
+  top: -6.4rpx;
+  height: 9.6rpx;
+  width: 6.4rpx;
+  background-color: var(--sc-shadow);
+}
+.sc-magnifier .sc-handle .sc-grip {
+  height: 29.44rpx;
+  left: -2.4rpx;
+  top: -2.4rpx;
+  width: 8.8rpx;
+  border-top-left-radius: 2.4rpx;
+  border-bottom-right-radius: 5.6rpx;
+  background-color: var(--sc-light);
+  z-index: 2;
+  background-image: linear-gradient(115deg, var(--sc-light), var(--sc-highlight) 44%, var(--sc-metal));
+}
+.sc-magnifier .sc-handle .sc-grip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10.88rpx;
+  height: 2.56rpx;
+  width: 8.8rpx;
+  background-color: var(--sc-metal);
+  z-index: 1;
+}
+.sc-magnifier .sc-handle .sc-grip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6.4rpx;
+  height: 2.56rpx;
+  width: 8.8rpx;
+  background-color: var(--sc-metal);
+  z-index: 1;
+}
+@keyframes campus-sc-scan {
+  0% {
+    transform: rotate(37.5deg) scale(.85);
+    left: 48rpx;
+    top: 0;
+  }
+  10% {
+    transform: rotate(37.5deg) scale(.85);
+    left: 48rpx;
+    top: 0;
+  }
+  50% {
+    transform: rotate(5deg) scale(.85);
+    left: -48rpx;
+    top: 0;
+  }
+  75% {
+    transform: rotate(5deg) scale(.85);
+    left: -48rpx;
+    top: 0;
+  }
+  82.5% {
+    top: 8.8rpx;
+  }
+  90% {
+    transform: rotate(37.5deg) scale(.85);
+    left: 48rpx;
+    top: 0;
+  }
+  100% {
+    transform: rotate(37.5deg) scale(.85);
+    left: 48rpx;
+    top: 0;
+  }
+}
+
+.is-completed .sc-card,
+.is-completed .sc-magnifier { animation: none; }
+.is-completed .sc-card:first-child { opacity: 1; }

@@ -1,110 +1,18 @@
+<wxs module="badge" src="../../utils/official-badge.wxs" />
 <import src="../../templates/post-popover.wxml" />
 <import src="../../templates/post-removal.wxml" />
 <import src="../../templates/quote-options.wxml" />
 <import src="../../templates/history-card-content.wxml" />
 <wxs src="../../components/square-post/action-count.wxs" module="profileCount" />
-<view class="profile-shell" aria-hidden="{{!!quoteOptions}}">
-  <view class="profile-navigation {{navBlurOpacity === 0 ? 'is-clear' : ''}}" style="height: {{navHeight}}px;">
-    <view class="profile-nav-background" aria-hidden="true">
-      <view class="profile-nav-blur" style="opacity: {{navBlurOpacity}};">
-        <view class="profile-nav-scene blurred-cover" style="height: {{coverArtHeight}}px; transform: translateY(-{{navCoverOffset}}px);">
-          <cached-photo wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" />
-        </view>
-      </view>
-      <view class="profile-nav-tint" style="opacity: {{navShadeOpacity}};"></view>
-    </view>
-    <view class="profile-header-controls" style="top: {{navTop - 4}}px; height: {{navButtonHeight + 8}}px;">
-      <profile-nav-button class="profile-menu-toggle" diameter="{{navButtonHeight + 8}}" icon="/images/interface/chevron-left-white.svg" label="返回" bind:activate="backToHome" />
-      <view class="profile-nav-title" style="left: {{navTitleInset}}px; right: {{navTitleInset}}px; opacity: {{navTitleOpacity}};" aria-hidden="{{navTitleOpacity === 0}}"><text class="profile-nav-name">{{profileUser.nickname}}</text><text class="profile-nav-count">{{postCountText}}</text></view>
-      <profile-nav-button class="profile-search-button" style="left: {{searchLeft}}px; pointer-events: {{navActionsOpacity === 0 ? 'none' : 'auto'}};" diameter="{{navButtonHeight + 8}}" fade-opacity="{{navActionsOpacity}}" icon="/images/interface/search-white.svg" label="搜索" disabled="{{navActionsOpacity === 0}}" aria-hidden="{{navActionsOpacity === 0}}" bind:activate="openSearch" />
-      <profile-nav-button wx:if="{{isVisitor && user && profileUser.accountId && !profileUnavailable}}" id="profile-user-more" class="profile-more-button" style="left: {{moreLeft}}px; pointer-events: {{navActionsOpacity === 0 ? 'none' : 'auto'}};" diameter="{{navButtonHeight + 8}}" fade-opacity="{{navActionsOpacity}}" icon="/images/interface/ellipsis-white.svg" label="更多用户操作" disabled="{{navActionsOpacity === 0}}" aria-hidden="{{navActionsOpacity === 0}}" bind:activate="openProfileUserMenu" />
-    </view>
+<template name="profile-scope-tabs">
+  <view class="profile-scope-tabs" role="tablist" aria-label="内容板块">
+    <view class="profile-scope-selection {{scope === 'campus' ? 'is-campus' : ''}}" aria-hidden="true" />
+    <button wx:for="{{options}}" wx:key="key" class="profile-scope-tab {{scope === item.key ? 'selected' : ''}}"
+      data-tab="{{tab}}" data-scope="{{item.key}}" bindtap="selectProfileScope"
+      aria-role="tab" aria-selected="{{scope === item.key}}" hover-class="profile-scope-pressed"><text class="profile-scope-label">{{item.label}}</text></button>
   </view>
-  <scroll-view class="profile-scroll" scroll-y="{{!authChecking && !commentPostId && !postPopover && !quoteOptions && (!postRemoval || postRemoval.phase === 'pending') && !composerOpen && !unfollowTarget}}" enhanced bounces="{{false}}" show-scrollbar="{{false}}" enable-back-to-top bindscroll="onProfileScroll" bindscrolltoupper="onProfileScrollUpper" upper-threshold="1" bindscrolltolower="loadMoreOwnPosts" lower-threshold="160" bindtouchstart="startProfilePull" bindtouchmove="moveProfilePull" bindtouchend="finishProfilePull" bindtouchcancel="cancelProfilePull">
-  <view class="profile-page">
-  <view class="profile-cover" style="height: {{coverHeight}}px;">
-    <view class="profile-cover-art {{pullDragging || (profileRefreshing && profileRefreshPhase !== 'closing') ? 'is-refresh-blurred' : ''}}" style="height: {{coverArtHeight}}px;">
-    <cached-photo wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" binderror="onCoverError" />
-    <view class="cover-shade"></view>
-    </view>
-    <view wx:if="{{profileRefreshPhase !== 'idle'}}" class="profile-pull-window {{pullDragging ? 'is-pulling' : ''}}" style="height: {{profilePullOffset}}px;" role="status" aria-label="{{profileRefreshing ? '正在刷新' : '下拉刷新'}}">
-      <view class="profile-pull-indicator"><cui-refresh id="profile-cui" bind:ready="onProfileCuiReady" /></view>
-    </view>
-  </view>
-
-  <view class="profile-white {{pullDragging ? 'is-pulling' : ''}}" style="transform: translateY({{profilePullOffset}}px);">
-  <view class="profile-body">
-    <view class="profile-avatar-row">
-      <view class="profile-avatar"><cached-photo class="profile-avatar-photo avatar-outline" src="{{profileUser.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" /></view>
-      <view class="profile-avatar-right">
-        <view wx:if="{{user && !profileUnavailable}}" class="profile-medal-wall" hover-class="profile-medal-wall-pressed" bindtap="openMedalWall" aria-role="button" aria-label="查看勋章墙">
-          <view class="profile-medal-icons" aria-hidden="true">
-            <image class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[0] ? '/images/medal-thumbs/' + profileUser.equippedMedals[0] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
-            <image class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[1] ? '/images/medal-thumbs/' + profileUser.equippedMedals[1] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
-            <image class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[2] ? '/images/medal-thumbs/' + profileUser.equippedMedals[2] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
-          </view>
-          <text class="profile-medal-label">勋章墙</text>
-          <image class="profile-medal-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
-        </view>
-      </view>
-    </view>
-    <view wx:if="{{error}}" class="cs-error profile-error">{{error}}<button class="retry" bindtap="refresh" disabled="{{loading || coverBusy}}">重新读取</button></view>
-    <view class="profile-heading">
-      <view class="nickname {{!profileUnavailable && !profileUser && loading ? 'cui-loading-inline' : ''}}"><loading-spinner wx:if="{{!profileUnavailable && !profileUser && loading}}" tone="muted" size="{{30}}" /><text>{{profileUnavailable ? '该用户暂不可查看' : profileUser ? profileUser.nickname : loading ? '正在读取资料' : isVisitor ? '个人主页' : '你好，新同学'}}</text></view>
-      <view wx:if="{{profileUser.officialVerified || profileUser.accountId === '19090448' || profileUser.accountId === '58732480' || profileUser.accountId === '45214114'}}" class="verified-badge"><image class="verification-icon" src="/images/verification/verified.png" mode="aspectFit" /><text>Cui官方</text></view>
-      <view wx:elif="{{isVerified}}" class="profile-student-badge" bindtap="openCertification" aria-role="{{isVisitor ? 'img' : 'button'}}" aria-label="学生已认证"><image src="/images/verification/student.svg" mode="aspectFit" /></view>
-      <view wx:elif="{{!isVisitor && identity.isAdmin}}" class="role-badge">管理员</view>
-      <view wx:elif="{{profileUser && !isVisitor}}" class="verified-badge unverified-badge" bindtap="openCertification" aria-role="button" aria-label="未认证，查看学校认证"><image class="verification-icon" src="/images/verification/unverified.png" mode="aspectFit" /><text>未认证</text></view>
-    </view>
-    <view wx:if="{{profileUser.accountId}}" class="profile-account">@{{profileUser.accountId}}</view>
-    <view wx:if="{{profileUser.bio}}" class="profile-bio">{{profileUser.bio}}</view>
-    <view wx:if="{{joinedText}}" class="joined-row" bindtap="openAccountAbout" aria-role="button" aria-label="查看关于此账号"><image class="calendar-icon" src="/images/interface/calendar-muted.svg" mode="aspectFit" /><text>{{joinedText}}</text><image class="account-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" /></view>
-    <view wx:if="{{!profileUnavailable}}" class="profile-stats"><view><text class="stat-count">{{profileUser.officialVerified ? profileCount.formatKnown(likeCount) : likeCount}}</text><text>获赞</text></view><view><text class="stat-count">{{followingCount}}</text><text>关注</text></view><view><text class="stat-count">{{profileUser.officialVerified ? profileCount.formatKnown(followerCount) : followerCount}}</text><text>粉丝</text></view></view>
-
-    <view wx:if="{{isVisitor && user && profileUser && !profileUnavailable && !profileBlocked}}" class="visitor-actions {{profileFollowing ? 'is-followed' : ''}}">
-      <view class="visitor-follow-group">
-        <button class="visitor-follow" bindtap="toggleProfileFollow" hover-class="visitor-action-pressed">{{profileFollowing ? '已关注' : '关注'}}</button>
-        <view class="visitor-message-slot"><button class="visitor-message" bindtap="openProfileMessage" disabled="{{!profileFollowing}}" aria-hidden="{{!profileFollowing}}" hover-class="visitor-action-pressed">私信</button></view>
-      </view>
-      <button size="mini" class="profile-action share-action" bindtap="shareProfile" aria-label="分享主页" hover-class="visitor-action-pressed"><image class="share-icon" src="/images/interface/profile-share.svg" mode="aspectFit" /></button>
-    </view>
-    <view wx:if="{{isVisitor && followError}}" class="follow-error">{{followError}}</view>
-    <view wx:if="{{user && !isVisitor}}" class="profile-actions">
-      <button size="mini" wx:if="{{identity.isAdmin}}" class="profile-action" bindtap="openAdmin">管理工作台</button>
-      <button size="mini" wx:elif="{{!isVerified && !profileUser.officialVerified}}" class="profile-action primary-profile-action" bindtap="openCertification">{{certificationAction}}</button>
-      <button size="mini" wx:else class="profile-action primary-profile-action" bindtap="publishPost">发布动态</button>
-      <button size="mini" class="profile-action" bindtap="editProfile" disabled="{{coverBusy}}">编辑资料</button>
-      <button size="mini" class="profile-action share-action" bindtap="shareProfile" aria-label="分享主页"><image class="share-icon" src="/images/interface/profile-share.svg" mode="aspectFit" /></button>
-    </view>
-  </view>
-
-  <view wx:if="{{!profileUnavailable}}" class="profile-timeline" style="min-height: calc(100vh - {{navHeight}}px);">
-  <view class="content-tabs" style="top: {{navHeight}}px;" role="tablist">
-    <button wx:for="{{contentTabs}}" wx:key="key" class="content-tab content-tab-{{item.key}} {{selectedContent === item.key ? 'selected' : ''}}" bindtap="selectContent" data-key="{{item.key}}" aria-label="{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.key === 'reposts' && repostTab === 'reposts' ? '转发' : item.label}}" aria-role="tab" aria-selected="{{selectedContent === item.key}}">
-      <image class="content-tab-icon" src="{{item.key === 'album' && mediaTab === 'videos' ? '/images/profile-tabs/videos' : item.key === 'reposts' && repostTab === 'reposts' ? '/images/interface/repeat' : item.iconSource || '/images/tab-bar/' + item.icon}}{{selectedContent === item.key ? '-active' : ''}}.{{item.iconExtension || 'png'}}" mode="aspectFit" />
-      <view class="content-tab-reveal tab-reveal {{!isVisitor && item.key === 'posts' ? 'with-post-arrow' : ''}} {{item.menuKind && !profileBlocked ? 'with-dropdown-trigger' : ''}}"
-        style="--content-tab-text-width: {{26 * item.label.length}}rpx;" aria-hidden="{{selectedContent !== item.key}}">
-        <view class="content-tab-caption tab-reveal-content">
-          <text class="content-tab-label">{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.key === 'reposts' && repostTab === 'reposts' ? '转发' : item.label}}</text>
-          <image wx:if="{{!isVisitor && item.key === 'posts' && selectedContent === 'posts'}}" class="tab-dropdown-chevron {{postPopover.kind === 'posts' && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" />
-          <view wx:if="{{item.menuKind && selectedContent === item.key && !profileBlocked}}" class="profile-dropdown-trigger"
-            catchtap="toggleProfileDropdown" data-kind="{{item.menuKind}}" aria-role="button"
-            aria-label="{{item.menuLabel}}" aria-expanded="{{postPopover.kind === item.menuKind && !postPopover.closing}}">
-            <image class="tab-dropdown-chevron {{postPopover.kind === item.menuKind && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" />
-          </view>
-        </view>
-      </view>
-    </button>
-    <view class="content-tab-indicator label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
-  </view>
-  <view class="profile-panels-viewport" style="--profile-panel-min-height: calc(100vh - {{navHeight}}px - 94rpx);">
-  <view wx:if="{{profileBlocked}}" class="profile-blocked" role="status">
-    <image src="/images/interface/user-block.svg" mode="aspectFit" aria-hidden="true" />
-    <text>对方已被你拉黑</text>
-  </view>
-  <view wx:else class="profile-panels" style="left: {{-contentIndex * 100}}%;">
-  <view class="profile-panel {{selectedContent === 'posts' ? 'is-active' : ''}} {{postScope === 'drafts' && !isVisitor && user ? 'profile-draft-panel history-card-feed' : ''}}" style="left: 0%;" aria-hidden="{{selectedContent !== 'posts'}}">
-  <view hidden="{{postScope !== 'square'}}">
+</template>
+<template name="profile-posts-scope-content">
     <view wx:if="{{postsError}}" class="profile-post-error"><text>{{postsError}}</text><button size="mini" bindtap="retryOwnPosts">重试</button></view>
     <view wx:if="{{postsLoading && !ownPosts.length}}" class="content-empty"><view class="empty-title cui-loading-inline"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取动态</text></view></view>
     <block wx:else>
@@ -113,39 +21,22 @@
         style="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts' ? '--remove-height: ' + postRemoval.height + 'px; --reflow-duration: ' + postRemoval.reflowDuration + 'ms;' : ''}}"
         aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-posts'}}">
         <view class="post-removal-card">
-          <square-post id="{{'profile-posts-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" profile-posts="{{!isVisitor && selectedContent === 'posts' && postScope === 'square'}}"
+          <square-post id="{{'profile-posts-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" profile-posts="{{!isVisitor && active}}"
             seven-line-preview="{{profileUser.officialVerified || item.author.officialVerified}}"
-            feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && selectedContent === 'posts' && postScope === 'square' && !profileUnavailable && !menuOpen && !authChecking && !commentPostId && (!postPopover || postPopover.kind === 'post-actions') && !quoteOptions && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
+            feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && active && !profileUnavailable && !menuOpen && !authChecking && !commentPostId && (!postPopover || postPopover.kind === 'post-actions') && !quoteOptions && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
             pinned="{{item._id === pinnedPostId}}" show-pin="{{isVisitor}}" like-motion="{{true}}" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-posts' ? postRemoval : null, id: item._id}}" />
       </view>
-      <view wx:if="{{!ownPosts.length && !postsError}}" class="content-empty"><view class="empty-title">还没有发布广场动态</view></view>
+      <view wx:if="{{!ownPosts.length && !postsError}}" class="content-empty"><view class="empty-title">{{scope === 'campus' ? '还没有发布校园动态' : '还没有发布广场动态'}}</view></view>
       <view wx:if="{{postsMoreLoading}}" class="profile-post-end cui-loading-center"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
       <view wx:elif="{{ownPosts.length && !postsHasMore}}" class="profile-post-end">已经看到这里了</view>
     </block>
-  </view>
-  <view wx:if="{{postScope === 'campus'}}" class="content-empty"><view class="empty-title">{{isVerified ? '校园圈动态将在后续开放' : '完成学校认证后，即可加入校园圈'}}</view></view>
-  <view wx:if="{{!isVisitor && user}}" hidden="{{postScope !== 'drafts'}}">
-    <view wx:if="{{draftError}}" class="profile-post-error"><text>{{draftError}}</text><button size="mini" bindtap="loadDrafts">重试</button></view>
-    <view wx:if="{{draftColumns.length}}" class="history-columns" style="{{draftPressStyle}}">
-      <view wx:for="{{draftColumns}}" wx:key="key" wx:for-item="column" class="history-column">
-        <view wx:for="{{column.cards}}" wx:key="_id" wx:for-item="card" class="history-card-slot">
-          <view class="history-card {{draftPressId === card._id ? 'is-press-held' : ''}}"
-            data-id="{{card._id}}" bindtap="continueDraft" bindtouchstart="startDraftPress" bindtouchcancel="cancelDraftTouch"
-            hover-class="{{draftPressId ? 'none' : 'history-card-pressed'}}" hover-start-time="0" hover-stay-time="55">
-            <template is="history-card-content" data="{{card, draft: true}}" />
-          </view>
-        </view>
-      </view>
-    </view>
-    <view wx:elif="{{!draftError}}" class="content-empty"><view class="empty-title">还没有保存的草稿</view></view>
-  </view>
-  </view>
-  <view class="profile-panel {{selectedContent === 'replies' ? 'is-active' : ''}}" style="left: 25%;" aria-hidden="{{selectedContent !== 'replies'}}">
-    <profile-replies bind:unavailable="publicProfileUnavailable" bind:author="viewAuthorProfile" id="profile-replies" account-id="{{isVisitor ? profileAccountId : ''}}" active="{{selectedContent === 'replies' && !profileUnavailable}}" viewer="{{user}}" bind:open="openHistoryPost" bind:reply="replyToHistory" />
-  </view>
-  <view class="profile-panel {{selectedContent === 'reposts' ? 'is-active' : ''}}" style="left: 50%;" aria-hidden="{{selectedContent !== 'reposts'}}">
+</template>
+<template name="profile-replies-scope-content">
+      <profile-replies bind:unavailable="publicProfileUnavailable" bind:scopedenied="onProfileReplyScopeDenied" bind:author="viewAuthorProfile" id="{{scope === 'campus' ? 'profile-replies-campus' : 'profile-replies'}}" scope="{{scope}}" account-id="{{isVisitor ? profileAccountId : ''}}" active="{{active && !profileUnavailable}}" viewer="{{user}}" bind:open="openHistoryPost" bind:reply="replyToHistory" />
+</template>
+<template name="profile-reposts-scope-content">
     <view hidden="{{repostTab !== 'quotes'}}">
     <view wx:if="{{quotesError}}" class="profile-post-error"><text>{{quotesError}}</text><button size="mini" bindtap="retryOwnQuotes">重试</button></view>
     <view wx:if="{{quotesLoading && !quotePosts.length}}" class="content-empty"><view class="empty-title cui-loading-inline"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取引用</text></view></view>
@@ -160,7 +51,7 @@
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-quotes' ? postRemoval : null, id: item._id}}" />
       </view>
-      <view wx:if="{{!quotePosts.length && !quotesError}}" class="content-empty"><view class="empty-title">{{contentTabs[2].empty}}</view></view>
+      <view wx:if="{{!quotePosts.length && !quotesError}}" class="content-empty"><view class="empty-title">{{emptyQuoteText}}</view></view>
       <view wx:if="{{quotesMoreLoading}}" class="profile-post-end cui-loading-center"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
       <view wx:elif="{{quotePosts.length && !quotesHasMore}}" class="profile-post-end">已经看到这里了</view>
     </block>
@@ -182,8 +73,8 @@
       <view wx:if="{{repostsMoreLoading}}" class="profile-post-end cui-loading-center"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
       <view wx:elif="{{repostPosts.length && !repostsHasMore}}" class="profile-post-end">已经看到这里了</view>
     </view>
-  </view>
-  <view class="profile-panel {{selectedContent === 'album' ? 'is-active' : ''}}" style="left: 75%;" aria-hidden="{{selectedContent !== 'album'}}">
+</template>
+<template name="profile-album-scope-content">
     <view hidden="{{mediaTab !== 'album'}}">
     <view wx:if="{{albumError}}" class="profile-post-error"><text>{{albumError}}</text><button bindtap="retryAlbum">重试</button></view>
     <view class="profile-album"><view class="profile-album-photo post-media-clip" wx:for="{{albumImages}}" wx:key="_id" data-index="{{index}}" bindtap="previewAlbum"><media-image src="{{item.fileID}}" mode="aspectFill" lazy-load /></view></view>
@@ -218,11 +109,204 @@
       <view wx:if="{{videosMoreLoading}}" class="profile-post-end cui-loading-center"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
       <button wx:elif="{{videosHasMore && !videosError}}" class="album-more" bindtap="loadMoreOwnPosts">加载更多视频</button>
     </view>
+</template>
+<template name="profile-drafts-scope-content">
+      <view wx:if="{{draftError}}" class="profile-post-error"><text>{{draftError}}</text><button size="mini" bindtap="loadDrafts">重试</button></view>
+      <view wx:if="{{draftColumns.length}}" class="history-columns" style="{{draftPressStyle}}">
+        <view wx:for="{{draftColumns}}" wx:key="key" wx:for-item="column" class="history-column">
+          <view wx:for="{{column.cards}}" wx:key="_id" wx:for-item="card" class="history-card-slot">
+            <view class="history-card {{draftPressId === card._id ? 'is-press-held' : ''}}"
+              data-id="{{card._id}}" bindtap="continueDraft" bindtouchstart="startDraftPress" bindtouchcancel="cancelDraftTouch"
+              hover-class="{{draftPressId ? 'none' : 'history-card-pressed'}}" hover-start-time="0" hover-stay-time="55">
+              <template is="history-card-content" data="{{card, draft: true}}" />
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:elif="{{!draftError}}" class="content-empty"><view class="empty-title">还没有保存的草稿</view></view>
+</template>
+<view class="profile-shell" aria-hidden="{{!!quoteOptions}}">
+  <view class="profile-navigation {{navBlurOpacity === 0 ? 'is-clear' : ''}}" style="height: {{navHeight}}px;">
+    <view class="profile-nav-background" aria-hidden="true">
+      <view class="profile-nav-blur" style="opacity: {{navBlurOpacity}};">
+        <view class="profile-nav-scene blurred-cover" style="height: {{coverArtHeight}}px; transform: translateY(-{{navCoverOffset}}px);">
+          <cached-photo wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" />
+        </view>
+      </view>
+      <view class="profile-nav-tint" style="opacity: {{navShadeOpacity}};"></view>
+    </view>
+    <view class="profile-header-controls" style="top: {{navTop - 4}}px; height: {{navButtonHeight + 8}}px;">
+      <profile-nav-button class="profile-menu-toggle" diameter="{{navButtonHeight + 8}}" icon="/images/interface/chevron-left-white.svg" label="返回" bind:activate="backToHome" />
+      <view class="profile-nav-title" style="left: {{navTitleInset}}px; right: {{navTitleInset}}px; opacity: {{navTitleOpacity}};" aria-hidden="{{navTitleOpacity === 0}}"><view class="official-name-row"><text class="profile-nav-name">{{profileUser.nickname}}</text><image wx:if="{{badge.isOfficial(profileUser)}}" class="official-badge-icon" src="/images/verification/verified.png" mode="aspectFit" aria-label="Cui官方" /></view><text class="profile-nav-count">{{postCountText}}</text></view>
+      <profile-nav-button class="profile-search-button" style="left: {{searchLeft}}px; pointer-events: {{navActionsOpacity === 0 ? 'none' : 'auto'}};" diameter="{{navButtonHeight + 8}}" fade-opacity="{{navActionsOpacity}}" icon="/images/interface/search-white.svg" label="搜索" disabled="{{navActionsOpacity === 0}}" aria-hidden="{{navActionsOpacity === 0}}" bind:activate="openSearch" />
+      <profile-nav-button wx:if="{{isVisitor && user && profileUser.accountId && !profileUnavailable}}" id="profile-user-more" class="profile-more-button" style="left: {{moreLeft}}px; pointer-events: {{navActionsOpacity === 0 ? 'none' : 'auto'}};" diameter="{{navButtonHeight + 8}}" fade-opacity="{{navActionsOpacity}}" icon="/images/interface/ellipsis-white.svg" label="更多用户操作" disabled="{{navActionsOpacity === 0}}" aria-hidden="{{navActionsOpacity === 0}}" bind:activate="openProfileUserMenu" />
+    </view>
+  </view>
+  <scroll-view class="profile-scroll" scroll-y="{{!authChecking && !commentPostId && !postPopover && !quoteOptions && (!postRemoval || postRemoval.phase === 'pending') && !composerOpen && !unfollowTarget}}" enhanced bounces="{{false}}" show-scrollbar="{{false}}" enable-back-to-top bindscroll="onProfileScroll" bindscrolltoupper="onProfileScrollUpper" upper-threshold="1" bindscrolltolower="loadMoreOwnPosts" lower-threshold="160" bindtouchstart="startProfilePull" bindtouchmove="moveProfilePull" bindtouchend="finishProfilePull" bindtouchcancel="cancelProfilePull">
+  <view class="profile-page" style="{{profileTabStyle}}">
+  <view class="profile-cover" style="height: {{coverHeight}}px;">
+    <view class="profile-cover-art {{pullDragging || (profileRefreshing && profileRefreshPhase !== 'closing') ? 'is-refresh-blurred' : ''}}" style="height: {{coverArtHeight}}px;">
+    <cached-photo wx:if="{{coverFileID && !coverFailed}}" class="cover-image" src="{{coverFileID}}" mode="aspectFill" binderror="onCoverError" />
+    <view class="cover-shade"></view>
+    </view>
+    <view wx:if="{{profileRefreshPhase !== 'idle'}}" class="profile-pull-window {{pullDragging ? 'is-pulling' : ''}}" style="height: {{profilePullOffset}}px;" role="status" aria-label="{{profileRefreshing ? '正在刷新' : '下拉刷新'}}">
+      <view class="profile-pull-indicator"><cui-refresh id="profile-cui" bind:ready="onProfileCuiReady" /></view>
+    </view>
+  </view>
+
+  <view class="profile-white {{pullDragging ? 'is-pulling' : ''}}" style="transform: translateY({{profilePullOffset}}px);">
+  <view class="profile-body">
+    <view class="profile-avatar-row">
+      <view class="profile-avatar"><cached-photo class="profile-avatar-photo avatar-outline" src="{{profileUser.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" /></view>
+      <view wx:if="{{!profileUnavailable && (profileInterests.length || (user && profileUser && !isVisitor))}}" class="profile-interests">
+        <text wx:for="{{profileInterests}}" wx:key="id" class="profile-interest-chip">{{item.label}}</text>
+        <button wx:if="{{user && profileUser && !isVisitor}}" class="profile-interest-chip profile-interest-add"
+          aria-label="编辑兴趣标签" hover-class="profile-interest-pressed" bindtap="editInterests">
+          <image src="/images/interface/plus.svg" mode="aspectFit" aria-hidden="true" />
+        </button>
+      </view>
+    </view>
+    <view wx:if="{{error}}" class="cs-error profile-error">{{error}}<button class="retry" bindtap="refresh" disabled="{{loading || coverBusy}}">重新读取</button></view>
+    <view class="profile-heading">
+      <view class="nickname {{!profileUnavailable && !profileUser && loading ? 'cui-loading-inline' : ''}}"><loading-spinner wx:if="{{!profileUnavailable && !profileUser && loading}}" tone="muted" size="{{30}}" /><text>{{profileUnavailable ? '该用户暂不可查看' : profileUser ? profileUser.nickname : loading ? '正在读取资料' : isVisitor ? '个人主页' : '你好，新同学'}}</text></view>
+      <view wx:if="{{badge.isOfficial(profileUser)}}" class="verified-badge"><image class="verification-icon" src="/images/verification/verified.png" mode="aspectFit" /><text>Cui官方</text></view>
+      <view wx:elif="{{isVerified}}" class="verified-badge" bindtap="openCertification" aria-role="{{isVisitor ? 'img' : 'button'}}" aria-label="学生已认证"><image class="verification-icon" src="/images/verification/student.svg" mode="aspectFit" aria-hidden="true" /><text>已认证</text></view>
+      <view wx:elif="{{!isVisitor && identity.isAdmin}}" class="role-badge">管理员</view>
+      <view wx:elif="{{profileUser && !isVisitor}}" class="verified-badge unverified-badge" bindtap="openCertification" aria-role="button" aria-label="未认证，查看学校认证"><image class="verification-icon" src="/images/verification/unverified.png" mode="aspectFit" /><text>未认证</text></view>
+    </view>
+    <view wx:if="{{profileUser.accountId}}" class="profile-account">@{{profileUser.accountId}}</view>
+    <view wx:if="{{profileUser.bio}}" class="profile-bio">{{profileUser.bio}}</view>
+    <view wx:if="{{joinedText || (user && !profileUnavailable)}}" class="profile-meta">
+      <view wx:if="{{joinedText}}" class="joined-row" bindtap="openAccountAbout" aria-role="button" aria-label="查看关于此账号"><image class="profile-meta-icon" src="/images/interface/calendar-muted.svg" mode="aspectFit" /><text>{{joinedText}}</text><image class="account-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" /></view>
+      <view wx:if="{{user && !profileUnavailable}}" class="profile-medal-wall" hover-class="profile-medal-wall-pressed" bindtap="openMedalWall" aria-role="button" aria-label="获得勋章，查看勋章墙">
+        <image class="profile-meta-icon" src="/images/interface/medal-muted.svg" mode="aspectFit" aria-hidden="true" />
+        <text>获得勋章</text>
+        <view class="profile-medal-icons" aria-hidden="true">
+          <image wx:for="{{[0, 1, 2]}}" wx:key="*this" wx:for-item="slot" class="profile-medal-icon" src="{{profileUser.equippedMedals && profileUser.equippedMedals[slot] ? '/images/medal-thumbs/' + profileUser.equippedMedals[slot] + '.png' : '/images/interface/medal-placeholder.svg'}}" mode="aspectFit" />
+        </view>
+        <image class="account-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+    </view>
+
+    <view wx:if="{{!profileUnavailable}}" class="profile-stats">
+      <view class="profile-stat">
+        <text class="stat-count">{{followingCount}}</text>
+        <text>关注</text>
+      </view>
+      <view class="profile-stat">
+        <text class="stat-count">{{profileUser.officialVerified ? profileCount.formatKnown(followerCount) : followerCount}}</text>
+        <text>粉丝</text>
+      </view>
+      <view class="profile-stat">
+        <text class="stat-count">{{profileUser.officialVerified ? profileCount.formatKnown(likeCount) : likeCount}}</text>
+        <text>获赞</text>
+      </view>
+    </view>
+
+    <view wx:if="{{isVisitor && user && profileUser && !profileUnavailable && !profileBlocked}}" class="visitor-actions {{profileFollowing ? 'is-followed' : ''}}">
+      <view class="visitor-follow-group">
+        <button class="visitor-follow" bindtap="toggleProfileFollow" hover-class="visitor-action-pressed">{{profileFollowing ? '已关注' : '关注'}}</button>
+        <view class="visitor-message-slot"><button class="visitor-message" bindtap="openProfileMessage" disabled="{{!profileFollowing}}" aria-hidden="{{!profileFollowing}}" hover-class="visitor-action-pressed">私信</button></view>
+      </view>
+      <button size="mini" class="profile-action share-action" bindtap="shareProfile" aria-label="分享主页" hover-class="visitor-action-pressed"><image class="share-icon" src="/images/interface/profile-share.svg" mode="aspectFit" /></button>
+    </view>
+    <view wx:if="{{isVisitor && followError}}" class="follow-error">{{followError}}</view>
+    <view wx:if="{{user && !isVisitor}}" class="profile-actions">
+      <button size="mini" wx:if="{{identity.isAdmin}}" class="profile-action" bindtap="openAdmin">管理工作台</button>
+      <button size="mini" wx:elif="{{!isVerified && !profileUser.officialVerified}}" class="profile-action primary-profile-action" bindtap="openCertification">{{certificationAction}}</button>
+      <button size="mini" wx:else class="profile-action primary-profile-action" bindtap="publishPost">发布动态</button>
+      <button size="mini" class="profile-action" bindtap="editProfile" disabled="{{coverBusy}}">编辑资料</button>
+      <button size="mini" class="profile-action share-action" bindtap="shareProfile" aria-label="分享主页"><image class="share-icon" src="/images/interface/profile-share.svg" mode="aspectFit" /></button>
+    </view>
+  </view>
+
+  <view wx:if="{{!profileUnavailable}}" class="profile-timeline" style="min-height: calc(100vh - {{navHeight}}px); --profile-panel-offset: {{-contentIndex * 100}}%;">
+  <view class="profile-content-header" style="top: {{navHeight}}px;">
+  <view class="content-tabs {{contentTabs.length > 4 ? 'has-draft-tab' : ''}}" role="tablist">
+    <button wx:for="{{contentTabs}}" wx:key="key" class="content-tab content-tab-{{item.key}} {{item.menuKind && !profileBlocked ? 'with-dropdown-trigger' : ''}} {{selectedContent === item.key ? 'selected' : ''}}" bindtap="selectContent" data-key="{{item.key}}" aria-label="{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.key === 'reposts' && repostTab === 'reposts' ? '转发' : item.label}}" aria-role="tab" aria-selected="{{selectedContent === item.key}}">
+      <image class="content-tab-icon {{item.key === 'reposts' && repostTab === 'quotes' ? 'content-tab-quote-icon' : ''}}" src="{{item.key === 'album' && mediaTab === 'videos' ? '/images/profile-tabs/videos' : item.key === 'reposts' && repostTab === 'reposts' ? '/images/interface/repeat' : item.iconSource || '/images/tab-bar/' + item.icon}}{{selectedContent === item.key ? '-active' : ''}}.{{item.iconExtension || 'png'}}" mode="aspectFit" />
+      <view class="content-tab-reveal tab-reveal" aria-hidden="{{selectedContent !== item.key}}">
+        <view class="content-tab-caption tab-reveal-content">
+          <text class="content-tab-label">{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.key === 'reposts' && repostTab === 'reposts' ? '转发' : item.label}}</text>
+          <view wx:if="{{item.menuKind && !profileBlocked}}" class="profile-dropdown-trigger"
+            catchtap="toggleProfileDropdown" data-kind="{{item.menuKind}}" aria-role="button"
+            aria-label="{{item.menuLabel}}" aria-hidden="{{selectedContent !== item.key}}" aria-expanded="{{postPopover.kind === item.menuKind && !postPopover.closing}}">
+            <image class="tab-dropdown-chevron {{postPopover.kind === item.menuKind && !postPopover.closing ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" />
+          </view>
+        </view>
+      </view>
+    </button>
+    <view class="content-tab-indicator label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
+  </view>
+  <view wx:if="{{!profileBlocked}}" class="profile-scope-viewport">
+    <view class="profile-scope-track">
+      <view wx:for="{{contentTabs}}" wx:key="key" wx:for-item="tab" class="profile-scope-slot {{selectedContent === tab.key ? 'is-active' : ''}}" aria-hidden="{{selectedContent !== tab.key}}">
+        <template is="profile-scope-tabs" data="{{tab: tab.key, options: profileScopeOptions,
+          scope: tab.key === 'posts' ? postScope : tab.key === 'replies' ? replyScope : tab.key === 'reposts' ? repostScope : tab.key === 'album' ? mediaScope : draftScope}}" />
+      </view>
+    </view>
+  </view>
+  </view>
+  <view class="profile-panels-viewport" style="{{profilePanelScrollFloor ? 'min-height: ' + profilePanelScrollFloor + 'px;' : ''}}">
+  <view wx:if="{{profileBlocked}}" class="profile-blocked" role="status">
+    <image src="/images/interface/user-block.svg" mode="aspectFit" aria-hidden="true" />
+    <text>对方已被你拉黑</text>
+  </view>
+  <view wx:else class="profile-panels">
+  <view class="profile-panel {{selectedContent === 'posts' ? 'is-active' : ''}}" style="left: 0%;" aria-hidden="{{selectedContent !== 'posts'}}">
+    <view class="profile-scope-panels" style="left: {{postScope === 'campus' ? '-100%' : '0%'}};">
+      <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
+        class="profile-scope-panel {{postScope === area.key ? 'is-active' : ''}}" aria-hidden="{{postScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-posts-scope-content" data="{{...(postScope === area.key ? {ownPosts, postsError, postsLoading, postsMoreLoading, postsHasMore, pinnedPostId} : profileScopeViews[area.key]),
+          scope: area.key, enteringPostId, postRemoval, user, isVisitor, profileUser, profileUnavailable, menuOpen, authChecking, commentPostId, postPopover, quoteOptions, composerOpen, unfollowTarget, active: selectedContent === 'posts' && postScope === area.key}}" />
+        <view wx:else class="content-empty"><view class="empty-title">校园圈动态暂不可用</view></view>
+      </view>
+    </view>
+  </view>
+  <view class="profile-panel {{selectedContent === 'replies' ? 'is-active' : ''}}" style="left: 100%;" aria-hidden="{{selectedContent !== 'replies'}}">
+    <view class="profile-scope-panels" style="left: {{replyScope === 'campus' ? '-100%' : '0%'}};">
+      <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
+        class="profile-scope-panel {{replyScope === area.key ? 'is-active' : ''}}" aria-hidden="{{replyScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-replies-scope-content" data="{{scope: area.key, user, isVisitor, profileAccountId, profileUnavailable, active: selectedContent === 'replies' && replyScope === area.key}}" />
+        <view wx:else class="content-empty"><view class="empty-title">校园圈回复暂不可用</view></view>
+      </view>
+    </view>
+  </view>
+  <view class="profile-panel {{selectedContent === 'reposts' ? 'is-active' : ''}}" style="left: 200%;" aria-hidden="{{selectedContent !== 'reposts'}}">
+    <view class="profile-scope-panels" style="left: {{repostScope === 'campus' ? '-100%' : '0%'}};">
+      <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
+        class="profile-scope-panel {{repostScope === area.key ? 'is-active' : ''}}" aria-hidden="{{repostScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-reposts-scope-content" data="{{...(repostScope === area.key ? {quotePosts, quotesError, quotesLoading, quotesMoreLoading, quotesHasMore, repostPosts, repostsError, repostsLoading, repostsMoreLoading, repostsHasMore} : profileScopeViews[area.key]),
+          scope: area.key, repostTab, enteringPostId, postRemoval, user, emptyQuoteText: contentTabs[2].empty}}" />
+        <view wx:else class="content-empty"><view class="empty-title">校园圈引用和转发暂不可用</view></view>
+      </view>
+    </view>
+  </view>
+  <view class="profile-panel {{selectedContent === 'album' ? 'is-active' : ''}}" style="left: 300%;" aria-hidden="{{selectedContent !== 'album'}}">
+    <view class="profile-scope-panels" style="left: {{mediaScope === 'campus' ? '-100%' : '0%'}};">
+      <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
+        class="profile-scope-panel {{mediaScope === area.key ? 'is-active' : ''}}" aria-hidden="{{mediaScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-album-scope-content" data="{{...(mediaScope === area.key ? {albumImages, albumError, albumLoading, albumMoreLoading, albumHasMore, videos, videosError, videosLoading, videosMoreLoading, videosHasMore} : profileScopeViews[area.key]),
+          scope: area.key, mediaTab, videoPlayback: mediaScope === area.key ? videoPlayback : null}}" />
+        <view wx:else class="content-empty"><view class="empty-title">校园圈相册和视频暂不可用</view></view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{!isVisitor && user}}" class="profile-panel profile-draft-panel {{selectedContent === 'drafts' ? 'is-active' : ''}}" style="left: 400%;" aria-hidden="{{selectedContent !== 'drafts'}}">
+    <view class="profile-scope-panels" style="left: {{draftScope === 'campus' ? '-100%' : '0%'}};">
+      <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
+        class="profile-scope-panel {{draftScope === area.key ? 'is-active' : ''}}" aria-hidden="{{draftScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-drafts-scope-content" data="{{...(draftScope === area.key ? {draftColumns, draftError} : profileScopeViews[area.key]),
+          scope: area.key, draftPressStyle, draftPressId}}" />
+        <view wx:else class="content-empty"><view class="empty-title">校园圈草稿暂不可用</view></view>
+      </view>
+    </view>
   </view>
   </view>
   </view>
   </view>
   </view>
+  <view class="profile-scroll-end" aria-hidden="true" />
   </view>
   </scroll-view>
   <view wx:if="{{authChecking}}" class="auth-checking-layer" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent"><view class="auth-checking-pill"><loading-spinner tone="muted" size="{{26}}" /><text>正在确认登录状态</text></view></view>
@@ -231,7 +315,7 @@
   <comments-sheet bind:author="viewAuthorProfile" id="active-comments" wx:if="{{commentPostId}}" post-id="{{commentPostId}}" viewer="{{user}}" swipe-dismiss focus-reply-id="{{historyCommentPostId === commentPostId ? historyReplyId : ''}}" focus-reply-input="{{historyCommentPostId === commentPostId && historyReplyInput}}" bind:close="closeHistoryComments" bind:login="commentLogin" bind:changed="commentChanged" />
 </view>
 
-<square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" initial-media="{{composerMedia}}" draft-id="{{composerDraftId}}" draft-owner-id="{{composerDraftOwnerId}}" bind:close="closeComposer" bind:resumenavigation="syncNavigation" />
+<square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" initial-media="{{composerMedia}}" initial-campus="{{composerCampusDraft}}" draft-id="{{composerDraftId}}" draft-owner-id="{{composerDraftOwnerId}}" bind:close="closeComposer" bind:resumenavigation="syncNavigation" />
 
 <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />
 <template is="post-popover" data="{{menu: postPopover, closing: postPopover.closing, label: postPopover.label, options: postPopover.options, kind: postPopover.kind, centered: postPopover.centered, selectedKey: postPopover.selectedKey}}" />

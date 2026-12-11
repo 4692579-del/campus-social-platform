@@ -10,7 +10,7 @@ function createAIImageResolver(cloud, options = {}) {
       if (!Array.isArray(files) || !files.length || files.length > (comment ? 3 : 9) || new Set(files).size !== files.length ||
         !identity || !/^[A-Za-z0-9_-]+$/.test(identity.env || '') ||
         !(comment ? /^[rc]_[a-f0-9]{40}$/ : /^p_[a-f0-9]{40}$/).test(post._id || '') || !/^[A-Za-z0-9_-]{1,80}$/.test(post.authorId || '')) throw new Error();
-      const prefix = `square-media/${post.authorId}/${post._id}/`;
+      const prefix = `${post.scope === 'campus' ? 'campus-media' : 'square-media'}/${post.authorId}/${post._id}/`;
       for (const file of files) {
         if (typeof file !== 'string' || file.length > 512 || !file.startsWith(`cloud://${identity.env}.`)) throw new Error();
         const path = file.slice(file.indexOf('/', 8) + 1);

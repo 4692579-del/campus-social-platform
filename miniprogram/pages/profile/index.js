@@ -8,6 +8,7 @@ const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const { describeUser } = require('../../utils/user-role');
+const { describeInterests, profileInterestIds, MAX_INTEREST_COUNT } = require('../../utils/interests');
 const { menuItems, utilityMenuItems } = require('../../utils/account-menu');
 const square = require('../../services/square');
 const { postPreview, postView } = require('../../utils/post-view');
@@ -17,6 +18,7 @@ const { labelIndicator } = require('../../utils/label-indicator');
 const { showGlassModal } = require('../../utils/glass-dialog');
 const publishQueue = require('../../services/publish-queue');
 const drafts = require('../../services/post-drafts');
+const { campusSchool } = require('../../utils/campus');
 const { columnsFor, coverHeight, pressMotionStyle, pressPeakDelay } = require('../../utils/history-card');
 const { videoSurfaceStyle } = require('../../utils/post-image-layout');
 const postImages = require('../../services/post-images');
@@ -27,6 +29,20 @@ const PROFILE_PULL_MOTION_MS = 220;
 const PROFILE_NAV_FADE_MS = 192;
 const PROFILE_NAV_FRAME_MS = 16;
 const PROFILE_POST_ROWS = { posts: 'ownPosts', quotes: 'quotePosts', reposts: 'repostPosts' };
+const PROFILE_TAB_EDGE_INSET = 16;
+const PROFILE_TAB_ICON_SIZE = 44;
+const PROFILE_ACTION_TEXT_SIZE = 28;
+const PROFILE_TAB_LABEL_GAP = 12;
+const PROFILE_TAB_ARROW_SPACE = 30;
+const PROFILE_TAB_LABEL_WIDTH = 2 * PROFILE_ACTION_TEXT_SIZE;
+const profileTabStyle = [
+  `--profile-tab-edge-inset: ${PROFILE_TAB_EDGE_INSET}rpx`,
+  `--profile-tab-icon-size: ${PROFILE_TAB_ICON_SIZE}rpx`,
+  `--profile-action-text-size: ${PROFILE_ACTION_TEXT_SIZE}rpx`,
+  `--profile-tab-text-width: ${PROFILE_TAB_LABEL_WIDTH}rpx`,
+  `--profile-tab-label-gap: ${PROFILE_TAB_LABEL_GAP}rpx`,
+  `--profile-tab-arrow-space: ${PROFILE_TAB_ARROW_SPACE}rpx`,
+].join(';');
 
 const userReportReasons = [
   { key: 'spam', label: '垃圾广告' },
@@ -35,17 +51,31 @@ const userReportReasons = [
   { key: 'abuse', label: '辱骂骚扰' },
   { key: 'other', label: '其他问题' },
 ];
+const profileScopeOptions = [
+  { key: 'square', label: '动态广场' }, { key: 'campus', label: '校园圈' },
+];
+const profileScopeFields = { posts: 'postScope', replies: 'replyScope', reposts: 'repostScope', album: 'mediaScope', drafts: 'draftScope' };
+const profileScopeKinds = { posts: ['posts'], replies: [], reposts: ['quotes', 'reposts'], album: ['album', 'videos'], drafts: ['drafts'] };
+const profileScopedRows = { ...PROFILE_POST_ROWS, album: 'albumImages', videos: 'videos', drafts: 'draftColumns' };
 const profileTabMenus = {
-  posts: { tab: 'posts', label: '动态来源', field: 'postScope', select: 'selectPostScope', options: [
-    { key: 'square', label: '动态广场' }, { key: 'campus', label: '校园圈' }, { key: 'drafts', label: '草稿' },
-  ] },
-  reposts: { tab: 'reposts', label: '切换引用或转发', field: 'repostTab', select: 'selectRepostTab', options: [
+  reposts: { tab: 'reposts', label: '切换引用或转发', field: 'repostTab', select: 'selectRepostTab',
+    options: [
     { key: 'quotes', label: '引用' }, { key: 'reposts', label: '转发' },
   ] },
-  media: { tab: 'album', label: '切换相册或视频', field: 'mediaTab', select: 'selectMediaTab', options: [
+  media: { tab: 'album', label: '切换相册或视频', field: 'mediaTab', select: 'selectMediaTab',
+    options: [
     { key: 'album', label: '相册' }, { key: 'videos', label: '视频' },
   ] },
 };
+const profileContentTabs = [
+  { key: 'posts', label: '动态', icon: 'posts', empty: '还没有发布动态' },
+  { key: 'replies', label: '回复', iconSource: '/images/profile-tabs/replies', iconExtension: 'svg', empty: '还没有回复' },
+  { key: 'reposts', label: '引用', iconSource: '/images/profile-tabs/quotes', iconExtension: 'svg', empty: '还没有发布引用', menuKind: 'reposts', menuLabel: profileTabMenus.reposts.label },
+  { key: 'album', label: '相册', iconSource: '/images/interface/album', iconExtension: 'svg', empty: '还没有上传照片', menuKind: 'media', menuLabel: profileTabMenus.media.label },
+];
+const ownContentTabs = [...profileContentTabs,
+  { key: 'drafts', label: '草稿', iconSource: '/images/profile-tabs/drafts', iconExtension: 'svg', empty: '还没有保存的草稿' },
+];
 
 function wxCall(name, options) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }));
@@ -60,7 +90,7 @@ Page({
     profileFollowing: false, followBusy: false, followError: '',
     isVisitor: false, profileUser: null, profileAccountId: '', profileUnavailable: false, profileBlocked: false, user: null, loading: false, error: '', identity: describeUser(null),
     coverBusy: false, coverRetry: false, coverFailed: false, coverFileID: '',
-    joinedText: '', isVerified: false, certificationAction: '去认证',
+    joinedText: '', profileInterests: [], isVerified: false, certificationAction: '去认证',
     navTop: 28, navButtonHeight: 32, navHeight: 72, searchLeft: 68, moreLeft: 124, navTitleInset: 116,
     coverHeight: 202, navCoverOffset: 0, navBlurOpacity: 0, navShadeOpacity: 0, navTitleOpacity: 0, navActionsOpacity: 1, postCountText: '动态',
     coverArtHeight: 250, pullMax: 48, pullThreshold: 30,
@@ -69,21 +99,109 @@ Page({
     authChecking: true,
     menuItems, utilityMenuItems,
     likeCount: '—', followingCount: '—', followerCount: '—', selectedContent: 'posts', contentIndex: 0,
-    ...labelIndicator({}, 0, 0, 4, 140),
-    contentTabs: [
-      { key: 'posts', label: '动态', icon: 'posts', empty: '还没有发布动态' },
-      { key: 'replies', label: '回复', icon: 'replies', iconSource: '/images/profile-tabs/replies', iconExtension: 'svg', empty: '还没有回复' },
-      { key: 'reposts', label: '引用', icon: 'reposts', iconSource: '/images/profile-tabs/quotes', iconExtension: 'svg', empty: '还没有发布引用', menuKind: 'reposts', menuLabel: profileTabMenus.reposts.label },
-      { key: 'album', label: '相册', icon: 'album', iconSource: '/images/interface/album', iconExtension: 'svg', empty: '还没有上传照片', menuKind: 'media', menuLabel: profileTabMenus.media.label },
-    ],
+    ...labelIndicator({}, 0, 0, profileContentTabs.length, PROFILE_TAB_ICON_SIZE + PROFILE_TAB_LABEL_GAP + PROFILE_TAB_LABEL_WIDTH),
+    contentTabs: profileContentTabs,
+    profileScopeOptions, profileScopeViews: { square: {}, campus: {} }, profileCampusDenied: false, profilePanelScrollFloor: 0,
+    profileTabStyle,
     emptyText: '还没有发布动态', commentPostId: '', historyCommentPostId: '', historyReplyId: '', historyReplyInput: false,
-    postPopover: null, repostTab: 'quotes', mediaTab: 'album', postScope: 'square', postRemoval: null, enteringPostId: '', pinnedPostId: '', ownPosts: [], postsLoading: false, postsMoreLoading: false,
-    draftColumns: [], draftError: '', draftPressId: '', draftPressStyle: pressMotionStyle, composerDraftId: '', composerDraftOwnerId: '',
+    postPopover: null, replyScope: 'square', repostTab: 'quotes', repostScope: 'square', mediaTab: 'album', mediaScope: 'square', postScope: 'square', postRemoval: null, enteringPostId: '', pinnedPostId: '', ownPosts: [], postsLoading: false, postsMoreLoading: false,
+    draftScope: 'square', draftColumns: [], draftError: '', draftPressId: '', draftPressStyle: pressMotionStyle, composerDraftId: '', composerDraftOwnerId: '',
     postsError: '', postsHasMore: false, postsOffset: 0,
     quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0,
     repostPosts: [], repostsLoading: false, repostsMoreLoading: false, repostsError: '', repostsHasMore: false, repostsOffset: 0,
     albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '',
     videos: [], videosLoading: false, videosMoreLoading: false, videosHasMore: false, videosCursor: '', videosError: '', videoPlayback: null,
+  },
+  profileScopeFieldsFor(kind) {
+    if (kind === 'drafts') return { draftColumns: [], draftError: '' };
+    return { [profileScopedRows[kind]]: [], [kind + 'Loading']: false, [kind + 'MoreLoading']: false,
+      [kind + 'HasMore']: false, [kind + 'Error']: '', ...(kind === 'videos' ? { videosCursor: '' } : { [kind + 'Offset']: 0 }),
+      ...(kind === 'posts' ? { pinnedPostId: '' } : {}) };
+  },
+  scopeContentData(kind, scope) {
+    const active = kind === 'drafts' ? this.data.draftScope : this.contentScope(kind);
+    return scope === active ? this.data : this.data.profileScopeViews[scope];
+  },
+  patchScopeContent(kind, scope, patch) {
+    if (this.scopeContentData(kind, scope) === this.data) patchDisplay(this, patch);
+    else this.setData(Object.fromEntries(Object.entries(patch).map(([key, value]) => [`profileScopeViews.${scope}.${key}`, value])));
+  },
+  clearDeniedCampusContent(kind, scope, error) {
+    if (scope !== 'campus' || !['CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) return;
+    this.stopProfileVideo();
+    const patch = { profileCampusDenied: true, 'profileScopeViews.campus': {} };
+    for (const type of Object.keys(profileScopedRows)) {
+      if (type !== kind) this._profileScopeReads?.delete(`${type}:campus`);
+      this._profileScopeReady?.delete(`${type}:campus`);
+      if (this.scopeContentData(type, scope) === this.data) Object.assign(patch, this.profileScopeFieldsFor(type));
+    }
+    this._campusStatsReady = false;
+    if (this._profileScopeStats) delete this._profileScopeStats.campus;
+    if (this.contentScope() === scope) Object.assign(patch, { likeCount: '—', postCountText: '动态' });
+    this.setData(patch);
+  },
+  contentScope(kind = this.data.selectedContent) {
+    if (kind === 'drafts') return 'square';
+    const scope = kind === 'posts' ? this.data.postScope : kind === 'replies' ? this.data.replyScope :
+      ['album', 'videos'].includes(kind) ? this.data.mediaScope : this.data.repostScope;
+    return scope === 'campus' ? 'campus' : 'square';
+  },
+  cachedProfileContent(kind, scope = this.contentScope(kind)) {
+    const accountId = this.data.isVisitor ? this.data.profileAccountId : '';
+    if (scope === 'campus') return this.data.profileCampusDenied ? null : square.cachedPublicContent(accountId, kind, scope);
+    if (this.data.isVisitor) return square.cachedPublicContent(accountId, kind);
+    return kind === 'album' ? square.cachedAlbum() : square.cachedOwnFeed(kind);
+  },
+  cancelScopedReads() {
+    const requests = this._profileScopeReads;
+    this._profileScopeReads = new Map();
+    for (const { kind, scope } of requests?.values() || []) {
+      this.patchScopeContent(kind, scope, { [kind + 'Loading']: false, [kind + 'MoreLoading']: false });
+    }
+  },
+  resetScopedContent() {
+    this.cancelScopedReads();
+    this._profileScopeReady = new Set();
+    this._profileScopeStats = {};
+    this._campusStatsReady = false;
+    this._statsScope = null;
+    this.setData({ profileScopeViews: { square: {}, campus: {} }, profileCampusDenied: false, profilePanelScrollFloor: 0 });
+  },
+  refreshScopedStats(force = false, reuse = false) {
+    const scope = this.contentScope(), user = userService.getCachedUser();
+    if (scope !== this._statsScope) {
+      if (this._statsScope) {
+        this._profileScopeStats ||= {};
+        this._profileScopeStats[this._statsScope] = { likeCount: this.data.likeCount, postCountText: this.data.postCountText };
+      }
+      if (this._statsScope || scope === 'campus') patchDisplay(this, this._profileScopeStats?.[scope] || { likeCount: '—', postCountText: '动态' });
+      this._statsScope = scope;
+    }
+    if (scope !== 'campus') {
+      if (this.data.isVisitor) {
+        const profile = this.data.profileUser;
+        if (profile) patchDisplay(this, { likeCount: profile.receivedLikes ?? '—', postCountText: Number.isSafeInteger(profile.postCount) ? profile.postCount + ' 条动态' : '动态' });
+        return;
+      }
+      if (this.data.postScope === 'square') this.updatePostCount(this.cachedProfileContent('posts'));
+      if (!reuse) return this.refreshOwnLikes(force);
+      const stats = square.cachedOwnStats?.();
+      if (stats) patchDisplay(this, { likeCount: stats.receivedLikes });
+      return;
+    }
+    const id = this.data.isVisitor ? this.data.profileAccountId : user?.accountId;
+    if (reuse && this._campusStatsReady || !campusSchool(user) || !id || !square.getCampusProfileStats || this.data.profileBlocked || this.data.profileCampusDenied) return;
+    const version = userService.getSessionVersion(), view = this._viewVersion || 0;
+    return square.getCampusProfileStats(id, force).then(stats => {
+      if (this.currentView(view) && version === userService.getSessionVersion() && !this.data.profileBlocked && !this.data.profileUnavailable && !this.data.profileCampusDenied &&
+        campusSchool(userService.getCachedUser()) === campusSchool(user)) {
+        const patch = { likeCount: stats.receivedLikes, postCountText: Number.isSafeInteger(stats.postCount) ? stats.postCount + ' 条动态' : '动态' };
+        this._campusStatsReady = true;
+        this._profileScopeStats ||= {};
+        this._profileScopeStats.campus = patch;
+        if (this.contentScope() === scope) patchDisplay(this, patch);
+      }
+    }).catch(() => {});
   },
   onLoad(options = {}) {
     const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
@@ -96,7 +214,8 @@ Page({
         return;
       }
       if (detail?.type === 'post' && !this.data.isVisitor) {
-        if (this.data.postScope === 'drafts') this.loadDrafts();
+        this.refreshScopedStats();
+        if (this.data.selectedContent === 'drafts') this.loadDrafts();
         if (!detail.edited && detail.postId) {
           clearTimeout(this._enterPostTimer);
           this.setData({ enteringPostId: detail.postId });
@@ -105,16 +224,16 @@ Page({
             if (!this._unloaded && this.data.enteringPostId === detail.postId) this.setData({ enteringPostId: '' });
           }, 640);
         }
-        const cached = square.cachedOwnFeed('posts');
+        const cached = this.cachedProfileContent('posts');
         if (cached) this.showOwnPosts(cached);
-        const quotes = square.cachedOwnFeed('quotes');
+        const quotes = this.cachedProfileContent('quotes');
         if (quotes) this.showOwnQuotes(quotes);
-        const reposts = square.cachedOwnFeed('reposts');
+        const reposts = this.cachedProfileContent('reposts');
         if (reposts) this.showProfilePosts(reposts, 'reposts');
         if (this.data.selectedContent === 'reposts') this.loadProfilePosts(this.data.repostTab);
         else this.loadOwnPosts(false);
         if (!detail.reposted) {
-          const album = square.cachedAlbum();
+          const album = this.cachedProfileContent('album');
           if (album) this.showAlbum(album);
           if (this.data.selectedContent === 'album') this.loadProfileMedia();
         }
@@ -134,10 +253,10 @@ Page({
     this.finishPostRemoval();
     this._profileTabMenuMeasure = null;
     this.resetProfileUserMenu();
-    this._videoRequest = null;
+    if (this.data.isVisitor) this.cancelPublicReads();
+    else this.cancelScopedReads();
     this.stopProfileVideo();
     this.stopOwnLikesUpdates();
-    if (this.data.isVisitor) this.cancelPublicReads();
     this._visible = false;
     const bar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (bar) bar.setData({ composerOpen: false });
@@ -163,11 +282,10 @@ Page({
     this.finishPostRemoval();
     this._profileTabMenuMeasure = null;
     this.resetProfileUserMenu();
-    this._videoRequest = null;
+    if (this.data.isVisitor) this.cancelPublicReads();
+    else this.cancelScopedReads();
     this.stopProfileVideo();
     this.stopOwnLikesUpdates();
-    if (this.data.isVisitor) this.cancelPublicReads();
-    this._albumRequest = null;
     const bar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (bar) bar.setData({ composerOpen: false });
     this.stopPostUpdates();
@@ -183,9 +301,6 @@ Page({
     this._viewVersion = (this._viewVersion || 0) + 1;
     this.closeMenu();
     this._logoutVersion = (this._logoutVersion || 0) + 1;
-    this._postsRequest = null;
-    this._quotesRequest = null;
-    this._repostsRequest = null;
     this.setData({ confirmingLogout: false, loading: false, authChecking: false, videosLoading: false, videosMoreLoading: false });
     this.setAuthBlocked(false);
   },
@@ -193,13 +308,16 @@ Page({
     this._openingSearch = false;
     this._openingAccountAbout = false;
     this._openingMedalWall = false;
+    this._openingInterests = false;
     this._openingAuthor = false;
     this._openingPost = false;
     this._visible = true;
     this.startPostUpdates();
     this._viewVersion = (this._viewVersion || 0) + 1;
     this.stopOwnLikesUpdates();
-    this._stopOwnLikes = square.subscribeOwnStats?.(() => this.refreshOwnLikes());
+    this._stopOwnLikes = square.subscribeOwnStats?.(scope => {
+      if (!scope || scope === this.contentScope()) this.refreshScopedStats();
+    });
     this.syncNavigation();
     this.updateNavigationScroll();
     this.measureProfileNavigation();
@@ -209,13 +327,18 @@ Page({
   },
   onReady() { this.syncNavigation(); this.measureProfileNavigation(); },
   onResize() { this.finishPostRemoval(); this._profileTabMenuMeasure = null; this.closePostPopover(true); this.updateNavigationLayout(); this.measureProfileNavigation(); },
-  contentIndicatorState(index = this.data.contentIndex) {
-    const tab = this.data.contentTabs[index];
-    const hasPostsArrow = tab.key === 'posts' && !this.data.isVisitor;
+  contentIndicatorState(index = this.data.contentIndex, tabs = this.data.contentTabs) {
+    const tab = tabs[index];
     const hasDropdownTrigger = tab.menuKind && !this.data.profileBlocked;
     // 与标签展开后的文字槽和可见箭头等宽，不读取过渡中的中间尺寸。
-    const width = 40 + 12 + 26 * tab.label.length + (hasPostsArrow ? 36 : hasDropdownTrigger ? 42 : 0);
-    return labelIndicator(this, index, this.data.contentIndex, this.data.contentTabs.length, width, hasDropdownTrigger ? -3 : 0);
+    const count = tabs.length;
+    const compact = count === ownContentTabs.length;
+    const arrowWidth = hasDropdownTrigger ? (compact ? PROFILE_TAB_ARROW_SPACE : 42) : 0;
+    const extra = PROFILE_TAB_LABEL_GAP + PROFILE_TAB_LABEL_WIDTH + arrowWidth;
+    // 额外宽度等于选中的文字和箭头占用的空间，旁边的图标保持相近的间距。
+    const offset = compact ? (count - 2 * index - 1) * (PROFILE_TAB_EDGE_INSET + extra / 2) / count :
+      hasDropdownTrigger ? -3 : 0;
+    return labelIndicator(this, index, this.data.contentIndex, count, PROFILE_TAB_ICON_SIZE + extra, offset);
   },
   syncContentIndicator() {
     if (this._unloaded || this._visible === false) return;
@@ -242,11 +365,15 @@ Page({
       query.select('.profile-heading').boundingClientRect();
       query.select('.profile-scroll').scrollOffset();
       query.select('.profile-white').boundingClientRect();
+      query.select('.profile-panels-viewport').boundingClientRect();
+      query.select('.profile-scroll-end').boundingClientRect();
       query.exec(result => {
         if (this._unloaded || this._visible === false || version !== this._navMeasurementVersion) return;
-        const [cover, heading, viewport, white] = result;
+        const [cover, heading, viewport, white, panels, end] = result;
         if (!cover || !heading || !cover.height || !heading.height) return;
         const top = viewport ? viewport.scrollTop : this._profileScrollTop || 0;
+        if (Number.isFinite(panels?.top)) this._profilePanelTop = panels.top + top;
+        if (Number.isFinite(end?.height)) this._profilePanelEndInset = end.height;
         const overlap = (cover.height - this.data.navHeight) * 32 / 260;
         const offset = white ? white.top + top - (cover.height - overlap) : 0;
         this._navGeometry = { coverHeight: cover.height, headingTop: heading.top + top - offset, headingBottom: heading.bottom + top - offset };
@@ -313,6 +440,7 @@ Page({
       this.setProfileScrollPosition(top);
       // 若原生惯性仍在继续但没有派发新事件，继续核对，直到顶部或位置稳定。
       if (top > 1 && this._scrollStableReads < 2) this.scheduleProfileScrollSync();
+      else this.trimProfilePanelScrollFloor();
     });
   },
   onProfileScrollUpper() { this.syncProfileScrollPosition(); this.scheduleProfileScrollSync(); },
@@ -489,13 +617,15 @@ Page({
         if (request.done) this.completeProfileRefresh(request);
       });
     });
-    this.refreshOwnLikes(true);
+    this.refreshScopedStats(true);
     try {
-      const { selectedContent, postScope, repostTab } = this.data;
-      if (selectedContent === 'replies') await this.selectComponent('#profile-replies')?.load(true);
+      const { selectedContent, repostTab } = this.data;
+      if (selectedContent === 'replies') {
+        if (this.data.replyScope !== 'campus' || campusSchool(userService.getCachedUser())) await this.profileReplyList()?.load(true);
+      }
       else if (selectedContent === 'album') await this.loadProfileMedia(true);
       else if (selectedContent === 'reposts') await this.loadProfilePosts(repostTab, true);
-      else if (postScope === 'drafts') this.loadDrafts();
+      else if (selectedContent === 'drafts') this.loadDrafts();
       else await this.loadOwnPosts(true);
     }
     finally {
@@ -532,7 +662,7 @@ Page({
     if (this.data.isVisitor || !id || this._visible !== true || this._unloaded || userService.getCachedUser()?._id !== id || !square.getOwnStats) return;
     const view = this._viewVersion || 0, session = userService.getSessionVersion?.();
     return square.getOwnStats({ force }).then(stats => {
-      if (this.currentView(view) && !this.data.isVisitor && this.data.user?._id === id && userService.getCachedUser()?._id === id &&
+      if (this.currentView(view) && !this.data.isVisitor && this.contentScope() !== 'campus' && this.data.user?._id === id && userService.getCachedUser()?._id === id &&
           userService.getSessionVersion?.() === session && this.data.likeCount !== stats.receivedLikes) {
         this.setData({ likeCount: stats.receivedLikes });
       }
@@ -562,7 +692,10 @@ Page({
   },
   applyUser(user) {
     if (this.data.isVisitor) return this.applyPublicViewer(user);
-    if ((this.data.user && this.data.user._id) !== (user && user._id)) {
+    const version = userService.getSessionVersion?.();
+    const changedSession = this._profileViewerVersion !== undefined && this._profileViewerVersion !== version;
+    this._profileViewerVersion = version;
+    if (changedSession || (this.data.user && this.data.user._id) !== (user && user._id) || campusSchool(this.data.user) !== campusSchool(user)) {
       this.clearDraftPress();
         this._profileTabMenuMeasure = null;
       this.clearQuoteOptions();
@@ -573,18 +706,15 @@ Page({
       this.closeMenu();
       this._accountVersion = (this._accountVersion || 0) + 1;
       this._pendingCover = null;
-      this._postsRequest = null;
-      this._quotesRequest = null;
-      this._repostsRequest = null;
-      this._albumRequest = null;
+      this.resetScopedContent();
       this._draftCoverSizes = null;
       this.resetProfileVideos();
-      this.setData({ albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '', mediaTab: 'album' });
-      this.setData({ quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0, repostTab: 'quotes' });
+      this.setData({ albumImages: [], albumLoading: false, albumMoreLoading: false, albumHasMore: false, albumOffset: 0, albumError: '', mediaTab: 'album', mediaScope: 'square' });
+      this.setData({ quotePosts: [], quotesLoading: false, quotesMoreLoading: false, quotesError: '', quotesHasMore: false, quotesOffset: 0, repostTab: 'quotes', repostScope: 'square' });
       this.setData({ repostPosts: [], repostsLoading: false, repostsMoreLoading: false, repostsError: '', repostsHasMore: false, repostsOffset: 0 });
       this.setData({ pinnedPostId: '', ownPosts: [], postCountText: '动态', postsError: '', postsHasMore: false, postsOffset: 0, postsLoading: false, postsMoreLoading: false, composerOpen: false });
-      this.setData({ draftColumns: [], draftError: '', composerDraftId: '', composerDraftOwnerId: '', composerMedia: null,
-        ...(this.data.postScope === 'drafts' ? { postScope: 'square' } : {}) });
+      this.setData({ replyScope: 'square', draftScope: 'square', draftColumns: [], draftError: '', composerDraftId: '', composerDraftOwnerId: '', composerMedia: null,
+        postScope: 'square' });
     }
     if (user && this._pendingCover && user.coverFileID === this._pendingCover.fileID) this._pendingCover = null;
     const isVerified = Boolean(user && user.role === 'student' && user.certificationStatus === 'approved' && user.schoolId);
@@ -594,8 +724,13 @@ Page({
       date && !Number.isNaN(date.getTime()) ? `${date.getFullYear()}年${date.getMonth() + 1}月 加入` : '';
     const likeCount = user && userService.getCachedUser()?._id === user._id ? square.cachedOwnStats?.()?.receivedLikes ?? '—' : '—';
     const useLoginPage = !user && this._visible !== false;
+    const tabs = user ? ownContentTabs : profileContentTabs;
+    const tabIndex = !user && this.data.selectedContent === 'drafts' ? 0 : this.data.contentIndex;
     this.setData({
       user, profileUser: user, identity: describeUser(user), isVerified, joinedText, authChecking: false,
+      ...(tabs.length !== this.data.contentTabs.length ? { contentTabs: tabs, contentIndex: tabIndex,
+        selectedContent: tabs[tabIndex].key, emptyText: tabs[tabIndex].empty, ...this.contentIndicatorState(tabIndex, tabs) } : {}),
+      profileInterests: describeInterests(profileInterestIds(user)).slice(0, MAX_INTEREST_COUNT),
       coverFileID: user ? user.coverFileID || '' : '', coverFailed: false, coverRetry: Boolean(this._pendingCover),
       ...(this.data.likeCount !== likeCount ? { likeCount } : {}),
       followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—',
@@ -610,16 +745,16 @@ Page({
     this.measureProfileNavigation();
     this.refreshFollowPresentation();
     if (user) {
-      this.refreshOwnLikes();
-      const cachedPosts = square.cachedOwnFeed('posts');
+      this.refreshScopedStats();
+      const cachedPosts = this.cachedProfileContent('posts');
       if (cachedPosts) this.showOwnPosts(cachedPosts);
-      const cachedQuotes = square.cachedOwnFeed('quotes');
+      const cachedQuotes = this.cachedProfileContent('quotes');
       if (cachedQuotes) this.showOwnQuotes(cachedQuotes);
-      const cachedReposts = square.cachedOwnFeed('reposts');
+      const cachedReposts = this.cachedProfileContent('reposts');
       if (cachedReposts) this.showProfilePosts(cachedReposts, 'reposts');
       if (this._visible === true && this.data.selectedContent === 'reposts') this.loadProfilePosts(this.data.repostTab);
-      if (this._visible === true && this.data.selectedContent === 'posts' && this.data.postScope === 'square') this.loadOwnPosts();
-      if (this.data.selectedContent === 'posts' && this.data.postScope === 'drafts') this.loadDrafts();
+      if (this._visible === true && this.data.selectedContent === 'posts') this.loadOwnPosts();
+      if (this.data.selectedContent === 'drafts') this.loadDrafts();
       if (this._visible === true && this.data.selectedContent === 'album') this.loadProfileMedia();
     }
   },
@@ -737,7 +872,7 @@ Page({
     if (!this.data.navActionsOpacity || this.interactionBlocked() || this._openingSearch || this._returningHome || this._unloaded || this._visible === false) return;
     const id = this.data.isVisitor ? this.data.profileAccountId : this.data.user && this.data.user.accountId;
     if (this.data.isVisitor && !/^[1-9][0-9]{7}$/.test(id || '')) return;
-    const ticket = typeof userService.stageProfileSearch === 'function' ? userService.stageProfileSearch(id) : null;
+    const ticket = typeof userService.stageProfileSearch === 'function' ? userService.stageProfileSearch(id, this.contentScope() === 'campus' ? 'campus' : undefined) : null;
     this._openingSearch = true;
     openTab({ url: '/pages/search/index', fail: () => {
       if (typeof userService.cancelSearchEntry === 'function') userService.cancelSearchEntry(ticket);
@@ -761,21 +896,24 @@ Page({
   selectContent(event) {
     if (this.interactionBlocked()) return;
     const tab = this.data.contentTabs.find(item => item.key === event.currentTarget.dataset.key);
-    if (!tab) return;
+    if (!tab || (tab.key === 'drafts' && (this.data.isVisitor || !this.data.user))) return;
+    if (this.data.selectedContent === tab.key) {
+      if (tab.menuKind) return this.openProfileTabMenu(tab.menuKind);
+      return;
+    }
     this.clearDraftPress();
-    if (tab.menuKind && this.data.selectedContent === tab.key) return this.openProfileTabMenu(tab.menuKind);
     this.resetProfilePull();
     this.stopProfileVideo();
-    if (!this.data.isVisitor && tab.key === 'posts' && this.data.selectedContent === 'posts') {
-      return this.openProfileTabMenu('posts');
-    }
     const contentIndex = this.data.contentTabs.indexOf(tab);
     this._profileTabMenuMeasure = null;
     if (profileTabMenus[this.data.postPopover?.kind]) this.closePostPopover(true);
-    this.setData({ selectedContent: tab.key, contentIndex, ...this.contentIndicatorState(contentIndex), emptyText: tab.empty });
+    this.setData({ selectedContent: tab.key, contentIndex, ...this.contentIndicatorState(contentIndex), emptyText: tab.empty,
+      profilePanelScrollFloor: this.profilePanelScrollFloor() },
+      () => this.scheduleProfileScrollSync());
     if (this.data.profileBlocked) return;
-    if (tab.key === 'posts' && this.data.postScope === 'square') this.loadOwnPosts();
-    if (tab.key === 'posts' && this.data.postScope === 'drafts') this.loadDrafts();
+    this.refreshScopedStats();
+    if (tab.key === 'posts') this.loadOwnPosts();
+    if (tab.key === 'drafts') return this.loadDrafts();
     if (tab.key === 'reposts') return this.loadProfilePosts(this.data.repostTab);
     if (tab.key === 'album') return this.loadProfileMedia();
   },
@@ -788,8 +926,7 @@ Page({
     const view = this._viewVersion || 0, session = userService.getSessionVersion();
     const current = () => this.currentView(view) && userService.getSessionVersion() === session &&
       this.data.selectedContent === menu.tab && !this.interactionBlocked() && !this.data.menuOpen &&
-      !this.data.commentPostId && !this.data.profileBlocked && !this.data.profileUnavailable &&
-      (kind !== 'posts' || !this.data.isVisitor);
+      !this.data.commentPostId && !this.data.profileBlocked && !this.data.profileUnavailable;
     if (!current() || this._postMenuBusy || this._profileUserMenu) return;
     if (this.data.postPopover?.kind === kind) { this.closePostPopover(); return; }
     if (this.data.postPopover || this._profileTabMenuMeasure) return;
@@ -815,11 +952,58 @@ Page({
       kind, centered: true, selectedKey: this.data[menu.field],
       placement: { center, bottom: indicator.bottom, originY: (anchor.top + anchor.bottom) / 2, widthScale: 2 / 3 },
     });
-    if (!choice || !current()) return;
+    if (!choice || !current() || choice === this.data[menu.field]) return;
     return this[menu.select](choice);
   },
+  selectProfileScope(event) {
+    const { tab, scope } = event.currentTarget.dataset;
+    const field = profileScopeFields[tab];
+    const user = userService.getCachedUser();
+    if (!field || tab !== this.data.selectedContent || (scope !== 'square' && scope !== 'campus') ||
+      scope === this.data[field] || !user || user._id !== this.data.user?._id ||
+      this._unloaded || this._visible === false || this.interactionBlocked() || this.data.menuOpen ||
+      this.data.commentPostId || this.data.postPopover || this.data.profileBlocked || this.data.profileUnavailable ||
+      (tab === 'drafts' && this.data.isVisitor)) return;
+    this.clearDraftPress();
+    this.resetProfilePull();
+    this.stopProfileVideo();
+    const previous = this.data[field];
+    const patch = { [field]: scope };
+    for (const kind of profileScopeKinds[tab]) {
+      const defaults = this.profileScopeFieldsFor(kind);
+      for (const [key, initial] of Object.entries(defaults)) {
+        patch[`profileScopeViews.${previous}.${key}`] = this.data[key];
+        patch[key] = this.data.profileScopeViews[scope][key] ?? initial;
+      }
+    }
+    patch.profilePanelScrollFloor = this.profilePanelScrollFloor();
+    this.setData(patch, () => this.scheduleProfileScrollSync());
+    if (tab !== 'drafts') this.refreshScopedStats(false, true);
+    if (scope === 'campus' && (!campusSchool(user) || this.data.profileCampusDenied)) return;
+    if (tab === 'posts') return this.loadOwnPosts(false, false, true);
+    if (tab === 'reposts') return this.loadProfilePosts(this.data.repostTab, false, false, true);
+    if (tab === 'album') return this.loadProfileMedia(false, false, true);
+    if (tab === 'drafts') return this.loadScopedDrafts(true);
+  },
+  profilePanelScrollFloor() {
+    const top = this._profileScrollTop || 0;
+    const height = this._profileViewportHeight || 0;
+    if (top <= 1 || !height) return 0;
+    // 保留当前视口所需的内容区高度，防止原生 scroll-view 在换到短列表时夹紧位置。
+    return Math.max(0, Math.ceil(top + height - (this._profilePanelTop || 0) - (this._profilePanelEndInset || 0)));
+  },
+  trimProfilePanelScrollFloor() {
+    const retained = this.data.profilePanelScrollFloor;
+    if (!retained) return;
+    const current = this.profilePanelScrollFloor();
+    if (current < retained) this.setData({ profilePanelScrollFloor: current });
+  },
+  profileReplyList() {
+    return this.selectComponent?.(this.data.replyScope === 'campus' ? '#profile-replies-campus' : '#profile-replies');
+  },
+  onProfileReplyScopeDenied(event) { this.clearDeniedCampusContent('replies', 'campus', event.detail); },
   selectRepostTab(repostTab) {
-    this.setData({ repostTab });
+    this.setData({ repostTab, profilePanelScrollFloor: this.profilePanelScrollFloor() });
     return this.loadProfilePosts(repostTab);
   },
   selectMediaTab(mediaTab) {
@@ -827,7 +1011,8 @@ Page({
     this.resetProfilePull();
     const contentIndex = this.data.contentTabs.findIndex(tab => tab.key === 'album');
     this.setData({ mediaTab, selectedContent: 'album', contentIndex,
-      ...this.contentIndicatorState(contentIndex), emptyText: this.data.contentTabs[contentIndex].empty });
+      ...this.contentIndicatorState(contentIndex), emptyText: this.data.contentTabs[contentIndex].empty,
+      profilePanelScrollFloor: this.profilePanelScrollFloor() });
     return this.loadProfileMedia();
   },
   openComments(event) {
@@ -836,17 +1021,17 @@ Page({
     return postActions.openComments.call(this, event);
   },
   openHistoryPost(event) {
-    if (this._openingPost || this._unloaded || this._visible === false || this.interactionBlocked()) return;
+    if (this.data.replyScope === 'campus' && !campusSchool(userService.getCachedUser()) || this._openingPost || this._unloaded || this._visible === false || this.interactionBlocked()) return;
     const { id, replyId } = event.detail;
     if (!/^p_[a-f0-9]{40}$/.test(id || '') || !/^[rc]_[a-f0-9]{40}$/.test(replyId || '')) return;
     this._openingPost = true;
-    wx.navigateTo({ url: `/pages/square-detail/index?id=${id}&replyId=${replyId}`, fail: () => {
+    wx.navigateTo({ url: `/pages/square-detail/index?id=${id}&replyId=${replyId}${this.data.replyScope === 'campus' ? '&scope=campus' : ''}`, fail: () => {
       this._openingPost = false;
       if (!this._unloaded && this._visible !== false) showAppToast({ title: '动态打开失败，请重试', icon: 'none' });
     } });
   },
   replyToHistory(event) {
-    if (this.interactionBlocked() || !this.data.user || this._visible === false) return;
+    if (this.data.replyScope === 'campus' && !campusSchool(userService.getCachedUser()) || this.interactionBlocked() || !this.data.user || this._visible === false) return;
     const { id, replyId } = event.detail;
     if (!/^p_[a-f0-9]{40}$/.test(id || '') || !/^[rc]_[a-f0-9]{40}$/.test(replyId || '')) return;
     this.resetProfilePull();
@@ -857,21 +1042,18 @@ Page({
     this.closeComments();
     this.setData({ historyCommentPostId: '', historyReplyId: '', historyReplyInput: false });
   },
-  selectPostScope(scope) {
-    if (this.data.isVisitor || this.interactionBlocked()) return;
-    if (!profileTabMenus.posts.options.some(option => option.key === scope)) return;
-    this.clearDraftPress();
-    this.resetProfilePull();
-    if (scope === 'drafts') this.loadDrafts();
-    this.setData({ postScope: scope });
-    if (scope === 'square') this.loadOwnPosts();
-  },
-  loadDrafts() {
+  loadDrafts() { return this.loadScopedDrafts(); },
+  loadScopedDrafts(reuse = false) {
     const user = userService.getCachedUser();
     if (this.data.isVisitor || !user || user._id !== this.data.user?._id) return;
+    const scope = this.data.draftScope, schoolId = scope === 'campus' ? campusSchool(user) : '';
+    const ready = this._profileScopeReady ||= new Set();
+    if (scope === 'campus' && (!schoolId || this.data.profileCampusDenied)) { this.setData({ draftColumns: [], draftError: '' }); return; }
+    if (reuse && ready.has(`drafts:${scope}`)) return;
     try {
-      const author = { nickname: user.nickname, avatarFileID: user.avatarFileID, accountId: user.accountId };
-      const rows = drafts.list(user._id).map(draft => ({
+      const author = { nickname: user.nickname, avatarFileID: user.avatarFileID, accountId: user.accountId,
+        officialVerified: user.officialVerified === true };
+      const rows = drafts.list(user._id, schoolId).map(draft => ({
         _id: draft.id, author, content: draft.content,
         title: !draft.content.trim() && draft.quotePostId ? '引用动态' : '',
         media: draft.images.slice(0, 1).map(image => ({ ...image, type: image.type === 'mp4' ? 'video' : 'image', poster: image.poster?.fileID })),
@@ -881,6 +1063,7 @@ Page({
     } catch (_) {
       this.setData({ draftError: '草稿读取失败，请重试' });
     }
+    ready.add(`drafts:${scope}`);
   },
   sizeCover(event) {
     const { id, src } = event.currentTarget.dataset;
@@ -898,8 +1081,9 @@ Page({
   },
   currentDraftOwner() {
     if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.menuOpen || this.data.postPopover ||
-      this.data.commentPostId || this.data.isVisitor || this.data.selectedContent !== 'posts' || this.data.postScope !== 'drafts') return '';
+      this.data.commentPostId || this.data.isVisitor || this.data.selectedContent !== 'drafts') return '';
     const user = userService.getCachedUser();
+    if (this.data.draftScope === 'campus' && (!campusSchool(user) || this.data.profileCampusDenied)) return '';
     return user && user._id === this.data.user?._id ? user._id : '';
   },
   startDraftPress(event) {
@@ -932,12 +1116,14 @@ Page({
     });
   },
   openDraft(owner, id) {
+    if (!owner || this.currentDraftOwner() !== owner) return;
     if (publishQueue.isDraftPublishing(owner, id)) {
       showAppToast({ title: '这条草稿正在发布', icon: 'none' });
       return;
     }
     try {
-      if (drafts.get(owner, id)) return this.publishPost({ draftId: id });
+      const schoolId = this.data.draftScope === 'campus' ? campusSchool(userService.getCachedUser()) : '';
+      if (drafts.get(owner, id, schoolId)) return this.publishPost({ draftId: id, campusDraft: Boolean(schoolId) });
     } catch (_) { /* 由草稿列表展示读取失败。 */ }
     this.loadDrafts();
   },
@@ -945,27 +1131,30 @@ Page({
   showOwnQuotes(result) { this.showProfilePosts(result, 'quotes'); },
   postRemovalTarget(id) {
     if (this.data.isVisitor || this.data.profileUnavailable || this.data.profileBlocked) return;
-    if (this.data.selectedContent === 'posts' && this.data.postScope === 'square' &&
+    if (this.data.selectedContent === 'posts' &&
         this.data.ownPosts.some(post => post._id === id)) return 'profile-posts';
     const type = this.data.repostTab;
-    if (this.data.selectedContent === 'reposts' && this.data[PROFILE_POST_ROWS[type]].some(post => post._id === id)) return 'profile-' + type;
+    if (this.data.selectedContent === 'reposts' && (this.data.repostScope !== 'campus' || campusSchool(this.data.user)) &&
+        this.data[PROFILE_POST_ROWS[type]].some(post => post._id === id)) return 'profile-' + type;
   },
   restorePostRemovalFeed(motion) {
     const postType = motion.target.slice('profile-'.length);
-    const cached = square.cachedOwnFeed(postType);
+    const cached = this.cachedProfileContent(postType);
     if (cached) this.showProfilePosts(cached, postType);
   },
-  showProfilePosts(result, postType) {
-    if (this._postRemoval?.target === 'profile-' + postType) {
+  showProfilePosts(result, postType, scope = this.contentScope(postType)) {
+    if ((result.scope === 'campus') !== (scope === 'campus')) return;
+    if (scope === this.contentScope(postType) && this._postRemoval?.target === 'profile-' + postType) {
       this._postRemoval.feedUpdated = true;
       return;
     }
-    patchDisplay(this, { [PROFILE_POST_ROWS[postType]]: result.items.filter(post =>
+    this.patchScopeContent(postType, scope, { [PROFILE_POST_ROWS[postType]]: result.items.filter(post =>
       (post.repostPostId ? 'reposts' : post.quotePostId ? 'quotes' : 'posts') === postType).map(postPreview),
       ...(postType === 'posts' ? { pinnedPostId: result.pinnedPostId || '' } : {}), [postType + 'HasMore']: result.hasMore, [postType + 'Offset']: result.nextOffset });
-    this.updatePostCount(result);
+    if (scope === this.contentScope(postType)) this.updatePostCount(result);
   },
-  updatePostCount(result = square.cachedOwnFeed('posts') || square.cachedOwnFeed('quotes') || square.cachedOwnFeed()) {
+  updatePostCount(result = this.cachedProfileContent('posts') || this.cachedProfileContent('quotes') || square.cachedOwnFeed()) {
+    if (result && (result.scope === 'campus') !== (this.contentScope() === 'campus')) return;
     if (this.data.isVisitor) { const total = result && result.allTotal; if (Number.isSafeInteger(total)) patchDisplay(this, { postCountText: `${total} 条动态` }); return; }
     if (!result) return;
     const count = Number.isSafeInteger(result.allTotal) ? result.allTotal : result.postType && result.postType !== 'all' ? null : result.total;
@@ -973,110 +1162,97 @@ Page({
       !result.postType && !result.hasMore && result.nextOffset === result.items.length ? result.items.length : null;
     if (total !== null) patchDisplay(this, { postCountText: `${total} 条动态` });
   },
-  loadOwnPosts(force = false, append = false) { return this.loadProfilePosts('posts', force, append); },
+  loadOwnPosts(force = false, append = false, reuse = false) { return this.loadProfilePosts('posts', force, append, reuse); },
   loadOwnQuotes(force = false, append = false) {
     if (this.data.repostTab === 'quotes') return this.loadProfilePosts('quotes', force, append);
   },
-  async loadProfilePosts(postType, force = false, append = false) {
-    if (this.data.isVisitor) return this.loadPublicContent(postType, force, append);
-    if (!this.data.user || this.interactionBlocked() || this._unloaded || this._visible === false) return;
-    const prefix = postType, requestKey = '_' + postType + 'Request';
-    if (this[requestKey]) return this[requestKey].promise;
-    const cached = square.cachedOwnFeed(postType);
-    if (cached) this.showProfilePosts(cached, postType);
-    const request = { version: this._viewVersion || 0, account: this.data.user._id };
-    this[requestKey] = request;
-    const current = () => this[requestKey] === request && this.currentView(request.version) &&
-      this.data.user && this.data.user._id === request.account;
-    this.setData({ [prefix + 'Loading']: !cached && !this.data[PROFILE_POST_ROWS[postType]].length,
-      [prefix + 'MoreLoading']: append, [prefix + 'Error']: '' });
+  loadScopedFeed(kind, force, append, reuse = false) {
+    const { user, isVisitor, profileAccountId, profileUnavailable, profileBlocked } = this.data;
+    const scope = this.contentScope(kind);
+    if (!user || this._unloaded || this._visible === false || this.interactionBlocked() || profileUnavailable || profileBlocked ||
+      scope === 'campus' && (!campusSchool(user) || this.data.profileCampusDenied && !force)) return;
+    const account = isVisitor ? profileAccountId : '';
+    const key = `${kind}:${scope}`, requests = this._profileScopeReads ||= new Map();
+    if (requests.has(key)) return requests.get(key).promise;
+    const ready = this._profileScopeReady ||= new Set();
+    const show = result => {
+      if (kind === 'album') this.showAlbum(result, scope);
+      else if (kind === 'videos') this.showProfileVideos(result, scope);
+      else this.showProfilePosts(result, kind, scope);
+    };
+    const cached = scope === 'campus' && this.data.profileCampusDenied ? null :
+      kind === 'videos' ? square.cachedProfileVideos(account, scope) : this.cachedProfileContent(kind, scope);
+    if (cached) show(cached);
+    if (reuse && (ready.has(key) || cached)) return;
+    const request = { kind, scope, view: this._viewVersion || 0, session: userService.getSessionVersion?.() };
+    requests.set(key, request);
+    const current = () => this._profileScopeReads === requests && requests.get(key) === request && this.currentView(request.view) &&
+      userService.getSessionVersion?.() === request.session && this.data.user?._id === user._id &&
+      this.data.isVisitor === isVisitor && this.data.profileAccountId === profileAccountId &&
+      (scope !== 'campus' || campusSchool(this.data.user) === campusSchool(user));
+    this.patchScopeContent(kind, scope, { [kind + 'Loading']: !this.data[profileScopedRows[kind]].length, [kind + 'MoreLoading']: append, [kind + 'Error']: '' });
     request.promise = (async () => {
       try {
-        const result = await square.list({ mine: true, postType, force, offset: append ? this.data[prefix + 'Offset'] : 0 });
-        if (current()) this.showProfilePosts(result, postType);
-      } catch (error) {
-        if (current() && error.code === 'PIN_CHANGED' && postType === 'posts' && square.cachedOwnFeed('posts')) this.showOwnPosts(square.cachedOwnFeed('posts'));
-        else if (current() && error.code !== 'SESSION_CHANGED') this.setData({ [prefix + 'Error']: error.message || '动态读取失败，请稍后重试' });
-      } finally {
-        if (current()) {
-          this[requestKey] = null;
-          this.setData({ [prefix + 'Loading']: false, [prefix + 'MoreLoading']: false });
+        const options = { force, ...(scope === 'campus' ? { scope } : {}) };
+        let result;
+        if (kind === 'videos') result = await square.listProfileVideos(account, { ...options, cursor: append ? this.data.videosCursor : '' });
+        else {
+          const offset = append ? this.data[kind + 'Offset'] : 0;
+          if (isVisitor || scope === 'campus') result = await square.listPublicContent(account, kind, { ...options, offset });
+          else if (kind === 'album') result = await square.album({ force, offset });
+          else result = await square.list({ mine: true, postType: kind, force, offset });
         }
+        if (current() && result) {
+          if (scope === 'campus' && this.data.profileCampusDenied) this.setData({ profileCampusDenied: false });
+          show(result);
+          ready.add(key);
+        }
+      } catch (error) {
+        if (!current() || error.code === 'SESSION_CHANGED') return;
+        const pinned = error.code === 'PIN_CHANGED' && kind === 'posts' && this.cachedProfileContent(kind, scope);
+        if (pinned) show(pinned);
+        else if (isVisitor && error.code === 'USER_BLOCKED') this.markProfileBlocked();
+        else if (isVisitor && error.code === 'PROFILE_NOT_FOUND') this.markPublicUnavailable(error.message);
+        else {
+          this.clearDeniedCampusContent(kind, scope, error);
+          const label = kind === 'album' ? '相册' : kind === 'videos' ? '视频' : isVisitor ? '内容' : '动态';
+          this.patchScopeContent(kind, scope, { [kind + 'Error']: error.message || `${label}读取失败，请重试` });
+        }
+        ready.add(key);
+      } finally {
+        if (current()) this.patchScopeContent(kind, scope, { [kind + 'Loading']: false, [kind + 'MoreLoading']: false });
+        if (requests.get(key) === request) requests.delete(key);
       }
     })();
     return request.promise;
   },
+  loadProfilePosts(postType, force = false, append = false, reuse = false) { return this.loadScopedFeed(postType, force, append, reuse); },
   retryOwnPosts() { return this.loadOwnPosts(true); },
   retryOwnQuotes() { return this.loadOwnQuotes(true); },
   retryOwnReposts() { return this.loadProfilePosts('reposts', true); },
-  showAlbum(result) { patchDisplay(this, { albumImages: result.items, albumHasMore: result.hasMore, albumOffset: result.nextOffset }); },
-  async loadAlbum(force = false, append = false) {
-    if (this.data.isVisitor) return this.loadPublicContent('album', force, append);
-    if (!this.data.user || this.interactionBlocked() || this._unloaded || this._visible === false) return;
-    if (this._albumRequest) return this._albumRequest.promise;
-    const cached = square.cachedAlbum();
-    if (cached) this.showAlbum(cached);
-    const request = { version: this._viewVersion || 0, account: this.data.user._id };
-    this._albumRequest = request;
-    const current = () => this._albumRequest === request && this.currentView(request.version) && this.data.user && this.data.user._id === request.account;
-    patchDisplay(this, { albumLoading: !this.data.albumImages.length, albumMoreLoading: append, albumError: '' });
-    request.promise = (async () => {
-      try {
-        const result = await square.album({ force, offset: append ? this.data.albumOffset : 0 });
-        if (current()) this.showAlbum(result);
-      } catch (error) { if (current() && error.code !== 'SESSION_CHANGED') patchDisplay(this, { albumError: error.message || '相册读取失败，请重试' }); }
-      finally { if (current()) { this._albumRequest = null; patchDisplay(this, { albumLoading: false, albumMoreLoading: false }); } }
-    })();
-    return request.promise;
+  showAlbum(result, scope = this.contentScope('album')) {
+    if ((result.scope === 'campus') !== (scope === 'campus')) return;
+    this.patchScopeContent('album', scope, { albumImages: result.items, albumHasMore: result.hasMore, albumOffset: result.nextOffset });
   },
+  loadAlbum(force = false, append = false, reuse = false) { return this.loadScopedFeed('album', force, append, reuse); },
   retryAlbum() { return this.loadAlbum(true); },
-  loadProfileMedia(force = false, append = false) {
-    return this.data.mediaTab === 'videos' ? this.loadProfileVideos(force, append) : this.loadAlbum(force, append);
+  loadProfileMedia(force = false, append = false, reuse = false) {
+    return this.data.mediaTab === 'videos' ? this.loadProfileVideos(force, append, reuse) : this.loadAlbum(force, append, reuse);
   },
   resetProfileVideos() {
-    this._videoRequest = null;
-    this._shownVideos = null;
-    this._shownVideoRows = null;
     this.stopProfileVideo();
     this.setData({ videos: [], videosLoading: false, videosMoreLoading: false, videosHasMore: false, videosCursor: '', videosError: '' });
   },
-  showProfileVideos(result) {
+  showProfileVideos(result, scope = this.contentScope('videos')) {
     const { items, hasMore, nextCursor } = result;
-    if (this.data.videoPlayback && !items.some(item => item._id === this.data.videoPlayback.id)) this.stopProfileVideo();
-    if (this._shownVideos === result && this._shownVideoRows === items) return;
-    this._shownVideos = result;
-    this._shownVideoRows = items;
-    patchDisplay(this, { videos: items.map(item => postView(item)), videosHasMore: hasMore, videosCursor: nextCursor });
+    if (scope === this.data.mediaScope && this.data.videoPlayback && !items.some(item => item._id === this.data.videoPlayback.id)) this.stopProfileVideo();
+    this.patchScopeContent('videos', scope, { videos: items.map(item => postView(item)), videosHasMore: hasMore, videosCursor: nextCursor });
   },
-  loadProfileVideos(force = false, append = false) {
-    const user = this.data.user;
-    if (!user || this.interactionBlocked() || this._unloaded || this._visible === false || this.data.profileUnavailable || this.data.profileBlocked) return;
-    if (this._videoRequest) return this._videoRequest.promise;
-    const account = this.data.isVisitor ? this.data.profileAccountId : '';
-    const cached = square.cachedProfileVideos(account);
-    if (cached) this.showProfileVideos(cached);
-    const request = this._videoRequest = { view: this._viewVersion || 0, session: userService.getSessionVersion(), account };
-    const current = () => this._videoRequest === request && this.currentView(request.view) && userService.getSessionVersion() === request.session &&
-      this.data.user?._id === user._id && (this.data.isVisitor ? this.data.profileAccountId : '') === account;
-    this.setData({ videosLoading: !this.data.videos.length, videosMoreLoading: append, videosError: '' });
-    request.promise = square.listProfileVideos(account, { force, cursor: append ? this.data.videosCursor : '' }).then(result => {
-      if (current() && result) this.showProfileVideos(result);
-    }).catch(error => {
-      if (!current() || error.code === 'SESSION_CHANGED') return;
-      if (error.code === 'USER_BLOCKED' && this.data.isVisitor) this.markProfileBlocked();
-      else if (error.code === 'PROFILE_NOT_FOUND' && this.data.isVisitor) this.markPublicUnavailable(error.message);
-      else this.setData({ videosError: error.message || '视频读取失败，请重试' });
-    }).finally(() => {
-      if (this._videoRequest !== request) return;
-      if (current()) this.setData({ videosLoading: false, videosMoreLoading: false });
-      this._videoRequest = null;
-    });
-    return request.promise;
-  },
+  loadProfileVideos(force = false, append = false, reuse = false) { return this.loadScopedFeed('videos', force, append, reuse); },
   retryProfileVideos() { return this.loadProfileVideos(true); },
   async playProfileVideo(event) {
     if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.menuOpen || this.data.postPopover ||
-        this.data.selectedContent !== 'album' || this.data.mediaTab !== 'videos') return;
+        this.data.selectedContent !== 'album' || this.data.mediaScope === 'campus' && !campusSchool(userService.getCachedUser()) || this.data.mediaTab !== 'videos') return;
     const row = this.data.videos.find(item => item._id === event.currentTarget.dataset.id);
     if (!row || this.data.videoPlayback?.id === row._id) return;
     const token = (this._videoToken || 0) + 1, session = userService.getSessionVersion(), view = this._viewVersion || 0;
@@ -1122,11 +1298,12 @@ Page({
   },
   stopProfileVideo() { if (this.data.videoPlayback) this.setData({ videoPlayback: null }); },
   openVideoPost(event) {
-    if (this.data.postPopover || this.data.mediaTab !== 'videos' || this.data.selectedContent !== 'album') return;
+    if (this.data.postPopover || this.data.mediaScope === 'campus' && !campusSchool(userService.getCachedUser()) || this.data.mediaTab !== 'videos' || this.data.selectedContent !== 'album') return;
     this.stopProfileVideo();
     this.openPost({ detail: { id: event.currentTarget.dataset.post } });
   },
   async previewAlbum(event) {
+    if (this.data.mediaScope === 'campus' && !campusSchool(userService.getCachedUser())) return;
     const files = this.data.albumImages.map(image => image.fileID), current = files[Number(event.currentTarget.dataset.index)];
     if (!current || this._albumPreviewing || this.interactionBlocked()) return;
     this._albumPreviewing = true;
@@ -1135,8 +1312,11 @@ Page({
     finally { this._albumPreviewing = false; }
   },
   loadMoreOwnPosts() {
-    if (this.data.selectedContent === 'replies') { const history = this.selectComponent('#profile-replies'); if (history && !this.data.commentPostId) return history.loadMore(); return; }
     if (this.data.profileRefreshing || this.data.pullDragging || this.interactionBlocked() || this.data.commentPostId || this.data.postPopover) return;
+    if (this.data.selectedContent === 'replies') {
+      if (this.data.replyScope !== 'campus' || campusSchool(userService.getCachedUser())) return this.profileReplyList()?.loadMore();
+      return;
+    }
     if (this.data.selectedContent === 'reposts') {
       if (this.data[this.data.repostTab + 'HasMore']) return this.loadProfilePosts(this.data.repostTab, false, true);
       return;
@@ -1145,7 +1325,7 @@ Page({
       if (this.data.mediaTab === 'videos' ? this.data.videosHasMore : this.data.albumHasMore) return this.loadProfileMedia(false, true);
       return;
     }
-    if (this.data.selectedContent === 'posts' && this.data.postScope === 'square' && this.data.postsHasMore) return this.loadOwnPosts(false, true);
+    if (this.data.selectedContent === 'posts' && this.data.postsHasMore) return this.loadOwnPosts(false, true);
   },
   shareProfile() { if (!this.interactionBlocked()) showAppToast({ title: '个人主页分享将在后续开放', icon: 'none' }); },
   resetProfileUserMenu() { this._profileUserMenu = null; },
@@ -1223,28 +1403,41 @@ Page({
     this.closePostPopover(true);
     this.setData({ composerOpen: true, composerQuote: event && event.quotePost || null, composerQuoteOwnerId: this.data.user._id,
       composerMedia: event?.mediaImport || null, composerEdit: event && event.editPost || null, composerEditOwnerId: event && event.editPost ? this.data.user._id : '',
-      composerDraftId: event?.draftId || '', composerDraftOwnerId: event?.draftId ? this.data.user._id : '' });
+      composerCampusDraft: event?.campusDraft === true || !event?.draftId && !event?.quotePost && !event?.editPost && !event?.mediaImport && this.contentScope() === 'campus', composerDraftId: event?.draftId || '', composerDraftOwnerId: event?.draftId ? this.data.user._id : '' });
     this.syncNavigation();
   },
   closeComposer(event) {
     this.setData({ composerOpen: false, composerQuote: null, composerQuoteOwnerId: '', composerMedia: null, composerEdit: null, composerEditOwnerId: '', composerDraftId: '', composerDraftOwnerId: '' });
     const user = userService.getCachedUser();
     if ((user && user._id) !== (this.data.user && this.data.user._id)) this.applyUser(user);
-    if (this.data.postScope === 'drafts') this.loadDrafts();
+    if (this.data.selectedContent === 'drafts') this.loadDrafts();
     if (event.detail.published) {
-      const cached = square.cachedOwnFeed('posts');
+      const cached = this.cachedProfileContent('posts');
       if (cached) this.showOwnPosts(cached);
-      const quotes = square.cachedOwnFeed('quotes');
+      const quotes = this.cachedProfileContent('quotes');
       if (quotes) this.showOwnQuotes(quotes);
       if (this.data.selectedContent === 'reposts') this.loadProfilePosts(this.data.repostTab);
       else this.loadOwnPosts(false);
-      const album = square.cachedAlbum();
+      const album = this.cachedProfileContent('album');
       if (album) this.showAlbum(album);
       if (this.data.selectedContent === 'album') this.loadProfileMedia();
     }
     this.syncNavigation();
   },
   editProfile() { if (this.data.isVisitor) return; if (!this.interactionBlocked() && this.data.user) wx.navigateTo({ url: '/pages/edit-profile/index' }); },
+  editInterests() {
+    const user = userService.getCachedUser();
+    if (this.data.isVisitor || this._openingInterests || this._unloaded || this._visible === false ||
+        this.interactionBlocked() || !user || this.data.user?._id !== user._id) return;
+    this._openingInterests = true;
+    wx.navigateTo({
+      url: '/pages/onboarding/index?mode=profile-interests',
+      fail: () => {
+        this._openingInterests = false;
+        if (!this._unloaded) showAppToast({ title: '兴趣编辑页打开失败，请重试', icon: 'none' });
+      },
+    });
+  },
   openMedalWall() {
     const viewer = userService.getCachedUser();
     if (!viewer || this.data.user?._id !== viewer._id || this._unloaded || this._visible === false || this.interactionBlocked() || this.data.profileUnavailable || this._openingMedalWall) return;

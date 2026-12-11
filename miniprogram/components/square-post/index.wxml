@@ -1,4 +1,6 @@
+<wxs module="badge" src="../../utils/official-badge.wxs" />
 <wxs module="actionCount" src="./action-count.wxs" />
+<import src="../../templates/campus-business.wxml" />
 <template name="post-video">
   <view class="post-photo post-video-frame sand-media" data-source="{{item.poster}}" data-mode="{{mode}}" data-radius="{{radius}}" data-index="{{index}}" catchtap="previewImage" aria-role="button" aria-label="打开视频预览">
     <view wx:if="{{feedVideo && feedVideo.file === item.fileID && feedVideo.src}}" class="post-video-surface post-inline-surface" style="{{feedVideo.surfaceStyle}}">
@@ -29,7 +31,7 @@
 </template>
 <template name="author-name">
   <text class="post-name" catchtap="viewAuthor">{{author.nickname}}</text>
-  <image wx:if="{{author.verified || author.officialVerified}}" class="author-badge {{author.officialVerified ? '' : 'is-student'}}" src="/images/verification/{{author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{author.officialVerified ? 'Cui官方' : '学生已认证'}}" />
+  <image wx:if="{{author.verified || badge.isOfficial(author)}}" class="author-badge {{badge.isOfficial(author) ? '' : 'is-student'}}" data-src="{{badge.source(author, author.verified)}}" src="{{badge.source(author, author.verified)}}" mode="aspectFit" aria-label="{{badge.isOfficial(author) ? 'Cui官方' : '学生已认证'}}" />
 </template>
 <template name="author-handle">
   <text wx:if="{{accountId}}" class="post-handle" catchtap="viewAuthor">@{{accountId}}</text>
@@ -59,15 +61,15 @@
         </view>
         <slot wx:if="{{detail && post.contentType === 'news'}}" name="news-translation"></slot>
       </view>
-      <text wx:if="{{post.repostUnavailable}}" class="post-text">原动态已删除或不可见</text>
+      <text wx:if="{{post.repostUnavailable}}" class="post-text"><text wx:if="{{post.campusCategoryText}}" class="post-campus-category"><text class="post-campus-category-label">{{post.campusCategoryText}}</text></text>原动态已删除或不可见</text>
       <view wx:elif="{{post.contentType === 'news'}}" class="post-copy-text {{sevenLinePreview && !detail && !expanded ? 'post-text-clip' : ''}}">
         <view class="{{sevenLinePreview && !detail ? 'post-news-preview' : ''}}">
           <text class="post-text news-post-title" selectable="{{detail}}">{{newsTranslation ? newsTranslation.title : post.title}}</text>
           <text wx:if="{{post.content}}" class="post-text" selectable>{{newsTranslation ? newsTranslation.content : post.content}}</text>
         </view>
       </view>
-      <view wx:elif="{{!detail || post.fullContent || post.content}}" class="post-copy-text {{sevenLinePreview && !detail && !expanded ? 'post-text-clip' : ''}}">
-        <text class="post-text {{sevenLinePreview && !detail ? 'post-text-seven-lines' : ''}}" selectable>{{detail || expanded || sevenLinePreview ? (post.fullContent || post.content) : post.content}}</text>
+      <view wx:elif="{{!detail || post.fullContent || post.content || post.campusCategoryText}}" class="post-copy-text {{sevenLinePreview && !detail && !expanded ? 'post-text-clip' : ''}}">
+        <text class="post-text {{sevenLinePreview && !detail ? 'post-text-seven-lines' : ''}}" selectable><text wx:if="{{post.campusCategoryText}}" class="post-campus-category"><text class="post-campus-category-label">{{post.campusCategoryText}}</text></text>{{detail || expanded || sevenLinePreview ? (post.fullContent || post.content) : post.content}}</text>
       </view>
       <view wx:if="{{detail && post.contentType === 'news' && post.sourceUrl}}" class="news-post-source">
         <text wx:if="{{post.bodyMissing}}">全文暂不可用。</text><text catchtap="copyNewsSource" aria-role="button">复制原文链接</text>
@@ -101,6 +103,7 @@
       </view>
       <view wx:if="{{mediaStrip && mediaOverflows && imageFiles.length >= 4}}" class="post-media-counter" aria-hidden="true">{{imageIndex + 1}} / {{imageFiles.length}}</view>
     </view>
+    <template wx:if="{{campusCard}}" is="campus-business" data="{{card: campusCard}}" />
     <view wx:if="{{post.declarationText}}" class="post-declaration"><image src="/images/interface/alert-circle-muted.svg" mode="aspectFit" /><text>{{post.declarationText}}</text></view>
     <quote-card wx:if="{{post.quotePostId || (post.repostPostId && post.quote)}}" id="post-quote" class="post-quote" quote="{{post.quote}}" />
     <view wx:if="{{detail && (post.detailTime || post.exactTime)}}" class="post-date">{{post.detailTime || post.exactTime}}</view>

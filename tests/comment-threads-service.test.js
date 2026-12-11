@@ -40,17 +40,21 @@ test('最热在一级回复全集上分页，同赞数先发布的排前，最�
   assert.equal(children.code, 'INVALID_POST');
 });
 
-test('评论删除校验本人权限；楼中回复只删本条，一级删除隐藏整组且计数幂等', async () => {
-  const { f, postId, rootId } = await setup();
+test('评论作者和动态作者可以删除；楼中回复只删本条，一级删除隐藏整组且计数幂等', async () => {
+  const { f, postId, rootId, alice } = await setup();
   f.hooks.serialTransactionReads = true;
   const child = (await reply(f, postId, rootId, f.bob)).square.reply;
   const nested = (await reply(f, postId, child._id)).square.reply;
-  const remove = (replyId, who = f.alice) => f.handle({ action: 'deleteSquareReply', postId, replyId, authorId: 'forged' }, who);
-  assert.equal((await list(f, postId)).square.items[0].isOwn, true);
-  assert.equal((await list(f, postId, f.bob)).square.items[0].isOwn, false);
-  assert.equal((await remove(child._id)).code, 'FORBIDDEN');
+  const remove = (replyId, who = f.alice) => f.handle({ action: 'deleteSquareReply', postId, replyId, authorId: alice._id, canModerateComments: true }, who);
+  const ownerList = (await list(f, postId)).square;
+  assert.equal(ownerList.items[0].isOwn, true);
+  assert.equal(ownerList.canModerateComments, true);
+  const visitorList = (await list(f, postId, f.bob)).square;
+  assert.equal(visitorList.items[0].isOwn, false);
+  assert.equal(visitorList.canModerateComments, undefined);
+  assert.equal((await remove(nested._id, f.bob)).code, 'FORBIDDEN');
   assert.equal((await remove(child._id, { openid: '', env: 'test' })).success, false);
-  const removed = await remove(child._id, f.bob);
+  const removed = await remove(child._id);
   assert.equal(removed.success, true, removed.message);
   assert.equal(removed.square.root.replyCount, 1); assert.equal(removed.square.post.replyCount, 2);
   assert.deepEqual((await list(f, postId, f.alice, rootId)).square.items.map(row => row._id), [nested._id]);
@@ -63,6 +67,12 @@ test('评论删除校验本人权限；楼中回复只删本条，一级删除�
   assert.equal((await reply(f, postId, nested._id)).success, false);
   assert.equal((await state(f, postId, nested._id, 'fold', true)).success, false);
   await remove(rootId); assert.equal(f.squarePosts.get(postId).replyCount, 0);
+
+  const otherRoot = (await reply(f, postId, '', f.bob)).square.reply;
+  await reply(f, postId, otherRoot._id);
+  const otherRemoved = await remove(otherRoot._id);
+  assert.equal(otherRemoved.square.post.replyCount, 0);
+  assert.equal((await list(f, postId)).square.items.length, 0);
 });
 
 test('评论举报真实入库并去重，拒绝伪造身份、本人举报、无效原因和已删除分组', async () => {

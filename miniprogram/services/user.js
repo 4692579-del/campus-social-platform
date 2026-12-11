@@ -33,9 +33,9 @@ const unavailablePublicProfiles = new Set();
 let publicProfileRevision = 0;
 let searchEntry = null;
 function searchSessionKey() { return `${getCachedUser()?._id || 'guest'}:${sessionVersion}`; }
-function stageProfileSearch(accountId) {
+function stageProfileSearch(accountId, scope) {
   if (!getCachedUser() || !/^[1-9][0-9]{7}$/.test(accountId || '')) return null;
-  const ticket = { accountId, session: searchSessionKey(), createdAt: Date.now() }; searchEntry = ticket; return ticket;
+  const ticket = { accountId, ...(scope === 'campus' ? { scope } : {}), session: searchSessionKey(), createdAt: Date.now() }; searchEntry = ticket; return ticket;
 }
 function cancelSearchEntry(ticket) { if (searchEntry === ticket) searchEntry = null; }
 function consumeSearchEntry() {
@@ -463,6 +463,9 @@ async function updateProfile(profile) {
   const version = sessionVersion;
   const user = await request('updateProfile', { profile });
   if (version !== sessionVersion) throw new Error('登录状态已变更，请重新登录');
+  if (profile.interests && JSON.stringify(user?.interests) !== JSON.stringify(profile.interests)) {
+    throw new Error('兴趣保存未确认，请重试');
+  }
   dataVersion += 1;
   return remember(user);
 }

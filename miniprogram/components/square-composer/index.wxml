@@ -8,35 +8,37 @@
       <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
       <button class="compose-cancel" bindtap="cancel" disabled="{{publishing || savingDraft || choosingImages}}">取消</button>
       <text class="compose-title">{{editingPostId ? '编辑动态' : '发布动态'}}</text>
-      <button wx:if="{{!editingPostId}}" class="compose-save-draft" bindtap="saveAndClose" disabled="{{publishing || savingDraft || choosingImages || (!count && !images.length && !quotePostId)}}" aria-label="保存草稿并收起"><image src="/images/interface/save-draft.svg" mode="aspectFit" /></button>
+      <button wx:if="{{!editingPostId && (publishScope === 'square' || campusAvailable)}}" class="compose-save-draft" bindtap="saveAndClose" disabled="{{publishing || savingDraft || choosingImages || (!count && !images.length && !quotePostId)}}" aria-label="保存草稿并收起"><image src="/images/interface/save-draft.svg" mode="aspectFit" /></button>
       <view wx:else class="compose-save-draft" aria-hidden="true"></view>
     </view>
-    <view class="compose-body {{quotePostId ? 'is-quoted' : ''}} {{panel === 'destination' ? 'has-destination-menu' : ''}}"><view class="compose-body-inner {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}">
+    <view class="compose-body {{quotePostId ? 'is-quoted' : ''}} {{panel === 'destination' ? 'has-destination-menu' : ''}}"><view class="compose-body-inner {{publishScope === 'campus' ? 'has-campus-section' : ''}} {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}">
       <view class="compose-author">
         <cached-photo class="compose-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
         <view class="compose-destination">
           <text class="compose-nickname">{{user.nickname || '未登录'}}</text><image src="/images/interface/chevron-right-muted.svg" mode="aspectFit" />
           <view class="compose-scope-anchor {{panel === 'destination' ? 'is-open' : ''}}">
-            <button class="compose-scope" data-panel="destination" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || !user || closing || exitConfirmVisible}}" aria-haspopup="menu" aria-expanded="{{panel === 'destination' && !settingsMenuClosing}}">动态广场</button>
+            <text wx:if="{{destinationLocked}}" class="compose-scope is-locked">{{publishScope === 'campus' ? '校园圈' : '动态广场'}}</text>
+            <button wx:else class="compose-scope" data-panel="destination" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || !user || closing || exitConfirmVisible}}" aria-haspopup="menu" aria-expanded="{{panel === 'destination' && !settingsMenuClosing}}">{{publishScope === 'campus' ? '校园圈' : '动态广场'}}</button>
             <view wx:if="{{panel === 'destination'}}" class="post-popover compose-destination-menu {{settingsMenuClosing ? 'is-closing' : ''}}" style="{{menuGlassStyle}}" aria-role="menu" aria-label="发布到" aria-hidden="{{settingsMenuClosing}}" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent">
               <view class="post-popover-surface">
                 <template is="dock-glass-surface" data="{{popover: true}}" />
                 <view class="post-popover-items">
                   <view class="compose-destination-heading">发布到...</view>
-                  <button class="post-popover-option is-selected" bindtap="closePanel" disabled="{{settingsMenuClosing}}" hover-class="none" aria-role="menuitem" aria-current="true">动态广场</button>
-                  <button class="post-popover-option is-unavailable" disabled="{{true}}" hover-class="none" aria-role="menuitem" aria-disabled="true">校园圈</button>
+                  <button class="post-popover-option {{publishScope === 'square' ? 'is-selected' : ''}}" data-key="square" bindtap="selectDestination" disabled="{{settingsMenuClosing}}" hover-class="none" aria-role="menuitem" aria-current="{{publishScope === 'square'}}">动态广场</button>
+                  <button class="post-popover-option {{publishScope === 'campus' ? 'is-selected' : ''}}" data-key="campus" bindtap="selectDestination" disabled="{{settingsMenuClosing}}" hover-class="none" aria-role="menuitem" aria-current="{{publishScope === 'campus'}}">校园圈</button>
                 </view>
               </view>
             </view>
           </view>
         </view>
       </view>
-      <view class="compose-editor">
-        <textarea class="compose-textarea compose-textarea-compact" wx:if="{{editorReady && (quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{true}}" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
-        <textarea class="compose-textarea compose-textarea-full" wx:if="{{editorReady && !(quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{false}}" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
+      <view class="compose-editor" style="{{publishScope === 'campus' ? '--campus-editor-height:' + (campusEditorLines * 52) + 'rpx;' : ''}}">
+        <textarea class="compose-textarea compose-textarea-compact" wx:if="{{editorReady && (publishScope === 'campus' || quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{true}}" bindlinechange="onCompactEditorLines" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
+        <textarea class="compose-textarea compose-textarea-full" wx:if="{{editorReady && publishScope !== 'campus' && !(quotePostId || images.length || mediaViewItems.length)}}" value="{{content}}" cursor="{{editorCursor}}" fixed hold-keyboard auto-height="{{false}}" bindtouchstart="editorTouchStart" disable-default-padding="{{true}}" focus="{{editorFocusRequested}}" bindfocus="editorDidFocus" bindblur="blurEditor" bindinput="onInput" bindkeyboardheightchange="keyboard" placeholder="有什么新鲜事想和大家分享？" placeholder-class="compose-placeholder" maxlength="-1" disabled="{{publishing || savingDraft || !user || closing || !!panel || exitConfirmVisible}}" show-confirm-bar="{{false}}" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" />
       </view>
-      <scroll-view class="compose-attachments {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}" scroll-y="{{!!(quotePostId || images.length || mediaViewItems.length)}}" enhanced show-scrollbar="{{false}}">
-      <scroll-view wx:if="{{mediaViewItems.length}}" class="compose-selected-images {{images.length > 1 ? 'is-multi' : ''}} {{mediaStripLeaving ? 'is-leaving' : ''}}" style="height: {{mediaStripLeaving ? 0 : mediaGalleryHeight}}rpx;" scroll-x="{{mediaOverflows}}" enhanced show-scrollbar="{{false}}">
+      <scroll-view class="compose-attachments {{quotePostId ? 'has-quote' : ''}} {{(images.length || mediaViewItems.length) ? 'has-media' : ''}}" scroll-y="{{publishScope === 'campus' || !!(quotePostId || images.length || mediaViewItems.length)}}" enhanced show-scrollbar="{{false}}">
+      <view class="compose-attachment-content">
+      <scroll-view wx:if="{{publishScope === 'campus' || mediaViewItems.length}}" class="compose-selected-images {{images.length > 1 ? 'is-multi' : ''}} {{(mediaStripLeaving || !mediaViewItems.length) ? 'is-leaving' : ''}}" style="height: {{(mediaStripLeaving || !mediaViewItems.length) ? 0 : mediaGalleryHeight}}rpx;" scroll-x="{{mediaOverflows}}" enhanced show-scrollbar="{{false}}">
         <view class="selected-image-strip">
           <view wx:for="{{mediaViewItems}}" wx:key="key" class="selected-image post-media-clip {{item.hasGap ? 'has-gap' : ''}} {{item.entering ? 'is-entering' : ''}} {{item.leaving ? 'is-leaving' : ''}}" style="width: {{item.widthRpx}}rpx; height: {{item.heightRpx}}rpx; {{item.entering ? '--media-enter-delay: ' + item.enterDelayMs + 'ms;' : ''}}">
             <view wx:if="{{item.type === 'mp4'}}" class="selected-video" data-index="{{index}}" data-key="{{item.key}}" bindtap="previewSelectedImage" aria-role="button" aria-label="预览视频">
@@ -51,6 +53,36 @@
       </scroll-view>
       <view wx:if="{{mediaLimitError}}" class="media-limit-hint">{{mediaLimitError}}，请移除多余附件。</view>
       <view wx:if="{{quotePostId}}" class="compose-inline-quote"><quote-card quote="{{quote}}" removable="{{!editingPostId}}" disabled="{{publishing || savingDraft || choosingImages}}" bind:remove="removeQuote" /><view wx:if="{{quoteError}}" class="compose-quote-error">{{quoteError}}<button bindtap="retryQuote">重试</button></view></view>
+      </view>
+      <view wx:if="{{publishScope === 'campus'}}" class="compose-campus">
+        <view class="compose-campus-avatar-slot" aria-hidden="true">
+          <cached-photo class="compose-campus-avatar avatar-outline" src="{{user.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
+        </view>
+        <view class="compose-campus-content">
+          <text class="compose-campus-label">{{editingPostId ? '校园动态分类' : '选择分类（必选）'}}</text>
+          <view wx:if="{{campusAvailable}}" class="compose-campus-viewport {{campusFadeLeft ? 'can-scroll-left' : ''}} {{campusFadeRight ? 'can-scroll-right' : ''}}">
+            <scroll-view class="compose-campus-option-scroll" scroll-x enhanced show-scrollbar="{{false}}" bindscroll="onCampusOptionsScroll">
+              <view class="compose-campus-options" aria-role="radiogroup" aria-label="校园动态分类，必选一项">
+                <button wx:for="{{campusSections}}" wx:key="key" class="compose-campus-option campus-option-motion {{campusSection === item.key ? 'is-selected' : ''}}"
+                  data-key="{{item.key}}" bindtap="selectCampusSection" hover-class="campus-option-pressed"
+                  disabled="{{!!editingPostId || publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}"
+                  aria-role="radio" aria-checked="{{campusSection === item.key}}">{{item.label}}</button>
+              </view>
+            </scroll-view>
+          </view>
+          <text wx:else class="compose-campus-label">完成学校认证后，即可加入校园圈</text>
+          <view wx:if="{{campusAvailable && (!editingPostId || campusBusinessSetupRequired) && campusSection === 'events'}}">
+            <view class="compose-campus-business"><text>活动开始</text>
+              <picker mode="date" value="{{campusBusinessDraft.startDate}}" data-field="startDate" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="开始日期"><view class="compose-campus-option">{{campusBusinessDraft.startDate || '选日期'}}</view></picker>
+              <picker mode="time" value="{{campusBusinessDraft.startTime}}" data-field="startTime" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="开始时间"><view class="compose-campus-option">{{campusBusinessDraft.startTime || '选时间'}}</view></picker>
+            </view>
+            <view class="compose-campus-business"><text>活动结束</text>
+              <picker mode="date" value="{{campusBusinessDraft.endDate}}" data-field="endDate" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="结束日期"><view class="compose-campus-option">{{campusBusinessDraft.endDate || '选日期'}}</view></picker>
+              <picker mode="time" value="{{campusBusinessDraft.endTime}}" data-field="endTime" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="结束时间"><view class="compose-campus-option">{{campusBusinessDraft.endTime || '选时间'}}</view></picker>
+            </view>
+          </view>
+        </view>
+      </view>
       </scroll-view>
     </view></view>
     <view class="compose-footer" style="padding-bottom: {{keyboardHeight}}px;">
@@ -159,7 +191,7 @@
       <template is="dock-glass-surface" />
       <view class="glass-dialog-body">
         <view wx:if="{{error}}" class="compose-exit-error" aria-role="alert">{{error}}</view>
-        <button wx:if="{{!editingPostId}}" class="glass-dialog-btn is-primary" bindtap="saveAndClose" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed"><loading-spinner wx:if="{{savingDraft}}" tone="light" size="{{28}}" /><text>{{savingDraft ? '正在保存' : '保存为草稿'}}</text></button>
+        <button wx:if="{{!editingPostId && (publishScope === 'square' || campusAvailable)}}" class="glass-dialog-btn is-primary" bindtap="saveAndClose" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed"><loading-spinner wx:if="{{savingDraft}}" tone="light" size="{{28}}" /><text>{{savingDraft ? '正在保存' : '保存为草稿'}}</text></button>
         <button class="glass-dialog-btn is-danger" bindtap="discardAndClose" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">{{editingPostId ? '放弃修改' : '不保存'}}</button>
         <button class="glass-dialog-btn is-cancel" bindtap="continueEditing" disabled="{{savingDraft}}" hover-class="glass-dialog-btn-pressed">继续编辑</button>
       </view>

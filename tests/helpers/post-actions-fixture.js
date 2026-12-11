@@ -52,8 +52,8 @@ function controlRemovalCanvas(page, rect) {
     };
   };
   return {
-    async finishCapture() {
-      finishCapture({ surface: {} });
+    async finishCapture(pixels = { surface: {} }) {
+      finishCapture(pixels);
       await new Promise(resolve => setImmediate(resolve));
     },
     renderFrame(elapsed) {

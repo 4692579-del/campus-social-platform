@@ -1,3 +1,5 @@
+<wxs module="badge" src="../../utils/official-badge.wxs" />
+<import src="../../templates/campus-business.wxml" />
 <view class="quote-frame" data-id="{{frames[0]._id}}" catchtap="open">
   <view class="quote-border" aria-hidden="true"></view>
   <view wx:for="{{frames}}" wx:key="_id" class="quote-entry {{index ? 'is-nested' : ''}}" data-id="{{item._id}}" catchtap="open" aria-role="{{removable ? 'region' : 'button'}}" aria-label="{{item.unavailable ? '原动态不可见' : '引用的动态'}}">
@@ -6,7 +8,7 @@
       <view class="quote-heading">
         <cached-photo class="quote-avatar avatar-outline" src="{{item.author.avatarFileID || '/images/avatar.png'}}" data-frame="{{index}}" mode="aspectFill" />
         <text class="quote-name" data-frame="{{index}}">{{item.author.nickname}}</text>
-        <image wx:if="{{item.author.verified || item.author.officialVerified}}" class="quote-verified {{item.author.officialVerified ? '' : 'is-student'}}" data-frame="{{index}}" src="/images/verification/{{item.author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{item.author.officialVerified ? 'Cui官方' : '学生已认证'}}" />
+        <image wx:if="{{item.author.verified || badge.isOfficial(item.author)}}" class="quote-verified {{badge.isOfficial(item.author) ? '' : 'is-student'}}" data-frame="{{index}}" data-src="{{badge.source(item.author, item.author.verified)}}" src="{{badge.source(item.author, item.author.verified)}}" mode="aspectFit" aria-label="{{badge.isOfficial(item.author) ? 'Cui官方' : '学生已认证'}}" />
         <text wx:if="{{item.author.accountId}}" class="quote-handle" data-frame="{{index}}">@{{item.author.accountId}}</text>
         <text wx:if="{{item.timeText}}" class="quote-time" data-frame="{{index}}">· {{item.timeText}}</text>
       </view>
@@ -37,6 +39,7 @@
         <media-image wx:else class="quote-photo" src="{{item.images[0]}}" data-frame="{{index}}" data-file="{{item.images[0]}}" bindload="photoLoaded" mode="aspectFill" lazy-load />
         <view wx:if="{{item.images.length === 1 && item.mediaItems[0].type !== 'video' && item.singleBadge}}" class="quote-media-badge" aria-hidden="true">{{item.singleBadge}}</view>
       </view></view>
+      <template wx:if="{{item.campusCard}}" is="campus-business" data="{{card: item.campusCard, frame: index}}" />
       <view wx:if="{{item.declarationText}}" class="quote-declaration"><image class="quote-declaration-icon" src="/images/interface/alert-circle-muted.svg" /><text data-frame="{{index}}">{{item.declarationText}}</text></view>
     </block>
   </view>

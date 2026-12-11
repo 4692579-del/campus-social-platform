@@ -2,6 +2,7 @@
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/video-loading.wxss";
 @import "../../styles/post-media-frame.wxss";
+@import "../../styles/campus-business.wxss";
 :host { display: block; }
 .post-pin { display: flex; align-items: center; gap: 8rpx; padding: 22rpx 32rpx 0 130rpx; color: #536471; background: #fff; font-size: 23rpx; font-weight: 500; line-height: 30rpx; }
 .post-pin image { display: block; width: 24rpx; height: 24rpx; flex-shrink: 0; }
@@ -53,7 +54,7 @@
 .post-heading { display: flex; align-items: center; gap: 8rpx; height: 40rpx; font-size: 30rpx; line-height: 40rpx; }
 .post-name { max-width: 330rpx; min-width: 1em; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .author-badge { display: block; width: 26rpx; height: 26rpx; flex-shrink: 0; }
-.author-badge.is-student { width: 30rpx; height: 30rpx; }
+.author-badge.is-student { width: 24rpx; height: 24rpx; }
 .post-handle, .post-time { color: var(--post-muted-color); font-size: 26rpx; font-weight: 400; line-height: 40rpx; white-space: nowrap; }
 .post-handle { flex-shrink: 0; }
 .post-time { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
@@ -66,6 +67,27 @@
 .post-more image { display: block; width: 34rpx; height: 34rpx; }
 .post-author-details + .post-text, .post-copy-text { margin-top: 4rpx; }
 .post-text { display: block; font-size: 30rpx; line-height: var(--post-text-line-height); white-space: pre-wrap; word-break: break-word; }
+.post-campus-category {
+  --post-campus-category-height: 34rpx;
+  position: relative;
+  /* 只调整胶囊的绘制位置，正文首行仍使用原行高。 */
+  top: calc((var(--post-text-line-height) - var(--post-campus-category-height)) / 2 + 4rpx);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--post-campus-category-height);
+  margin-right: 10rpx;
+  padding: 0 9rpx;
+  border: 2rpx solid currentColor;
+  border-radius: calc(var(--post-campus-category-height) / 2);
+  color: #75bef4;
+  font-size: 20rpx;
+  line-height: 1;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.post-campus-category-label { text-align: center; }
 .news-post-title { font-weight: 700; }
 .post-news-preview { line-height: var(--post-text-line-height); }
 .news-post-source { margin-top: 12rpx; color: #4775fa; font-size: 26rpx; line-height: 1.6; }
@@ -151,6 +173,7 @@
 .is-detail .post-header-actions { align-self: center; height: 52rpx; }
 .is-detail .post-author-details + .post-text, .is-detail .post-copy-text { margin-top: 24rpx; }
 .is-detail .post-text { font-size: 34rpx; }
+.is-detail .post-campus-category { --post-campus-category-height: 38rpx; font-size: 22rpx; }
 .is-detail .post-image-gallery { margin-top: 24rpx; }
 .is-detail .post-quote { margin-top: 24rpx; }
 .post-date { margin-top: 24rpx; color: var(--post-muted-color); font-size: 26rpx; line-height: 36rpx; }

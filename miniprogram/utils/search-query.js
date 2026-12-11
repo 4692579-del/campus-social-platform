@@ -2,7 +2,7 @@ function normalize(value = {}) {
   const keyword = typeof value.keyword === 'string' ? value.keyword.trim() : '';
   const accountId = typeof value.accountId === 'string' ? value.accountId : '';
   if (Array.from(keyword).length > 100 || /[\u0000-\u001f\u007f]/.test(keyword) || accountId && !/^[1-9][0-9]{7}$/.test(accountId) || !keyword && !accountId) throw new Error('请输入有效的搜索内容');
-  return { keyword, accountId };
+  return { keyword, accountId, ...(accountId && value.scope === 'campus' ? { scope: 'campus' } : {}) };
 }
 function resultUrl(value) { return '/pages/search-results/index?query=' + encodeURIComponent(JSON.stringify(normalize(value))); }
 function fromOptions(options = {}) {

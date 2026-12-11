@@ -1,0 +1,3 @@
+<view class="campus-background" aria-hidden="true">
+  <canvas wx:if="{{mounted}}" id="campus-background" type="webgl" class="campus-background-canvas" aria-hidden="true" />
+</view>

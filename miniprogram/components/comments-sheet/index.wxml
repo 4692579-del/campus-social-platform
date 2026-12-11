@@ -1,3 +1,4 @@
+<wxs module="badge" src="../../utils/official-badge.wxs" />
 <import src="../../custom-tab-bar/nav-glass.wxml" />
 <import src="../../templates/xiaocui-icon.wxml" />
 <import src="../../templates/emoji-picker.wxml" />
@@ -8,7 +9,12 @@
     <view class="comment-press-bg {{pressedCommentId === row._id ? 'is-visible' : ''}}" aria-hidden="true"></view>
     <cached-photo data-id="{{row._id}}" catchtap="viewCommentAuthor" class="comment-avatar avatar-outline {{row.author.isAI ? 'is-ai' : ''}}" src="{{row.author.isAI ? '/images/ai/xiaocui.jpg' : (row.author.avatarFileID || '/images/avatar.png')}}" mode="aspectFill" />
     <view class="comment-main">
-      <view class="comment-heading"><text>{{row.author.nickname}}</text><text wx:if="{{row.author.isAI}}" class="comment-ai-badge">AI</text><image wx:if="{{row.author.verified || row.author.officialVerified}}" class="comment-badge {{row.author.officialVerified ? '' : 'is-student'}}" src="/images/verification/{{row.author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{row.author.officialVerified ? 'Cui官方' : '学生已认证'}}" /><text wx:if="{{row.addressed}}" class="comment-address">回复 {{row.replyToName}}</text></view>
+      <view class="comment-heading">
+        <text>{{row.author.nickname}}</text>
+        <image wx:if="{{row.author.verified || badge.isOfficial(row.author)}}" class="comment-badge {{badge.isOfficial(row.author) ? '' : 'is-student'}}" src="{{badge.source(row.author, row.author.verified)}}" mode="aspectFit" aria-label="{{badge.isOfficial(row.author) ? 'Cui官方' : '学生已认证'}}" />
+        <text wx:if="{{row.author.isAI}}" class="comment-ai-badge">AI</text>
+        <text wx:if="{{row.addressed}}" class="comment-address">回复 {{row.replyToName}}</text>
+      </view>
       <view class="comment-content-grid {{row.folded ? 'is-folded' : ''}}" aria-hidden="{{row.folded}}"><view class="comment-content-inner">
         <text wx:if="{{row.content}}" class="comment-text">{{row.content}}</text>
         <view wx:if="{{row.images.length}}" class="comment-image-grid">
@@ -129,10 +135,10 @@
         <view class="quote-options-group">
           <button class="quote-option" disabled="{{commentSheet.closing}}" data-key="copy" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>复制</text><image src="/images/interface/copy.svg" mode="aspectFit" aria-hidden="true" /></button>
           <button class="quote-option" disabled="{{commentSheet.closing}}" data-key="share" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>分享</text><image src="/images/interface/share.svg" mode="aspectFit" aria-hidden="true" /></button>
+          <button wx:if="{{!commentSheet.own}}" class="quote-option" disabled="{{commentSheet.closing}}" data-key="report" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>举报</text><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /></button>
         </view>
-        <view class="quote-options-group is-single">
-          <button wx:if="{{commentSheet.own}}" class="quote-option is-danger" disabled="{{commentSheet.closing}}" data-key="delete" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>删除</text><image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" /></button>
-          <button wx:else class="quote-option" disabled="{{commentSheet.closing}}" data-key="report" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>举报</text><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /></button>
+        <view wx:if="{{commentSheet.canDelete}}" class="quote-options-group is-single">
+          <button class="quote-option is-danger" disabled="{{commentSheet.closing}}" data-key="delete" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>删除</text><image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" /></button>
         </view>
       </block>
       <view wx:else class="quote-options-group">

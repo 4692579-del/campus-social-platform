@@ -89,7 +89,7 @@ require('../../shell/panel')(3, {
       const board = hotboard.cached(this.data.hotType);
       if (board) this.showHotboard(board);
     }
-    if (entry) this.openSearchEntry(entry.accountId);
+    if (entry) this.openSearchEntry(entry.accountId, entry.scope);
     const view = this._hotView;
     const load = () => this.loadVisibleSearchContent(view);
     if (typeof wx.nextTick !== 'function') load();
@@ -507,11 +507,11 @@ require('../../shell/panel')(3, {
     } });
   },
   tapSearchEntry() { this.openSearchEntry(); },
-  openSearchEntry(accountId = '') {
+  openSearchEntry(accountId = '', scope = '') {
     if (this._openingSearchEntry || this._openingResults || this._openingCuiPromoPost || this._unloaded ||
         this._visible === false || this.data.menuOpen || this.interactionBlocked()) return;
     this._openingSearchEntry = true;
-    const author = /^[1-9][0-9]{7}$/.test(accountId) ? `?accountId=${accountId}` : '';
+    const author = /^[1-9][0-9]{7}$/.test(accountId) ? `?accountId=${accountId}${scope === 'campus' ? '&scope=campus' : ''}` : '';
     wx.navigateTo({ url: '/pages/search-entry/index' + author, fail: () => {
       this._openingSearchEntry = false;
       if (!this._unloaded && this._visible !== false) showAppToast({ title:'搜索页打开失败，请重试', icon:'none' });

@@ -124,6 +124,10 @@ page {
   padding-left: 34rpx;
 }
 
+.ob-interest-back {
+  margin-left: 34rpx;
+}
+
 .ob-page.is-ready .ob-nav-side.is-left {
   transition: transform 620ms cubic-bezier(.22, 1, .36, 1), opacity 480ms cubic-bezier(.25, .1, .25, 1), visibility 0s 480ms;
 }
@@ -795,8 +799,8 @@ page {
 }
 
 .ob-user-badge.is-student {
-  width: 30rpx;
-  height: 30rpx;
+  width: 24rpx;
+  height: 24rpx;
 }
 
 .ob-user-handle {

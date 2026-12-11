@@ -14,6 +14,15 @@ function fixture(options = {}) {
   const square = {
     cachedPost: () => stored,
     subscribePost: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+    setCampusBusinessStatus: async (id, key, version) => {
+      const business = stored.campusBusiness;
+      assert.equal(id, stored._id);
+      assert.equal(version, business.version);
+      const campusBusiness = { ...business, version: version + 1, current: business.choices.find(item => item.key === key) };
+      stored = { ...stored, campusBusiness };
+      for (const listener of listeners) listener(stored);
+      return campusBusiness;
+    },
     react: async (id, kind, active, source) => {
       reactionCalls.push({ id, kind, active });
       stored = options.react ? await options.react(id, kind, active, source) : { ...stored, liked: active, likeCount: active ? 1 : 0 };
@@ -37,6 +46,34 @@ function fixture(options = {}) {
   };
 }
 const event = { detail: { id: post._id, anchor: postMenuAnchor } };
+test('校园动态业务状态菜单只给作者，确认后原位更新关联列表', async () => {
+  const pending = { key: 'pending', label: '待解决', tone: 'blue' };
+  const resolved = { key: 'resolved', label: '已解决', tone: 'gray' };
+  const business = { version: 0, kind: 'help', current: pending, choices: [pending, resolved, { key: 'closed', label: '已关闭', tone: 'gray' }] };
+  const f = fixture({ post: { scope: 'campus', campusBusiness: business } });
+  f.page.startPostUpdates();
+  const saving = f.page.managePost(event);
+  assert.equal(f.page.data.postPopover.options.find(option => option.key === 'campus-status')?.label, '更改状态');
+  await choosePostMenu(f.page, 'campus-status');
+  assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.key), ['pending', 'resolved']);
+  assert.equal(f.page.data.postPopover.selectedKey, 'pending');
+  await choosePostMenu(f.page, 'resolved');
+  await saving;
+  assert.equal(f.page.data.posts[0].campusBusiness.current.label, '已解决');
+  assert.equal(f.page.data.ownPosts[0].campusBusiness.version, 1);
+  const other = fixture({ post: { scope: 'campus', campusBusiness: business, isOwn: false, author: { accountId: '87654321' } } });
+  const menu = other.page.managePost(event);
+  assert.ok(!other.page.data.postPopover.options.some(option => option.key === 'campus-status'));
+  other.page.closePostPopover(true);
+  await menu;
+  const rollback = f.page.managePost(event);
+  await choosePostMenu(f.page, 'campus-status');
+  assert.equal(f.page.data.postPopover.selectedKey, 'resolved');
+  await choosePostMenu(f.page, 'pending');
+  await rollback;
+  assert.equal(f.page.data.posts[0].campusBusiness.current.key, 'pending');
+});
+
 test('普通动态的双箭头打开转发选项，新闻不打开，实时引用数量只更新对应字段', () => {
   const guest = fixture({ guest: true });
   guest.page.quotePost(event);
@@ -337,20 +374,25 @@ test('快速确认等待真实粒子出现才请求删除，云端拒绝后恢�
   assert.deepEqual(f.toasts, ['删除失败']);
 });
 
-test('飞散画面无法准备时保留动态，删除请求不发出', async () => {
-  const f = fixture();
+test('活动卡片飞散画面无法准备时仍提交删除，等云端确认后移除', async () => {
+  let confirmDelete;
+  const f = fixture({ post: { scope: 'campus', campusSection: 'events' },
+    deletePost: () => new Promise(resolve => { confirmDelete = resolve; }) });
   f.page.postRemovalTarget = () => 'home';
   f.page.currentView = () => true;
   f.page.interactionBlocked = () => false;
-  controlRemovalCanvas(f.page, null);
+  const canvas = controlRemovalCanvas(f.page, { width: 375, height: 210, top: 120, bottom: 330 });
   const deleting = f.page.managePost(event);
   await choosePostMenu(f.page, 'delete');
   f.modals[0].success({ confirm: true });
-  await deleting;
-  assert.deepEqual(f.deleted, []);
+  await canvas.finishCapture(null);
+  assert.deepEqual(f.deleted, [post._id]);
   assert.equal(f.page.data.posts.length, 1);
   assert.equal(f.page.data.postRemoval, null);
-  assert.deepEqual(f.toasts, ['删除动效未准备好，请重试']);
+  assert.deepEqual(f.toasts, []);
+  confirmDelete();
+  await deleting;
+  assert.equal(f.page.data.posts.length, 0);
 });
 
 test('别人的动态提供举报而非删除，选择原因并确认后真实提交；切账号撤销旧确认', async () => {

@@ -52,6 +52,7 @@ Component({
       if (owner === this._commentMotionOwner) return;
       this._commentMotionOwner = owner;
       this._replySortMeasure = null;
+      this._canModerateComments = false;
       this.cancelCommentPress();
       this.dismissCommentMenu();
       this.clearCommentMotions();
@@ -463,7 +464,8 @@ Component({
       if (!pending || pending.closing || !sheet || this._dead || this._pageHidden) return;
       const key = event?.currentTarget?.dataset?.key || '';
       if (!key) return;
-      if (sheet.mode === 'actions' && !['copy', 'share', sheet.own ? 'delete' : 'report'].includes(key)) return;
+      if (sheet.mode === 'actions' && key !== 'copy' && key !== 'share' &&
+          !(key === 'report' && !sheet.own) && !(key === 'delete' && sheet.canDelete)) return;
       if (sheet.mode === 'report' && !reportReasons.some(reason => reason.key === key)) return;
       if (sheet.mode === 'actions' && (key === 'copy' || key === 'share')) {
         // 复制与分享不衔接后续弹窗，保留与转发面板一致的收起动画，同时立刻返回选中动作。
@@ -490,13 +492,14 @@ Component({
       if (!row) return;
       const user = users.getCachedUser();
       if (!user) { this.login(); return; }
-      const epoch = this._epoch, version = users.getSessionVersion();
+      const postId = this.data.postId, epoch = this._epoch, version = users.getSessionVersion();
       const own = !row.author.isAI && (row.isOwn === true || Boolean(user.accountId && row.author.accountId === user.accountId));
+      const canDelete = own || this._canModerateComments === true;
       const menu = this._commentMenuBusy = { cancelled: false };
-      const valid = () => !menu.cancelled && this.valid(epoch, version) && !this._pageHidden && Boolean(this.findComment(id));
+      const valid = () => !menu.cancelled && this.valid(epoch, version) && !this._pageHidden && this.data.postId === postId && Boolean(this.findComment(id));
       try {
         try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 收键盘失败时继续打开菜单。 */ }
-        const action = await this.openCommentSheet({ mode: 'actions', title: '评论操作', own });
+        const action = await this.openCommentSheet({ mode: 'actions', title: '评论操作', own, canDelete });
         if (!valid() || !action || action === 'share') return;
         if (action === 'copy') {
           // 读取当前仍有效的正式记录，仅复制正文，不拼入图片、时间或界面提示。
@@ -507,20 +510,14 @@ Component({
             fail: () => reject(new Error('复制失败，请重试')) }));
           return;
         }
-        if (action === 'delete' && own) {
+        if (action === 'delete' && canDelete) {
           const confirm = await this.confirmCommentAction(menu, { title: '删除评论', content: row.rootId ? '确定删除这条回复吗？' : '确定删除这条评论吗？该评论及其下的回复将不再展示。', confirmText: '删除', confirmColor: '#d84a4a' });
-          if (!confirm.confirm || !valid()) return;
-          const postId = this.data.postId;
-          const rootId = row.rootId || '';
-          this.removeCommentRow({ _id: id, postId, rootId });
-          square.deleteReply(postId, id).then(result => {
-            if (this.valid(epoch, version) && result?.root) this.applyCommentRow(result.root);
-          }).catch(error => {
-            if (!this.valid(epoch, version)) return;
-            this._removedComments.delete(id);
-            this.load(false, true);
-            showAppToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
-          });
+          if (!confirm.confirm || !valid() || !(own || this._canModerateComments)) return;
+          const result = await square.deleteReply(postId, id);
+          if (valid()) {
+            if (result?.root) this.applyCommentRow(result.root);
+            this.removeCommentRow({ _id: id, postId, rootId: row.rootId || '' });
+          }
         } else if (action === 'report' && !own) {
           const reasonKey = await this.openCommentSheet({ mode: 'report', title: '举报原因', reasons: reportReasons });
           const reason = reportReasons.find(item => item.key === reasonKey);
@@ -535,6 +532,7 @@ Component({
       } finally { if (this._commentMenuBusy === menu) this._commentMenuBusy = null; }
     },
     showReplies(result, sort = this.data.replySort) {
+      this._canModerateComments = !this.data.newsComments && result.canModerateComments === true;
       this._roots = result.items.filter(row => !this._removedComments.has(row._id));
       if (this._focusRoot && !this._removedComments.has(this._focusRoot._id) && !this._roots.some(row => row._id === this._focusRoot._id)) this._roots.push(this._focusRoot);
       this.setData({ replySort: sort, hasMore: result.hasMore, nextOffset: result.nextOffset, commentsClosed: result.commentsDisabled === true });
@@ -745,21 +743,21 @@ Component({
     async load(append = false, force = false, sort = this.data.replySort) {
       if (this._loading || this._dead) return;
       const ticket = this._loading = { sort };
-      const epoch = this._epoch, version = users.getSessionVersion();
-      const current = () => this._loading === ticket && this.valid(epoch, version);
+      const postId = this.data.postId, epoch = this._epoch, version = users.getSessionVersion();
+      const current = () => this._loading === ticket && this.data.postId === postId && this.valid(epoch, version);
       this._retryReplySort = '';
       this.setData({ loading: !this.data.items.length && !square.cachedReplies(this.data.postId, sort), loadingMore: append, error: '',
         pendingReplySort: sort === this.data.replySort ? '' : sort });
       try {
-        const result = await square.listReplies(this.data.postId, { offset: append ? this.data.nextOffset : 0, force, ...(sort === 'hot' ? { sort } : {}) });
+        const result = await square.listReplies(postId, { offset: append ? this.data.nextOffset : 0, force, ...(sort === 'hot' ? { sort } : {}) });
         if (current()) this.showReplies(result, sort);
       } catch (error) {
         if (current()) {
           this._retryReplySort = sort;
-          if (error.code === 'POST_NOT_FOUND') { this._roots = []; this._threads.clear(); }
+          if (error.code === 'POST_NOT_FOUND') { this._canModerateComments = false; this._roots = []; this._threads.clear(); }
           this.setData({ error: error.message || '评论读取失败，请重试', ...(error.code === 'POST_NOT_FOUND' ? { items: [], hasMore: false, replyTarget: null } : {}) });
         }
-        else if (this._loading === ticket && !this._dead && this._epoch === epoch) this.triggerEvent('close');
+        else if (this._loading === ticket && this.data.postId === postId && !this._dead && this._epoch === epoch) this.triggerEvent('close');
       } finally {
         if (current()) this.setData({ loading: false, loadingMore: false, pendingReplySort: '' });
         if (this._loading === ticket) this._loading = null;
@@ -891,6 +889,7 @@ Component({
       const viewer = users.getCachedUser(), targetRow = original.target && this.findComment(original.target.id);
       this._pendingReply = { _id: `pending_${this._requestId}`, content, images: original.images.map(image => image.path || image.fileID), pending: true, createdAt: new Date().toISOString(),
         author: { nickname: viewer.nickname || '', avatarFileID: viewer.avatarFileID || '', accountId: viewer.accountId || '',
+          officialVerified: viewer.officialVerified === true,
           verified: viewer.role === 'student' && viewer.certificationStatus === 'approved' && Boolean(viewer.schoolId) },
         ...(original.target ? { rootId: original.target.rootId, replyToId: original.target.id, replyToName: original.target.nickname,
           ancestorIds: targetRow ? [...(targetRow.ancestorIds || []), targetRow._id] : [] } : {}) };

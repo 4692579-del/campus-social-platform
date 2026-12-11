@@ -11,6 +11,7 @@ const post = { _id: 'p_' + 'a'.repeat(40), content: '本人的广场动态', aut
 const result = { items: [post], hasMore: false, nextOffset: 1 };
 const event = key => ({ currentTarget: { dataset: { key } } });
 const dropdown = kind => ({ currentTarget: { dataset: { kind } } });
+const scopeTap = (tab, scope) => ({ currentTarget: { dataset: { tab, scope } } });
 function measureProfileMenu(page) {
   page.createSelectorQuery = () => ({
     selectors: [],
@@ -36,6 +37,8 @@ function fixture(options = {}) {
   const square = {
     cachedOwnFeed: type => type === 'quotes' ? quoteCache : type === 'reposts' ? repostCache : cached, cachedPost: () => null,
     cachedAlbum: () => albumCache,
+    cachedPublicContent: () => null,
+    listPublicContent: (_account, kind, args) => { calls.push({ ...args, kind }); return options.publicContent(kind, args); },
     album: async args => { calls.push({ album: true, ...args }); albumCache = options.album ? await options.album(args) : { items: [], hasMore: false, nextOffset: 0 }; return albumCache; },
     cachedProfileVideos: () => options.cachedVideos || null,
     listProfileVideos: async (accountId, args) => { calls.push({ videos: true, accountId, ...args }); return options.videos ? options.videos(args) : { items: [], hasMore: false, nextCursor: '' }; },
@@ -56,28 +59,38 @@ function fixture(options = {}) {
       createSelectorQuery: () => ({ in() { return this; }, select() { return this; }, boundingClientRect(fn) { this.resolve = fn; return this; }, scrollOffset() { return this; }, exec() { this.resolve?.(postMenuAnchor); } }), showModal: options.showModal, stopPullDownRefresh() {} };
   runSource(path.join(__dirname, '../miniprogram/pages/profile/index.js'), {
     Page: value => { definition = value; }, setTimeout: options.setTimeout || setTimeout, clearTimeout: options.clearTimeout || clearTimeout,
-    require: name => name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('display-patch') ? require('../miniprogram/utils/display-patch') :
+    require: name => name.endsWith('/dock-transparency') ? require('../miniprogram/utils/dock-transparency') : name.endsWith('/glass-dialog') ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('display-patch') ? require('../miniprogram/utils/display-patch') :
       name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, wx) : name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } :
-      name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('post-images') ? { resolveVideoPlayback: options.resolveVideoPlayback } :
+      name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.endsWith('/utils/interests') ? require('../miniprogram/utils/interests') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : name.includes('post-images') ? { resolveVideoPlayback: options.resolveVideoPlayback } :
       name.includes('publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } :
-        name.includes('post-drafts') ? options.drafts : name.includes('history-card') ? require('../miniprogram/utils/history-card') : users,
+        name.endsWith('/campus') ? require('../miniprogram/utils/campus') : name.includes('post-drafts') ? options.drafts : name.includes('history-card') ? require('../miniprogram/utils/history-card') : users,
     wx,
   });
   const page = { ...definition, data: structuredClone(definition.data), setData(values, callback) { applyPageData(this.data, values); callback?.(); } };
   return { page, calls, routes, statsListeners, setUser: value => { if ((current && current._id) !== (value && value._id)) { session++; cached = null; albumCache = null; quoteCache = null; repostCache = null; options.cachedStats = null; } current = value; page.applyUser(value); } };
 }
 
-test('个人主页动态菜单进入草稿列表，只用当前账号草稿打开指定编辑器', () => {
+test('本人主页最右侧草稿使用板块胶囊，只能继续编辑当前账号的草稿', () => {
   const entry = { id: 'draft-one', content: '草稿内容', images: [] };
   const owners = [], timers = [];
-  const { page } = fixture({ setTimeout(run, delay) { return timers.push({ run, delay }); }, clearTimeout() {}, drafts: {
+  const { page } = fixture({ setTimeout(run, delay) { if (delay !== 80) return timers.push({ run, delay }); }, clearTimeout() {}, drafts: {
     list(owner) { owners.push(owner); return [entry]; },
     get(owner, id) { owners.push(owner); return id === entry.id ? entry : undefined; },
   } });
   page.onLoad();
+  measureProfileMenu(page);
   const owner = page.data.user._id;
-  page.selectPostScope('drafts');
+  assert.deepEqual(Array.from(page.data.contentTabs, tab => tab.key), ['posts', 'replies', 'reposts', 'album', 'drafts']);
+  page.selectContent(event('drafts'));
+  assert.equal(page.data.selectedContent, 'drafts');
+  assert.equal(page.data.contentIndex, 4);
+  assert.match(page.data.labelIndicatorStyle, /90% - 40rpx.*64rpx/);
+  assert.equal(page.data.postScope, 'square');
   assert.equal(page.data.draftColumns[0].cards[0].title, entry.content);
+
+  page.selectContent(event('drafts'));
+  assert.equal(page.data.postPopover, null);
+  assert.deepEqual(Array.from(page.data.profileScopeOptions, option => option.label), ['动态广场', '校园圈']);
   const tap = { currentTarget: { dataset: { id: entry.id } } };
   page.continueDraft(tap);
   page.continueDraft(tap);
@@ -94,13 +107,20 @@ test('个人主页动态菜单进入草稿列表，只用当前账号草稿打�
   assert.equal(page.data.composerDraftId, '');
   assert.deepEqual(owners, [owner, owner, owner]);
   page.continueDraft(tap);
-  page.selectPostScope('campus');
+  page.selectProfileScope(scopeTap('drafts', 'campus'));
+  assert.equal(page.data.postScope, 'square');
+  assert.equal(page.data.draftScope, 'campus');
+  assert.equal(page.data.draftColumns.length, 0);
+  assert.equal(page.currentDraftOwner(), '');
+  page.loadDrafts();
   timers.shift().run();
   assert.equal(page.data.draftPressId, '');
   assert.equal(page.data.composerOpen, false);
-  page.setData({ isVisitor: true, postScope: 'square' });
-  page.selectPostScope('drafts');
-  assert.equal(page.data.postScope, 'square');
+  page.selectContent(event('posts'));
+  page.setData({ isVisitor: true });
+  page.selectContent(event('drafts'));
+  page.openDraft(owner, entry.id);
+  assert.equal(page.data.selectedContent, 'posts');
   assert.equal(owners.length, 3);
 });
 
@@ -241,18 +261,19 @@ test('个人主页视频复用第四项位置，播放和动态详情分开，�
   const postsIndicator = f.page.data.labelIndicatorStyle;
   await f.page.selectContent(event('album'));
   assert.equal(f.page.data.postPopover, null);
-  assert.match(postsIndicator, /78rpx/);
-  assert.match(f.page.data.labelIndicatorStyle, /81rpx/);
+  assert.match(postsIndicator, /10% \+ 40rpx.*64rpx/);
+  assert.match(f.page.data.labelIndicatorStyle, /70% - 26rpx.*79rpx/);
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');
   assert.match(markup, /<text class="content-tab-label">/);
-  assert.match(markup, /item.key === 'posts' && selectedContent === 'posts'/);
-  assert.match(markup, /item.menuKind && selectedContent === item.key && !profileBlocked/);
+  assert.match(markup, /wx:if="{{item.menuKind && !profileBlocked}}" class="profile-dropdown-trigger"[^>]*aria-hidden="{{selectedContent !== item.key}}"/);
   assert.equal(f.page.data.contentIndex, 3);
   const images = f.page.data.albumImages;
   const firstMenu = f.page.selectContent(event('album'));
   await Promise.resolve();
   assert.equal(f.page.data.postPopover.kind, 'media');
   assert.equal(f.page.data.postPopover.selectedKey, 'album');
+  assert.equal(f.page.data.postPopover.secondaryOptions, undefined);
+  assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.label), ['相册', '视频']);
   await choosePostMenu(f.page, 'videos', 'media');
   await firstMenu;
   assert.equal(f.page.data.mediaTab, 'videos');
@@ -277,18 +298,34 @@ test('个人主页视频复用第四项位置，播放和动态详情分开，�
   const secondMenu = f.page.toggleProfileDropdown(dropdown('media'));
   finish('https://example.com/late.mp4'); await late;
   assert.equal(f.page.data.videoPlayback, null);
-  await choosePostMenu(f.page, 'album', 'media');
+  const beforeCampus = f.calls.length;
+  f.page.selectProfileScope(scopeTap('album', 'campus'));
+  assert.equal(f.page.data.mediaScope, 'square');
+  await choosePostMenu(f.page, 'videos', 'media');
   await secondMenu;
+  f.page.selectProfileScope(scopeTap('album', 'campus'));
+  const campusMenu = f.page.toggleProfileDropdown(dropdown('media'));
+  await Promise.resolve();
+  await choosePostMenu(f.page, 'album', 'media');
+  await campusMenu;
   assert.equal(f.page.data.mediaTab, 'album');
+  assert.equal(f.page.data.mediaScope, 'campus');
   assert.equal(f.page.data.postPopover, null);
-  assert.equal(f.page.data.albumImages[0]._id, photo._id);
+  await f.page.loadMoreOwnPosts();
+  await f.page.retryProfileVideos();
+  assert.equal(f.calls.length, beforeCampus);
+  assert.equal(f.page.data.albumImages.length, 0);
+  assert.equal(f.page.data.profileScopeViews.square.albumImages, images);
+  await f.page.selectProfileScope(scopeTap('album', 'square'));
+  assert.equal(f.page.data.mediaScope, 'square');
+  assert.equal(f.page.data.albumImages, images);
   const pendingMenu = f.page.toggleProfileDropdown(dropdown('media'));
   f.page.onHide();
   await pendingMenu;
   assert.equal(f.page.data.postPopover, null);
 });
 
-test('引用和转发复用相册下拉菜单，切回引用保留卡片，换账号清除旧选择', async () => {
+test('引用菜单仅切换类型，板块胶囊独立切换，换账号清除旧选择', async () => {
   const quote = { ...post, _id: 'p_' + 'b'.repeat(40), quotePostId: post._id };
   const quotes = { items: [quote], hasMore: true, nextOffset: 20 };
   const repost = { ...post, _id: 'p_' + 'd'.repeat(40), declaration: 'repost', repostPostId: post._id };
@@ -301,13 +338,14 @@ test('引用和转发复用相册下拉菜单，切回引用保留卡片，换�
   await page.selectContent(event('reposts'));
   const cards = page.data.quotePosts;
   const indicator = page.data.labelIndicatorStyle;
-  assert.match(indicator, /81rpx/);
+  assert.match(indicator, /50%.*79rpx/);
 
   const menu = page.toggleProfileDropdown(dropdown('reposts'));
   await Promise.resolve();
   assert.equal(page.data.postPopover.centered, true);
   assert.equal(page.data.postPopover.top, 218);
   assert.equal(page.data.postPopover.selectedKey, 'quotes');
+  assert.equal(page.data.postPopover.secondaryOptions, undefined);
   assert.deepEqual(Array.from(page.data.postPopover.options, option => option.label), ['引用', '转发']);
   const quoteCallCount = calls.length;
   await choosePostMenu(page, 'reposts', 'reposts');
@@ -323,43 +361,127 @@ test('引用和转发复用相册下拉菜单，切回引用保留卡片，换�
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/profile/index.wxml'), 'utf8');
   assert.match(markup, /<view hidden="{{repostTab !== 'quotes'}}">/);
   assert.match(markup, /<view hidden="{{repostTab !== 'reposts'}}">/);
+  assert.match(markup, /<template wx:if="{{area.key === 'square' \|\| \(identity.isStudent && !profileCampusDenied\)}}" is="profile-reposts-scope-content"/);
 
+  const campusCallCount = calls.length;
+  page.selectProfileScope(scopeTap('reposts', 'campus'));
+  assert.equal(page.data.repostScope, 'campus');
+  assert.equal(page.data.repostTab, 'reposts');
   const reopened = page.selectContent(event('reposts'));
   await Promise.resolve();
   assert.equal(page.data.postPopover.selectedKey, 'reposts');
   await choosePostMenu(page, 'quotes', 'reposts');
   await reopened;
+  await page.loadMoreOwnPosts();
   assert.equal(page.data.repostTab, 'quotes');
-  assert.equal(page.data.quotePosts, cards);
+  assert.equal(calls.length, campusCallCount);
+  assert.equal(page.data.quotePosts.length, 0);
+  assert.equal(page.data.profileScopeViews.square.quotePosts, cards);
 
   const staleMenu = page.toggleProfileDropdown(dropdown('reposts'));
   await Promise.resolve();
   const staleChoice = choosePostMenu(page, 'reposts', 'reposts');
   setUser({ ...user, _id: 'bob' });
   await Promise.all([staleMenu, staleChoice]);
+  assert.equal(page.data.repostScope, 'square');
   assert.equal(page.data.repostTab, 'quotes');
   assert.equal(page.data.postPopover, null);
   assert.equal(page.data.repostPosts.length, 0);
 });
 
-test('动态箭头切换来源，评论保留原面板，正文可进入详情', async () => {
+test('切到空板块时保留滚动高度，切回沿用原有内容和分页', async () => {
+  const emptyCampus = { scope: 'campus', items: [], hasMore: false, nextOffset: 0 };
+  let resolveCampus;
+  const f = fixture({ list: async () => ({ ...result, hasMore: true, nextOffset: 21 }),
+    publicContent: () => new Promise(resolve => { resolveCampus = resolve; }) });
+  const { page, calls } = f;
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school' });
+  await page.loadOwnPosts();
+  const squareRows = page.data.ownPosts;
+  page._profileViewportHeight = 800;
+  page._profilePanelTop = 500;
+  page._profilePanelEndInset = 16;
+  page._profileScrollTop = 560;
+
+  const firstCampus = page.selectProfileScope(scopeTap('posts', 'campus'));
+  assert.equal(page._profileScrollTop, 560);
+  assert.equal(page.data.profilePanelScrollFloor, 844);
+  assert.equal(page.data.profileScopeViews.square.ownPosts, squareRows);
+  await page.selectProfileScope(scopeTap('posts', 'square'));
+  resolveCampus(emptyCampus);
+  await firstCampus;
+  assert.equal(page.data.profileScopeViews.campus.postsLoading, false);
+  assert.equal(page.data.ownPosts, squareRows);
+
+  await page.selectProfileScope(scopeTap('posts', 'campus'));
+  assert.equal(page.data.ownPosts.length, 0);
+  assert.equal(page.data.profilePanelScrollFloor, 844);
+  await page.selectProfileScope(scopeTap('posts', 'square'));
+  assert.equal(page._profileScrollTop, 560);
+  assert.equal(page.data.profilePanelScrollFloor, 844);
+  assert.equal(page.data.ownPosts, squareRows);
+  assert.equal(page.data.postsOffset, 21);
+  assert.equal(calls.length, 2);
+});
+
+test('五个主标签共享当前高度，用户往上滚动后才缩减保留的滚动空间', async () => {
+  const { page } = fixture();
+  page.onLoad();
+  page._profileViewportHeight = 800;
+  page._profilePanelTop = 500;
+  page._profilePanelEndInset = 16;
+  page._profileScrollTop = 600;
+
+  for (const tab of ['replies', 'reposts', 'album', 'drafts', 'posts']) {
+    await page.selectContent(event(tab));
+    assert.equal(page.data.selectedContent, tab);
+    assert.equal(page._profileScrollTop, 600);
+    assert.equal(page.data.profilePanelScrollFloor, 884);
+  }
+  page.trimProfilePanelScrollFloor();
+  assert.equal(page.data.profilePanelScrollFloor, 884);
+  page._profileScrollTop = 300;
+  page.trimProfilePanelScrollFloor();
+  assert.equal(page.data.profilePanelScrollFloor, 584);
+  page._profileScrollTop = 0;
+  page.trimProfilePanelScrollFloor();
+  assert.equal(page.data.profilePanelScrollFloor, 0);
+});
+
+test('学校权限变化后，切换板块不会恢复旧校园内容或重发读取', async () => {
+  let allowed = true;
+  const campusPost = { ...post, scope: 'campus' };
+  const f = fixture({ cached: result, publicContent: async () => {
+    if (!allowed) throw Object.assign(new Error('学校认证已变更'), { code: 'CAMPUS_SCHOOL_CHANGED' });
+    return { ...result, scope: 'campus', items: [campusPost] };
+  } });
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school' });
+  await f.page.selectProfileScope(scopeTap('posts', 'campus'));
+  assert.equal(f.page.data.ownPosts[0].scope, 'campus');
+  allowed = false;
+  await f.page.retryOwnPosts();
+  assert.equal(f.page.data.profileCampusDenied, true);
+  assert.equal(f.page.data.ownPosts.length, 0);
+  await f.page.selectProfileScope(scopeTap('posts', 'square'));
+  assert.equal(f.page.data.ownPosts[0].content, post.content);
+  await f.page.selectProfileScope(scopeTap('posts', 'campus'));
+  assert.equal(f.page.data.ownPosts.length, 0);
+  assert.equal(f.calls.length, 2);
+});
+
+test('动态和回复通过各自的胶囊切换板块，评论保留原面板，正文可进入详情', async () => {
   const f = fixture({ cached: result }); f.page.onLoad();
   measureProfileMenu(f.page);
   assert.equal(f.page.data.ownPosts[0].content, post.content);
   assert.equal(f.calls.length, 0);
-  const menu = f.page.selectContent(event('posts'));
-  await Promise.resolve();
-  assert.equal(f.page.data.postPopover.kind, 'posts');
-  assert.equal(f.page.data.postPopover.top, 218);
-  assert.ok(Math.abs(f.page.data.postPopover.width - 286 / 3) < 0.01);
-  assert.equal(f.page.data.postPopover.selectedKey, 'square');
-  await choosePostMenu(f.page, 'campus', 'posts');
-  await menu;
+  f.page.selectContent(event('posts'));
+  assert.equal(f.page.data.postPopover, null);
+  f.page.selectProfileScope(scopeTap('posts', 'campus'));
   assert.equal(f.page.data.postPopover, null); assert.equal(f.page.data.postScope, 'campus');
   assert.equal(f.calls.length, 0);
-  f.page.selectPostScope('square');
+  await f.page.selectProfileScope(scopeTap('posts', 'square'));
   await Promise.resolve(); await Promise.resolve();
-  assert.equal(f.calls[0].mine, true);
+  assert.equal(f.calls.length, 0);
   f.page.openComments({ detail: { id: post._id } });
   assert.equal(f.page.data.commentPostId, post._id);
   assert.equal(f.routes.length, 0);
@@ -371,6 +493,11 @@ test('动态箭头切换来源，评论保留原面板，正文可进入详情',
   f.page.selectContent(event('replies')); assert.equal(f.page.data.postPopover, null);
   assert.equal(f.page.data.selectedContent, 'replies');
   assert.equal(f.page.data.contentIndex, 1);
+  f.page.selectContent(event('replies'));
+  f.page.selectProfileScope(scopeTap('replies', 'campus'));
+  assert.equal(f.page.data.postPopover, null);
+  assert.equal(f.page.data.replyScope, 'campus');
+  assert.equal(f.page.data.postScope, 'square');
   f.page.selectContent(event('reposts')); assert.equal(f.page.data.contentIndex, 2);
   await f.page.selectContent(event('album')); assert.equal(f.page.data.contentIndex, 3);
   f.page.selectContent(event('posts')); assert.equal(f.page.data.postPopover, null); assert.equal(f.page.data.contentIndex, 0);

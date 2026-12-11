@@ -1,0 +1,440 @@
+/* Port of LDRS at f759f65beb8ab4f4a1f010438072180693ca01ec. See LICENSE. */
+:host { display: inline-flex; flex: none; }
+
+.ldrs-waveform {
+  --uib-size: 27rpx;
+  --uib-speed: 1s;
+  --uib-color: currentColor;
+  --uib-stroke: 2.3625rpx;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--uib-size) * 0.9);
+  width: var(--uib-size);
+}
+
+.ldrs-waveform .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--uib-size);
+  height: calc(var(--uib-size) * 0.9);
+}
+
+.ldrs-waveform .bar {
+  width: var(--uib-stroke);
+  height: 100%;
+  background-color: var(--uib-color);
+  transition: background-color 0.3s ease;
+}
+
+.ldrs-waveform .bar:nth-child(1) {
+  animation: campus-ldrs-grow var(--uib-speed) ease-in-out calc(var(--uib-speed) * -0.45) infinite;
+}
+
+.ldrs-waveform .bar:nth-child(2) {
+  animation: campus-ldrs-grow var(--uib-speed) ease-in-out calc(var(--uib-speed) * -0.3) infinite;
+}
+
+.ldrs-waveform .bar:nth-child(3) {
+  animation: campus-ldrs-grow var(--uib-speed) ease-in-out calc(var(--uib-speed) * -0.15) infinite;
+}
+
+.ldrs-waveform .bar:nth-child(4) {
+  animation: campus-ldrs-grow var(--uib-speed) ease-in-out infinite;
+}
+
+@keyframes campus-ldrs-grow {
+  0%, 100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.ldrs-helix {
+  --uib-size: 30rpx;
+  --uib-speed: 2.5s;
+  --uib-color: currentColor;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--uib-size);
+  width: var(--uib-size);
+}
+
+.ldrs-helix .container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+}
+
+.ldrs-helix .slice {
+  position: relative;
+  height: calc(var(--uib-size) / 6);
+  width: 100%;
+}
+
+.ldrs-helix .slice::before,
+.ldrs-helix .slice::after {
+  --uib-a: calc(var(--uib-speed) / -2);
+  --uib-b: calc(var(--uib-speed) / -6);
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--uib-size) / 12);
+  height: 100%;
+  width: 16.6666666667%;
+  border-radius: 50%;
+  background-color: var(--uib-color);
+  flex-shrink: 0;
+  animation: campus-ldrs-orbit var(--uib-speed) linear infinite;
+  transition: background-color 0.3s ease;
+}
+
+.ldrs-helix .slice:nth-child(1)::after {
+  animation-delay: var(--uib-a);
+}
+
+.ldrs-helix .slice:nth-child(2)::before {
+  animation-delay: var(--uib-b);
+}
+
+.ldrs-helix .slice:nth-child(2)::after {
+  animation-delay: calc(var(--uib-a) + var(--uib-b));
+}
+
+.ldrs-helix .slice:nth-child(3)::before {
+  animation-delay: calc(var(--uib-b) * 2);
+}
+
+.ldrs-helix .slice:nth-child(3)::after {
+  animation-delay: calc(var(--uib-a) + var(--uib-b) * 2);
+}
+
+.ldrs-helix .slice:nth-child(4)::before {
+  animation-delay: calc(var(--uib-b) * 3);
+}
+
+.ldrs-helix .slice:nth-child(4)::after {
+  animation-delay: calc(var(--uib-a) + var(--uib-b) * 3);
+}
+
+.ldrs-helix .slice:nth-child(5)::before {
+  animation-delay: calc(var(--uib-b) * 4);
+}
+
+.ldrs-helix .slice:nth-child(5)::after {
+  animation-delay: calc(var(--uib-a) + var(--uib-b) * 4);
+}
+
+.ldrs-helix .slice:nth-child(6)::before {
+  animation-delay: calc(var(--uib-b) * 5);
+}
+
+.ldrs-helix .slice:nth-child(6)::after {
+  animation-delay: calc(var(--uib-a) + var(--uib-b) * 5);
+}
+
+@keyframes campus-ldrs-orbit {
+  0% {
+    transform: translateX(calc(var(--uib-size) * 0.25)) scale(0.73684);
+    opacity: 0.65;
+  }
+  5% {
+    transform: translateX(calc(var(--uib-size) * 0.235)) scale(0.684208);
+    opacity: 0.58;
+  }
+  10% {
+    transform: translateX(calc(var(--uib-size) * 0.182)) scale(0.631576);
+    opacity: 0.51;
+  }
+  15% {
+    transform: translateX(calc(var(--uib-size) * 0.129)) scale(0.578944);
+    opacity: 0.44;
+  }
+  20% {
+    transform: translateX(calc(var(--uib-size) * 0.076)) scale(0.526312);
+    opacity: 0.37;
+  }
+  25% {
+    transform: translateX(0%) scale(0.47368);
+    opacity: 0.3;
+  }
+  30% {
+    transform: translateX(calc(var(--uib-size) * -0.076)) scale(0.526312);
+    opacity: 0.37;
+  }
+  35% {
+    transform: translateX(calc(var(--uib-size) * -0.129)) scale(0.578944);
+    opacity: 0.44;
+  }
+  40% {
+    transform: translateX(calc(var(--uib-size) * -0.182)) scale(0.631576);
+    opacity: 0.51;
+  }
+  45% {
+    transform: translateX(calc(var(--uib-size) * -0.235)) scale(0.684208);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translateX(calc(var(--uib-size) * -0.25)) scale(0.73684);
+    opacity: 0.65;
+  }
+  55% {
+    transform: translateX(calc(var(--uib-size) * -0.235)) scale(0.789472);
+    opacity: 0.72;
+  }
+  60% {
+    transform: translateX(calc(var(--uib-size) * -0.182)) scale(0.842104);
+    opacity: 0.79;
+  }
+  65% {
+    transform: translateX(calc(var(--uib-size) * -0.129)) scale(0.894736);
+    opacity: 0.86;
+  }
+  70% {
+    transform: translateX(calc(var(--uib-size) * -0.076)) scale(0.947368);
+    opacity: 0.93;
+  }
+  75% {
+    transform: translateX(0%) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translateX(calc(var(--uib-size) * 0.076)) scale(0.947368);
+    opacity: 0.93;
+  }
+  85% {
+    transform: translateX(calc(var(--uib-size) * 0.129)) scale(0.894736);
+    opacity: 0.86;
+  }
+  90% {
+    transform: translateX(calc(var(--uib-size) * 0.182)) scale(0.842104);
+    opacity: 0.79;
+  }
+  95% {
+    transform: translateX(calc(var(--uib-size) * 0.235)) scale(0.789472);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(calc(var(--uib-size) * 0.25)) scale(0.73684);
+    opacity: 0.65;
+  }
+}
+
+.ldrs-grid {
+  --uib-size: 32rpx;
+  --uib-speed: 1.5s;
+  --uib-color: currentColor;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--uib-size) * 0.8);
+  width: var(--uib-size);
+}
+
+.ldrs-grid .container {
+  --uib-dot-size: calc(var(--uib-size) * 0.1);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: calc(var(--uib-size) * 0.64);
+  width: calc(var(--uib-size) * 0.64);
+}
+
+.ldrs-grid .dot {
+  --uib-d1: -0.48;
+  --uib-d2: -0.4;
+  --uib-d3: -0.32;
+  --uib-d4: -0.24;
+  --uib-d5: -0.16;
+  --uib-d6: -0.08;
+  --uib-d7: -0;
+  position: absolute;
+  bottom: calc(var(--uib-bottom) + var(--uib-dot-size) / 2);
+  right: calc(var(--uib-right) + var(--uib-dot-size) / 2);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: var(--uib-dot-size);
+  width: var(--uib-dot-size);
+  animation: campus-ldrs-jump var(--uib-speed) ease-in-out infinite;
+  opacity: var(--uib-scale);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.ldrs-grid .dot::before {
+  content: "";
+  height: 100%;
+  width: 100%;
+  background-color: var(--uib-color);
+  border-radius: 50%;
+  transform: scale(var(--uib-scale));
+  transition: background-color 0.3s ease;
+}
+.ldrs-grid .dot:nth-child(1) {
+  --uib-bottom: 24%;
+  --uib-right: -35%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d1));
+}
+.ldrs-grid .dot:nth-child(2) {
+  --uib-bottom: 16%;
+  --uib-right: -6%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d2));
+}
+.ldrs-grid .dot:nth-child(3) {
+  --uib-bottom: 8%;
+  --uib-right: 23%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d3));
+}
+.ldrs-grid .dot:nth-child(4) {
+  --uib-bottom: -1%;
+  --uib-right: 51%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d4));
+}
+.ldrs-grid .dot:nth-child(5) {
+  --uib-bottom: 38%;
+  --uib-right: -17.5%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d2));
+}
+.ldrs-grid .dot:nth-child(6) {
+  --uib-bottom: 30%;
+  --uib-right: 10%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d3));
+}
+.ldrs-grid .dot:nth-child(7) {
+  --uib-bottom: 22%;
+  --uib-right: 39%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d4));
+}
+.ldrs-grid .dot:nth-child(8) {
+  --uib-bottom: 14%;
+  --uib-right: 67%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d5));
+}
+.ldrs-grid .dot:nth-child(9) {
+  --uib-bottom: 53%;
+  --uib-right: -0.8%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d3));
+}
+.ldrs-grid .dot:nth-child(10) {
+  --uib-bottom: 44.5%;
+  --uib-right: 27%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d4));
+}
+.ldrs-grid .dot:nth-child(11) {
+  --uib-bottom: 36%;
+  --uib-right: 55.7%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d5));
+}
+.ldrs-grid .dot:nth-child(12) {
+  --uib-bottom: 28.7%;
+  --uib-right: 84.3%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d6));
+}
+.ldrs-grid .dot:nth-child(13) {
+  --uib-bottom: 66.8%;
+  --uib-right: 15%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d4));
+}
+.ldrs-grid .dot:nth-child(14) {
+  --uib-bottom: 58.8%;
+  --uib-right: 43%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d5));
+}
+.ldrs-grid .dot:nth-child(15) {
+  --uib-bottom: 50%;
+  --uib-right: 72%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d6));
+}
+.ldrs-grid .dot:nth-child(16) {
+  --uib-bottom: 42%;
+  --uib-right: 100%;
+  animation-delay: calc(var(--uib-speed) * var(--uib-d7));
+}
+.ldrs-grid .dot:nth-child(3) {
+  --uib-scale: 0.98;
+}
+.ldrs-grid .dot:nth-child(2), .dot:nth-child(8) {
+  --uib-scale: 0.96;
+}
+.ldrs-grid .dot:nth-child(1), .dot:nth-child(7) {
+  --uib-scale: 0.94;
+}
+.ldrs-grid .dot:nth-child(6), .dot:nth-child(12) {
+  --uib-scale: 0.92;
+}
+.ldrs-grid .dot:nth-child(5), .dot:nth-child(11) {
+  --uib-scale: 0.9;
+}
+.ldrs-grid .dot:nth-child(10), .dot:nth-child(16) {
+  --uib-scale: 0.88;
+}
+.ldrs-grid .dot:nth-child(9), .dot:nth-child(15) {
+  --uib-scale: 0.86;
+}
+.ldrs-grid .dot:nth-child(14) {
+  --uib-scale: 0.84;
+}
+.ldrs-grid .dot:nth-child(13) {
+  --uib-scale: 0.82;
+}
+
+@keyframes campus-ldrs-jump {
+  0%, 100% {
+    transform: translateY(120%);
+  }
+  50% {
+    transform: translateY(-120%);
+  }
+}
+
+.ldrs-waveform:not(.is-playing) .bar,
+.ldrs-helix:not(.is-playing) .slice::before,
+.ldrs-helix:not(.is-playing) .slice::after,
+.ldrs-grid:not(.is-playing) .dot { animation-play-state: paused; }
+
+.ldrs-infinity {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38rpx;
+  height: 15.96rpx;
+}
+.ldrs-infinity .svg {
+  flex: none;
+  width: 40.763636363636365rpx;
+  height: 18.723636363636363rpx;
+  background-color: currentColor;
+  -webkit-mask: var(--ldrs-svg) center / 100% 100% no-repeat;
+  mask: var(--ldrs-svg) center / 100% 100% no-repeat;
+  --ldrs-svg: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2259%22%20height%3D%2227.1%22%20viewBox%3D%22-2%20-2%2059%2027.1%22%3E%3Cstyle%3E.car%20%7B%20fill%3A%20none%3B%20stroke%3A%20currentColor%3B%20stroke-dasharray%3A%2015%2C%2085%3B%20stroke-dashoffset%3A%200%3B%20stroke-linecap%3A%20round%3B%20animation%3A%20travel%201.3s%20linear%20infinite%3B%20will-change%3A%20stroke-dasharray%2C%20stroke-dashoffset%3B%20transition%3A%20stroke%200.5s%20ease%3B%20%7D%20.track%20%7B%20stroke%3A%20currentColor%3B%20opacity%3A%200.1%3B%20%7D%20%40keyframes%20travel%20%7B%200%25%20%7B%20stroke-dashoffset%3A%200%3B%20%7D%20100%25%20%7B%20stroke-dashoffset%3A%20100%3B%20%7D%20%7D%20%3C%2Fstyle%3E%3Cpath%20class%3D%22track%22%20fill%3D%22none%22%20stroke-width%3D%224%22%20pathLength%3D%22100%22%20d%3D%22M29.37%2013.42%20c3.8500000000000005%203.74%208.14%208.58%2013.97%208.58%20c6.050000000000001%200%2010.56%20-4.840000000000001%2010.56%20-10.450000000000001%20C53.900000000000006%205.5%2049.61000000000001%201.1%2043.78%201.1%20c%20-6.050000000000001%200%20-10.450000000000001%204.620000000000001%20-14.41%208.58%20l%20-3.74%203.63%20c%20-3.9600000000000004%203.9600000000000004%20-8.36%208.58%20-14.41%208.58%20C5.390000000000001%2022%201.1%2017.6%201.1%2011.55%20C1.1%205.940000000000001%205.61%201.1%2011.66%201.1%20c5.83%200%2010.12%204.95%2013.97%208.58%20L29.37%2013.42z%22%2F%3E%3Cpath%20class%3D%22car%22%20fill%3D%22none%22%20stroke-width%3D%224%22%20pathLength%3D%22100%22%20d%3D%22M29.37%2013.42%20c3.8500000000000005%203.74%208.14%208.58%2013.97%208.58%20c6.050000000000001%200%2010.56%20-4.840000000000001%2010.56%20-10.450000000000001%20C53.900000000000006%205.5%2049.61000000000001%201.1%2043.78%201.1%20c%20-6.050000000000001%200%20-10.450000000000001%204.620000000000001%20-14.41%208.58%20l%20-3.74%203.63%20c%20-3.9600000000000004%203.9600000000000004%20-8.36%208.58%20-14.41%208.58%20C5.390000000000001%2022%201.1%2017.6%201.1%2011.55%20C1.1%205.940000000000001%205.61%201.1%2011.66%201.1%20c5.83%200%2010.12%204.95%2013.97%208.58%20L29.37%2013.42z%22%2F%3E%3C%2Fsvg%3E");
+}
+
+.ldrs-cardio {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34rpx;
+  height: 21.25rpx;
+}
+.ldrs-cardio .svg {
+  flex: none;
+  width: 36.72rpx;
+  height: 23.97rpx;
+  background-color: currentColor;
+  -webkit-mask: var(--ldrs-svg) center / 100% 100% no-repeat;
+  mask: var(--ldrs-svg) center / 100% 100% no-repeat;
+  --ldrs-svg: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2254%22%20height%3D%2235.25%22%20viewBox%3D%22-2%20-2%2054%2035.25%22%3E%3Cstyle%3E.car%20%7B%20stroke%3A%20currentColor%3B%20stroke-dasharray%3A%20100%3B%20stroke-dashoffset%3A%200%3B%20stroke-linecap%3A%20round%3B%20stroke-linejoin%3A%20round%3B%20animation%3A%20travel%201.5s%20ease-in-out%20infinite%2C%20fade%201.5s%20ease-out%20infinite%3B%20will-change%3A%20stroke-dasharray%2C%20stroke-dashoffset%3B%20transition%3A%20stroke%200.5s%20ease%3B%20%7D%20.track%20%7B%20stroke-linecap%3A%20round%3B%20stroke-linejoin%3A%20round%3B%20stroke%3A%20currentColor%3B%20opacity%3A%200.1%3B%20%7D%20%40keyframes%20travel%20%7B%200%25%20%7B%20stroke-dashoffset%3A%20100%3B%20%7D%2075%25%20%7B%20stroke-dashoffset%3A%200%3B%20%7D%20%7D%20%40keyframes%20fade%20%7B%200%25%20%7B%20opacity%3A%200%3B%20%7D%2020%25%2C%2055%25%20%7B%20opacity%3A%201%3B%20%7D%20100%25%20%7B%20opacity%3A%200%3B%20%7D%20%7D%20%3C%2Fstyle%3E%3Cpath%20class%3D%22track%22%20fill%3D%22none%22%20stroke-width%3D%224%22%20pathLength%3D%22100%22%20d%3D%22M0.625%2021.5%20h10.25%20l3.75%20-5.875%20l7.375%2015%20l9.75%20-30%20l7.375%2020.875%20v0%20h10.25%22%2F%3E%3Cpath%20class%3D%22car%22%20fill%3D%22none%22%20stroke-width%3D%224%22%20pathLength%3D%22100%22%20d%3D%22M0.625%2021.5%20h10.25%20l3.75%20-5.875%20l7.375%2015%20l9.75%20-30%20l7.375%2020.875%20v0%20h10.25%22%2F%3E%3C%2Fsvg%3E");
+}

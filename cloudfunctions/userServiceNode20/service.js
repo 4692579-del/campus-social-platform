@@ -8,6 +8,7 @@ const { createBrowsingHistoryService, BROWSING_HISTORY_ACTIONS, BROWSING_HISTORY
 const { createAIUsage, USAGE_CODES } = require('./ai-usage');
 const { createMedalService, MEDAL_ACTIONS, MEDAL_CODES, sanitizeEquippedMedals } = require('./medals');
 const { joinDateFields } = require('./profile-join-date');
+const { profileInterests, validateInterests } = require('./profile-interests');
 const { isXiaocui, profileAppearance, XIAOCUI_PROFILE } = require('./xiaocui-profile');
 const { STORY_VISIBILITY_HOURS, storyVisibilityHours } = require('./stories');
 const { createAccountSecurity, ACTIONS: SECURITY_ACTIONS, CODES: SECURITY_CODES } = require('./account-security');
@@ -31,6 +32,7 @@ function publicProfile(user) {
     ...profileAppearance(user),
     coverFileID: user.coverFileID || '',
     bio: user.bio || '',
+    ...profileInterests(user),
     birthDate: user.birthDate || '',
     ...joinDateFields(user),
     schoolId: user.schoolId,
@@ -82,8 +84,14 @@ function validateCover(coverFileID, userId, env) {
 
 function validateProfile(profile, userId, env, fixedProfile = false) {
   if (!profile || typeof profile !== 'object' || Array.isArray(profile) ||
-      Object.keys(profile).some(key => !['nickname', 'avatarFileID', 'bio', 'birthDate', 'coverFileID'].includes(key))) {
+      Object.keys(profile).some(key => !['nickname', 'avatarFileID', 'bio', 'birthDate', 'coverFileID', 'interests'].includes(key))) {
     fail('INVALID_PROFILE', '个人资料字段不正确');
+  }
+  let interests;
+  if (Object.prototype.hasOwnProperty.call(profile, 'interests')) {
+    interests = validateInterests(profile.interests);
+    if (!interests) fail('INVALID_INTERESTS', '请选择 3 到 8 个有效兴趣');
+    if (Object.keys(profile).length === 1) return { interests };
   }
   const nickname = typeof profile.nickname === 'string' ? profile.nickname.trim() : '';
   if (!nickname || Array.from(nickname).length > 20 || /[\u0000-\u001f\u007f]/.test(nickname)) {
@@ -105,6 +113,7 @@ function validateProfile(profile, userId, env, fixedProfile = false) {
     }
   }
   const changes = { nickname, avatarFileID };
+  if (interests) changes.interests = interests;
   if (Object.prototype.hasOwnProperty.call(profile, 'bio')) {
     if (typeof profile.bio !== 'string') fail('INVALID_BIO', '简介格式不正确');
     const bio = profile.bio.replace(/\r\n?/g, '\n').trim();
@@ -307,9 +316,11 @@ function createUserService(db, options) {
             delete changes.avatarFileID;
           }
           const now = db.serverDate();
-          const history = hasNicknameHistory(latest) ? {} : nicknameBaseline(now);
+          const editsNickname = Object.prototype.hasOwnProperty.call(changes, 'nickname');
+          const interestsOnly = Object.keys(event.profile).length === 1;
+          const history = interestsOnly || hasNicknameHistory(latest) ? {} : nicknameBaseline(now);
           // 与事务中最新昵称比较：并发、重试、只换头像/简介均不会虚增次数。
-          if (!fixedProfile && changes.nickname !== latest.nickname) {
+          if (editsNickname && changes.nickname !== latest.nickname) {
             history.nicknameChangeCount = (hasNicknameHistory(latest) ? latest.nicknameChangeCount : 0) + 1;
             history.nicknameLastChangedAt = now;
           }
@@ -338,7 +349,7 @@ function createUserService(db, options) {
         return { success: false, code: 'COMMENTS_STORAGE_NOT_READY', message: '评论服务尚未配置完成，请稍后再试' };
       }
       const expected = ['UNAUTHENTICATED', 'INVALID_ACTION', 'INVALID_PROFILE', 'INVALID_NICKNAME',
-        'INVALID_AVATAR', 'INVALID_COVER', 'INVALID_BIO', 'INVALID_BIRTH_DATE', 'NOT_REGISTERED', 'ACCOUNT_DISABLED', 'INVALID_ROLE', 'FORBIDDEN', ...MEDAL_CODES, ...USAGE_CODES, ...ACCOUNT_ID_CODES, ...EXPECTED_CODES, ...REVIEW_CODES, ...SQUARE_CODES, ...BROWSING_HISTORY_CODES, ...SECURITY_CODES].includes(error.code);
+        'INVALID_AVATAR', 'INVALID_COVER', 'INVALID_BIO', 'INVALID_BIRTH_DATE', 'INVALID_INTERESTS', 'NOT_REGISTERED', 'ACCOUNT_DISABLED', 'INVALID_ROLE', 'FORBIDDEN', ...MEDAL_CODES, ...USAGE_CODES, ...ACCOUNT_ID_CODES, ...EXPECTED_CODES, ...REVIEW_CODES, ...SQUARE_CODES, ...BROWSING_HISTORY_CODES, ...SECURITY_CODES].includes(error.code);
       // 不记录 event、姓名、学号或图片内容，只记录错误类别便于排查。
       if (!expected) console.error('userService failed:', error.code || 'UNKNOWN_ERROR');
       return {

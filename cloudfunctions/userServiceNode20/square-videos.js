@@ -276,7 +276,7 @@ async function transcode(input, output, deadline) {
 }
 
 function createSquareVideoProcessor(cloud, { read = download, convert = transcode, remux = remuxVideo } = {}) {
-  return async (fileID, { userId, postId, index, deadline = Date.now() + 42000 }) => {
+  return async (fileID, { userId, postId, schoolId, index, deadline = Date.now() + 42000 }) => {
     let file;
     try {
       const result = await beforeDeadline(() => cloud.getTempFileURL({ fileList: [{ fileID, maxAge: 120 }] }), deadline);
@@ -318,7 +318,7 @@ function createSquareVideoProcessor(cloud, { read = download, convert = transcod
         timeLeft(deadline);
         hash.update(chunk);
       }
-      const cloudPath = `square-media/${userId}/${postId}/${index}-${hash.digest('hex').slice(0, 24)}.mp4`;
+      const cloudPath = `${schoolId ? 'campus-media' : 'square-media'}/${userId}/${postId}/${index}-${hash.digest('hex').slice(0, 24)}.mp4`;
       const fileContent = length <= 2 * MiB ? await fs.promises.readFile(filePath) : fs.createReadStream(filePath);
       let publicFile;
       try {

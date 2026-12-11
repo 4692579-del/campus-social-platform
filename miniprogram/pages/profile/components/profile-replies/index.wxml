@@ -1,3 +1,4 @@
+<wxs module="badge" src="../../../../utils/official-badge.wxs" />
 <import src="../../../../components/comments-sheet/index.wxml" />
 <view class="reply-history">
   <view wx:if="{{error}}" class="history-message">{{error}}<button class="history-link" bindtap="retry">重试</button></view>
@@ -7,7 +8,7 @@
       <view class="history-context-main">
         <view class="history-context-heading">
           <text class="history-context-name">{{item.context.author.nickname || '上文'}}</text>
-          <image wx:if="{{item.context.author.verified || item.context.author.officialVerified}}" class="comment-badge {{item.context.author.officialVerified ? '' : 'is-student'}}" src="/images/verification/{{item.context.author.officialVerified ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{item.context.author.officialVerified ? 'Cui官方' : '学生已认证'}}" />
+          <image wx:if="{{item.context.author.verified || badge.isOfficial(item.context.author)}}" class="comment-badge {{badge.isOfficial(item.context.author) ? '' : 'is-student'}}" src="/images/verification/{{badge.isOfficial(item.context.author) ? 'verified.png' : 'student.svg'}}" mode="aspectFit" aria-label="{{badge.isOfficial(item.context.author) ? 'Cui官方' : '学生已认证'}}" />
           <text wx:if="{{item.contextKind === 'post' && item.context.author.accountId}}" class="history-context-handle">@{{item.context.author.accountId}}</text>
           <text wx:if="{{item.context.timeText}}" class="history-context-time">{{item.contextKind === 'post' ? '· ' : ''}}{{item.context.timeText}}</text>
           <text class="history-context-link">原动态 ›</text>
@@ -18,7 +19,7 @@
     <view class="history-own-reply"><template is="comment" data="{{row: item.reply, child: false, history: true, historyReadOnly: !!accountId || item.reply.author.isAI, pressedCommentId: pressedCommentId}}" /></view>
   </view>
   <view wx:if="{{loading && !items.length}}" class="history-message is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在读取回复</text></view>
-  <view wx:elif="{{!items.length && !error && !hasMore}}" class="history-empty"><view>{{accountId ? '还没有公开回复' : '你的回复会出现在这里'}}</view><text>{{accountId ? '该用户参与广场讨论后会显示在这里。' : '在动态下参与讨论后，随时回来查看。'}}</text></view>
+  <view wx:elif="{{!items.length && !error && !hasMore}}" class="history-empty"><view>{{accountId ? '还没有公开回复' : '你的回复会出现在这里'}}</view><text>{{accountId ? (scope === 'campus' ? '该用户在本校的回复会显示在这里。' : '该用户参与广场讨论后会显示在这里。') : '在动态下参与讨论后，随时回来查看。'}}</text></view>
   <view wx:if="{{loading && items.length}}" class="history-message is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
   <button wx:elif="{{hasMore}}" class="history-link history-more" bindtap="loadMore">查看更多回复</button>
   <view wx:elif="{{items.length}}" class="history-message">已经看到这里了</view>

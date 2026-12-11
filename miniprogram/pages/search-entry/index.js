@@ -17,7 +17,7 @@ Page({
     const accountId = /^[1-9][0-9]{7}$/.test(options.accountId || '') && users.getCachedUser() ? options.accountId : '';
     this._session = users.searchSessionKey();
     this.updateLayout();
-    this.setData({ accountId, focused: true });
+    this.setData({ accountId, scope: accountId && options.scope === 'campus' ? 'campus' : '', focused: true });
   },
   onShow() {
     this._visible = true;
@@ -45,15 +45,15 @@ Page({
       let records = [];
       try { records = history.read(this.historyOwner()); } catch (_) { /* 本地存储不可用仍可搜索。 */ }
       this.setData({ records, removingId: '', swipeRevision: this.data.swipeRevision + 1,
-        ...(changed ? { keyword: '', accountId: '' } : {}) });
+        ...(changed ? { keyword: '', accountId: '', scope: '' } : {}) });
     }
     return !changed;
   },
   onInput(event) { this.setData({ keyword: event.detail.value }); },
-  removeAuthor() { this.setData({ accountId: '' }); },
+  removeAuthor() { this.setData({ accountId: '', scope: '' }); },
   search() {
     if (!this.syncSession()) return;
-    this.openResults({ keyword: this.data.keyword, accountId: this.data.accountId });
+    this.openResults({ keyword: this.data.keyword, accountId: this.data.accountId, scope: this.data.scope });
   },
   searchRecord(event) {
     if (this._navigation || !this.syncSession()) return;
@@ -94,7 +94,7 @@ Page({
       url: resultUrl(query),
       success: () => {
         if (this._unloaded || users.searchSessionKey() !== session) return;
-        if (this._navigation === request) patchState(this, { keyword: '', accountId: '' });
+        if (this._navigation === request) patchState(this, { keyword: '', accountId: '', scope: '' });
         try { history.remember(owner, query); }
         catch (_) { return; }
         if (this._visible && !this._navigation) this.syncSession(true);

@@ -1,0 +1,20 @@
+<template name="campus-searching-contacts">
+  <view class="sc-scene" aria-hidden="true">
+    <view class="sc-stage">
+      <view class="sc-card">
+        <view class="sc-avatar" />
+        <view class="sc-lines" />
+      </view>
+      <view class="sc-card">
+        <view class="sc-avatar" />
+        <view class="sc-lines" />
+      </view>
+      <view class="sc-magnifier">
+        <view class="sc-glass" />
+        <view class="sc-handle">
+          <view class="sc-grip" />
+        </view>
+      </view>
+    </view>
+  </view>
+</template>

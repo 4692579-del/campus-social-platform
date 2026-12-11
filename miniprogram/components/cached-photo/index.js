@@ -28,8 +28,9 @@ Component({
       }
       this._folder = folder;
       if (!src) return;
-      if (/^cloud:\/\/[^/]+\/square-uploads\//.test(src)) {
-        ticket.privateUpload = true;
+      const campus = src.includes('/campus-media/') && require('../../utils/campus').campusMediaPath(src);
+      if (campus || /^cloud:\/\/[^/]+\/square-uploads\//.test(src)) {
+        ticket.privateMedia = true;
         if (!this.data.lazyLoad || this._visible) this.start();
         return;
       }
@@ -41,9 +42,9 @@ Component({
       const ticket = this._ticket;
       if (!ticket?.src || ticket.started || !this._attached) return;
       ticket.started = true;
-      if (ticket.privateUpload) {
+      if (ticket.privateMedia) {
         require('../../services/post-images').resolveFiles([ticket.src]).then(([url]) => this.stage(ticket, url), () => {
-          if (this._attached && ticket === this._ticket) this.triggerEvent('error', { errMsg: '草稿图片暂时无法加载' });
+          if (this._attached && ticket === this._ticket) this.triggerEvent('error', { errMsg: '图片暂时无法加载' });
         });
         return;
       }
@@ -68,7 +69,7 @@ Component({
     failed(event) {
       const ticket = this._ticket;
       if (ticket?.layer?.id !== Number(event.currentTarget.dataset.id)) return;
-      if (!ticket.privateUpload && ticket.layer.path !== ticket.src && !ticket.retried) {
+      if (!ticket.privateMedia && ticket.layer.path !== ticket.src && !ticket.retried) {
         ticket.retried = true; images.forget(ticket.src); this.stage(ticket, ticket.src); return;
       }
       if (this._shown) this.setData({ layers: [this._shown] });

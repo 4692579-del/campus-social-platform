@@ -1,3 +1,5 @@
+const { requireSchool, sameScope } = require('./campus');
+
 const MAX_RECORDS = 1000;
 const RECORD_PATTERNS = {
   visited: /^[pn]_[a-f0-9]{40}$/,
@@ -59,11 +61,15 @@ function createBrowsingHistoryService(db) {
 
   return async function handleBrowsingHistory(action, event, user) {
     const kind = validateKind(event && event.kind);
-    const docId = docIdFor(user._id, kind);
+    const schoolId = kind === 'visited' && event.scope === 'campus' ? requireSchool(user, event.schoolId) : '';
+    const docId = docIdFor(user._id, schoolId ? 'campus:' + schoolId + ':' + kind : kind);
+    const users = source => source.collection('users').doc(user._id);
+    const verifySchool = async source => { if (schoolId) requireSchool((await users(source).get()).data, schoolId); };
 
     if (action === 'listBrowsingHistory') {
       const result = await db.collection(collectionName).doc(docId).get();
       const doc = result && result.data;
+      await verifySchool(db);
       if (!doc) return { kind, exists: false, items: [], version: 0 };
       return {
         kind,
@@ -83,8 +89,14 @@ function createBrowsingHistoryService(db) {
         ? normalizeIds(kind, [event.targetId])
         : normalizeIds(kind, event.targetIds, { required: false });
 
+      if (schoolId && hasBatch) fail('INVALID_HISTORY_TARGET', '校园浏览记录按实际访问写入');
       let outcome;
       await db.runTransaction(async transaction => {
+        await verifySchool(transaction);
+        if (schoolId) {
+          const post = (await transaction.collection('square_posts').doc(incoming[0]).get()).data;
+          if (!sameScope(post, 'campus', schoolId) || post.status !== 'published') fail('INVALID_HISTORY_TARGET', '校园动态已不可见');
+        }
         const ref = transaction.collection(collectionName).doc(docId);
         const existing = (await ref.get()).data;
         const currentItems = existing ? cleanStoredItems(kind, existing.items) : [];
@@ -110,6 +122,7 @@ function createBrowsingHistoryService(db) {
           data: {
             userId: user._id,
             kind,
+            ...(schoolId ? { scope: 'campus', schoolId } : {}),
             items: nextItems,
             version: nextVersion,
             updatedAt: db.serverDate(),
@@ -126,6 +139,7 @@ function createBrowsingHistoryService(db) {
 
       let outcome;
       await db.runTransaction(async transaction => {
+        await verifySchool(transaction);
         const ref = transaction.collection(collectionName).doc(docId);
         const existing = (await ref.get()).data;
         const currentItems = existing ? cleanStoredItems(kind, existing.items) : [];
@@ -142,6 +156,7 @@ function createBrowsingHistoryService(db) {
           data: {
             userId: user._id,
             kind,
+            ...(schoolId ? { scope: 'campus', schoolId } : {}),
             items: remaining,
             version: nextVersion,
             updatedAt: db.serverDate(),

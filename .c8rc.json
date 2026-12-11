@@ -2,5 +2,5 @@
   "all": true,
   "include": ["miniprogram/**/*.js", "cloudfunctions/**/*.js"],
   "exclude": ["**/node_modules/**", "cloudfunctions/userService/**"],
-  "reporter": ["text", "html", "lcov", "json-summary"]
+  "reporter": ["text-summary", "html", "lcov", "json-summary"]
 }

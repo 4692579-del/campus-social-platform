@@ -51,7 +51,7 @@ function clearTimers() {
   closeTimer = null;
 }
 
-function finishWithRefill(jobId, sessionVersion, doneLabel, publishDetail) {
+function finishWithRefill(jobId, sessionVersion, doneLabel, publishDetail, onSaved) {
   const elapsed = Math.max(0, Date.now() - (state.startedAt || 0));
   const fullCycles = Math.max(1, Math.ceil(elapsed / CYCLE));
   const waitCycle = Math.max(0, fullCycles * CYCLE - elapsed);
@@ -77,6 +77,7 @@ function finishWithRefill(jobId, sessionVersion, doneLabel, publishDetail) {
         canRetry: false,
       });
       notifyPublished(publishDetail);
+      onSaved?.();
       hideTimer = setTimeout(() => {
         if (currentJob && currentJob.id === jobId) dismiss(false);
       }, 1100);
@@ -173,7 +174,7 @@ async function uploadMediaList(images, knownUploads, sessionVersion, jobId, onPr
 }
 
 async function runPostJob(job) {
-  const { id, userId, sessionVersion, editingId, requestId, content, images, declaration, quotePostId, repostPostId, draftId, draftRevision, knownUploads } = job;
+  const { id, userId, sessionVersion, editingId, requestId, content, images, declaration, quotePostId, repostPostId, draftId, draftRevision, knownUploads, destination } = job;
   const hasMedia = Array.isArray(images) && images.length > 0;
   const mixed = hasMedia && images.some(item => item.type === 'mp4');
   const capRef = { value: hasMedia ? 68 : 88 };
@@ -219,13 +220,13 @@ async function runPostJob(job) {
       : undefined;
 
     const savedPost = editingId
-      ? await square.editPost(editingId, content, mixed ? [] : fileIDs, declaration, attachments)
-      : await square.publish(content, requestId, mixed ? [] : fileIDs, declaration, quotePostId, attachments, repostPostId);
+      ? await square.editPost(editingId, content, mixed ? [] : fileIDs, declaration, attachments, destination?.business)
+      : await square.publish(content, requestId, mixed ? [] : fileIDs, declaration, quotePostId, attachments, repostPostId, destination);
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
 
-    try { if (draftId) drafts.remove(userId, draftId, draftRevision); } catch (_) { /* 本地清理失败不影响已完成的发布。 */ }
+    try { if (draftId) drafts.remove(userId, draftId, draftRevision, destination?.schoolId); } catch (_) { /* 本地清理失败不影响已完成的发布。 */ }
     if (knownUploads.size) Promise.resolve().then(() => {
-      const uploads = drafts.unusedUploads(userId, knownUploads);
+      const uploads = drafts.unusedUploads(userId, knownUploads, destination?.schoolId);
       if (uploads.length) return media.discardUploads(uploads);
     }).catch(() => {});
 
@@ -235,6 +236,7 @@ async function runPostJob(job) {
       edited: Boolean(editingId),
       postId: savedPost?._id || '',
       ...(repostPostId ? { reposted: true } : {}),
+      ...(destination ? { scope: 'campus' } : {}),
     });
   } catch (error) {
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
@@ -302,7 +304,7 @@ async function runProfileJob(job) {
     const updated = await users.updateProfile(nextProfile);
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
 
-    finishWithRefill(id, sessionVersion, '资料已保存', { type: 'profile', user: updated });
+    finishWithRefill(id, sessionVersion, '资料已保存', { type: 'profile', user: updated }, job.onSaved);
   } catch (error) {
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
     clearTimers();
@@ -312,6 +314,7 @@ async function runProfileJob(job) {
       error: error?.message || '资料保存失败，请重试',
       canRetry: true,
     });
+    job.onSaveError?.(error);
   }
 }
 

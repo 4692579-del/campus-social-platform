@@ -1,0 +1,35 @@
+<view class="ldrs-{{kind}} {{playing ? 'is-playing' : ''}}" aria-hidden="true">
+  <view wx:if="{{kind === 'waveform'}}" class="container">
+    <view class="bar"></view>
+    <view class="bar"></view>
+    <view class="bar"></view>
+    <view class="bar"></view>
+  </view>
+  <view wx:elif="{{kind === 'helix'}}" class="container">
+    <view class="slice"></view>
+    <view class="slice"></view>
+    <view class="slice"></view>
+    <view class="slice"></view>
+    <view class="slice"></view>
+    <view class="slice"></view>
+  </view>
+  <view wx:elif="{{kind === 'grid'}}" class="container">
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+    <view class="dot"></view>
+  </view>
+  <view wx:else class="svg"></view>
+</view>

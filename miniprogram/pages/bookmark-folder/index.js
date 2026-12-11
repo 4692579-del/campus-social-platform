@@ -4,6 +4,7 @@ const square = require('../../services/square');
 const postActions = require('../../utils/post-actions');
 const gate = require('../../utils/login-gate');
 const { postPreview } = require('../../utils/post-view');
+const { describeUser } = require('../../utils/user-role');
 
 const SEARCH_DELAY_MS = 220;
 const emptyStatus = () => ({ ready: false, loading: false, more: false, error: '' });
@@ -27,6 +28,7 @@ Page({
   data: {
     user: null,
     folderId: 'default',
+    schoolId: '',
     folderName: '收藏夹',
     bookmarks: [],
     status: emptyStatus(),
@@ -40,13 +42,14 @@ Page({
   },
   onLoad(options = {}) {
     const folderId = decodeParam(options.id) || 'default';
-    let folderName = decodeParam(options.name) || '';
-    const cached = square.cachedBookmarkFolders?.();
+    const schoolId = decodeParam(options.schoolId);
+    let folderName = schoolId ? '' : decodeParam(options.name);
+    const cached = square.cachedBookmarkFolders?.(schoolId);
     const matched = cached?.folders?.find(item => item.id === folderId);
     if (!folderName && matched?.name) folderName = matched.name;
     this.setData({
-      folderId,
-      folderName: folderName || (folderId === 'default' ? '默认收藏夹' : '收藏夹'),
+      folderId, schoolId,
+      folderName: folderName || (folderId === 'default' || folderId === 'campus-default' ? '默认收藏夹' : '收藏夹'),
     });
     this.applyUser();
   },
@@ -76,7 +79,7 @@ Page({
     this.onHide();
   },
   syncFolderMeta() {
-    const cached = square.cachedBookmarkFolders?.();
+    const cached = square.cachedBookmarkFolders?.(this.data.schoolId);
     const matched = cached?.folders?.find(item => item.id === this.data.folderId);
     if (matched?.name && matched.name !== this.data.folderName) {
       this.setData({ folderName: matched.name });
@@ -98,6 +101,7 @@ Page({
       this.closeUnfollowPrompt(true);
       this.setData({
         user,
+        ...(this.data.schoolId ? { folderName: '收藏夹' } : {}),
         bookmarks: [],
         status: emptyStatus(),
         composerOpen: false,
@@ -197,6 +201,12 @@ Page({
   },
   async fetchPage(previous, append, current) {
     const folderId = this.data.folderId || 'default';
+    const { schoolId } = this.data;
+    if (schoolId) {
+      const result = await square.listBookmarkedPosts({ cursor: '', folderId, schoolId });
+      if (current() && result.folderName) this.setData({ folderName: result.folderName });
+      return { rows: result.items, cursor: result.nextCursor, pageCount: 1, more: result.hasMore };
+    }
     const rows = new Map(append ? (this._rows || []).map(row => [row._id, row]) : []);
     let cursor = append ? previous.cursor : '';
     let pageCount = append ? previous.pageCount : 0;
@@ -219,11 +229,21 @@ Page({
   load(append = false) {
     const user = this.applyUser();
     if (!user || this._unloaded || this._visible === false) return;
+    const { schoolId } = this.data;
+    const schoolCurrent = () => {
+      const viewer = users.getCachedUser();
+      return !schoolId || describeUser(viewer).isStudent && viewer.schoolId === schoolId;
+    };
+    if (!schoolCurrent()) {
+      this.setData({ folderName: '收藏夹', bookmarks: [],
+        status: { ...emptyStatus(), error: '请使用已通过这所学校认证的账号查看' } });
+      return;
+    }
     if (this._request) return this._request;
     const session = this._session;
     const previous = this._page || {};
-    const current = () => !this._unloaded && this._visible && this._request === task && users.searchSessionKey() === session;
-    if (!append && !this._rows?.length) {
+    const current = () => !this._unloaded && this._visible && this._request === task && users.searchSessionKey() === session && schoolCurrent();
+    if (!schoolId && !append && !this._rows?.length) {
       const saved = square.cachedHistoryPosts?.('bookmarks', this.data.folderId);
       if (saved?.length) this.showRows(saved);
     }

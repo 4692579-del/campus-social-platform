@@ -70,7 +70,7 @@ function fixture(options = {}) {
     Page: value => { definition = value; }, Date: class extends Date { static now() { return now; } },
     setTimeout: (fn, delay) => { const id = ++timerSequence; timers.set(id, { fn, delay, at: now + delay }); return id; }, clearTimeout: id => timers.delete(id),
     require: name => name.endsWith('/services/publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } : name.endsWith('/display-patch') ? require('../miniprogram/utils/display-patch') : name.endsWith('/shell/navigation') ? ({ openTab: args => options.wx?.switchTab?.(args) }) : name.includes('label-indicator') ? require('../miniprogram/utils/label-indicator') : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('cui-refresh-drawing') ? require('../miniprogram/utils/cui-refresh-drawing') : name.includes('profile-navigation') ? require('../miniprogram/pages/profile/profile-navigation') : name.includes('post-actions') ? loadPostActions(users, square, {}) :
-      name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : users,
+      name.includes('services/square') ? square : name.includes('user-role') ? { describeUser } : name.endsWith('/utils/interests') ? require('../miniprogram/utils/interests') : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? require('../miniprogram/utils/account-menu') : users,
     wx: { getWindowInfo: () => info, getMenuButtonBoundingClientRect: () => capsule, navigateTo() {}, ...options.wx },
   });
   const page = { ...definition, data: structuredClone(definition.data), _visible: true,
@@ -162,6 +162,30 @@ test('每帧合并滚动更新、稳定区不再 setData，离开页面取消待
   f.tick(4000); f.page.onProfileScroll({ detail: { scrollTop: 90 } }); f.tick(4004); f.page.onProfileScroll({ detail: { scrollTop: 60 } });
   assert.equal(f.frameCount(), 1); f.page.onHide(); assert.equal(f.timers.size, 0);
   const count = f.updates.length; f.flush(); assert.equal(f.updates.length, count);
+});
+
+test('板块胶囊和主标签共用吸顶层，横向切换时白底留在视口', () => {
+  const markup = fs.readFileSync('miniprogram/pages/profile/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/pages/profile/index.wxss', 'utf8');
+  const header = markup.slice(markup.indexOf('class="profile-content-header"'), markup.indexOf('class="profile-panels-viewport"'));
+  assert.match(header, /style="top: {{navHeight}}px;">\s*<view class="content-tabs/);
+  assert.match(header, /<view wx:if="{{!profileBlocked}}" class="profile-scope-viewport">\s*<view class="profile-scope-track">\s*<view wx:for="{{contentTabs}}"/);
+  assert.match(markup, /--profile-panel-offset: {{-contentIndex \* 100}}%/);
+  assert.match(css, /\.profile-content-header \{[^}]*position: sticky/);
+  assert.match(css, /\.profile-scope-viewport \{ overflow: hidden; background: #fff; \}/);
+  assert.match(css, /\.profile-panels, \.profile-scope-track \{[^}]*left: var\(--profile-panel-offset\)[^}]*transition: left/);
+  assert.doesNotMatch(markup + css, /profile-scope-float|data-floating/);
+});
+
+test('个人主页各列表共享吸顶高度和切换时的最小滚动范围', () => {
+  const markup = fs.readFileSync('miniprogram/pages/profile/index.wxml', 'utf8');
+  const css = fs.readFileSync('miniprogram/pages/profile/index.wxss', 'utf8');
+  assert.match(markup, /class="profile-timeline" style="min-height: calc\(100vh - {{navHeight}}px\); --profile-panel-offset: [^"]+;">/);
+  assert.match(markup, /class="profile-panels-viewport" style="{{profilePanelScrollFloor \? 'min-height: '[^"]+ : ''}}">/);
+  assert.doesNotMatch(markup, /\bscroll-top=|\bscroll-into-view=/);
+  assert.match(css, /\.profile-panels-viewport \{[^}]*flex: 1 0 auto/);
+  assert.match(css, /\.profile-panel \{[^}]*position: absolute/);
+  assert.match(css, /\.profile-panel\.is-active \{[^}]*position: relative/);
 });
 
 test('紧凑标题使用真实总数，未获完整列表时不将分页长度冒充总数', () => {

@@ -1,3 +1,4 @@
+const { campusSections } = require('./campus');
 const { declarationText } = require('./content-declaration');
 function dateOf(raw) {
   const value = raw && typeof raw === 'object' && '$date' in raw ? raw.$date : raw;
@@ -13,7 +14,8 @@ function postView(post, { detail = false } = {}) {
     elapsed < 86400000 ? `${Math.floor(elapsed / 3600000)}小时` : `${local.getUTCMonth() + 1}月${local.getUTCDate()}日`;
   const clock = valid ? `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}` : '';
   const exact = valid ? `${local.getUTCFullYear()}年${local.getUTCMonth() + 1}月${local.getUTCDate()}日 ${clock}` : '';
-  return { ...post, declarationText: declarationText(post.declaration),
+  const category = post.scope === 'campus' && campusSections.find(item => item.key === post.campusSection);
+  return { ...post, ...(category ? { campusCategoryText: category.label } : {}), declarationText: declarationText(post.declaration),
     timeText: !valid ? '' : edited ? `编辑于${relative}` : relative,
     exactTime: !valid ? '' : edited ? `编辑于${exact}` : exact,
     ...(detail ? { detailTime: valid ? `${edited ? '编辑于 ' : ''}${clock} · ${local.getUTCFullYear()}/${local.getUTCMonth() + 1}/${local.getUTCDate()}` : '' } : {}) };

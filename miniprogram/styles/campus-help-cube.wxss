@@ -1,0 +1,92 @@
+/* Adapted from Ana Tudor (thebabydino), CodePen GNYvbZ. MIT, see LICENSE-campus-help-cube.txt. */
+.help-cube-scene {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  width: 31%;
+  height: 100%;
+  --help-cube-cycle: 3.2s;
+  font-size: 3.7rpx;
+  perspective: 32em;
+  pointer-events: none;
+}
+
+.help-cube-assembly, .help-cube-group, .help-cube-corner, .help-cube, .help-cube-face {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.help-cube-assembly {
+  top: calc(50% - 4rpx);
+  left: 50%;
+  transform: rotateX(-45deg) rotateY(-45deg);
+}
+
+.help-cube-group {
+  animation: r var(--help-cube-cycle) ease-in-out infinite;
+}
+.help-cube-inner {
+  animation-name: ri;
+}
+.help-cube-outer {
+  animation-name: ro;
+}
+
+@keyframes ri {
+  0%, 20% {
+    transform: rotateY(-0.5turn);
+  }
+  50% {
+    transform: none;
+  }
+  100%, 80% {
+    transform: rotateX(-0.5turn);
+  }
+}
+@keyframes ro {
+  0%, 35% {
+    transform: rotate(-0.5turn);
+  }
+  65%, 100% {
+    transform: none;
+  }
+}
+.help-cube-corner .help-cube {
+  animation: m var(--help-cube-cycle) ease-out infinite;
+}
+.help-cube-face {
+  margin: -2em;
+  width: 4em;
+  height: 4em;
+  box-shadow: inset 0 0 2em rgba(162, 83, 56, .24), inset 0 0 0 .14em rgba(255, 248, 242, .52);
+  backface-visibility: hidden;
+  background: linear-gradient(145deg, #f8e0d4, #e5a68b 57%, #c78369);
+}
+.help-cube-face:nth-child(2n) {
+  filter: brightness(0.97);
+}
+.help-cube-face:nth-child(n+5) {
+  filter: brightness(1.03);
+}
+
+@keyframes m {
+  0%, 5%, 95%, 100% {
+    transform: none;
+  }
+  15% {
+    transform: translate3d(0, 4em, 0);
+  }
+  25% {
+    transform: translate3d(0, 4em, 4em);
+  }
+  35%, 65% {
+    transform: translate3d(4em, 4em, 4em);
+  }
+  75% {
+    transform: translate3d(4em, 0, 4em);
+  }
+  85% {
+    transform: translate3d(4em, 0, 0);
+  }
+}

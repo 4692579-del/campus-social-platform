@@ -15,15 +15,19 @@ const { rememberSize } = require('../../utils/post-image-layout');
 const { emptyColumns, cardFor, columnsFor, pressMotionStyle, pressPeakDelay, RENDER_GRACE_MS } = require('../../utils/history-card');
 const { labelIndicator, measureIndicator } = require('../../utils/label-indicator');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
+const { describeUser } = require('../../utils/user-role');
 
 const tabs = [
-  { key: 'visited', label: '动态', icon: '/images/history-tabs/posts.svg' },
+  { key: 'visited', label: '动态', icon: '/images/history-tabs/posts.svg', scoped: true },
   { key: 'people', label: '用户', icon: '/images/history-tabs/people.svg' },
-  { key: 'bookmarks', label: '书签', icon: '/images/history-tabs/bookmark.svg' },
-  { key: 'likes', label: '喜欢', icon: '/images/history-tabs/likes.svg' },
+  { key: 'bookmarks', label: '书签', icon: '/images/history-tabs/bookmark.svg', scoped: true },
+  { key: 'likes', label: '喜欢', icon: '/images/history-tabs/likes.svg', scoped: true },
 ];
 const tabIconSpace = 32 + 10;
-const tabIndicator = (page, index, previous) => labelIndicator(page, index, previous, tabs.length, tabs[index].label.length * 32, 0, tabIconSpace);
+const tabIndicator = (page, index, previous) => labelIndicator(page, index, previous, tabs.length,
+  tabs[index].label.length * 32 + (tabs[index].scoped ? 30 : 0), 0, tabIconSpace);
+const scopes = [{ key: 'square', label: '动态广场' }, { key: 'campus', label: '校园圈' }];
+const initialScopes = () => ({ visited: 'square', bookmarks: 'square', likes: 'square' });
 const listKeys = { visited: 'visitedColumns', people: 'people', bookmarks: 'bookmarks', likes: 'posts' };
 const pageSize = 12;
 const EXIT_MS = 260;
@@ -48,6 +52,7 @@ function matchesHistory(kind, row, keyword) {
 Page({
   ...gate, ...postActions,
   data: { tabs, tabIndex: 0, ...tabIndicator({}, 0, 0), labelIndicatorDirection: '', user: null, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [],
+    historyScopes: initialScopes(), campusSchoolId: '',
     bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
     folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
     searchQuery: '', searchKeyword: '', searchingKind: '',
@@ -73,18 +78,22 @@ Page({
     this.measureTabs();
     const keyword = historyKeyword(this._searchDraft);
     if (keyword !== this.data.searchKeyword) return this.applyHistorySearch(keyword);
-    return this.data.searchKeyword ? this.searchLoadedHistory(tabs[this.data.tabIndex].key, false, true) : this.loadActive();
+    return this.loadActive(true);
   },
   syncSearchGlass() {
     const searchGlassStyle = readGlassMaterial(wx);
     if (searchGlassStyle !== this.data.searchGlassStyle) this.setData({ searchGlassStyle });
   },
   onResize() {
+    this._scopeMenuMeasure = null;
+    if (this.data.postPopover?.kind === 'history-scope') this.closePostPopover(true);
     this._indicatorLabels = [];
     this.measureTabs();
   },
   onHide() {
     this._visible = false;
+    this._scopeMenuMeasure = null;
+    this._folderLoadVersion = (this._folderLoadVersion || 0) + 1;
     this._requests = {};
     this.cancelHistorySearch();
     this._visitMenu = null;
@@ -115,7 +124,9 @@ Page({
   applyUser() {
     const session = users.searchSessionKey();
     const user = users.getCachedUser();
+    const campusSchoolId = describeUser(user).isStudent ? user.schoolId : '';
     if (this._session !== session) {
+      this._scopeMenuMeasure = null;
       this.clearQuoteOptions();
       this.clearVisitPress();
       this.finishVisitRemoval(this._visitRemoval);
@@ -138,12 +149,18 @@ Page({
       this.closeComments();
       this.closePostPopover(true);
       this.closeUnfollowPrompt(true);
-      this.setData({ user, state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [], composerOpen: false, composerMedia: null,
+      this.clearFolderAnimations();
+      this.setData({ user, campusSchoolId, historyScopes: initialScopes(), state: emptyState(), visitedColumns: emptyColumns(), people: [], bookmarks: [], posts: [], composerOpen: false, composerMedia: null,
         bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null,
     folderEnterId: '', folderRemovingId: '', folderRemovingHeight: 0, folderPromotingId: '', folderMotionStyles: {},
         searchQuery: '', searchKeyword: '',
         ...clearVisitSelection(), ...clearPeopleSelection(), personRemovalHeights: {}, visitMenuId: '', visitPressId: '', visitRemovalHeights: {} });
-    } else if (this.data.user !== user) this.setData({ user });
+    } else {
+      if (this.data.campusSchoolId !== campusSchoolId && this.data.historyScopes.bookmarks === 'campus') {
+        this.resetFolderScope();
+      }
+      if (this.data.user !== user || this.data.campusSchoolId !== campusSchoolId) this.setData({ user, campusSchoolId });
+    }
     if (!user && this._visible && !this._unloaded) this.leaveHistory();
     return user;
   },
@@ -154,7 +171,10 @@ Page({
   },
   selectTab(event) {
     const tabIndex = Number(event.currentTarget.dataset.index);
-    if (!tabs[tabIndex] || tabIndex === this.data.tabIndex || this.interactionBlocked() || this.data.commentPostId || this._visitMenu) return;
+    if (!tabs[tabIndex] || this.interactionBlocked() || this.data.commentPostId || this._visitMenu) return;
+    if (tabIndex === this.data.tabIndex) return this.openHistoryScopeMenu(tabIndex);
+    this._scopeMenuMeasure = null;
+    if (this.data.postPopover?.kind === 'history-scope') this.closePostPopover(true);
     this.clearVisitPress();
     this.cancelHistorySearch();
     this.finishVisitRemoval(this._visitRemoval, false);
@@ -167,17 +187,61 @@ Page({
     if (keyword !== this.data.searchKeyword) return this.applyHistorySearch(keyword);
     return this.loadActive();
   },
+  async openHistoryScopeMenu(index) {
+    const tab = tabs[index];
+    if (!tab.scoped || !this.data.user || !this._visible || typeof this.createSelectorQuery !== 'function' ||
+        this._scopeMenuMeasure || this._folderMenuBusy) return;
+    if (this.data.postPopover) {
+      if (this.data.postPopover.kind === 'history-scope') this.closePostPopover();
+      return;
+    }
+    const session = this._session;
+    const current = () => !this._unloaded && this._visible && users.searchSessionKey() === session &&
+      this.data.tabIndex === index && !this.interactionBlocked() && !this.data.commentPostId && !this._visitMenu;
+    const ticket = this._scopeMenuMeasure = {};
+    const [anchor, bar] = await new Promise(resolve => {
+      const query = this.createSelectorQuery();
+      query.select('#history-tab-text-' + index).boundingClientRect();
+      query.select('.history-tabs').boundingClientRect();
+      query.exec(result => resolve(result || []));
+    });
+    if (this._scopeMenuMeasure !== ticket) return;
+    this._scopeMenuMeasure = null;
+    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(bar?.bottom)) return;
+    const scope = await this.openPostPopover(anchor, scopes, tab.label + '来源', {
+      kind: 'history-scope', centered: true, selectedKey: this.data.historyScopes[tab.key],
+      placement: { center: anchor.left + anchor.width / 2, bottom: bar.bottom, widthScale: 2 / 3 },
+    });
+    if (!scope || !current() || this.data.historyScopes[tab.key] === scope) return;
+    this.cancelHistorySearch();
+    this.clearVisitPress();
+    this.finishVisitRemoval(this._visitRemoval, false);
+    this.closeVisitManagement();
+    if (tab.key === 'bookmarks') this.resetFolderScope();
+    if (['visited', 'likes', 'bookmarks'].includes(tab.key)) {
+      delete this._requests[tab.key];
+      delete this._pages[tab.key];
+      if (tab.key === 'likes') this._retainedUnlikedIds.clear();
+      this.showRows(tab.key, []);
+      this.setStatus(tab.key, emptyState()[tab.key]);
+    }
+    this.setData({ ['historyScopes.' + tab.key]: scope });
+    return this.loadActive();
+  },
   measureTabs() {
     const index = this.data.tabIndex;
-    measureIndicator(this, wx, '.history-tabs', ['#history-tab-text-' + index], () => this.data.tabIndex,
+    const parts = ['#history-tab-caption-' + index];
+    if (tabs[index].scoped) parts.push('#history-tab-arrow-' + index);
+    measureIndicator(this, wx, '.history-tabs', parts, () => this.data.tabIndex,
       () => tabIndicator(this, index, index));
   },
-  loadActive() {
+  loadActive(refresh = false) {
     const kind = tabs[this.data.tabIndex].key;
+    if (this.data.historyScopes[kind] === 'campus' && !this.data.campusSchoolId) return;
     if (kind === 'bookmarks' && !this.data.searchKeyword) {
-      return this.loadBookmarkFolders(false);
+      return this.loadBookmarkFolders(refresh);
     }
-    return this.data.searchKeyword ? this.searchLoadedHistory(kind) : this.load(kind);
+    return this.data.searchKeyword ? this.searchLoadedHistory(kind, false, refresh) : this.load(kind);
   },
   async retry() {
     const tab = tabs[this.data.tabIndex].key;
@@ -186,7 +250,8 @@ Page({
   },
   loadMore(event) {
     const tab = event.currentTarget.dataset.kind;
-    if (tabs[this.data.tabIndex].key !== tab || !this.data.state[tab].more || this.data.state[tab].error) return;
+    if (tabs[this.data.tabIndex].key !== tab || this.data.historyScopes[tab] === 'campus' && !this.data.campusSchoolId ||
+        this.data.postPopover || !this.data.state[tab].more || this.data.state[tab].error) return;
     if (tab === 'bookmarks' && !this.data.searchKeyword) return;
     return this.data.searchKeyword ? this.searchLoadedHistory(tab, true) : this.load(tab, true);
   },
@@ -268,7 +333,8 @@ Page({
     }
   },
   searchLoadedHistory(kind, append = false, refresh = false) {
-    if (!this.data.user || !this.data.searchKeyword || kind !== tabs[this.data.tabIndex].key || this._unloaded || !this._visible) return;
+    if (!this.data.user || !this.data.searchKeyword || kind !== tabs[this.data.tabIndex].key ||
+        this.data.historyScopes[kind] === 'campus' && !this.data.campusSchoolId || this._unloaded || !this._visible) return;
     if (this._searchRun) return this._searchRun.promise;
     const run = this._searchRun = { session: this._session };
     const current = () => this._searchRun === run && this._visible && users.searchSessionKey() === run.session;
@@ -285,9 +351,9 @@ Page({
     });
     return run.promise;
   },
-  async lookup(kind, id) {
+  async lookup(kind, id, schoolId) {
     try {
-      if (kind === 'visited') return await square.detail(id);
+      if (kind === 'visited') return await (schoolId ? square.detail(id, false, true) : square.detail(id));
       if (square.isBlocked(id)) return null;
       const profile = await users.getPublicProfile(id);
       return profileVisible(profile) ? profile : null;
@@ -297,12 +363,13 @@ Page({
     }
   },
   async visitPage(kind, ownerId, previous, append, current) {
+    const schoolId = kind === 'visited' && this.data.historyScopes.visited === 'campus' ? this.data.campusSchoolId : '';
     const rowId = kind === 'visited' ? '_id' : 'accountId';
     if (!append && !this.data.state[kind].ready) {
-      const localIds = history.read(ownerId, kind, wx);
+      const localIds = history.read(ownerId, kind, wx, schoolId);
       const previewEnd = Math.min(localIds.length, Math.max(pageSize, previous.offset || 0));
       const cached = localIds.slice(0, previewEnd).map(id => kind === 'visited' ? square.cachedPost(id) : users.getCachedPublicProfile(id));
-      this.showRows(kind, cached.filter(kind === 'visited' ? Boolean : profileVisible));
+      this.showRows(kind, cached.filter(kind === 'visited' ? row => row && (row.scope === 'campus') === Boolean(schoolId) : profileVisible));
     }
     let ids;
     const hasCloud = Boolean(wx && wx.cloud && typeof wx.cloud.callFunction === 'function');
@@ -310,22 +377,26 @@ Page({
       ids = previous.ids;
     } else if (hasCloud && typeof history.sync === 'function') {
       try {
-        ids = await history.sync(ownerId, kind, wx);
+        ids = await history.sync(ownerId, kind, wx, schoolId);
       } catch (error) {
-        const localIds = history.read(ownerId, kind, wx);
+        if (schoolId && ['CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) {
+          if (current()) this.showRows(kind, []);
+          throw error;
+        }
+        const localIds = history.read(ownerId, kind, wx, schoolId);
         if (!localIds.length && !this.rowsFor(kind).length) throw error;
         ids = localIds;
       }
       if (!current()) return { rows: [], ids: [], offset: 0, more: false };
     } else {
-      ids = history.read(ownerId, kind, wx);
+      ids = history.read(ownerId, kind, wx, schoolId);
     }
     const offset = append ? previous.offset : 0;
     const end = Math.min(ids.length, append ? offset + pageSize : Math.max(pageSize, previous.offset || 0));
     const rows = append ? [...this.rowsFor(kind)] : [];
     for (let start = offset; start < end && current(); start += 6) {
-      const found = await Promise.all(ids.slice(start, Math.min(start + 6, end)).map(id => this.lookup(kind, id)));
-      rows.push(...found.filter(Boolean));
+      const found = await Promise.all(ids.slice(start, Math.min(start + 6, end)).map(id => this.lookup(kind, id, schoolId)));
+      rows.push(...found.filter(row => row && (kind !== 'visited' || (row.scope === 'campus') === Boolean(schoolId))));
     }
     return { rows: [...new Map(rows.map(row => [row[rowId], row])).values()], ids, offset: end, more: end < ids.length };
   },
@@ -336,7 +407,8 @@ Page({
     const limit = append ? pageCount + 1 : Math.max(1, previous.pageCount || 0);
     let more;
     do {
-      const result = await square.listLikedPosts({ cursor });
+      const schoolId = this.data.historyScopes.likes === 'campus' ? this.data.campusSchoolId : '';
+      const result = await square.listLikedPosts({ cursor, ...(schoolId ? { schoolId } : {}) });
       rows.push(...result.items);
       cursor = result.nextCursor;
       more = result.hasMore;
@@ -365,7 +437,8 @@ Page({
     const limit = append ? pageCount + 1 : Math.max(1, previous.pageCount || 0);
     let more;
     do {
-      const result = await square.listBookmarkedPosts({ cursor });
+      const schoolId = this.data.historyScopes.bookmarks === 'campus' ? this.data.campusSchoolId : '';
+      const result = await square.listBookmarkedPosts({ cursor, ...(schoolId ? { schoolId } : {}) });
       for (const row of result.items) if (!rows.has(row._id)) rows.set(row._id, row);
       cursor = result.nextCursor;
       more = result.hasMore;
@@ -378,15 +451,17 @@ Page({
   },
   load(kind, append = false) {
     const user = this.applyUser();
-    if (!user || this._unloaded || this._visible === false || (kind === 'visited' && this._visitRemoval)) return;
+    const campus = this.data.historyScopes[kind] === 'campus';
+    if (!user || this._unloaded || this._visible === false || (campus && !this.data.campusSchoolId) ||
+        (kind === 'visited' && this._visitRemoval)) return;
     const requests = this._requests;
     if (requests[kind]) return requests[kind];
     const session = this._session, previous = this._pages[kind] || {};
-    if ((kind === 'likes' || kind === 'bookmarks') && !this.rowsFor(kind).length && !append) {
+    if (!campus && (kind === 'likes' || kind === 'bookmarks') && !this.rowsFor(kind).length && !append) {
       const saved = square.cachedHistoryPosts?.(kind === 'likes' ? 'liked' : 'bookmarks');
       if (saved?.length) this.showRows(kind, saved);
     }
-    if (kind === 'bookmarks' && !this.data.state.bookmarks.ready && !this._bookmarkedRows.length) {
+    if (!campus && kind === 'bookmarks' && !this.data.state.bookmarks.ready && !this._bookmarkedRows.length) {
       const cached = square.cachedBookmarkedPosts?.();
       if (cached?.length) this.showRows(kind, cached);
     }
@@ -414,7 +489,8 @@ Page({
     return task;
   },
   canManageVisits() {
-    return !this._unloaded && this._visible && this.data.tabIndex === 0 && this.data.user &&
+    return !this._unloaded && this._visible && this.data.tabIndex === 0 && (this.data.historyScopes.visited === 'square' || this.data.campusSchoolId) &&
+      this.data.user && !this.data.postPopover &&
       this._session === users.searchSessionKey() && !this.interactionBlocked();
   },
   startVisitPress(event) {
@@ -488,7 +564,7 @@ Page({
     try {
       ids = this.data.searchKeyword
         ? this.matchingRows('visited').map(row => row._id)
-        : (this._pages?.visited?.ids || history.read(this.data.user._id, 'visited', wx));
+        : (this._pages?.visited?.ids || history.read(this.data.user._id, 'visited', wx, this.data.historyScopes.visited === 'campus' ? this.data.campusSchoolId : ''));
     } catch (_) { showAppToast({ title: '浏览记录读取失败', icon: 'none' }); return; }
     if (!ids.length) return;
     this._managedVisitIds = ids;
@@ -512,9 +588,10 @@ Page({
   },
   removeVisits(ids) {
     if (!this.canManageVisits() || this._visitRemoval || this._visitDeleting) return;
-    const ownerId = this.data.user._id, session = this._session;
+    const ownerId = this.data.user._id, session = this._session, scope = this.data.historyScopes.visited;
+    const schoolId = scope === 'campus' ? this.data.campusSchoolId : '';
     const applyRemoved = remaining => {
-      if (this._unloaded || !this._visible || session !== users.searchSessionKey()) return;
+      if (this._unloaded || !this._visible || session !== users.searchSessionKey() || scope !== this.data.historyScopes.visited) return;
       if (!remaining) { showAppToast({ title: '删除失败，请重试', icon: 'none' }); return; }
 
       // 失效未完成的分页，按删除后的记录重新对齐已读取的前缀。
@@ -531,11 +608,11 @@ Page({
     };
     const hasCloud = Boolean(wx && wx.cloud && typeof wx.cloud.callFunction === 'function');
     if (!hasCloud || typeof history.removeCloud !== 'function') {
-      applyRemoved(history.remove(ownerId, 'visited', ids, wx));
+      applyRemoved(history.remove(ownerId, 'visited', ids, wx, schoolId));
       return;
     }
     this._visitDeleting = true;
-    return history.removeCloud(ownerId, 'visited', ids, wx)
+    return history.removeCloud(ownerId, 'visited', ids, wx, schoolId)
       .finally(() => { this._visitDeleting = false; })
       .then(applyRemoved);
   },
@@ -740,7 +817,7 @@ Page({
     if (this._unloaded || !this._visible || session !== users.searchSessionKey()) return;
     const post = square.cachedPost(id);
     if (kind === 'bookmark') {
-      if (!post || this._bookmarkClicks?.has(id)) return;
+      if (!post || this._bookmarkClicks?.has(id) || (post.scope === 'campus') !== (this.data.historyScopes.bookmarks === 'campus')) return;
       const rows = this._bookmarkedRows.filter(row => row._id !== id);
       if (post.bookmarked) rows.unshift(post);
       this.showRows('bookmarks', rows);
@@ -775,22 +852,44 @@ Page({
     const folders = Array.isArray(result?.folders) ? result.folders : [];
     this.setData({ bookmarkFolders: folders, folderLoading: false, folderError: '' });
   },
+  resetFolderScope() {
+    this._folderLoadVersion = (this._folderLoadVersion || 0) + 1;
+    this._folderMutationVersion = (this._folderMutationVersion || 0) + 1;
+    this.clearFolderAnimations();
+    this.setData({ bookmarkFolders: [], folderLoading: false, folderError: '', folderDialog: null });
+  },
+  folderContext() {
+    const campus = this.data.historyScopes.bookmarks === 'campus';
+    const schoolId = campus ? this.data.campusSchoolId : '';
+    const session = this._session;
+    const current = () => {
+      if (this._unloaded || !this._visible || users.searchSessionKey() !== session ||
+          campus !== (this.data.historyScopes.bookmarks === 'campus')) return false;
+      if (!campus) return true;
+      const user = users.getCachedUser();
+      return Boolean(schoolId && describeUser(user).isStudent && user.schoolId === schoolId);
+    };
+    return { campus, schoolId, current };
+  },
   async loadBookmarkFolders(force = false) {
     const user = this.applyUser();
     if (!user || this._unloaded || this._visible === false) return;
+    const { schoolId, current } = this.folderContext();
+    if (!current()) return;
     if (!this.data.bookmarkFolders.length) {
-      const cached = square.cachedBookmarkFolders?.();
+      const cached = square.cachedBookmarkFolders?.(schoolId);
       if (cached?.folders?.length) this.applyFolderList(cached);
     }
     const version = (this._folderLoadVersion = (this._folderLoadVersion || 0) + 1);
-    const session = this._session;
+    const mutation = this._folderMutationVersion;
+    const latest = () => current() && this._folderLoadVersion === version && this._folderMutationVersion === mutation;
     if (!this.data.bookmarkFolders.length) this.setData({ folderLoading: true, folderError: '' });
     try {
-      const result = await square.listBookmarkFolders({ force });
-      if (this._unloaded || !this._visible || this._folderLoadVersion !== version || users.searchSessionKey() !== session) return;
+      const result = await square.listBookmarkFolders({ force, ...(schoolId ? { schoolId } : {}) });
+      if (!latest()) return;
       this.applyFolderList(result);
     } catch (error) {
-      if (this._unloaded || !this._visible || this._folderLoadVersion !== version || users.searchSessionKey() !== session) return;
+      if (!latest()) return;
       this.setData({
         folderLoading: false,
         folderError: this.data.bookmarkFolders.length ? '' : (error.message || '收藏夹加载失败'),
@@ -805,9 +904,11 @@ Page({
         this.interactionBlocked() || this.data.postPopover || this._openingFolder) return;
     const id = event.currentTarget.dataset.id;
     const folder = this.data.bookmarkFolders.find(item => item.id === id);
-    if (!folder) return;
+    const { schoolId, current } = this.folderContext();
+    if (!folder || folder._optimistic || !current()) return;
     this._openingFolder = true;
-    const query = `id=${encodeURIComponent(folder.id)}&name=${encodeURIComponent(folder.name || '')}`;
+    const query = `id=${encodeURIComponent(folder.id)}` + (schoolId
+      ? `&schoolId=${encodeURIComponent(schoolId)}` : `&name=${encodeURIComponent(folder.name || '')}`);
     wx.navigateTo({
       url: `/pages/bookmark-folder/index?${query}`,
       fail: () => { this._openingFolder = false; },
@@ -829,7 +930,7 @@ Page({
     }
   },
   openCreateFolder() {
-    if (this._unloaded || !this._visible || this.interactionBlocked() || this.data.postPopover) return;
+    if (this.interactionBlocked() || this.data.postPopover || this.folderMutationPending() || !this.folderContext().current()) return;
     if (this.data.bookmarkFolders.length >= 5) {
       showAppToast({ title: '最多只能创建 5 个收藏夹', icon: 'none' });
       return;
@@ -907,9 +1008,11 @@ Page({
   },
   playFolderRemove(folderId, result) {
     const folders = Array.isArray(result?.folders) ? result.folders : [];
-    const session = this._session;
+    const { current } = this.folderContext();
+    const version = this._folderMutationVersion;
+    const sameOp = () => current() && version === this._folderMutationVersion;
     wx.createSelectorQuery().in(this).select(`#folder-slot-${folderId}`).boundingClientRect(rect => {
-      if (this._unloaded || users.searchSessionKey() !== session) return;
+      if (!sameOp()) return;
       if (!rect || !rect.height) {
         this.applyFolderList(result);
         return;
@@ -921,7 +1024,7 @@ Page({
       });
       this._folderRemoveTimer = setTimeout(() => {
         this._folderRemoveTimer = null;
-        if (this._unloaded || users.searchSessionKey() !== session) return;
+        if (!sameOp()) return;
         this.setData({
           bookmarkFolders: folders,
           folderLoading: false,
@@ -939,9 +1042,11 @@ Page({
       this.applyFolderList(result);
       return;
     }
-    const session = this._session;
+    const { current } = this.folderContext();
+    const version = this._folderMutationVersion;
+    const sameOp = () => current() && version === this._folderMutationVersion;
     wx.createSelectorQuery().in(this).selectAll('.bookmark-folder-slot').fields({ dataset: true, rect: true }, rects => {
-      if (this._unloaded || users.searchSessionKey() !== session) return;
+      if (!sameOp()) return;
       if (!Array.isArray(rects) || rects.length !== nextFolders.length) {
         this.applyFolderList(result);
         return;
@@ -983,11 +1088,11 @@ Page({
         const triggerPlay = () => {
           this._folderReorderStartTimer = setTimeout(() => {
             this._folderReorderStartTimer = null;
-            if (this._unloaded || users.searchSessionKey() !== session) return;
+            if (!sameOp()) return;
             this.setData({ folderMotionStyles: targetStyles });
             this._folderReorderTimer = setTimeout(() => {
               this._folderReorderTimer = null;
-              if (this._unloaded || users.searchSessionKey() !== session) return;
+              if (!sameOp()) return;
               this.setData({ folderMotionStyles: {}, folderPromotingId: '' });
             }, 720);
           }, 26);
@@ -999,11 +1104,11 @@ Page({
   },
   async submitFolderDialog() {
     const dialog = this.data.folderDialog;
-    if (!dialog || dialog.closing) return;
-    const session = this._session;
+    const { schoolId, current } = this.folderContext();
+    if (!dialog || dialog.closing || !current() || this.folderMutationPending()) return;
     const prevFolders = (this.data.bookmarkFolders || []).map(item => ({ ...item }));
     const mutationVersion = (this._folderMutationVersion = (this._folderMutationVersion || 0) + 1);
-    const sameOp = () => !this._unloaded && users.searchSessionKey() === session && this._folderMutationVersion === mutationVersion;
+    const sameOp = () => current() && this._folderMutationVersion === mutationVersion;
 
     if (dialog.mode === 'delete') {
       const targetId = dialog.folderId;
@@ -1022,7 +1127,7 @@ Page({
       await this.closeFolderDialog();
       if (!sameOp()) return;
       this.playFolderRemove(targetId, { folders: optimistic });
-      square.deleteBookmarkFolder(targetId).then(result => {
+      this.trackFolderWrite(square.deleteBookmarkFolder(targetId, schoolId)).then(result => {
         if (!sameOp()) return;
         const apply = () => { if (sameOp()) this.applyFolderList(result); };
         if (this.data.folderRemovingId) setTimeout(apply, 330);
@@ -1048,7 +1153,7 @@ Page({
       await this.closeFolderDialog();
       if (!sameOp()) return;
       this.applyFolderList({ folders: optimistic });
-      square.renameBookmarkFolder(targetId, name).then(result => {
+      this.trackFolderWrite(square.renameBookmarkFolder(targetId, name, schoolId)).then(result => {
         if (sameOp()) this.applyFolderList(result);
       }).catch(error => {
         if (!sameOp()) return;
@@ -1063,7 +1168,7 @@ Page({
     await this.closeFolderDialog();
     if (!sameOp()) return;
     this.playFolderEnter(tempId, { folders: optimistic });
-    square.createBookmarkFolder(name).then(result => {
+    this.trackFolderWrite(square.createBookmarkFolder(name, schoolId)).then(result => {
       if (!sameOp()) return;
       const apply = () => { if (sameOp()) this.applyFolderList(result); };
       if (this.data.folderEnterId) setTimeout(apply, 400);
@@ -1075,16 +1180,23 @@ Page({
       showAppToast({ title: error.message || '创建失败，已恢复', icon: 'none' });
     });
   },
+  trackFolderWrite(request) {
+    this._folderWrite = request;
+    return request.finally(() => { if (this._folderWrite === request) this._folderWrite = null; });
+  },
+  folderMutationPending() {
+    return Boolean(this._folderWrite || this.data.folderEnterId || this.data.folderRemovingId || this.data.folderPromotingId);
+  },
   openFolderMenu(event) {
-    if (this._unloaded || !this._visible || this.interactionBlocked() || this._folderMenuBusy || this._postPopover || this.data.folderRemovingId || this.data.folderPromotingId) return;
+    const { schoolId, current } = this.folderContext();
+    if (!current() || this.interactionBlocked() || this._folderMenuBusy || this._postPopover || this.folderMutationPending()) return;
     const id = event.currentTarget.dataset.id;
     const folder = this.data.bookmarkFolders.find(item => item.id === id);
     if (!folder || folder._optimistic) return;
     const selector = `#folder-more-${folder.id}`;
     this._folderMenuBusy = true;
-    const session = this._session;
     wx.createSelectorQuery().in(this).select(selector).boundingClientRect(async anchor => {
-      if (this._unloaded || !this._visible || users.searchSessionKey() !== session || !anchor) {
+      if (!current() || tabs[this.data.tabIndex].key !== 'bookmarks' || !anchor) {
         this._folderMenuBusy = false;
         return;
       }
@@ -1098,7 +1210,7 @@ Page({
           kind: 'folder',
           selectedKey: folder.isDefault ? 'default' : '',
         });
-        if (this._unloaded || !this._visible || users.searchSessionKey() !== session || !choice) return;
+        if (!current() || tabs[this.data.tabIndex].key !== 'bookmarks' || !choice) return;
         if (choice === 'default') {
           if (folder.isDefault) {
             showAppToast({ title: '该收藏夹已是默认收藏夹', icon: 'none' });
@@ -1106,11 +1218,11 @@ Page({
           }
           const prevFolders = (this.data.bookmarkFolders || []).map(item => ({ ...item }));
           const mutationVersion = (this._folderMutationVersion = (this._folderMutationVersion || 0) + 1);
-          const sameOp = () => !this._unloaded && users.searchSessionKey() === session && this._folderMutationVersion === mutationVersion;
+          const sameOp = () => current() && this._folderMutationVersion === mutationVersion;
           const promoted = { ...folder, isDefault: true };
           const optimistic = [promoted, ...prevFolders.filter(item => item.id !== folder.id).map(item => ({ ...item, isDefault: false }))];
           this.animateFolderReorder(folder.id, { folders: optimistic });
-          square.setDefaultBookmarkFolder(folder.id).then(result => {
+          this.trackFolderWrite(square.setDefaultBookmarkFolder(folder.id, schoolId)).then(result => {
             if (!sameOp()) return;
             const apply = () => { if (sameOp()) this.applyFolderList(result); };
             if (this.data.folderPromotingId) setTimeout(apply, 740);
@@ -1131,7 +1243,7 @@ Page({
           this.openDeleteFolder(folder);
         }
       } catch (error) {
-        if (!this._unloaded && users.searchSessionKey() === session) {
+        if (current()) {
           showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
         }
       } finally {
@@ -1144,6 +1256,7 @@ Page({
     if (this.data.visitActionDialog) { this.closeVisitActionDialog(); return; }
     if (this._visitMenu) return;
     if (this.data.folderDialog) { this.closeFolderDialog(); return; }
+    if (this.data.postPopover?.kind === 'history-scope') { this.closePostPopover(); return; }
     this.clearVisitPress();
     if (this._visitRemoval) { this.finishVisitRemoval(this._visitRemoval); return; }
     if (this.data.managingVisits) { this.closeVisitManagement(); return; }

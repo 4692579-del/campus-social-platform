@@ -1,3 +1,5 @@
+@import "../../styles/official-badge.wxss";
+
 .story-tray {
   width: 100%;
   background: #fff;
@@ -160,3 +162,4 @@
 .story-name.is-seen {
   color: #7b8490;
 }
+.story-name.official-name-row { justify-content: center; }

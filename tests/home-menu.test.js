@@ -90,6 +90,27 @@ test('首页广场的已删除卡片先消散再收起占位，切换标签时�
   assert.equal(f.page.prepareDeletedPost(next._id), undefined);
 });
 
+test('首页校园圈按分类加载，公开广场与迟到的旧分类结果保持隔离', async () => {
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  const f = fixture({ cachedUser: student, restore: async () => student });
+  const campus = { _id: 'p_' + 'c'.repeat(40), scope: 'campus', campusSection: 'help', content: '同校动态' };
+  f.square.cachedCampus = () => null;
+  let finishAll;
+  f.square.listCampus = async ({ category }) => category ? { items: [campus], hasMore: false, nextCursor: '' } :
+    new Promise(resolve => { finishAll = resolve; });
+  await f.page.onShow();
+  const all = tapTab(f.page, 'campus');
+  await f.page.selectCampusCategory({ currentTarget: { dataset: { key: 'help' } } });
+  finishAll({ items: [], hasMore: false, nextCursor: '' });
+  await all;
+  assert.equal(f.page.data.campusPosts[0].campusCategoryText, '求助问答');
+  assert.equal(f.page.data.campusCategory, 'help');
+  assert.equal(f.page.data.posts.length, 0);
+  f.page.openComposer();
+  assert.equal(f.page.data.composerCampus, true);
+  assert.equal(f.page.data.composerCategory, 'help');
+});
+
 test('广场与关注保存各自的列表，迟到结果不覆盖当前板块，未登录不加载关注', async () => {
   const row = suffix => ({ _id:'p_'+suffix.repeat(40),content:suffix,author:{accountId:'87654321'} });
   const recommended={items:[row('a')],hasMore:false,nextOffset:1};let finish;
@@ -371,7 +392,7 @@ function fixture(options = {}) {
   runSource(path.join(__dirname, '../miniprogram/pages/home/panel.js'), {
     Page: value => { definition = value; },
     setTimeout: setTimer, clearTimeout: clearTimer,
-    require: name => name.endsWith('/services/publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } : name.endsWith('/services/stories') ? { cached: () => null, onChange: () => () => {}, list: async () => [] } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { getStorageSync: key => options[key], showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : service,
+    require: name => name.endsWith('/services/publish-queue') ? { onPublished: () => () => {}, isDraftPublishing: () => false } : name.endsWith('/services/stories') ? { cached: () => null, onChange: () => () => {}, list: async () => [] } : name.endsWith('/shell/panel') ? (_, value) => { definition = value; } : name.includes('post-removal-motion') ? require('../miniprogram/utils/post-removal-motion') : name.includes('post-popover') ? require('../miniprogram/utils/post-popover') : name.includes('home-scroll-chrome') ? require('../miniprogram/utils/home-scroll-chrome') : name.includes('tab-page-layout') ? require('../miniprogram/utils/tab-page-layout') : name.includes('home-refresh') ? refreshContext.module.exports : name.includes('post-actions') ? loadPostActions(service, square, { getStorageSync: key => options[key], showToast: args => toasts.push(args.title), navigateTo: args => routes.push(args.url) }) : name.includes('services/square') ? square : name.includes('post-view') ? require('../miniprogram/utils/post-view') : name.includes('account-menu') ? menuConfig : name.includes('user-role') ? { describeUser } : name.endsWith('/campus') ? require('../miniprogram/utils/campus') : service,
     wx: { getWindowInfo: () => ({ statusBarHeight: 44 }), getMenuButtonBoundingClientRect: () => ({ top: 52, height: 32 }), getStorageSync: key => options[key],
       ...(options.nextTick ? { nextTick: options.nextTick } : {}),
       navigateTo: value => { routes.push(value.url); navigation.push(value); }, switchTab: value => routes.push(value.url),
@@ -783,10 +804,13 @@ test('认证页覆盖首页期间可预先恢复菜单与底栏，保留头像�
   assert.equal(f.bar.menuOpen, false); assert.equal(f.bar.menuInstant, false);
 });
 
-test('非侧栏认证入口和侧栏跳转期间更换会话，返回时不恢复侧栏', async () => {
+test('校园占位入口不跳转，侧栏跳转期间更换会话返回时不恢复侧栏', async () => {
   const options = { cachedUser: user, restore: () => options.cachedUser };
   const f = fixture(options); await f.page.onShow();
-  f.page.openCampusCertification(); f.page.onHide(); f.page.prepareMenuReturn(); await f.page.onShow();
+  await tapTab(f.page, 'campus');
+  f.page.campusEntry({ currentTarget: { dataset: { label: '二手集市' } } });
+  assert.equal(f.routes.length, 0);
+  f.page.onHide(); f.page.prepareMenuReturn(); await f.page.onShow();
   assert.equal(f.page.data.menuOpen, false);
   f.page.openMenu(); f.page.openProfile(); f.page.onHide();
   options.sessionVersion = 1;

@@ -40,7 +40,7 @@ test('搜索游标按真实时间倒序分页，插入新动态不跳过旧内�
   const first=(await search(f,{})).square;assert.equal(first.items.length,20);assert.equal(first.hasMore,true);f.squarePosts.set(id(100),post(user,100));
   const next=(await search(f,{cursor:first.nextCursor})).square;assert.equal(next.items.length,5);assert.equal(new Set([...first.items,...next.items].map(row=>row._id)).size,25);
   assert.equal((await search(f,{keyword:''})).code,'INVALID_SEARCH');assert.equal((await search(f,{keyword:'a'.repeat(101)})).code,'INVALID_SEARCH');
-  assert.equal((await search(f,{kind:'campus'})).code,'SEARCH_SCOPE_UNAVAILABLE');assert.equal((await search(f,{accountId:'bad'})).code,'INVALID_SEARCH');
+  assert.equal((await search(f,{kind:'campus'})).code,'CAMPUS_SCHOOL_REQUIRED');assert.equal((await search(f,{accountId:'bad'})).code,'INVALID_SEARCH');
   f.users.get(user._id).status='disabled';const bob=await f.login(f.bob);assert.equal((await search(f,{accountId:user.accountId},f.bob)).code,'PROFILE_NOT_FOUND');
   assert.equal((await search(f,{kind:'users',keyword:'校园'},f.bob)).square.items.some(row=>row.accountId===user.accountId),false);assert.ok(bob.accountId);
 });

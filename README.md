@@ -6,9 +6,9 @@
 
 ## 本地编译与测试
 
-在微信开发者工具打开仓库根目录，按 `project.config.json` 中的基础库版本进行普通编译。主包源码位于 `miniprogram/`。云端能力依赖已有测试环境、集合、索引、权限及云函数配置。
+主包源码位于 `miniprogram/`。需要在微信开发者工具运行时，打开仓库根目录，使用 `project.config.json` 中的基础库版本。云端能力依赖已有测试环境、集合、索引、权限及云函数配置。
 
-使用 `.nvmrc` 指定的 Node 版本，在仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run check`。测试使用本地夹具。`npm test` 只运行测试，`npm run verify:wechat` 执行微信本地编译及包体积和质量扫描。运行 `node scripts/quality-output.cjs` 查看项目外的本地产物路径。分包对比、模拟器和真机回归见 [工程质量回归规范](docs/工程质量回归规范.md)。
+使用 `.nvmrc` 指定的 Node 版本。首次安装或依赖变更时在仓库根目录运行 `npm ci --ignore-scripts`。日常按改动选择验证，可以用 `node --test tests/对应模块.test.js` 跑定向测试，或用 `npm run check` 运行 ESLint。全量测试、覆盖率、微信生产编译及模拟器验收的适用场景见 [工程质量回归规范](docs/工程质量回归规范.md)。
 
 ## 云函数源码与回退
 

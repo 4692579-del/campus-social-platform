@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/pages/onboarding/interests');
+const { INTEREST_GROUPS, ALL_INTERESTS, normalizeInterestIds } = require('../miniprogram/utils/interests');
 const { validateNickname, normalizeGender } = require('../miniprogram/pages/onboarding/onboarding-profile');
 
 function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit = {}, previousPage } = {}) {
@@ -50,6 +50,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
     },
   };
 
+  const publishQueue = { enqueueProfileSave: () => '' };
   const moduleCache = new Map();
   function loadModule(absPath) {
     const resolved = absPath.endsWith('.js') ? absPath : absPath + '.js';
@@ -71,6 +72,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
       require(spec) {
         const target = path.resolve(dir, spec);
         if (target.endsWith(path.join('services', 'user'))) return userServiceMock;
+        if (target.endsWith(path.join('services', 'publish-queue'))) return publishQueue;
         if (target.endsWith(path.join('shell', 'navigation'))) return { openTab: opts => calls.push(['openTab', opts.url]) };
         if (target.endsWith(path.join('utils', 'glass-dialog'))) {
           return { showGlassModal: async opts => { calls.push(['modal', opts.title]); return { confirm: true }; } };
@@ -100,6 +102,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
       require(spec) {
         const target = path.resolve(dir, spec);
         if (target.endsWith(path.join('services', 'user'))) return userServiceMock;
+        if (target.endsWith(path.join('services', 'publish-queue'))) return publishQueue;
         if (target.endsWith(path.join('shell', 'navigation'))) return { openTab: opts => calls.push(['openTab', opts.url]) };
         if (target.endsWith(path.join('utils', 'glass-dialog'))) {
           return { showGlassModal: async opts => { calls.push(['modal', opts.title]); return { confirm: true }; } };
@@ -134,7 +137,7 @@ function createRuntime({ envVersion = 'develop', cachedUser = null, storageInit 
     }
   }
 
-  return { wxMock, storage, calls, loadModule, loadPage, flushTimers, realUserRef, userServiceMock };
+  return { wxMock, storage, calls, loadModule, loadPage, flushTimers, realUserRef, userServiceMock, publishQueue };
 }
 
 test('兴趣标签体系覆盖五个分类 42 项，昵称校验复用服务端 1-20 码点规则', () => {
@@ -306,6 +309,14 @@ test('完整入驻流程支持前进、返回保留数据、防连点、完成�
   assert.equal(page.data.selectedInterestCount, 4);
   assert.equal(page.data.interestError, '');
 
+  const extraInterests = ALL_INTERESTS.filter(item => !page.data.selectedInterests.includes(item.id)).slice(0, 5);
+  for (const { id } of extraInterests) page.toggleInterest({ detail: { id } });
+  assert.equal(page.data.selectedInterestCount, 8);
+  assert.equal(page.data.interestError, '最多选择 8 个');
+  for (const { id } of extraInterests.slice(0, 4)) page.toggleInterest({ detail: { id } });
+  assert.equal(page.data.selectedInterestCount, 4);
+  assert.equal(page.data.interestError, '');
+
   // 第三步整列从继续按钮上方滚出，位移以实际列表和按钮位置为准。
   const followRects = {
     '.ob-user-list': { top: 250, height: 425 },
@@ -347,6 +358,7 @@ test('完整入驻流程支持前进、返回保留数据、防连点、完成�
   await page.toggleFollow({ currentTarget: { dataset: { id: secondId } } });
   assert.equal(page.data.followedCount, 2);
   assert.equal(page.data.followError, false);
+  assert.equal(following.size, 0);
   const unfollowing = page.toggleFollow({ currentTarget: { dataset: { id: secondId } } });
   page.onPrimaryAction();
   assert.equal(page.data.step, 2);
@@ -440,7 +452,7 @@ test('完整入驻流程支持前进、返回保留数据、防连点、完成�
   env.flushTimers();
   assert.deepEqual(env.calls.filter(c => c[0] === 'openTab'), [['openTab', '/pages/home/index']]);
   assert.deepEqual([...following], [firstId, secondId]);
-  assert.ok(env.storage.get('cui.onboarding.preferences.v1.' + user._id).interests.includes('artificial_intelligence'));
+  assert.ok(env.userServiceMock.getCachedUser().interests.includes('artificial_intelligence'));
 });
 
 test('首次登录引导读取真实推荐和已有关注，到达末页后确认登录', async () => {
@@ -527,8 +539,8 @@ test('首次登录引导读取真实推荐和已有关注，到达末页后确�
   assert.equal(page.data.followedCount, 1);
   page.onPrimaryAction();
   assert.equal(page.data.followError, true);
-  const follow = page.toggleFollow({ currentTarget: { dataset: { id: '19090448' } } });
-  assert.deepEqual(followWrites, [['19090448', true]]);
+  page.toggleFollow({ currentTarget: { dataset: { id: '19090448' } } });
+  assert.deepEqual(followWrites, []);
   assert.equal(page.data.followedCount, 2);
   assert.equal(page.data.followError, false);
 
@@ -546,10 +558,11 @@ test('首次登录引导读取真实推荐和已有关注，到达末页后确�
   assert.equal(profileRequests.length, 4);
 
   const complete = page.onPrimaryAction();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(page.data.step, 2);
   assert.equal(env.userServiceMock.getCachedUser(), null);
+  assert.deepEqual(followWrites, [['19090448', true]]);
   releaseFollow();
-  await follow;
   await complete;
   env.flushTimers();
   assert.equal(page.data.step, 3);
@@ -562,8 +575,8 @@ test('首次登录引导读取真实推荐和已有关注，到达末页后确�
   assert.equal(env.userServiceMock.getCachedUser().nickname, '新的昵称');
   assert.equal(avatarUploads[0].filePath, '/tmp/exported-avatar.png');
   assert.match(avatarUploads[0].cloudPath, /^avatars\/u_returning\/.+\.png$/);
-  assert.deepEqual(profileWrites, [{ nickname: '新的昵称', avatarFileID }]);
-  assert.deepEqual(env.storage.get(preferencesKey), { gender: 'female', interests: ['gaming', 'photography', 'campus_news'] });
+  assert.deepEqual(structuredClone(profileWrites), [{ nickname: '新的昵称', avatarFileID, interests: ['gaming', 'photography', 'campus_news'] }]);
+  assert.deepEqual(env.storage.get(preferencesKey), { gender: 'female' });
   assert.equal(env.storage.has('cui.onboarding.test.v1'), false);
   assert.deepEqual(env.calls.at(-1), ['openTab', '/pages/home/index']);
 
@@ -604,46 +617,72 @@ test('正式引导屏蔽会话变更后返回的推荐与头像上传结果', as
   assert.equal(env.storage.size, 0);
 });
 
-test('关注与取关立即更新，较早回包不会覆盖后一次点击，最终失败回到已确认状态', async () => {
+test('关注和取关先更新按钮，继续只提交最终变化，失败保留选择且重试不重复成功的写入', async () => {
   const env = createRuntime();
-  env.userServiceMock.stageLogin({ _id: 'returning-user', accountId: '12345678' });
+  const user = { _id: 'returning-user', accountId: '12345678', nickname: '同学', interests: ['gaming', 'photography', 'music'] };
+  env.userServiceMock.stageLogin(user);
+  const following = new Set(['10000001', '19090448']);
   const writes = [];
+  let fail = true;
   env.userServiceMock.requestOnboarding = async (_, action, data) => {
     if (action === 'getSquarePublicProfile') return { profile: { accountId: data.accountId } };
-    if (action === 'getSquareFollowStates') return { items: data.accountIds.map(accountId => ({ accountId, following: false })) };
-    return new Promise((resolve, reject) => writes.push({ data, resolve, reject }));
+    if (action === 'getSquareFollowStates') return { items: data.accountIds.map(accountId => ({ accountId, following: following.has(accountId) })) };
+    if (action === 'getProfile') return user;
+    assert.equal(action, 'setSquareFollow');
+    writes.push([data.accountId, data.following]);
+    if (data.following) following.add(data.accountId);
+    else following.delete(data.accountId);
+    if (data.accountId === '58732480' && fail) throw new Error('网络异常');
+    return { state: data };
   };
   const page = env.loadPage('miniprogram/pages/onboarding/index.js');
   await page.onLoad({ mode: 'production' });
   await page.prefetchRecommendations();
-  page.setData({ step: 2 });
-  const event = { currentTarget: { dataset: { id: '10000001' } } };
-  const follow = page.toggleFollow(event);
-  assert.equal(page.data.recommendations[0].followed, true);
-  assert.ok(page.data.followMotionTokens['10000001'] > 0);
-  const unfollow = page.toggleFollow(event);
+  page.setData({ step: 2, gender: 'secret', selectedInterests: ['gaming', 'photography', 'music'] });
+  const toggle = id => page.toggleFollow({ currentTarget: { dataset: { id } } });
+  toggle('10000001');
   assert.equal(page.data.recommendations[0].followed, false);
   assert.ok(page.data.followMotionTokens['10000001'] < 0);
-  writes[0].resolve({ state: writes[0].data });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(writes[1].data.following, false);
-  assert.equal(page.data.recommendations[0].followed, false);
-  writes[1].reject(new Error('网络异常'));
-  await Promise.all([follow, unfollow]);
-  assert.equal(page.data.recommendations[0].followed, true);
-  assert.equal(page.data.followedCount, 1);
-  assert.equal(page.data.followMotionTokens['10000001'], 0);
-  assert.deepEqual(env.calls.at(-1), ['toast', '关注状态保存失败，请重试']);
+  toggle('58732480');
+  assert.ok(page.data.followMotionTokens['58732480'] > 0);
+  toggle('45214114');
+  toggle('45214114');
+  assert.deepEqual(writes, []);
+
+  await page.onPrimaryAction();
+  assert.deepEqual(writes, [['10000001', false], ['58732480', true]]);
+  assert.equal(page.data.step, 2);
+  assert.deepEqual([...page.data.followedIds], ['19090448', '58732480']);
+  assert.deepEqual(env.calls.at(-1), ['toast', '网络异常']);
+  assert.equal(env.userServiceMock.getCachedUser(), null);
+
+  toggle('58732480');
+  toggle('45214114');
+  fail = false;
+  await page.onPrimaryAction();
+  assert.deepEqual(writes, [['10000001', false], ['58732480', true], ['58732480', false], ['45214114', true]]);
+  assert.deepEqual([...following], ['19090448', '45214114']);
+  assert.equal(page.data.step, 3);
 });
 
 test('正式引导逐页返回并保留选择，欢迎页返回才退出登录', async () => {
   const env = createRuntime({ previousPage: { route: 'pages/login/index' } });
-  const pending = env.userServiceMock.stageLogin({ _id: 'returning-user', accountId: '12345678', nickname: '原昵称' });
-  env.userServiceMock.requestOnboarding = async () => new Promise(() => {});
+  const user = { _id: 'returning-user', accountId: '12345678', nickname: '原昵称' };
+  const pending = env.userServiceMock.stageLogin(user);
+  const followWrites = [];
+  env.userServiceMock.requestOnboarding = async (_, action, data) => {
+    if (action === 'getSquarePublicProfile') return { profile: { accountId: data.accountId } };
+    if (action === 'getSquareFollowStates') return { items: data.accountIds.map(accountId => ({ accountId, following: accountId === '19090448' })) };
+    assert.equal(action, 'setSquareFollow');
+    followWrites.push(data);
+    return { state: data };
+  };
   const page = env.loadPage('miniprogram/pages/onboarding/index.js');
   await page.onLoad({ mode: 'production' });
+  await page.prefetchRecommendations();
   const interests = ['gaming', 'photography', 'music'];
   page.setData({ step: 2, nickname: '填写的昵称', gender: 'female', selectedInterests: interests });
+  page.toggleFollow({ currentTarget: { dataset: { id: '10000001' } } });
 
   for (const step of [1, 0, -1]) {
     await page.onBackTap();
@@ -652,6 +691,7 @@ test('正式引导逐页返回并保留选择，欢迎页返回才退出登录',
     assert.equal(page.data.nickname, '填写的昵称');
     assert.equal(page.data.gender, 'female');
     assert.deepEqual([...page.data.selectedInterests], interests);
+    assert.equal(page.data.followedCount, 2);
     assert.equal(env.userServiceMock.getOnboardingLogin(), pending);
     assert.equal(env.userServiceMock.getCachedUser(), null);
     assert.deepEqual(env.calls, []);
@@ -661,11 +701,19 @@ test('正式引导逐页返回并保留选择，欢迎页返回才退出登录',
   assert.equal(env.userServiceMock.getOnboardingLogin(), null);
   assert.equal(env.userServiceMock.getCachedUser(), null);
   assert.deepEqual(env.calls, [['navigateBack']]);
+  page.onUnload();
+  assert.deepEqual(followWrites, []);
+
+  env.userServiceMock.stageLogin(user);
+  const reopened = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await reopened.onLoad({ mode: 'production' });
+  await reopened.prefetchRecommendations();
+  assert.deepEqual([...reopened.data.followedIds], ['19090448']);
 });
 
 test('末页尚未显示，返回兴趣后忽略迟到的正式会话', async () => {
   const env = createRuntime({ previousPage: { route: 'pages/login/index' } });
-  const user = { _id: 'returning-user', accountId: '12345678', nickname: '同学' };
+  const user = { _id: 'returning-user', accountId: '12345678', nickname: '同学', interests: ['gaming', 'photography', 'music'] };
   const pending = env.userServiceMock.stageLogin(user);
   let resolveSession;
   env.userServiceMock.prepareOnboardingSession = () => new Promise(resolve => { resolveSession = resolve; });
@@ -706,6 +754,45 @@ test('直接打开旧测试预览路径不会建立会话或写入入驻资料',
   assert.equal(env.userServiceMock.getCachedUser(), null);
   assert.equal(env.storage.size, 0);
   assert.ok(env.calls.some(call => call[0] === 'toast' && call[1].includes('登录')));
+});
+
+test('兴趣编辑预填当前账号旧标签，验证 3 到 8 项，云端保存成功后返回', async () => {
+  const user = { _id: 'profile-owner', accountId: '12345678' };
+  const ids = ALL_INTERESTS.slice(0, 9).map(item => item.id);
+  const env = createRuntime({ cachedUser: user, storageInit: {
+    ['cui.onboarding.preferences.v1.' + user._id]: { interests: ids.slice(0, 3) },
+  } });
+  const jobs = [];
+  env.publishQueue.enqueueProfileSave = job => { jobs.push(job); return 'profile-save'; };
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'profile-interests' });
+  page.onReady();
+  env.flushTimers();
+  assert.equal(page.data.step, 1);
+  assert.equal(page.data.transitionsReady, false);
+  assert.equal(page.data.interestRevealActive, true);
+  assert.deepEqual([...page.data.selectedInterests], ids.slice(0, 3));
+
+  const pick = id => page.toggleInterest({ detail: { id } });
+  pick(ids[0]);
+  page.onPrimaryAction();
+  assert.equal(page.data.interestError, '请至少选择 3 个');
+  assert.equal(jobs.length, 0);
+  pick(ids[0]);
+  for (const id of ids.slice(3)) pick(id);
+  assert.equal(page.data.selectedInterestCount, 8);
+  assert.equal(page.data.interestError, '最多选择 8 个');
+  page.onPrimaryAction();
+  page.onPrimaryAction();
+  assert.equal(jobs.length, 1);
+  assert.deepEqual([...jobs[0].profile.interests], [...page.data.selectedInterests]);
+  jobs[0].onSaveError(new Error('网络异常'));
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.selectedInterestCount, 8);
+  assert.equal(env.calls.some(call => call[0] === 'navigateBack'), false);
+  page.onPrimaryAction();
+  jobs[1].onSaved();
+  assert.deepEqual(env.calls.at(-1), ['navigateBack']);
 });
 
 test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源完整', () => {

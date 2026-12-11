@@ -51,6 +51,20 @@ test('回复标签同步预填真实缓存，未选中不请求；不因点赞�
   assert.ok(!f.patches.some(patch => 'items' in patch || Object.keys(patch).some(key => key.includes('images'))));
   await f.c.loadMore(); assert.equal(f.calls.at(-1).cursor, 'cursor'); f.detach();
 });
+test('回复板块重新显示时保留当前行和加载进度，不再次请求第一页', async () => {
+  const f = fixture({ cached: { items: [row()], hasMore: true, nextCursor: 'cursor' } });
+  await f.attach();
+  const items = f.c.data.items;
+  f.c.data.active = false;
+  await f.c.sync();
+  f.c.data.active = true;
+  await f.c.sync();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.c.data.items, items);
+  await f.c.loadMore();
+  assert.equal(f.calls.at(-1).cursor, 'cursor');
+  f.detach();
+});
 test('历史正文与回复按钮分别定位和选中对象，图片预览用原图序，删除成功才移除', async () => {
   const item = row(), f = fixture({ cached: { items: [item], hasMore: false, nextCursor: 'cursor' } });
   await f.attach(); f.c.openComment(click(item)); f.c.selectReply(click(item));

@@ -7,6 +7,7 @@ function showAppToast(options) {
 const { postView } = require('../../utils/post-view');
 const { imageLayout, rememberSize, patchImageLayout } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
+const { businessCard, nextStatusChange } = require('../../utils/campus-business');
 const ID = /^p_[a-f0-9]{40}$/;
 
 function quoteImageLayout(row, width) {
@@ -35,10 +36,11 @@ Component({
       if (key !== 'quote' && JSON.stringify(value) !== JSON.stringify(this.data.frames[i][key])) patch[`frames[${i}].${key}`] = value;
     } });
     if (Object.keys(patch).length) this.setData(patch);
+    this.updateCampusStatuses();
     if (typeof wx.nextTick === 'function') wx.nextTick(() => this.measureImages());
   } },
-  lifetimes: { ready() { this.measureImages(); }, detached() { this._dead = true; } },
-  pageLifetimes: { resize() { this.measureImages(); }, hide() { this._hidden = true; }, show() {
+  lifetimes: { ready() { this.measureImages(); }, detached() { this._dead = true; this.clearCampusStatusTimer(); } },
+  pageLifetimes: { resize() { this.measureImages(); }, hide() { this._hidden = true; this.clearCampusStatusTimer(); }, show() {
     this._hidden = false; this._opening = false;
     const patch = {};
     this.data.frames.forEach((row, i) => {
@@ -46,8 +48,24 @@ Component({
     });
     if (Object.keys(patch).length) this.setData(patch);
     this.measureImages();
+    this.updateCampusStatuses();
   } },
   methods: {
+    clearCampusStatusTimer() { if (this._campusStatusTimer) clearTimeout(this._campusStatusTimer); this._campusStatusTimer = null; },
+    updateCampusStatuses() {
+      this.clearCampusStatusTimer();
+      if (this._dead || this._hidden) return;
+      const now = Date.now(), patch = {};
+      let next = Infinity;
+      this.data.frames.forEach((row, index) => {
+        const business = row.campusBusiness;
+        const campusCard = businessCard(business, now);
+        if ((row.campusCard || campusCard) && JSON.stringify(row.campusCard) !== JSON.stringify(campusCard)) patch[`frames[${index}].campusCard`] = campusCard;
+        next = Math.min(next, nextStatusChange(business, now));
+      });
+      if (Object.keys(patch).length) this.setData(patch);
+      if (Number.isFinite(next)) this._campusStatusTimer = setTimeout(() => this.updateCampusStatuses(), Math.min(2147483647, Math.max(1, next - now)));
+    },
     stopEvent() {},
     measureImages() {
       if (this._dead || this._hidden || typeof this.createSelectorQuery !== 'function') return;
@@ -77,7 +95,7 @@ Component({
       if (row.failed) { showAppToast({ title: '原动态暂时无法读取，请稍后重试', icon: 'none' }); return; }
       if (row.unavailable) { showAppToast({ title: '原动态已删除或不可见', icon: 'none' }); return; }
       this._opening = true;
-      wx.navigateTo({ url: `/pages/square-detail/index?id=${id}`, fail: () => {
+      wx.navigateTo({ url: `/pages/square-detail/index?id=${id}${this.data.quote?.scope === 'campus' ? '&scope=campus' : ''}`, fail: () => {
         this._opening = false;
         if (!this._dead && !this._hidden) showAppToast({ title: '原动态打开失败，请重试', icon: 'none' });
       } });

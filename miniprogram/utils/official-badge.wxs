@@ -1,0 +1,13 @@
+function isOfficial(account) {
+  if (!account || account.available === false) return false;
+  var id = account.accountId;
+  return account.officialVerified === true ||
+    id === '10000001' || id === '19090448' || id === '58732480' || id === '45214114';
+}
+
+function source(account, studentVerified) {
+  if (isOfficial(account)) return '/images/verification/verified.png';
+  return studentVerified ? '/images/verification/student.svg' : '';
+}
+
+module.exports = { isOfficial: isOfficial, source: source };

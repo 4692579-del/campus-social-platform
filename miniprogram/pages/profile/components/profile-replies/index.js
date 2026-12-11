@@ -14,16 +14,19 @@ const { showGlassModal } = require('../../../../utils/glass-dialog');
 const popup = (name, args) => new Promise((resolve, reject) => wx[name]({ ...args, success: resolve, fail: reject }));
 
 Component({
-  properties: { active: Boolean, viewer: Object, accountId: String },
+  properties: { active: Boolean, viewer: Object, accountId: String, scope: String },
   data: { items: [], loading: false, error: '', hasMore: false, pressedCommentId: '' },
-  observers: { 'active, viewer, accountId': function () { if (this._ready) this.sync(); } },
+  observers: { 'active, viewer, accountId, scope': function () { if (this._ready) this.sync(); } },
   lifetimes: {
     attached() {
       this._ready = true;
       this._stop = square.subscribeHistory(event => {
         if (!this.current()) return;
         this.showCached();
-        if (event.invalidated && this.data.active) this.load();
+        if (event.invalidated) {
+          this._loaded = false;
+          if (this.data.active) this.load();
+        }
       });
       return this.sync();
     },
@@ -39,45 +42,52 @@ Component({
     sync() {
       const version = users.getSessionVersion();
       const target = this.data.accountId || '';
-      if (version !== this._version || target !== this._target) {
+      const scope = this.data.scope || 'square';
+      if (version !== this._version || target !== this._target || scope !== this._scope) {
         this.cancelCommentPress();
         this._target = target;
-        this._version = version; this._request = null; this._cursor = '';
+        this._scope = scope;
+        this._version = version; this._request = null; this._cursor = ''; this._loaded = false;
         this.setData({ items: [], loading: false, error: '', hasMore: false });
       }
       if (!this.data.active) this.cancelCommentPress();
       this.showCached();
-      if (this.data.active && users.getCachedUser() && !this._hidden) return this.load();
+      if (this.data.active && users.getCachedUser() && !this._hidden && !this._loaded) return this.load();
     },
     showCached() {
-      const cached = this.data.accountId ? square.cachedProfileReplies(this.data.accountId) : square.cachedOwnReplies();
+      const cached = this.data.accountId ? square.cachedProfileReplies(this.data.accountId, this._scope) : square.cachedOwnReplies(this._scope);
       if (!cached) return;
       this._cursor = cached.nextCursor;
       const items = cached.items.map(item => ({ ...item, context: postView(item.context), reply: { ...rowView(item.reply), aiCanRetry: false } }));
       // 不重设未变化的图片源，标签切换和互动时保持预览节点。
-      const patch = { hasMore: cached.hasMore };
+      const patch = {};
+      if (this.data.hasMore !== cached.hasMore) patch.hasMore = cached.hasMore;
       if (this.data.items.length !== items.length || this.data.items.some((item, i) => item._id !== items[i]._id)) patch.items = items;
       else items.forEach((item, i) => {
         for (const section of ['reply', 'context']) for (const [key, value] of Object.entries(item[section])) {
           if (JSON.stringify(value) !== JSON.stringify(this.data.items[i][section][key])) patch[`items[${i}].${section}.${key}`] = value;
         }
       });
-      this.setData(patch);
+      if (Object.keys(patch).length) this.setData(patch);
     },
     load(force = false, more = false) {
       if (this._request || !this.current() || !users.getCachedUser() || this._hidden) return this._request || Promise.resolve();
-      const version = this._version, target = this._target;
-      const current = () => this.current(version) && target === this._target;
+      const version = this._version, target = this._target, scope = this._scope;
+      const current = () => this.current(version) && target === this._target && scope === this._scope;
       this.setData({ loading: more || !this.data.items.length, error: '' });
       const cursor = more ? this._cursor : '';
-      const request = square.listOwnReplies({ force, cursor, ...(this.data.accountId ? { profileAccountId: this.data.accountId } : {}) }).then(() => {
-        if (current()) this.showCached();
+      const request = square.listOwnReplies({ force, cursor, ...(scope === 'campus' ? { scope } : {}), ...(this.data.accountId ? { profileAccountId: this.data.accountId } : {}) }).then(() => {
+        if (current()) { this._loaded = true; this.showCached(); }
       }).catch(error => {
         if (current()) {
           this._failedMore = more;
           if (this.data.accountId && ['PROFILE_NOT_FOUND', 'USER_BLOCKED'].includes(error.code)) { this.setData({ items: [], hasMore: false }); this.triggerEvent('unavailable', { message: error.message, code: error.code }); }
+          if (scope === 'campus' && ['CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) {
+            this.setData({ items: [], hasMore: false });
+            this.triggerEvent('scopedenied', { code: error.code });
+          }
           if (error.code === 'HISTORY_CHANGED') this._reload = true;
-          else this.setData({ error: error.message || '回复读取失败，请重试' });
+          else { this._loaded = true; this.setData({ error: error.message || '回复读取失败，请重试' }); }
         }
       }).finally(() => {
         if (this._request !== request) return;

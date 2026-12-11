@@ -1,6 +1,7 @@
 @import "../../styles/avatar.wxss";
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/post-media-frame.wxss";
+@import "../../styles/campus-business.wxss";
 :host { display: block; min-width: 0; }
 .quote-frame { position: relative; padding: 22rpx 24rpx; color: #0f1419; }
 .quote-border { position: absolute; inset: 0; border-radius: 28rpx; pointer-events: none; }
@@ -9,7 +10,6 @@
 .quote-avatar { flex-shrink: 0; width: 38rpx; height: 38rpx; border-radius: 50%; background: #f0f2f4; }
 .quote-name { min-width: 1em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quote-verified { width: 21rpx; height: 21rpx; flex-shrink: 0; }
-.quote-verified.is-student { width: 25rpx; height: 25rpx; }
 .quote-handle, .quote-time { color: #536471; font-size: 24rpx; white-space: nowrap; }
 .quote-handle { flex-shrink: 0; }
 .quote-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

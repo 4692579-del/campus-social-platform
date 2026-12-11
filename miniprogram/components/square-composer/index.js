@@ -14,6 +14,8 @@ const { declarations, declarationKey } = require('../../utils/content-declaratio
 const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_MEDIA_LIMIT_MESSAGE } = require('../../utils/post-media');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
+const { campusSchool, campusSections } = require('../../utils/campus');
+const { publicationBusiness } = require('../../utils/campus-business');
 const { layoutFromSizes, cachedSize, postContentWidth } = require('../../utils/post-image-layout');
 const publishQueue = require('../../services/publish-queue');
 const SETTINGS_MENU_CLOSE_MS = 200;
@@ -24,14 +26,17 @@ const MEDIA_ENTER_DELAY_MS = 60;
 const MEDIA_ENTER_STAGGER_MS = 45;
 const MEDIA_ENTER_CLEAR_MS = 560;
 const MEDIA_LEAVE_MS = 240;
+const initialDestination = { publishScope: 'square', campusSection: '', campusAvailable: false, campusEditorLines: 1,
+  campusFadeLeft: false, campusFadeRight: false, destinationLocked: false };
 
 Component({
-  properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
+  properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, initialCampus: Boolean, initialCategory: String, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
   data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 441, mediaOverflows: false, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
     viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 89, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
     panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
     menuGlassStyle: '',
+    ...initialDestination, campusSections, campusBusinessDraft: {}, campusBusinessSetupRequired: false,
     audiences: [{ key: 'anyone', label: '任何人' }, { key: 'friends', label: '我的萃友' },
       { key: 'followers', label: '我的粉丝' }, { key: 'following', label: '我的关注' }],
     declarationOptions: declarations,
@@ -51,9 +56,10 @@ Component({
     },
   },
   pageLifetimes: {
-    resize() { this.measure(); },
+    resize() { this.measure(); this.measureCampusOptions(); },
     hide() {
       this._pageHidden = true;
+      this._campusOptionsMeasure = null;
       this.closeEmoji();
       this._editorFocusUntil = 0;
       this.cancelOptimization();
@@ -73,7 +79,12 @@ Component({
         if (!current) { this._activeDraft = null; this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
-        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this._mediaSizes?.clear(); this.setData({ editorReady: false, user: null, content: '', images: [], ...this.mediaLayoutState([]), mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
+        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this._mediaSizes?.clear(); this._campusSchoolId = ''; this.setData({ ...initialDestination, editorReady: false, user: null, content: '', images: [], ...this.mediaLayoutState([]), mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
+      } else if (this.data.publishScope === 'campus' && this.campusSchool(current) !== this._campusSchoolId) {
+        this.setData({ campusSection: '', campusBusinessDraft: {}, campusAvailable: false, canPublish: false });
+        this.finishClose();
+      } else {
+        this.measureCampusOptions();
       }
     },
   },
@@ -121,7 +132,11 @@ Component({
         this._quoteSequence = (this._quoteSequence || 0) + 1;
         this._activeDraft = null;
         this._savedQuoteId = '';
-        this.setData({ editorReady: false, editingPostId: '', quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' });
+        this._savedCampusSection = '';
+        this._savedCampusBusinessDraft = '{}';
+        this._campusSchoolId = '';
+        this._compactEditorLines = 1;
+        this.setData({ ...initialDestination, campusBusinessDraft: {}, campusBusinessSetupRequired: false, editorReady: false, editingPostId: '', quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' });
         this.cancelOptimization(); this._optimizedOriginal = null;
         this.hideLimitHint();
         this._savedContent = '';
@@ -133,20 +148,35 @@ Component({
       }
       this.setData({ user });
       if (!changed) return;
+      const linkedQuote = this.data.quoteOwnerId === user._id ? this.data.initialQuote : null;
+      const linkedEdit = this.data.editOwnerId === user._id ? this.data.initialEdit : null;
+      const campusSource = linkedEdit?.scope === 'campus' || linkedQuote?.scope === 'campus' || this.data.initialMedia?.campus === true;
+      if (this.data.initialCampus || campusSource) {
+        this._campusSchoolId = this.campusSchool(user);
+        if (!this._campusSchoolId) { this.finishClose(); return; }
+        this.setData({ publishScope: 'campus', campusAvailable: true, destinationLocked: campusSource,
+          campusSection: linkedEdit?.campusSection || linkedQuote?.campusSection || this.data.initialMedia?.category || this.data.initialCategory || '' }, () => this.measureCampusOptions());
+      }
       const editSource = !this._initialEditUsed && this.data.editOwnerId === user._id && /^p_[a-f0-9]{40}$/.test(this.data.initialEdit?._id || '')
         ? (typeof square.cachedPost === 'function' && square.cachedPost(this.data.initialEdit._id) || this.data.initialEdit) : null;
       if (editSource) {
         this._initialEditUsed = true;
         const editContent = editSource.fullContent || editSource.content || '';
         const editDecl = declarationKey(editSource.declaration);
-        const editMedia = Array.isArray(editSource.media) && editSource.media.length
-          ? editSource.media.map(item => item.type === 'video'
-            ? { key: token(), path: '', fileID: item.fileID, type: 'mp4', existing: true, width: item.width, height: item.height,
-                ...(item.poster ? { poster: { fileID: item.poster, existing: true } } : {}) }
-            : { key: token(), path: '', fileID: item.fileID, type: 'jpg', existing: true })
-          : Array.isArray(editSource.images)
-            ? editSource.images.map(fileID => ({ key: token(), path: '', fileID, type: 'jpg', existing: true }))
-            : [];
+        const sourceImages = editSource.editableImages || editSource.images || [];
+        const sourceMedia = editSource.editableMedia || editSource.media || [];
+        const privatePreviews = new Map();
+        if (editSource.scope === 'campus') {
+          const urls = [...(editSource.images || []), ...(editSource.media || []).flatMap(item => [item.fileID, item.poster].filter(Boolean))];
+          for (const url of urls) privatePreviews.set(url.split('?')[0].split('/').at(-1), url);
+        }
+        const preview = fileID => privatePreviews.get(fileID.split('/').at(-1)) || '';
+        const editMedia = sourceMedia.length
+          ? sourceMedia.map(item => item.type === 'video'
+            ? { key: token(), path: preview(item.fileID), fileID: item.fileID, type: 'mp4', existing: true, width: item.width, height: item.height,
+                ...(item.poster ? { poster: { fileID: item.poster, path: preview(item.poster), existing: true } } : {}) }
+            : { key: token(), path: preview(item.fileID), fileID: item.fileID, type: 'jpg', existing: true })
+          : sourceImages.map(fileID => ({ key: token(), path: preview(fileID), fileID, type: 'jpg', existing: true }));
         const editQuoteId = /^p_[a-f0-9]{40}$/.test(editSource.quotePostId || '') ? editSource.quotePostId : '';
         this._savedContent = editContent;
         this._savedImages = editMedia.map(image => image.fileID);
@@ -154,6 +184,8 @@ Component({
         this._savedQuoteId = editQuoteId;
         this.setData({
           editingPostId: editSource._id,
+          campusBusinessSetupRequired: editSource.scope === 'campus' && editSource.campusBusinessSetupRequired === true,
+          destinationLocked: true,
           images: editMedia,
           ...this.mediaLayoutState(editMedia),
           declaration: editDecl,
@@ -168,13 +200,17 @@ Component({
       if (!this._initialDraftUsed && this.data.draftId && this.data.draftOwnerId === user._id) {
         this._initialDraftUsed = true;
         try {
-          const draft = drafts.get(user._id, this.data.draftId);
+          const draft = drafts.get(user._id, this.data.draftId, this._campusSchoolId);
           if (!draft) throw new Error('草稿已不存在');
+          const businessDraft = draft.campusSection === 'events' ? draft.campusBusinessDraft || {} : {};
+          if (this.data.publishScope === 'campus') this.setData({ campusSection: draft.campusSection || '', campusBusinessDraft: businessDraft, destinationLocked: true });
           const images = draft.images.map(image => ({ ...image, path: '' }));
           this._activeDraft = { id: draft.id, revision: draft.revision };
           this._savedImages = images.map(image => image.fileID);
           this._knownUploads = new Set(images.flatMap(image => [image.fileID, ...(image.poster ? [image.poster.fileID] : [])]));
           this._savedDeclaration = declarationKey(draft.declaration);
+          this._savedCampusSection = draft.campusSection || '';
+          this._savedCampusBusinessDraft = JSON.stringify(businessDraft);
           this._savedQuoteId = /^p_[a-f0-9]{40}$/.test(draft.quotePostId || '') ? draft.quotePostId : '';
           this.setData({ images, ...this.mediaLayoutState(images), declaration: this._savedDeclaration, settingsCustomized: this._savedDeclaration !== 'none', ...this.noticeState(false, this._savedDeclaration) });
           this._savedContent = draft.content;
@@ -201,22 +237,23 @@ Component({
       if (id) return this.attachQuote(id, preview);
       if (!this.data.editorReady) this.setData({ editorReady: true });
     },
-    hasEditChanges(content = this.data.content, declaration = this.data.declaration, images = this.data.images) {
+    hasEditChanges(content = this.data.content, declaration = this.data.declaration, images = this.data.images, businessDraft = this.data.campusBusinessDraft) {
       if (!this.data.editingPostId) return true;
       const imageKeys = images.map(image => image.fileID || image.key);
       return content !== (this._savedContent || '') ||
         declaration !== (this._savedDeclaration || 'none') ||
-        JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []);
+        JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) ||
+        this.data.campusBusinessSetupRequired && Object.keys(businessDraft).length > 0;
     },
-    canSubmitPost(content = this.data.content, declaration = this.data.declaration, images = this.data.images) {
+    hasPublishableContent(content = this.data.content, declaration = this.data.declaration, images = this.data.images, businessDraft = this.data.campusBusinessDraft) {
       const count = Array.from(content).length;
       return Boolean(content.trim() || images.length || this.data.quotePostId) &&
         !postMediaLimitError(images) && count <= 150 &&
         (!this.data.quotePostId || this.data.quoteReady) &&
-        this.hasEditChanges(content, declaration, images);
+        this.hasEditChanges(content, declaration, images, businessDraft);
     },
     refreshQuotePublish() {
-      this.setData({ canPublish: this.canSubmitPost() });
+      this.setData({ canPublish: this.hasPublishableContent() });
     },
     async attachQuote(id, preview) {
       const version = users.getSessionVersion(), owner = this._editorOwnerId, sequence = this._quoteSequence = (this._quoteSequence || 0) + 1;
@@ -226,7 +263,7 @@ Component({
       this.setData({ editorReady: true, quotePostId: id, quote: cached ? { ...cached, content: cached.fullContent || cached.content } : { _id: id, loading: true }, quoteReady: Boolean(cached && !cached.unavailable), quoteLoading: true, quoteError: '' });
       this.refreshQuotePublish();
       try {
-        const post = await square.detail(id);
+        const post = this.data.publishScope === 'campus' ? await square.detail(id, false, true) : await square.detail(id);
         if (!current()) return;
         this.setData({ quote: { ...post, content: post.fullContent || post.content }, quoteReady: true });
       } catch (error) {
@@ -268,7 +305,7 @@ Component({
       this.setData({ content, mediaLimitError: postMediaLimitError(this.data.images), ...(cursor !== this.data.editorCursor ? { editorCursor: cursor } : {}), count, remainingCount, countWarning: remainingCount <= 20,
         ...(!canOptimize ? { optimizeHelpVisible: false } : {}),
         canOptimize, ...this.noticeState(canOptimize), ...(changed ? { canUndoOptimization: false, optimizeError: '' } : {}),
-        countProgress: Math.min(360, Math.round(count * 360 / 150)), canPublish: this.canSubmitPost(content) });
+        countProgress: Math.min(360, Math.round(count * 360 / 150)), canPublish: this.hasPublishableContent(content) });
     },
     onInput(event) {
       if (this._unloaded || this._closing || this.data.publishing || this.data.savingDraft || this.data.exitConfirmVisible) return;
@@ -387,15 +424,18 @@ Component({
     },
     saveDraft() {
       const user = users.getCachedUser();
-      if (!user || user._id !== this.data.user?._id || user._id !== this._editorOwnerId) return false;
+      if (!this.canSaveDestination() || !user || user._id !== this.data.user?._id || user._id !== this._editorOwnerId) return false;
       const { content, declaration, images, quotePostId } = this.data;
       try {
         const saved = drafts.save(user._id, this._activeDraft?.id, this._activeDraft?.revision, {
           content, declaration, images, quotePostId, requestId: this._requestId || (this._requestId = token()),
-        });
+          ...(this.data.publishScope === 'campus' ? { campusSection: this.data.campusSection, campusBusinessDraft: this.data.campusBusinessDraft } : {}),
+        }, this.draftSchool());
         if (!saved) return false;
         this._activeDraft = { id: saved.id, revision: saved.revision };
         this._savedContent = content;
+        this._savedCampusSection = this.data.campusSection;
+        this._savedCampusBusinessDraft = JSON.stringify(this.data.campusBusinessDraft);
         this._savedImages = images.map(image => image.fileID);
         this._savedDeclaration = declaration;
         this._savedQuoteId = quotePostId;
@@ -404,7 +444,7 @@ Component({
       } catch (error) { return false; }
     },
     async saveAndClose() {
-      if (this.busy()) return;
+      if (this.busy() || !this.canSaveDestination()) return;
       if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId) { showAppToast({ title: '请先写点内容或选择图片、视频', icon: 'none' }); return; }
       this.cancelOptimization();
       this.closeEmoji();
@@ -619,11 +659,11 @@ Component({
       const key = event?.currentTarget?.dataset?.key;
       const rawIndex = Number(event?.currentTarget?.dataset?.index);
       const index = key ? this.data.images.findIndex(item => item.key === key) : rawIndex;
-      const files = this.data.images.map(image => image.sourceFileID || image.fileID || image.path), current = files[index];
+      const files = this.data.images.map(image => image.path || image.sourceFileID || image.fileID), current = files[index];
       if (!current) return;
       try {
         if (this.data.images.some(image => image.type === 'mp4')) {
-          await media.previewMedia(this.data.images.map((item, at) => ({ fileID: files[at], type: item.type === 'mp4' ? 'video' : 'image', poster: item.poster?.sourceFileID || item.poster?.fileID || item.poster?.path })), index);
+          await media.previewMedia(this.data.images.map((item, at) => ({ fileID: files[at], type: item.type === 'mp4' ? 'video' : 'image', poster: item.poster?.path || item.poster?.sourceFileID || item.poster?.fileID })), index);
         } else await media.previewImages(files, current);
       }
       catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '媒体预览失败', icon: 'none' }); }
@@ -728,7 +768,7 @@ Component({
         if (panel === activePanel) this.dismissPopover();
         return;
       }
-      if (panel === 'destination' && (!this.data.user || activePanel)) return;
+      if (panel === 'destination' && (!this.data.user || activePanel || this.data.destinationLocked)) return;
       if (activePanel === 'settings') {
         this.dismissPopover(panel === 'settings' ? '' : panel);
         return;
@@ -748,6 +788,98 @@ Component({
       this.animateSettingsClose({ settingsMenuClosing: true }, SETTINGS_MENU_CLOSE_MS, () => {
         this.setData({ panel: nextPanel, settingsMenuClosing: false });
       });
+    },
+    campusSchool(user = users.getCachedUser()) {
+      return user?._id === this.data.user?._id ? campusSchool(user) : '';
+    },
+    draftSchool() { return this.data.publishScope === 'campus' ? this._campusSchoolId : ''; },
+    canSaveDestination() {
+      return this.data.publishScope === 'square' || Boolean(this.draftSchool() && this.draftSchool() === this.campusSchool());
+    },
+    selectDestination(event) {
+      const scope = event.currentTarget.dataset.key;
+      if (this.busy() || this._pageHidden || this.data.panel !== 'destination' || this.data.settingsMenuClosing ||
+          !['square', 'campus'].includes(scope)) return;
+      if (scope === this.data.publishScope || this.data.destinationLocked || this.data.editingPostId || this.data.quotePostId || this._activeDraft) { this.dismissPopover(); return; }
+      const schoolId = this.campusSchool();
+      const sameSchool = Boolean(schoolId && schoolId === this._campusSchoolId);
+      const campusSection = sameSchool ? this.data.campusSection : '';
+      if (scope === 'campus') {
+        if (!schoolId) { showAppToast({ title: '完成学校认证后，即可加入校园圈', icon: 'none' }); return; }
+        this._campusSchoolId = schoolId;
+      }
+      this._requestId = token();
+      this._campusOptionsMeasure = null;
+      this._campusOptionsWidth = 0;
+      this.setData({ publishScope: scope, campusSection, campusAvailable: Boolean(schoolId),
+        ...(sameSchool ? {} : { campusBusinessDraft: {} }),
+        campusFadeLeft: false, campusFadeRight: false,
+        campusEditorLines: this.data.quotePostId || this.data.images.length || this.data.mediaViewItems.length ? this._compactEditorLines || 1 : 1 },
+      () => this.measureCampusOptions());
+      this.dismissPopover();
+    },
+    campusOptionsVisible() {
+      return !this._unloaded && !this._closing && !this._pageHidden &&
+        this.data.publishScope === 'campus' && this.data.campusAvailable;
+    },
+    measureCampusOptions() {
+      if (!this.campusOptionsVisible() || typeof this.createSelectorQuery !== 'function' || this._campusOptionsMeasure) return;
+      const ticket = this._campusOptionsMeasure = {};
+      const query = this.createSelectorQuery();
+      query.select('.compose-campus-option-scroll').fields({ size: true, scrollOffset: true });
+      query.select('.compose-campus-options').boundingClientRect();
+      query.exec(([viewport, row] = []) => {
+        if (ticket !== this._campusOptionsMeasure) return;
+        this._campusOptionsMeasure = null;
+        if (!this.campusOptionsVisible() || !viewport?.width || !row?.width) return;
+        this._campusOptionsWidth = viewport.width;
+        this.updateCampusEdges(viewport.scrollLeft || 0, row.width);
+      });
+    },
+    onCampusOptionsScroll(event) {
+      if (!this.campusOptionsVisible()) return;
+      if (!this._campusOptionsWidth) { this.measureCampusOptions(); return; }
+      const { scrollLeft, scrollWidth } = event.detail;
+      this.updateCampusEdges(scrollLeft, scrollWidth);
+    },
+    updateCampusEdges(scrollLeft, scrollWidth) {
+      if (!Number.isFinite(scrollLeft) || !Number.isFinite(scrollWidth)) return;
+      const remaining = Math.max(0, scrollWidth - this._campusOptionsWidth);
+      const offset = Math.max(0, Math.min(remaining, scrollLeft));
+      const campusFadeLeft = offset > 1;
+      const campusFadeRight = remaining - offset > 1;
+      if (campusFadeLeft !== this.data.campusFadeLeft || campusFadeRight !== this.data.campusFadeRight) {
+        this.setData({ campusFadeLeft, campusFadeRight });
+      }
+    },
+    selectCampusSection(event) {
+      const key = event.currentTarget.dataset.key;
+      const schoolId = this.campusSchool();
+      if (this.busy() || this._pageHidden || this.data.panel || this.data.exitConfirmVisible ||
+          this.data.publishScope !== 'campus' || !schoolId || schoolId !== this._campusSchoolId ||
+          this.data.editingPostId || key === this.data.campusSection || !campusSections.some(section => section.key === key)) return;
+      this._requestId = token();
+      this.setData({ campusSection: key, campusBusinessDraft: {} });
+    },
+    setCampusBusinessField(event) {
+      if (this.busy() || this._pageHidden || this.data.panel || this.data.exitConfirmVisible || this.data.editingPostId && !this.data.campusBusinessSetupRequired ||
+        this.data.publishScope !== 'campus' || !this.canSaveDestination()) return;
+      const { field } = event.currentTarget.dataset;
+      if (this.data.campusSection !== 'events' || !['startDate', 'startTime', 'endDate', 'endTime'].includes(field)) return;
+      const next = event.detail.value;
+      if (next === this.data.campusBusinessDraft[field]) return;
+      this._requestId = token();
+      const draft = { ...this.data.campusBusinessDraft, [field]: next };
+      this.setData({ campusBusinessDraft: draft,
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, draft) });
+    },
+    onCompactEditorLines(event) {
+      if (this._unloaded || this._closing || this._pageHidden) return;
+      const lines = Math.min(5, Math.max(1, Number(event.detail?.lineCount) || 1));
+      this._compactEditorLines = lines;
+      if (this.data.publishScope === 'campus' && this.data.campusEditorLines !== lines) {
+        this.setData({ campusEditorLines: lines });
+      }
     },
     animateSettingsClose(patch, duration, finish) {
       if (this._settingsClose) return;
@@ -793,7 +925,7 @@ Component({
       const declaration = event.currentTarget.dataset.key;
       if (this.busy() || this.data.settingsSheetClosing || this.data.declaration === declaration || !this.data.declarationOptions.some(item => item.key === declaration)) return;
       this._requestId = token();
-      this.setData({ declaration, ...this.noticeState(this.data.canOptimize, declaration), canPublish: this.canSubmitPost(this.data.content, declaration) });
+      this.setData({ declaration, ...this.noticeState(this.data.canOptimize, declaration), canPublish: this.hasPublishableContent(this.data.content, declaration) });
     },
     finishClose(published = false, edited = false) {
       if (this._closing || this._unloaded) return;
@@ -807,10 +939,23 @@ Component({
       this._closeTimer = setTimeout(() => { if (!this._unloaded) this.triggerEvent('close', { published, edited }); }, 260);
     },
     publish() {
-      if (this.busy() || !this.data.canPublish || this.data.panel || this.data.exitConfirmVisible) return;
+      if (this.busy() || !this.canSaveDestination() || !this.hasPublishableContent() || this.data.panel || this.data.exitConfirmVisible) return;
+      if (this.data.publishScope === 'campus' && !campusSections.some(section => section.key === this.data.campusSection)) {
+        showAppToast({ title: '请先选择校园动态分类', icon: 'none' });
+        return;
+      }
+      let business;
+      const setup = this.data.campusBusinessSetupRequired &&
+        (this.data.initialEdit?.campusBusinessSetupRequested || Object.keys(this.data.campusBusinessDraft).length);
+      if (this.data.publishScope === 'campus' && (!this.data.editingPostId || setup)) {
+        try { business = publicationBusiness(this.data.campusSection, this.data.campusBusinessDraft); }
+        catch (error) { showAppToast({ title: error.message, icon: 'none' }); return; }
+      }
       const user = users.getCachedUser(), version = users.getSessionVersion();
       if (!user || !this.data.user || user._id !== this.data.user._id) { this.requestLogin(); return; }
       this._requestId = this._requestId || token();
+      const schoolId = this.draftSchool(), category = this.data.campusSection;
+      const destination = schoolId ? { schoolId, category, ...(business ? { business } : {}) } : undefined;
       this.cancelOptimization();
       this.closeEmoji();
       const editingId = this.data.editingPostId;
@@ -818,6 +963,7 @@ Component({
         userId: user._id,
         sessionVersion: version,
         editingId,
+        ...(destination ? { destination } : {}),
         requestId: this._requestId,
         content: this.data.content,
         images: this.data.images,
@@ -839,7 +985,7 @@ Component({
       if (!this._knownUploads?.size) return;
       const files = [...this._knownUploads];
       Promise.resolve().then(() => {
-        const uploads = drafts.unusedUploads(owner, files);
+        const uploads = drafts.unusedUploads(owner, files, this._campusSchoolId);
         if (uploads.length) return media.discardUploads(uploads);
       }).catch(() => {});
     },
@@ -847,7 +993,7 @@ Component({
       const user = users.getCachedUser();
       if (!user || !this.data.user || user._id !== this.data.user._id || user._id !== this._editorOwnerId) return true;
       try {
-        if (!drafts.remove(user._id, this._activeDraft?.id, this._activeDraft?.revision)) throw new Error();
+        if (!drafts.remove(user._id, this._activeDraft?.id, this._activeDraft?.revision, this.draftSchool())) throw new Error();
         this._activeDraft = null;
         this._savedContent = '';
         this._requestId = null;
@@ -862,7 +1008,8 @@ Component({
       }
     },
     discardAndClose() {
-      if (this.busy() || !this.data.exitConfirmVisible || !this.clearDraft()) return;
+      if (this.busy() || !this.data.exitConfirmVisible) return;
+      if (!this.clearDraft()) return;
       this._quoteSequence = (this._quoteSequence || 0) + 1;
       this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' });
       this.clearMediaMotionTimers();
@@ -876,7 +1023,7 @@ Component({
       this.cancelOptimization();
       this.closeEmoji();
       const imageKeys = this.data.images.map(image => image.fileID || image.key);
-      if ((this.data.content.length || this.data.images.length || this.data.quotePostId) && (this.data.content !== (this._savedContent || '') || this.data.declaration !== (this._savedDeclaration || 'none') || JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) || this.data.quotePostId !== (this._savedQuoteId || ''))) {
+      if ((this.data.content.length || this.data.images.length || this.data.quotePostId) && (this.data.content !== (this._savedContent || '') || this.data.declaration !== (this._savedDeclaration || 'none') || JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) || this.data.quotePostId !== (this._savedQuoteId || '') || this.data.campusSection !== (this._savedCampusSection || '') || JSON.stringify(this.data.campusBusinessDraft) !== (this._savedCampusBusinessDraft || '{}'))) {
         if (this.data.keyboardHeight || this.data.editorFocused || this.data.editorFocusRequested) {
           this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
         }
@@ -884,7 +1031,8 @@ Component({
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
         return;
       }
-      if (!this.data.content.length && !this.data.images.length && !this.data.quotePostId && !this.clearDraft()) return;
+      if (!this.data.content.length && !this.data.images.length &&
+          !this.data.quotePostId && !this.clearDraft()) return;
       this.finishClose();
     },
   },

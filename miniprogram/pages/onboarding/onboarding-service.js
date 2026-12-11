@@ -1,11 +1,10 @@
 const users = require('../../services/user');
 const images = require('../../services/image-cache');
-const { normalizeInterestIds } = require('./interests');
+const { normalizeInterestIds, interestSelectionError, interestPreferencesKey, readInterestPreferences,
+  profileInterestIds } = require('../../utils/interests');
 const { RECOMMENDED_ACCOUNTS } = require('./onboarding-recommendations');
 const {
   GENDER_REQUIRED_MESSAGE,
-  MIN_INTEREST_COUNT,
-  INTEREST_REQUIRED_MESSAGE,
   validateNickname,
   normalizeGender,
   DEFAULT_AVATAR,
@@ -18,14 +17,33 @@ function createOnboardingAdapter() {
   let uploadedAvatar;
   let committedUser;
   let committedVersion;
+  const confirmedFollows = new Map();
+  let followSave = Promise.resolve();
   const current = () => committedUser
     ? users.getCachedUser()?._id === committedUser._id && users.getSessionVersion() === committedVersion
     : users.isOnboardingLogin(attempt);
   function requireSession() {
     if (!current()) throw Object.assign(new Error('登录状态已变更，请重新登录'), { code: 'SESSION_CHANGED' });
   }
-  const preferencesKey = () => 'cui.onboarding.preferences.v1.' + attempt.user._id;
   const request = (action, data, key = 'square') => users.requestOnboarding(attempt, action, data, key);
+
+  function saveFollows(followedIds, isActive) {
+    const save = followSave.then(async () => {
+      for (const [accountId, confirmed] of confirmedFollows) {
+        if (!isActive()) return;
+        const following = followedIds.has(accountId);
+        if (following === confirmed) continue;
+        requireSession();
+        // A lost response leaves the cloud state unknown. The next submission can safely retry either value.
+        confirmedFollows.set(accountId, undefined);
+        const { state } = await request('setSquareFollow', { accountId, following });
+        if (state?.accountId !== accountId || state.following !== following) throw new Error('关注状态确认失败，请重试');
+        confirmedFollows.set(accountId, following);
+      }
+    });
+    followSave = save.catch(() => {});
+    return save;
+  }
 
   return {
     isCurrent: current,
@@ -34,8 +52,7 @@ function createOnboardingAdapter() {
     async loadInitialState() {
       requireSession();
       const user = attempt.user;
-      let preferences;
-      try { preferences = wx.getStorageSync(preferencesKey()); } catch (_) {}
+      const preferences = readInterestPreferences(user?._id);
       return {
         profile: {
           avatar: user?.avatarFileID || DEFAULT_AVATAR,
@@ -43,7 +60,7 @@ function createOnboardingAdapter() {
           gender: normalizeGender(user.gender || preferences?.gender),
           fixed: user.xiaocuiProfile === true,
         },
-        interests: normalizeInterestIds(user.interests || preferences?.interests),
+        interests: profileInterestIds(user, preferences),
       };
     },
 
@@ -86,12 +103,8 @@ function createOnboardingAdapter() {
         followed: states.some(state => state.accountId === item.accountId && state.following),
       })));
       requireSession();
+      for (const card of cards) confirmedFollows.set(card.accountId, card.followed);
       return cards;
-    },
-
-    async setFollow(accountId, nextFollowing) {
-      const { state } = await request('setSquareFollow', { accountId, following: nextFollowing });
-      if (state?.accountId !== accountId || state.following !== nextFollowing) throw new Error('关注状态确认失败，请重试');
     },
 
     async completeOnboarding({ profile, interests, followedIds, isActive = () => true }) {
@@ -100,11 +113,12 @@ function createOnboardingAdapter() {
       const gender = normalizeGender(profile?.gender);
       if (!gender) throw Object.assign(new Error(GENDER_REQUIRED_MESSAGE), { code: 'INVALID_GENDER' });
       const safeInterests = normalizeInterestIds(interests);
-      const safeFollowed = Array.isArray(followedIds) ? [...new Set(followedIds)] : [];
+      const safeFollowed = new Set(Array.isArray(followedIds) ? followedIds : []);
       requireSession();
       if (!isActive()) return;
-      if (safeInterests.length < MIN_INTEREST_COUNT) throw new Error(INTEREST_REQUIRED_MESSAGE);
-      if (safeFollowed.length < MIN_FOLLOW_COUNT) throw new Error('请至少关注 2 位用户');
+      const interestError = interestSelectionError(safeInterests.length);
+      if (interestError) throw new Error(interestError);
+      if (safeFollowed.size < MIN_FOLLOW_COUNT) throw new Error('请至少关注 2 位用户');
       let user = await request('getProfile', {}, 'user');
       if (user?._id !== attempt.user._id) throw new Error('登录状态已变更，请重新登录');
       if (!isActive()) return;
@@ -120,14 +134,20 @@ function createOnboardingAdapter() {
         }
         avatarFileID = uploadedAvatar.fileID;
       }
-      if (!user.xiaocuiProfile && (check.value !== user.nickname || avatarFileID !== (user.avatarFileID || ''))) {
-        user = await request('updateProfile', { profile: { nickname: check.value, avatarFileID } }, 'user');
+      const profileChanges = user.xiaocuiProfile ? {} : { nickname: check.value, avatarFileID };
+      if (JSON.stringify(user.interests) !== JSON.stringify(safeInterests) ||
+          (!user.xiaocuiProfile && (check.value !== user.nickname || avatarFileID !== (user.avatarFileID || '')))) {
+        user = await request('updateProfile', { profile: { ...profileChanges, interests: safeInterests } }, 'user');
         requireSession();
         if (user?._id !== attempt.user._id) throw new Error('资料保存结果无效，请重试');
+        if (JSON.stringify(user.interests) !== JSON.stringify(safeInterests)) throw new Error('兴趣保存未确认，请重试');
         attempt.user = user;
       }
       if (!isActive()) return;
-      wx.setStorageSync(preferencesKey(), { gender, interests: safeInterests });
+      await saveFollows(safeFollowed, isActive);
+      if (!isActive()) return;
+      requireSession();
+      wx.setStorageSync(interestPreferencesKey(user._id), { gender });
       const session = await users.prepareOnboardingSession(attempt);
       return { user, session };
     },

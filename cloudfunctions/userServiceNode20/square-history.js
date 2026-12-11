@@ -1,6 +1,7 @@
+const { sameScope, scopeFilter } = require('./campus');
+
 // 主页回复时间线。作者只取服务端确认的身份，分页使用不可变的发布时间键。
 function createReplyHistory(db, { active, fail, postId, commentId, getPost, getComment, presentComments, profilesFor, excludeBlockedPosts }) {
-  const published = row => row && row.status === 'published' && row.scope === 'square';
   async function readIds(table, ids) {
     const unique = [...new Set(ids.filter(Boolean))], result = new Map();
     for (let i = 0; i < unique.length; i += 20) {
@@ -24,20 +25,22 @@ function createReplyHistory(db, { active, fail, postId, commentId, getPost, getC
     return result;
   }
   function compact(row, view) {
-    if (!published(row) || !view) return { unavailable: true };
+    if (!row || !view) return { unavailable: true };
     return { _id: row._id, author: view.author, content: view.folded ? '' : Array.from(row.content || '').slice(0, 100).join(''),
       imageCount: view.folded ? 0 : (row.images || []).length, folded: Boolean(view.folded), createdAt: row.createdAt };
   }
-  return async function history(action, event, user, profileAuthorId, botAuthorId) {
+  return async function history(action, event, user, profileAuthorId, botAuthorId, schoolId) {
     active(user);
     if (action === 'listSquareOwnReplies') {
       const cursor = event.cursor === undefined ? '' : event.cursor;
       if (typeof cursor !== 'string' || cursor && !/^\d{16}_[rc]_[a-f0-9]{40}$/.test(cursor)) fail('INVALID_POST', '回复分页参数不正确');
       const profileId = profileAuthorId || user._id;
-      const condition = { scope: 'square', status: 'published', ...(cursor ? { sortKey: db.command.lt(cursor) } : {}) };
+      const scope = scopeFilter(schoolId);
+      const published = row => sameScope(row, scope.scope, schoolId) && row.status === 'published';
+      const condition = { ...scope, status: 'published', ...(cursor ? { sortKey: db.command.lt(cursor) } : {}) };
       const read = (table, authorId) => db.collection(table).where({ ...condition, authorId }).orderBy('sortKey', 'desc').limit(21).get();
       const batches = await Promise.all([
-        read('square_replies', profileId), read('square_reply_children', profileId),
+        ...(schoolId && botAuthorId ? [] : [read('square_replies', profileId), read('square_reply_children', profileId)]),
         ...(botAuthorId ? [read('square_reply_children', botAuthorId)] : []),
       ]);
       const all = batches.flatMap(batch => batch.data).sort((a, b) => b.sortKey.localeCompare(a.sortKey));
@@ -49,26 +52,27 @@ function createReplyHistory(db, { active, fail, postId, commentId, getPost, getC
       const visibleIds = new Set((await excludeBlockedPosts([...posts.values()], user)).map(row => row._id));
       const valid = page.filter(row => visibleIds.has(row.postId) && published(posts.get(row.postId)) && (!row.rootId ||
         published(context.get(row.rootId)) && context.get(row.rootId).postId === row.postId));
-      const safeContext = [...context.values()].filter(row => published(row) && posts.has(row.postId));
+      const safeContext = [...context.values()].filter(row => published(row) && published(posts.get(row.postId)));
       const presented = await views([...valid, ...safeContext], user);
       const profiles = await profilesFor([...new Set(valid.map(row => posts.get(row.postId).authorId))]);
       const items = valid.map(row => {
         const post = posts.get(row.postId), reply = presented.get(row._id);
         const blocked = [...(row.ancestorIds || []), row.rootId].filter(Boolean).some(id => presented.get(id)?.folded);
-        const parent = row.rootId ? context.get(row.replyToId) : post;
-        const parentView = row.rootId ? presented.get(row.replyToId) : { author: profiles.get(post.authorId) };
-        return { _id: row._id, postId: row.postId, sortKey: row.sortKey,
+        const usePost = !row.rootId || Boolean(schoolId && row.authorId === botAuthorId);
+        const parent = usePost ? post : context.get(row.replyToId);
+        const parentView = usePost ? { author: profiles.get(post.authorId) } : presented.get(row.replyToId);
+        return { _id: row._id, postId: row.postId, sortKey: row.sortKey, ...(schoolId ? { scope: 'campus' } : {}),
           reply: blocked ? { ...reply, content: '', images: [], folded: true, hiddenByAncestor: true } : reply,
-          context: blocked ? { folded: true, content: '', imageCount: 0 } : row.rootId && parent && parent.postId !== row.postId ? { unavailable: true } : compact(parent, parentView),
-          contextKind: row.rootId ? 'comment' : 'post' };
+          context: blocked ? { folded: true, content: '', imageCount: 0 } : !published(parent) || !usePost && parent.postId !== row.postId ? { unavailable: true } : compact(parent, parentView),
+          contextKind: usePost ? 'post' : 'comment' };
       });
       // 空页也推进游标，避免已删除的上文使时间线停在同一页。
-      return { ...(profileAuthorId ? { profileAccountId: event.profileAccountId } : {}), items, hasMore: all.length > 20, nextCursor: page.length ? page[page.length - 1].sortKey : cursor };
+      return { ...(schoolId ? { scope: 'campus' } : {}), ...(profileAuthorId ? { profileAccountId: event.profileAccountId } : {}), items, hasMore: all.length > 20, nextCursor: page.length ? page[page.length - 1].sortKey : cursor };
     }
     const id = postId(event.postId), targetId = commentId(event.replyId);
     const post = await getPost(id, user);
-    const prefix = post.scope;
-    const publishedComment = row => row?.status === 'published' && row.scope === prefix;
+    const prefix = post.scope === 'news' ? 'news' : 'square';
+    const publishedComment = row => row?.status === 'published' && row.scope === post.scope && row.schoolId === post.schoolId;
     const target = await getComment(targetId, id), root = target.rootId ? await getComment(target.rootId, id) : target;
     if (!publishedComment(root) || !publishedComment(target)) fail('POST_NOT_FOUND', '评论不存在或已不可见');
     if (root.rootId) fail('POST_NOT_FOUND', '评论不存在或已不可见');

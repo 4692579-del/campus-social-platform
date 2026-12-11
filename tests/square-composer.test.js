@@ -488,6 +488,240 @@ test('发布去向菜单收起键盘并保留正文，关闭或隐藏时退出�
   assert.equal(f.calls[0].content, '保留这段正文');
 });
 
+test('校园圈去向核验学校认证，分类单选，图片和草稿按板块隔离', async () => {
+  const selections = [], vibrations = [];
+  const photo = { key: 'photo', path: 'wxfile://photo', type: 'jpg', width: 960, height: 720 };
+  const f = composerFixture({
+    chooseImages: async (...args) => { selections.push(args); return [photo]; },
+    vibrateShort: ({ type }) => vibrations.push(type),
+  });
+  const c = f.component;
+  await f.attach();
+  c.openPanel(panel('destination'));
+  c.selectDestination(option('campus'));
+  assert.equal(c.data.publishScope, 'square');
+  assert.match(f.toasts.at(-1), /完成学校认证/);
+  c.closePanel(); f.flushClose();
+
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  f.setUser(student);
+  c.onInput(input('保留这段正文'));
+  c.openPanel(panel('destination'));
+  c.selectDestination(option('campus')); f.flushClose();
+  assert.equal(c.data.publishScope, 'campus');
+  assert.equal(c.data.campusSection, '');
+  assert.equal(c.data.campusEditorLines, 1);
+  assert.equal(c.data.content, '保留这段正文');
+  assert.deepEqual(Array.from(c.data.campusSections, section => section.label),
+    ['校园日常', '求助问答', '失物招领', '校园活动', '校园搭子', '吃瓜吐槽', '表白寻人']);
+  await c.choosePostImages();
+  assert.deepEqual(selections, [[9, true, 3]]);
+  assert.equal(c.data.images[0], photo);
+  assert.ok(c.data.mediaViewItems[0].widthRpx > 0);
+  c.onCompactEditorLines({ detail: { lineCount: 3 } });
+  assert.equal(c.data.campusEditorLines, 3);
+  assert.equal(c.data.content, '保留这段正文');
+  c.onCompactEditorLines({ detail: { lineCount: 9 } });
+  assert.equal(c.data.campusEditorLines, 5);
+  c.onCompactEditorLines({ detail: { lineCount: 1 } });
+  assert.equal(c.data.campusEditorLines, 1);
+  c.selectCampusSection(option('daily'));
+  c.selectCampusSection(option('daily'));
+  c.selectCampusSection(option('gossip'));
+  assert.equal(c.data.campusSection, 'gossip');
+  c.selectCampusSection(option('missed-connections'));
+  c.selectCampusSection(option('invalid'));
+  assert.equal(c.data.campusSection, 'missed-connections');
+  assert.deepEqual(vibrations, []);
+  assert.equal(c.data.canPublish, true);
+  c.openPanel(panel('destination'));
+  c.selectDestination(option('square')); f.flushClose();
+  assert.equal(c.data.canPublish, true);
+  assert.equal(c.data.images[0], photo);
+  c.openPanel(panel('destination'));
+  c.selectDestination(option('campus')); f.flushClose();
+  assert.equal(c.data.campusSection, 'missed-connections');
+  c.setCampusBusinessField({ currentTarget: { dataset: { field: 'type', value: 'looking' } } });
+  await c.saveAndClose();
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.drafts.list(user._id).length, 0);
+  assert.equal(f.drafts.list(user._id, 'school-b').length, 0);
+  const [draft] = f.drafts.list(user._id, 'school-a');
+  assert.equal(draft.campusSection, 'missed-connections');
+  assert.deepEqual(JSON.parse(JSON.stringify(draft.campusBusinessDraft)), {});
+  assert.equal(draft.content, '保留这段正文');
+  f.detach();
+
+  const restored = composerFixture({ storage: f.storage, initialCampus: true, draftId: draft.id });
+  restored.setUser(student);
+  await restored.attach();
+  assert.equal(restored.component.data.campusSection, 'missed-connections');
+  assert.equal(restored.component.data.destinationLocked, true);
+  restored.component.publish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.calls[0].destination)), { schoolId: 'school-a', category: 'missed-connections' });
+  assert.equal(restored.drafts.list(user._id, 'school-a').length, 0);
+  restored.detach();
+});
+
+test('从校园圈全部进入后，填写正文可点发布并提示必选分类，选定后才提交', async () => {
+  const f = composerFixture({ initialCampus: true });
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
+  await f.attach();
+  const c = f.component;
+  assert.equal(c.data.publishScope, 'campus');
+  assert.equal(c.data.campusSection, '');
+  assert.equal(c.data.canPublish, false);
+  c.onInput(input('今天在校园里捡到一张卡'));
+  assert.equal(c.data.canPublish, true);
+  c.publish();
+  assert.equal(f.toasts.at(-1), '请先选择校园动态分类');
+  assert.equal(f.calls.length, 0);
+  assert.equal(c.data.closing, false);
+  c.selectCampusSection(option('lost-found'));
+  c.publish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls[0].destination)), { schoolId: 'school-a', category: 'lost-found' });
+  f.detach();
+});
+
+test('从作者菜单打开旧校园活动时，可以只补充时间并沿原编辑队列提交', async () => {
+  const id = 'p_' + 'f'.repeat(40);
+  const f = composerFixture({ initialEdit: { _id: id, scope: 'campus', campusSection: 'events',
+    content: '旧动态原文', campusBusinessSetupRequired: true, campusBusinessSetupRequested: true } });
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
+  await f.attach();
+  const c = f.component;
+  assert.equal(c.data.canPublish, false);
+  for (const [field, value] of Object.entries({ startDate: '2026-12-15', startTime: '18:00', endDate: '2026-12-15', endTime: '20:00' })) {
+    c.setCampusBusinessField({ currentTarget: { dataset: { field } }, detail: { value } });
+  }
+  assert.equal(c.data.canPublish, true);
+  c.publish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.calls[0].editingId, id);
+  assert.equal(f.calls[0].content, '旧动态原文');
+  assert.equal(f.calls[0].business.startsAt, Date.parse('2026-12-15T10:00:00Z'));
+  assert.equal(f.calls[0].business.endsAt, Date.parse('2026-12-15T12:00:00Z'));
+  f.detach();
+});
+
+test('发布校园活动需要有效的北京时间起止时间', async () => {
+  const f = composerFixture({ initialCampus: true });
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
+  await f.attach();
+  const c = f.component;
+  c.onInput(input('校园摄影活动'));
+  c.selectCampusSection(option('events'));
+  c.publish();
+  assert.equal(f.toasts.at(-1), '请选择有效的活动起止时间');
+  for (const [field, value] of Object.entries({ startDate: '2026-12-15', startTime: '18:00', endDate: '2026-12-15', endTime: '20:00' })) {
+    c.setCampusBusinessField({ currentTarget: { dataset: { field } }, detail: { value } });
+  }
+  c.publish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.calls[0].destination.business.startsAt, Date.parse('2026-12-15T10:00:00Z'));
+  assert.equal(f.calls[0].destination.business.endsAt, Date.parse('2026-12-15T12:00:00Z'));
+  f.detach();
+});
+
+test('从校园圈新建时可来回切换去向，发布采用最后选择的板块', async () => {
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  for (const target of ['square', 'campus']) {
+    const photo = { key: 'photo', path: 'wxfile://photo', type: 'jpg' };
+    const f = composerFixture({ initialCampus: true, chooseImages: async () => [photo] });
+    f.setUser(student);
+    await f.attach();
+    const c = f.component;
+    assert.equal(c.data.publishScope, 'campus');
+    assert.equal(c.data.destinationLocked, false);
+    c.onInput(input('保留正文和图片'));
+    await c.choosePostImages();
+    c.selectCampusSection(option('daily'));
+    c.openPanel(panel('destination'));
+    assert.equal(c.data.panel, 'destination');
+    c.selectDestination(option('square'));
+    f.flushClose();
+    assert.equal(c.data.publishScope, 'square');
+    if (target === 'campus') {
+      c.openPanel(panel('destination'));
+      c.selectDestination(option('campus'));
+      f.flushClose();
+      assert.equal(c.data.publishScope, 'campus');
+      assert.equal(c.data.campusSection, 'daily');
+    }
+    c.publish();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls[0].content, '保留正文和图片');
+    assert.equal(f.calls[0].images.length, 1);
+    if (target === 'campus') {
+      assert.deepEqual({ ...f.calls[0].destination }, { schoolId: 'school-a', category: 'daily' });
+    } else assert.equal(f.calls[0].destination, undefined);
+    f.detach();
+  }
+});
+
+test('通过校园动态引用开场时仍按来源限制发帖去向', async () => {
+  const quote = { _id: 'p_' + 'c'.repeat(40), scope: 'campus', campusSection: 'daily', content: '仅同校可见' };
+  const f = composerFixture({ initialQuote: quote, detail: async () => quote });
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
+  await f.attach();
+  const c = f.component;
+  c.openPanel(panel('destination'));
+  assert.equal(c.data.panel, '');
+  assert.equal(c.data.destinationLocked, true);
+  assert.equal(c.data.publishScope, 'campus');
+  f.detach();
+});
+
+test('编辑广场或校园动态时保留原发布去向并禁用去向菜单', async () => {
+  for (const scope of ['square', 'campus']) {
+    const f = composerFixture();
+    f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
+    Object.assign(f.component.data, {
+      initialEdit: { _id: 'p_' + 'e'.repeat(40), scope, campusSection: 'daily', content: '原动态' },
+      editOwnerId: user._id,
+    });
+    await f.attach();
+    assert.equal(f.component.data.publishScope, scope);
+    assert.equal(f.component.data.destinationLocked, true);
+    f.component.openPanel(panel('destination'));
+    assert.equal(f.component.data.panel, '');
+    f.detach();
+  }
+});
+
+test('校园圈分区只在还有内容的方向显示边缘渐隐，隐藏后忽略迟到测量', async () => {
+  const f = composerFixture();
+  f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
+  await f.attach();
+  const c = f.component;
+  let measured;
+  c.createSelectorQuery = () => ({
+    select() { return this; }, fields() { return this; }, boundingClientRect() { return this; },
+    exec(callback) { measured = callback; },
+  });
+  c.openPanel(panel('destination'));
+  c.selectDestination(option('campus'));
+  f.flushClose();
+  const edges = () => [c.data.campusFadeLeft, c.data.campusFadeRight];
+  measured([{ width: 300, scrollLeft: 0 }, { width: 500 }]);
+  assert.deepEqual(edges(), [false, true]);
+  c.onCampusOptionsScroll({ detail: { scrollLeft: 100, scrollWidth: 500 } });
+  assert.deepEqual(edges(), [true, true]);
+  c.onCampusOptionsScroll({ detail: { scrollLeft: 202, scrollWidth: 500 } });
+  assert.deepEqual(edges(), [true, false]);
+  c.measureCampusOptions();
+  measured([{ width: 550, scrollLeft: 0 }, { width: 500 }]);
+  assert.deepEqual(edges(), [false, false]);
+  c.measureCampusOptions();
+  f.hide();
+  measured([{ width: 300, scrollLeft: 60 }, { width: 500 }]);
+  assert.deepEqual(edges(), [false, false]);
+  f.detach();
+});
+
 test('内容声明随文字和图片草稿恢复，修改声明会提示未保存并使用新的提交标识', async () => {
   const fileID = 'cloud://test.bucket/square-uploads/alice/one.jpg';
   const storage = new Map([['square.draft.alice', { content: '已有正文', declaration: 'opinion', requestId: 'saved-declaration-001', images: [{ key: 'one', fileID, type: 'jpg' }] }]]);
@@ -815,16 +1049,17 @@ test('发布textarea没有纵向滚动祖先、手势拦截祖先和行高回写
   assert.ok(ancestors.every(node => node.tag !== 'scroll-view' && !node.attributes.includes('catchtouchmove')));
   const textareas = [...markup.matchAll(/<textarea\b[^>]*>/g)].map(m => m[0]);
   assert.equal(textareas.length, 2, '紧凑 auto-height 与满高输入框分离为两个独立节点，避免同一 textarea 动态切换 auto-height 后遗留行内压扁高度');
-  assert.match(textareas[0], /wx:if="{{editorReady && \(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
+  assert.match(textareas[0], /wx:if="{{editorReady && \(publishScope === 'campus' \|\| quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
   assert.match(textareas[0], /auto-height="{{true}}"/);
-  assert.match(textareas[1], /wx:if="{{editorReady && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
+  assert.match(textareas[1], /wx:if="{{editorReady && publishScope !== 'campus' && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
   assert.match(textareas[1], /auto-height="{{false}}"/);
   for (const textarea of textareas) {
     assert.match(textarea, /disable-default-padding="{{true}}"/);
-    assert.ok(!textarea.includes('bindlinechange'));
     assert.ok(!textarea.includes('editorHeight'));
     assert.match(textarea, /focus="{{editorFocusRequested}}"/);
   }
+  assert.match(textareas[0], /bindlinechange="onCompactEditorLines"/);
+  assert.doesNotMatch(textareas[1], /bindlinechange/);
   const css = fs.readFileSync('miniprogram/components/square-composer/index.wxss', 'utf8');
   assert.match(markup, /class="compose-sheet[^"]*" style="top: \{\{sheetTop\}\}px; height: \{\{viewportHeight - sheetTop\}\}px;/);
   assert.match(markup, /class="compose-footer" style="padding-bottom: \{\{keyboardHeight\}\}px;"/);
@@ -856,7 +1091,9 @@ test('引用发布的原生输入框不在引用滚动区域内，不再用隐�
   }
   assert.ok(ancestors.every(node => node.tag !== 'scroll-view' && !node.attributes.includes('catchtouchmove')));
   assert.ok(markup.indexOf('<textarea') < markup.indexOf('class="compose-attachments'));
-  assert.match(markup, /scroll-y="{{!!\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
+  assert.ok(markup.indexOf('class="compose-selected-images') < markup.indexOf('class="compose-campus"'));
+  assert.match(markup, /class="compose-campus-option-scroll" scroll-x/);
+  assert.match(markup, /scroll-y="{{publishScope === 'campus' \|\| !!\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
   assert.doesNotMatch(markup + css, /compose-editor-measure/);
   assert.doesNotMatch(css, /\.compose-body\.is-quoted[^}]*overflow-y/);
   assert.doesNotMatch(css, /\.has-quote \.compose-textarea[^}]*[;{]\s*height:\s*260rpx/);

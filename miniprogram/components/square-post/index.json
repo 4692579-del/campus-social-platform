@@ -1,6 +1,8 @@
 {
   "component": true,
   "usingComponents": {
+    "campus-card-background": "../campus-card-background/index",
+    "campus-status-motion": "../campus-status-motion/index",
     "quote-card": "../quote-card/index",
     "media-image": "/components/media-image/index"
   }

@@ -172,13 +172,10 @@ module.exports = {
   },
   async animateDeletedPost(motion, remove) {
     const prepared = await motion.ready;
-    if (!ownsRemoval(this, motion)) return false;
-    if (!prepared) throw new Error('删除动效未准备好，请重试');
+    if (!prepared || !ownsRemoval(this, motion)) return false;
     motion.remove = remove;
     const started = await new Promise(resolve => runSweep(this, motion, resolve));
-    if (!ownsRemoval(this, motion)) return false;
-    if (!started) throw new Error('删除动效未能播放，请重试');
-    return started;
+    return started && ownsRemoval(this, motion);
   },
   confirmPostRemoval(motion) {
     if (this._postRemoval !== motion || !motion.remove || motion.owner !== removalOwner(this)) return false;

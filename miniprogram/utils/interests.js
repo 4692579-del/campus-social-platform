@@ -79,6 +79,10 @@ const ALL_INTERESTS = INTEREST_GROUPS.flatMap(group =>
 );
 
 const INTEREST_MAP = new Map(ALL_INTERESTS.map(item => [item.id, item]));
+const MIN_INTEREST_COUNT = 3;
+const MAX_INTEREST_COUNT = 8;
+const INTEREST_REQUIRED_MESSAGE = '请至少选择 3 个';
+const INTEREST_LIMIT_MESSAGE = '最多选择 8 个';
 
 function normalizeInterestIds(ids) {
   if (!Array.isArray(ids)) return [];
@@ -97,9 +101,33 @@ function describeInterests(ids) {
   return normalizeInterestIds(ids).map(id => INTEREST_MAP.get(id));
 }
 
+function interestSelectionError(count) {
+  if (count < MIN_INTEREST_COUNT) return INTEREST_REQUIRED_MESSAGE;
+  return count > MAX_INTEREST_COUNT ? INTEREST_LIMIT_MESSAGE : '';
+}
+
+function interestPreferencesKey(userId) {
+  return 'cui.onboarding.preferences.v1.' + userId;
+}
+
+function readInterestPreferences(userId) {
+  if (!userId) return {};
+  try { return wx.getStorageSync(interestPreferencesKey(userId)) || {}; } catch (_) { return {}; }
+}
+
+function profileInterestIds(user, preferences) {
+  return normalizeInterestIds(user?.interests ?? (preferences || readInterestPreferences(user?._id)).interests);
+}
+
 module.exports = {
   INTEREST_GROUPS,
   ALL_INTERESTS,
   normalizeInterestIds,
   describeInterests,
+  MAX_INTEREST_COUNT,
+  INTEREST_LIMIT_MESSAGE,
+  interestSelectionError,
+  interestPreferencesKey,
+  readInterestPreferences,
+  profileInterestIds,
 };
