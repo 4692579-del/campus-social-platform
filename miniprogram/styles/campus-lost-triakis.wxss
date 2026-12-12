@@ -1,0 +1,237 @@
+/* Ana Tudor, https://codepen.io/thebabydino/pen/DyrNrL
+   Compiled from SCSS. MIT notice shared with LICENSE-campus-help-cube.txt. */
+.lost-triakis-scene {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  top: 0;
+  width: 31%;
+  height: 100%;
+  pointer-events: none;
+  /* Scale after projection to keep subpixel edges and the 16em : 32em ratio. */
+  font-size: 32rpx;
+  perspective: 32em;
+  perspective-origin: 50% 50%;
+  transform: scale(.08);
+  color: rgba(213, 238, 255, .94);
+  --lost-deep: rgba(55, 99, 137, .32);
+  --lost-mid: rgba(83, 127, 163, .26);
+  --lost-light: rgba(151, 198, 228, .22);
+}
+.lost-triakis-body,
+.lost-triakis-piece,
+.lost-triakis-face,
+.lost-triakis-face::before {
+  position: absolute;
+  box-sizing: border-box;
+  top: 50%;
+  left: 50%;
+  transform-style: preserve-3d;
+}
+.lost-triakis-face:nth-child(1)::before {
+  background: linear-gradient(90deg, var(--lost-deep), var(--lost-light));
+}
+.lost-triakis-face:nth-child(2)::before {
+  background: linear-gradient(90deg, var(--lost-light), var(--lost-mid));
+}
+.lost-triakis-face:nth-child(3)::before {
+  background: linear-gradient(90deg, var(--lost-mid), var(--lost-deep));
+}
+.is-completed .lost-triakis-scene {
+  color: rgba(246, 246, 248, .94);
+  --lost-deep: rgba(79, 80, 84, .28);
+  --lost-mid: rgba(99, 100, 104, .23);
+  --lost-light: rgba(196, 196, 200, .2);
+}
+.is-completed .lost-triakis-body,
+.is-completed .lost-triakis-piece {
+  animation: none;
+}
+
+.lost-triakis-body {
+  animation: lost-triakis-spin 32s linear infinite;
+}
+
+@keyframes lost-triakis-spin {
+  to {
+    transform: rotate(360deg) rotateX(-720deg) rotateY(1080deg);
+  }
+}
+.lost-triakis-piece-1 {
+  transform: rotate(180deg) rotateY(0deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-1 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-1 {
+  0%, 20% {
+    transform: rotate(180deg) rotateY(0deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotate(180deg) rotateY(0deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotate(180deg) rotateY(0deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotate(180deg) rotateY(0deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-2 {
+  transform: rotateY(-0deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-2 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-2 {
+  0%, 20% {
+    transform: rotateY(-0deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotateY(-0deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotateY(-0deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotateY(-0deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-3 {
+  transform: rotate(180deg) rotateY(90deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-3 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-3 {
+  0%, 20% {
+    transform: rotate(180deg) rotateY(90deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotate(180deg) rotateY(90deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotate(180deg) rotateY(90deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotate(180deg) rotateY(90deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-4 {
+  transform: rotateY(-90deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-4 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-4 {
+  0%, 20% {
+    transform: rotateY(-90deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotateY(-90deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotateY(-90deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotateY(-90deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-5 {
+  transform: rotate(180deg) rotateY(180deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-5 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-5 {
+  0%, 20% {
+    transform: rotate(180deg) rotateY(180deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotate(180deg) rotateY(180deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotate(180deg) rotateY(180deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotate(180deg) rotateY(180deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-6 {
+  transform: rotateY(-180deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-6 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-6 {
+  0%, 20% {
+    transform: rotateY(-180deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotateY(-180deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotateY(-180deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotateY(-180deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-7 {
+  transform: rotate(180deg) rotateY(270deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-7 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-7 {
+  0%, 20% {
+    transform: rotate(180deg) rotateY(270deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotate(180deg) rotateY(270deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotate(180deg) rotateY(270deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotate(180deg) rotateY(270deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-piece-8 {
+  transform: rotateY(-270deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  animation: lost-triakis-split-8 8s linear infinite alternate;
+}
+
+@keyframes lost-triakis-split-8 {
+  0%, 20% {
+    transform: rotateY(-270deg) rotateX(-54.7356103172deg) translateY(-6.5319726474em);
+  }
+  40% {
+    transform: rotateY(-270deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em);
+  }
+  60% {
+    transform: rotateY(-270deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg);
+  }
+  80%, 100% {
+    transform: rotateY(-270deg) rotateX(-54.7356103172deg) translateY(-13.0639452948em) rotate(180deg) translateY(-6.5319726474em);
+  }
+}
+.lost-triakis-face {
+  overflow: hidden;
+  border: solid 0.125em currentColor;
+  border-left-color: transparent;
+  border-bottom-color: transparent;
+  margin: -4.686291501em;
+  width: 9.372583002em;
+  height: 9.372583002em;
+}
+.lost-triakis-face:nth-child(1) {
+  transform: rotateY(0deg) translateZ(4.6188021535em) rotateX(71.0605602541deg) rotate(-31.3997148099deg) skewX(27.2005703802deg) scaleY(0.8894118228);
+}
+.lost-triakis-face:nth-child(2) {
+  transform: rotateY(120deg) translateZ(4.6188021535em) rotateX(71.0605602541deg) rotate(-31.3997148099deg) skewX(27.2005703802deg) scaleY(0.8894118228);
+}
+.lost-triakis-face:nth-child(3) {
+  transform: rotateY(240deg) translateZ(4.6188021535em) rotateX(71.0605602541deg) rotate(-31.3997148099deg) skewX(27.2005703802deg) scaleY(0.8894118228);
+}
+.lost-triakis-face::before {
+  border-bottom: solid 0.125em currentColor;
+  margin: -2.4415830996em -8em;
+  width: 16em;
+  height: 4.8831661993em;
+  transform: scaleY(1.1243385509) skewX(-27.2005703802deg) rotate(31.3997148099deg) translateY(calc(1px - 50%)); /* fix 1px err */
+  content: "";
+}

@@ -1,0 +1,9 @@
+<import src="../../custom-tab-bar/nav-glass.wxml" />
+<root-portal wx:if="{{visible}}">
+  <view class="glass-toast-layer {{closing ? 'is-closing' : ''}}" style="bottom: {{bottom}}px;">
+    <view class="glass-toast-card" style="{{glassStyle}}" aria-role="alert" aria-label="{{title}}">
+      <template is="dock-glass-surface" data="{{rim: true}}" />
+      <text class="glass-toast-title">{{title}}</text>
+    </view>
+  </view>
+</root-portal>

@@ -1,0 +1,39 @@
+@import "../../custom-tab-bar/nav-glass.wxss";
+@import "../../styles/glass-dialog-motion.wxss";
+
+.glass-toast-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.glass-toast-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: calc(100% - 64rpx);
+  height: 96rpx;
+  padding: 0 40rpx;
+  border-radius: 999rpx;
+  pointer-events: none;
+}
+.glass-toast-title {
+  position: relative;
+  min-width: 0;
+  color: #171b20;
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 36rpx;
+  text-align: center;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  pointer-events: none;
+}

@@ -49,3 +49,4 @@
     </view>
   </block>
 </view>
+<glass-toast id="glass-toast" />

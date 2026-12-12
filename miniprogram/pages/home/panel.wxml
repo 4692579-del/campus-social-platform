@@ -3,6 +3,7 @@
 <import src="../../templates/post-popover.wxml" />
 <import src="../../templates/post-removal.wxml" />
 <import src="../../templates/quote-options.wxml" />
+<wxs module="categoryMotion" src="../../utils/category-motion.wxs" />
 <wxs module="headerMotion" src="./header-motion.wxs" />
 <template name="home-post-feed">
   <view wx:if="{{error}}" class="feed-error"><text>{{error}}</text><button size="mini" bindtap="retryFeed">重试</button></view>
@@ -15,7 +16,7 @@
     style="{{removal.id === item._id ? '--remove-height: ' + removal.height + 'px; --reflow-duration: ' + removal.reflowDuration + 'ms;' : ''}}"
     aria-hidden="{{removal.id === item._id}}">
     <view class="post-removal-card">
-      <square-post id="{{(following ? 'home-following-post-' : 'home-post-') + item._id}}" home-feed="{{true}}"
+      <square-post id="{{(following ? 'home-following-post-' : 'home-post-') + item._id}}" home-feed="{{true}}" campus-feed="{{!!campus}}"
         seven-line-preview="{{item._id === cuiWelcomePostId}}" feed-video-enabled="{{videoEnabled && (removal.id !== item._id || removal.phase === 'prepare')}}"
         follow-preview="{{followPreviews[item._id] || defaultPreview}}" post="{{item}}" viewer="{{user}}" like-motion="{{true}}"
         bind:avatar="openAuthorMenu" bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
@@ -74,14 +75,15 @@
                 </button>
               </view>
               <view class="campus-category-bar">
-                <scroll-view class="campus-category-scroll" scroll-x enhanced show-scrollbar="{{false}}"
-                  scroll-left="{{campusCategoryScrollLeft}}" scroll-with-animation bindtouchstart="cancelCampusCategoryCenter">
+                <view class="campus-category-scroll" prop="{{campusStrip}}" change:prop="{{categoryMotion.sync}}"
+                  bindtouchstart="{{categoryMotion.start}}" bindtouchmove="{{categoryMotion.move}}"
+                  bindtouchend="{{categoryMotion.end}}" bindtouchcancel="{{categoryMotion.cancel}}">
                   <view class="campus-categories" aria-role="tablist" aria-label="校园动态分类">
                     <button wx:for="{{campusCategories}}" wx:key="key" class="campus-category campus-option-motion {{campusCategory === item.key ? 'is-current' : ''}}"
-                      data-key="{{item.key}}" bindtap="selectCampusCategory" hover-class="campus-option-pressed"
+                      data-key="{{item.key}}" bindtap="selectCampusCategory" hover-class="campus-option-pressed" hover-start-time="0" hover-stay-time="45"
                       aria-role="tab" aria-label="{{item.label}}" aria-selected="{{campusCategory === item.key}}"><text wx:if="{{item.key}}" class="campus-category-prefix" aria-hidden="true">#</text><text>{{item.label}}</text></button>
                   </view>
-                </scroll-view>
+                </view>
                 <view class="campus-category-fade" aria-hidden="true"></view>
               </view>
               <template is="home-post-feed" data="{{campus: true, items: campusPosts, loading: campusLoading, error: campusError, shimmerActive: shellActive && activeTab === 'campus', hasMore: campusHasMore, appending: campusMoreLoading, removal: postRemoval, defaultPreview: defaultFollowPreview, followPreviews, user, skeletons, enteringPostId, videoEnabled: homeActive && activeTab === 'campus' && (!postPopover || postPopover.kind === 'post-actions') && !authChecking}}" />

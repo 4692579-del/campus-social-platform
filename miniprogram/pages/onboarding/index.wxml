@@ -361,3 +361,4 @@
   </block>
   <canvas wx:if="{{avatarChoosing}}" id="avatar-export-canvas" class="ob-avatar-export" type="2d" aria-hidden="true" />
 </view>
+<glass-toast id="glass-toast" />

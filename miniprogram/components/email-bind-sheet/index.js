@@ -4,12 +4,6 @@ const { DEFAULT_LAYOUT, readTabLayout } = require('../../utils/tab-page-layout')
 const CLOSE_MS = 240;
 const QQ_NUMBER_PATTERN = /^[0-9]{5,15}$/;
 
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 function sanitizeQqDigits(value) {
   return String(value || '').replace(/[^0-9]/g, '').slice(0, 15);
 }
@@ -214,10 +208,10 @@ Component({
       wx.setClipboardData({
         data: caseId,
         success: () => {
-          if (this.isCurrentSession()) showAppToast({ title: '已复制申请编号', icon: 'none' });
+          if (this.isCurrentSession()) getApp().showGlassToast({ title: '已复制申请编号' });
         },
         fail: () => {
-          if (this.isCurrentSession()) showAppToast({ title: '复制失败，请重试', icon: 'none' });
+          if (this.isCurrentSession()) getApp().showGlassToast({ title: '复制失败，请重试' });
         },
       });
     },

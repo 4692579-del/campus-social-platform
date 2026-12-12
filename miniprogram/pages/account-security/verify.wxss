@@ -1,4 +1,4 @@
-@import "../settings/section.wxss";
+@import "../../styles/settings-section.wxss";
 
 .security-login-page {
   display: flex;

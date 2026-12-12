@@ -6,13 +6,11 @@
     "pages/messages/index",
     "pages/search/index",
     "pages/search-entry/index",
-    "pages/xiaocui-about/index",
-    "pages/settings/index",
-    "pages/settings/section",
-    "pages/settings/blocked-users",
     "pages/account-security/verify"
   ],
   "subpackages": [
+    { "root": "pages/settings", "pages": ["index", "section", "blocked-users"] },
+    { "root": "pages/xiaocui-about", "pages": ["index"] },
     { "root": "pages/profile", "pages": ["index"] },
     { "root": "pages/edit-profile", "pages": ["index"] },
     { "root": "pages/account-about", "pages": ["index"] },
@@ -64,6 +62,7 @@
   "usingComponents": {
     "navigation-back": "/components/navigation-back/index",
     "navigation-header": "/components/navigation-header/index",
+    "glass-toast": "/components/glass-toast/index",
     "glass-dialog": "/components/glass-dialog/index",
     "publish-progress-bar": "/components/publish-progress-bar/index",
     "cached-photo": "/components/cached-photo/index",

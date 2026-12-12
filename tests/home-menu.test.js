@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { describeUser } = require('../miniprogram/utils/user-role');
-const menuConfig = require('../miniprogram/utils/account-menu');
+const menu = require('../miniprogram/utils/account-menu');
+const menuConfig = { ...menu, accountMenuRoutes: (api, users) => menu.accountMenuRoutes(api, users, api.showToast) };
 const dockMaterial = require('../miniprogram/utils/dock-transparency');
 const { createSandFrame, paintSand, SWEEP_MS, GRAIN_LIFE_MS } = require('../miniprogram/utils/post-removal-sand');
 
@@ -109,6 +110,80 @@ test('首页校园圈按分类加载，公开广场与迟到的旧分类结果�
   f.page.openComposer();
   assert.equal(f.page.data.composerCampus, true);
   assert.equal(f.page.data.composerCategory, 'help');
+});
+
+test('校园分类预量一次，选中和居中同批更新，切换新鲜缓存不清空列表或重复请求', async () => {
+  const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
+  const f = fixture({ cachedUser: student, restore: async () => student });
+  const { page, square } = f;
+  let queries = 0, measurements = 0, reads = 0;
+  const scrollLeft = 80;
+  page.createSelectorQuery = () => ({
+    select() { return this; }, fields() {}, boundingClientRect() {},
+    selectAll() { measurements++; return this; },
+    exec(done) {
+      queries++;
+      done([{ width: 260, scrollLeft }, { width: 800, left: -scrollLeft },
+        page.data.campusCategories.map((_, i) => ({ left: i * 100 - scrollLeft, width: 100 }))]);
+    },
+  });
+  const item = { _id: 'p_' + 'c'.repeat(40), scope: 'campus', campusSection: 'help', content: '同校动态' };
+  square.cachedCampus = () => ({ items: [item], hasMore: true, nextCursor: 'next' });
+  square.isCampusFresh = () => true;
+  square.listCampus = async () => { reads++; return square.cachedCampus(); };
+  await page.onShow();
+  await tapTab(page, 'campus');
+  const updates = [], setData = page.setData;
+  page.setData = (patch, done) => { updates.push(patch); setData.call(page, patch, done); };
+  const select = key => page.selectCampusCategory({ currentTarget: { dataset: { key } } });
+  const original = page.data.campusPosts[0];
+  await select('help');
+  assert.ok(updates.some(p => p.campusCategory === 'help' && p.campusStrip.left === 120));
+  await select('');
+  assert.equal(page.data.campusStrip.left, 0);
+  assert.equal(page.data.campusStrip.min, 0);
+  await select('gossip');
+  assert.equal(page.data.campusStrip.left, 540);
+  await select('missed-connections');
+  assert.equal(page.data.campusStrip.left, 540);
+  assert.equal(page.data.campusStrip.max, 540);
+  await select('daily');
+  assert.equal(page.data.campusStrip.left, 0);
+  assert.equal(queries, 1);
+  assert.equal(reads, 0);
+  assert.equal(page.data.campusPosts[0], original);
+  assert.ok(!updates.some(p => p.campusPosts || p.campusLoading));
+  const id = page.data.campusStrip.id;
+  await select('daily');
+  assert.equal(page.data.campusStrip.id, id + 1);
+  assert.equal(queries, 1);
+  assert.equal(measurements, 1);
+  assert.equal(page.data.campusStrip.left, 0);
+  await page.loadFeed(true);
+  assert.equal(reads, 1);
+});
+
+test('校园分类在视图层缓动居中，半途横拖从当前画面接手，纵向手势留给列表', () => {
+  let now = 0;
+  const state = {}, styles = [];
+  const ctx = { module: { exports: {} }, getDate: () => new Date(now) };
+  runSource('miniprogram/utils/category-motion.wxs', ctx);
+  const motion = ctx.module.exports;
+  const owner = { getState: () => state, selectComponent: () => ({ setStyle: style => styles.push(style) }) };
+  const touch = (clientX, clientY) => ({ touches: [{ clientX, clientY }], timeStamp: now });
+  const slide = left => motion.sync({ min: -100, max: 600, left, selected: true }, null, owner);
+  slide(200);
+  assert.equal(styles.at(-1)['transition-property'], 'transform');
+  now = 180;
+  motion.start(touch(80, 0), owner);
+  assert.equal(motion.move(touch(70, 0), owner), false);
+  assert.equal(styles.at(-1).transform, 'translate3d(-185px,0,0)');
+  motion.cancel({}, owner);
+  slide(-100);
+  assert.equal(styles.at(-1).transform, 'translate3d(100px,0,0)');
+  motion.start(touch(80, 0), owner);
+  assert.equal(motion.move(touch(79, 20), owner), undefined);
+  assert.equal(styles.length, 3);
 });
 
 test('广场与关注保存各自的列表，迟到结果不覆盖当前板块，未登录不加载关注', async () => {

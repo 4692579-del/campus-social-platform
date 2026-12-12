@@ -1,7 +1,7 @@
 @import "./xiaocui-icon.wxss";
 @import "./campus-help-cube.wxss";
 @import "./campus-searching-contacts.wxss";
-@import "./campus-wifi-loader.wxss";
+@import "./campus-lost-triakis.wxss";
 
 .campus-card {
   position: relative;
@@ -39,6 +39,49 @@
 .campus-card-status-line { display: flex; align-items: center; height: 38rpx; margin-top: 4rpx; }
 .campus-card-label { font-size: 30rpx; line-height: 38rpx; font-weight: 600; white-space: nowrap; }
 .campus-card-motion { margin-left: 10rpx; }
+.campus-card-strip {
+  display: inline-flex;
+  align-self: flex-start;
+  vertical-align: top;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+}
+.campus-card-strip .campus-card-copy { padding-left: 0; }
+.campus-card-strip .campus-card-status-line { margin-top: 0; }
+.campus-card-strip .campus-card-label { font-size: 24rpx; font-weight: 500; }
+@supports (-webkit-background-clip: text) and (-webkit-text-fill-color: transparent) {
+  .campus-card-strip .campus-card-label {
+    background-color: var(--campus-card-ink);
+    background-image: linear-gradient(108deg, transparent 38%, rgba(255, 255, 255, .54) 46%, rgba(255, 255, 255, .78) 50%, rgba(255, 255, 255, .54) 54%, transparent 62%);
+    background-size: 260% 100%;
+    background-position: 100% 50%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: campus-status-sheen 4s linear infinite;
+  }
+}
+@keyframes campus-status-sheen {
+  0% { background-position: 100% 50%; }
+  55%, 100% { background-position: 0% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .campus-card-strip .campus-card-label { animation: none; }
+}
+.campus-strip-arrow {
+  flex: none;
+  width: 11rpx;
+  height: 11rpx;
+  margin-left: 12rpx;
+  border-top: 2rpx solid currentColor;
+  border-right: 2rpx solid currentColor;
+  transform: rotate(45deg);
+  opacity: .72;
+}
 .campus-card-caption { display: flex; flex-direction: column; margin-top: 6rpx; color: var(--campus-card-note); font-size: 19rpx; line-height: 22rpx; white-space: nowrap; }
 .campus-card-help .campus-card-caption { flex-direction: row; align-items: center; }
 .campus-card-help .campus-card-caption::before { content: ''; width: 9rpx; height: 9rpx; margin-right: 10rpx; border-radius: 50%; background: var(--campus-card-note); }

@@ -1,0 +1,88 @@
+// The CSS curve is cubic ease-out. Sample it only when a finger interrupts a slide.
+function position(s, now) {
+  var t = Math.min(1, Math.max(0, (now - s.time) / 360));
+  var rest = 1 - t;
+  return s.to + (s.from - s.to) * rest * rest * rest;
+}
+
+function paint(s, left, animate, now) {
+  left = Math.max(s.min, Math.min(s.max, left));
+  s.from = animate ? position(s, now) : left;
+  s.to = left;
+  s.time = now;
+  if (s.edges) {
+    if (left > 1) s.edges.addClass('can-scroll-left');
+    else s.edges.removeClass('can-scroll-left');
+    if (s.max - left > 1) s.edges.addClass('can-scroll-right');
+    else s.edges.removeClass('can-scroll-right');
+  }
+  s.strip.setStyle({
+    'transition-property': animate ? 'transform' : 'none',
+    transform: 'translate3d(' + (0 - left) + 'px,0,0)'
+  });
+}
+
+function sync(value, previous, owner) {
+  var state = owner.getState();
+  if (!value) {
+    if (state.categoryRow && !state.categoryRow.edges) paint(state.categoryRow, 0, false, 0);
+    state.categoryRow = null;
+    return;
+  }
+  var strip = owner.selectComponent('.campus-categories');
+  if (!strip) return;
+  var s = state.categoryRow || { from: 0, to: 0, time: 0 };
+  state.categoryRow = s;
+  s.edges = value.edges ? owner.selectComponent('.compose-campus-viewport') : null;
+  s.strip = strip;
+  s.min = value.min;
+  s.max = value.max;
+  s.drag = null;
+  paint(s, value.left, value.selected, getDate().getTime());
+}
+
+function start(event, owner) {
+  var s = owner.getState().categoryRow;
+  var p = event.touches[0];
+  if (!s || !p) return;
+  s.drag = { x: p.clientX, y: p.clientY, last: p.clientX, time: event.timeStamp, speed: 0 };
+}
+
+function move(event, owner) {
+  var s = owner.getState().categoryRow;
+  var d = s && s.drag;
+  var p = event.touches[0];
+  if (!d || !p) return;
+  var dx = d.x - p.clientX;
+  var dy = d.y - p.clientY;
+  var now = getDate().getTime();
+  if (!d.horizontal) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
+    if (Math.abs(dy) >= Math.abs(dx)) { s.drag = null; return; }
+    d.horizontal = true;
+    d.left = position(s, now);
+  }
+  var dt = event.timeStamp - d.time;
+  if (dt > 0) d.speed = (d.last - p.clientX) / dt;
+  d.last = p.clientX;
+  d.time = event.timeStamp;
+  paint(s, d.left + dx, false, now);
+  return false;
+}
+
+function end(event, owner) {
+  var s = owner.getState().categoryRow;
+  if (!s || !s.drag) return;
+  var d = s.drag;
+  s.drag = null;
+  if (d.horizontal && event.timeStamp - d.time < 80) {
+    paint(s, s.to + Math.max(-2, Math.min(2, d.speed)) * 120, true, getDate().getTime());
+  }
+}
+
+function cancel(event, owner) {
+  var s = owner.getState().categoryRow;
+  if (s) s.drag = null;
+}
+
+module.exports = { sync: sync, start: start, move: move, end: end, cancel: cancel };

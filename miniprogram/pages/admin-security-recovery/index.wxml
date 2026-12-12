@@ -27,3 +27,4 @@
   <text wx:if="{{error}}" class="security-error" aria-role="alert">{{error}}</text>
   <button wx:if="{{error && !choice}}" class="security-link" bindtap="load">重新读取</button>
 </view>
+<glass-toast id="glass-toast" />

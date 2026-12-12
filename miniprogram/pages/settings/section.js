@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { sections } = require('./content');
 const users = require('../../services/user');
 const { showGlassModal, findDialog } = require('../../utils/glass-dialog');
@@ -95,12 +89,12 @@ Page({
     if (!this.data.canLogout) { openLoginPage(); return; }
     const settings = this.data.security;
     if (!settings) {
-      if (this.data.securityLoading) showAppToast({ title: '正在读取账号设置', icon: 'none' });
+      if (this.data.securityLoading) getApp().showGlassToast({ title: '正在读取账号设置' });
       return;
     }
     if (this._securityNavigation || this.data.savingNotices || this.data.emailBindOpen || this.data.wechatBinding) return;
     if (!settings.mailReady) {
-      showAppToast({ title: '邮件服务暂不可用', icon: 'none' });
+      getApp().showGlassToast({ title: '邮件服务暂不可用' });
       return;
     }
     this._securityNavigation = true;
@@ -116,7 +110,7 @@ Page({
           });
         }
       } else if (!settings.maskedEmail) {
-        showAppToast({ title: '请先绑定 QQ 邮箱', icon: 'none' });
+        getApp().showGlassToast({ title: '请先绑定 QQ 邮箱' });
       } else if (action === 'loginTwoStep') {
         this.setData({
           emailBindMode: settings.twoStep ? 'disableTwoStep' : 'enableTwoStep',
@@ -197,7 +191,7 @@ Page({
     try {
       await users.setStoryVisibility(hours);
     } catch (error) {
-      if (current()) showAppToast({ title: error.message || '可见范围保存失败，请重试', icon: 'none' });
+      if (current()) getApp().showGlassToast({ title: error.message || '可见范围保存失败，请重试' });
     } finally {
       if (current()) this.showStoryVisibility(users.getCachedStoryVisibility());
       if (this._storyVisibilityRequest === request) this._storyVisibilityRequest = null;
@@ -255,9 +249,9 @@ Page({
       else users.logout();
       if (this._logoutRequest !== request || !this._visible) return;
       this.setData({ security: null, securityError: '', emailBindOpen: false });
-      showAppToast({ title: '已退出登录' });
+      getApp().showGlassToast({ title: '已退出登录' });
     } catch {
-      if (this._logoutRequest === request) showAppToast({ title: '退出登录失败，请重试', icon: 'none' });
+      if (this._logoutRequest === request) getApp().showGlassToast({ title: '退出登录失败，请重试' });
     } finally {
       if (this._logoutRequest === request) {
         this._logoutRequest = null;

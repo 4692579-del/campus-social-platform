@@ -1097,6 +1097,11 @@ async function renewCampusMedia(url) {
     return result.url;
   });
 }
+function isCampusFresh(category = '') {
+  session();
+  const entry = campusFeeds.get(category);
+  return Boolean(entry && Date.now() - entry.time < TTL);
+}
 function cachedCampus(category = '') {
   session();
   const entry = campusFeeds.get(category);
@@ -1104,9 +1109,9 @@ function cachedCampus(category = '') {
 }
 function listCampus({ category = '', cursor = '', force = false } = {}) {
   session();
-  const schoolId = campusBookmarkSchool(), entry = campusFeeds.get(category);
+  const schoolId = campusBookmarkSchool();
   if (!schoolId) return Promise.reject(Object.assign(new Error('校园圈仅对已认证学生开放'), { code: 'CAMPUS_SCHOOL_REQUIRED' }));
-  if (!force && !cursor && entry && Date.now() - entry.time < TTL) return Promise.resolve(cachedCampus(category));
+  if (!force && !cursor && isCampusFresh(category)) return Promise.resolve(cachedCampus(category));
   const before = new Map(revisions), version = campusFeedRevision;
   return merged(['campus', category, cursor, version].join(':'), async () => {
     const result = await call('listCampusPosts', { schoolId, category, cursor }, true);
@@ -1857,4 +1862,4 @@ function getCampusProfileStats(accountId, force = false) {
     return result.profile;
   });
 }
-module.exports = { setCampusBusinessStatus, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+module.exports = { setCampusBusinessStatus, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, isCampusFresh, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

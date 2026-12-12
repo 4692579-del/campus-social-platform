@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const users = require('../../services/user');
 
 const methods = [
@@ -61,7 +55,7 @@ Page({
       await users.securityRequest('reviewSecurityRecovery', { ...choice, method, evidenceRef, verification: event.detail.verification });
       if (this._visible) {
         this.setData({ items: this.data.items.filter(item => item.targetId !== choice.targetId), choice: null, busy: false });
-        showAppToast({ title: '审核已保存' });
+        getApp().showGlassToast({ title: '审核已保存' });
         this.load();
       }
     } catch (error) {

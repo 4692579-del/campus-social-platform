@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { INTEREST_GROUPS, MAX_INTEREST_COUNT, INTEREST_LIMIT_MESSAGE, normalizeInterestIds,
   profileInterestIds, interestSelectionError } = require('../../utils/interests');
 const { describeRecommendationMatch } = require('./onboarding-recommendations');
@@ -156,7 +150,7 @@ Page({
       initial = await this._adapter.loadInitialState();
     } catch (error) {
       if (!this._unloaded) {
-        showAppToast({ title: error.message || '新手引导加载失败', icon: 'none' });
+        getApp().showGlassToast({ title: error.message || '新手引导加载失败' });
         this.returnToLogin();
       }
       return;
@@ -922,7 +916,7 @@ Page({
       this.setData({ avatar: filePath });
     } catch (error) {
       if (!this._unloaded && !/cancel/i.test(error?.errMsg || error?.message || '')) {
-        showAppToast({ title: '头像选择失败，请重试', icon: 'none' });
+        getApp().showGlassToast({ title: '头像选择失败，请重试' });
       }
     } finally {
       if (!this._unloaded) this.setData({ avatarChoosing: false });
@@ -934,7 +928,7 @@ Page({
     if (source === this.data.avatar && source !== DEFAULT_AVATAR) {
       if (this._avatarPath === source) {
         this._avatarPath = '';
-        showAppToast({ title: '头像读取失败，请重新选择', icon: 'none' });
+        getApp().showGlassToast({ title: '头像读取失败，请重新选择' });
       }
       this.setData({ avatar: DEFAULT_AVATAR });
     }
@@ -1065,12 +1059,12 @@ Page({
       onSaveError: error => {
         if (!this.isInterestEditorCurrent()) return;
         this.setData({ submitting: false });
-        if (!this._completeHidden) showAppToast({ title: error?.message || '兴趣保存失败，请重试', icon: 'none' });
+        if (!this._completeHidden) getApp().showGlassToast({ title: error?.message || '兴趣保存失败，请重试' });
       },
     });
     if (!id) {
       this.setData({ submitting: false });
-      showAppToast({ title: '请等待当前任务完成', icon: 'none' });
+      getApp().showGlassToast({ title: '请等待当前任务完成' });
     }
   },
 
@@ -1097,7 +1091,7 @@ Page({
       if (this._openingFollow !== opening || this._unloaded || this._returningToLogin || this.data.step !== 1
         || interestSelectionError(this.data.selectedInterestCount)) return;
       if (!this._adapter.isCurrent()) return this.returnToLogin();
-      if (!recommendations) return showAppToast({ title: '推荐暂时无法获取，请重试', icon: 'none' });
+      if (!recommendations) return getApp().showGlassToast({ title: '推荐暂时无法获取，请重试' });
       return this.goToStep(2);
     } finally {
       if (this._openingFollow === opening) this._openingFollow = null;
@@ -1140,7 +1134,7 @@ Page({
     } catch (error) {
       if (!active()) return;
       if (!this._adapter.isCurrent()) return this.returnToLogin();
-      showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+      getApp().showGlassToast({ title: error.message || '操作失败，请重试' });
     } finally {
       if (this._completionAttempt === attempt) {
         this._completionAttempt = null;
@@ -1161,7 +1155,7 @@ Page({
     }).catch(error => {
       if (!this._unloaded && !this._completeHidden) {
         if (!this._adapter.isCurrent()) this.returnToLogin();
-        else showAppToast({ title: error.message || '登录暂未完成，请重新上滑', icon: 'none' });
+        else getApp().showGlassToast({ title: error.message || '登录暂未完成，请重新上滑' });
       }
       return false;
     }).finally(() => {
@@ -1195,7 +1189,7 @@ Page({
       fail: () => {
         if (this._unloaded) return;
         this.setData({ finishing: false });
-        showAppToast({ title: '进入首页失败，请重新上滑', icon: 'none' });
+        getApp().showGlassToast({ title: '进入首页失败，请重新上滑' });
       },
     });
   },

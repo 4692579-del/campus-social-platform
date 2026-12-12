@@ -692,34 +692,62 @@ test('编辑广场或校园动态时保留原发布去向并禁用去向菜单',
   }
 });
 
-test('校园圈分区只在还有内容的方向显示边缘渐隐，隐藏后忽略迟到测量', async () => {
+test('发布分类按实测位置居中并限制两端，重复点击保留活动草稿，隐藏后忽略迟到测量', async () => {
   const f = composerFixture();
   f.setUser({ ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' });
   await f.attach();
   const c = f.component;
   let measured;
   c.createSelectorQuery = () => ({
-    select() { return this; }, fields() { return this; }, boundingClientRect() { return this; },
+    select() { return this; }, selectAll() { return this; }, boundingClientRect() { return this; },
     exec(callback) { measured = callback; },
   });
   c.openPanel(panel('destination'));
   c.selectDestination(option('campus'));
   f.flushClose();
-  const edges = () => [c.data.campusFadeLeft, c.data.campusFadeRight];
-  measured([{ width: 300, scrollLeft: 0 }, { width: 500 }]);
-  assert.deepEqual(edges(), [false, true]);
-  c.onCampusOptionsScroll({ detail: { scrollLeft: 100, scrollWidth: 500 } });
-  assert.deepEqual(edges(), [true, true]);
-  c.onCampusOptionsScroll({ detail: { scrollLeft: 202, scrollWidth: 500 } });
-  assert.deepEqual(edges(), [true, false]);
+  const layout = width => [{ width }, { width: 700, left: -72 },
+    c.data.campusSections.map((_, i) => ({ width: 90, left: i * 100 - 72 }))];
+  measured(layout(380));
+  assert.equal(c.data.campusStrip.left, 0);
+  c.selectCampusSection(option('help'));
+  assert.equal(c.data.campusStrip.left, 0);
+  c.selectCampusSection(option('events'));
+  assert.equal(c.data.campusStrip.left, 155);
+  assert.equal(c.data.campusStrip.selected, true);
+  c.setCampusBusinessField({ currentTarget: { dataset: { field: 'startDate' } }, detail: { value: '2027-01-01' } });
+  const id = c.data.campusStrip.id, request = c._requestId;
+  c.selectCampusSection(option('events'));
+  assert.equal(c.data.campusStrip.id, id + 1);
+  assert.equal(c._requestId, request);
+  assert.equal(c.data.campusBusinessDraft.startDate, '2027-01-01');
+  c.selectCampusSection(option('gossip'));
+  assert.equal(c.data.campusStrip.left, 320);
+  c.selectCampusSection(option('missed-connections'));
+  assert.equal(c.data.campusStrip.left, 320);
   c.measureCampusOptions();
-  measured([{ width: 550, scrollLeft: 0 }, { width: 500 }]);
-  assert.deepEqual(edges(), [false, false]);
+  measured(layout(750));
+  assert.equal(c.data.campusStrip.max, 0);
+  assert.equal(c.data.campusStrip.left, 0);
   c.measureCampusOptions();
   f.hide();
-  measured([{ width: 300, scrollLeft: 60 }, { width: 500 }]);
-  assert.deepEqual(edges(), [false, false]);
+  measured(layout(380));
+  assert.equal(c.data.campusStrip.max, 0);
   f.detach();
+});
+
+test('发布分类沿用校园圈视图层缓动，仅在还有内容的一侧渐隐', () => {
+  const ctx = { module: { exports: {} }, getDate: () => new Date(0) };
+  require('./helpers/vm-source').runSource('miniprogram/utils/category-motion.wxs', ctx);
+  const classes = new Set(), state = {};
+  const edges = { addClass: key => classes.add(key), removeClass: key => classes.delete(key) };
+  const owner = { getState: () => state, selectComponent: key => key === '.compose-campus-viewport' ? edges : { setStyle() {} } };
+  const slide = left => ctx.module.exports.sync({ min: 0, max: 200, edges: true, left, selected: true }, null, owner);
+  slide(0);
+  assert.deepEqual([...classes], ['can-scroll-right']);
+  slide(100);
+  assert.equal(classes.size, 2);
+  slide(200);
+  assert.deepEqual([...classes], ['can-scroll-left']);
 });
 
 test('内容声明随文字和图片草稿恢复，修改声明会提示未保存并使用新的提交标识', async () => {
@@ -1092,7 +1120,7 @@ test('引用发布的原生输入框不在引用滚动区域内，不再用隐�
   assert.ok(ancestors.every(node => node.tag !== 'scroll-view' && !node.attributes.includes('catchtouchmove')));
   assert.ok(markup.indexOf('<textarea') < markup.indexOf('class="compose-attachments'));
   assert.ok(markup.indexOf('class="compose-selected-images') < markup.indexOf('class="compose-campus"'));
-  assert.match(markup, /class="compose-campus-option-scroll" scroll-x/);
+  assert.match(markup, /class="compose-campus-option-scroll"[^>]*change:prop="{{categoryMotion.sync}}"[^>]*bindtouchmove="{{categoryMotion.move}}"/);
   assert.match(markup, /scroll-y="{{publishScope === 'campus' \|\| !!\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
   assert.doesNotMatch(markup + css, /compose-editor-measure/);
   assert.doesNotMatch(css, /\.compose-body\.is-quoted[^}]*overflow-y/);

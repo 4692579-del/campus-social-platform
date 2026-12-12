@@ -1,4 +1,4 @@
-@import "./settings.wxss";
+@import "../../styles/settings.wxss";
 
 .settings-layout { padding-top: 48rpx; }
 .settings-entry-icon { padding: 0; }

@@ -1,6 +1,19 @@
 const users = require('./services/user');
 
 App({
+  showGlassToast({ title, duration = 1500 } = {}) {
+    const page = getCurrentPages().slice(-1)[0];
+    if (!page || !title) return;
+    const toast = page.selectComponent('#glass-toast');
+    const message = { title: String(title), duration: Number.isFinite(duration) && duration >= 0 ? duration : 1500 };
+    if (!toast) {
+      // A page can post a notification from onLoad before the host is attached.
+      page._pendingGlassToast = message;
+      return;
+    }
+    delete page._pendingGlassToast;
+    toast.show(message);
+  },
   onLaunch: function () {
     this.globalData = {
       // env 参数说明：

@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const users = require('../../services/user');
 const square = require('../../services/square');
 const gate = require('../../utils/login-gate');
@@ -14,7 +8,7 @@ const { declarations, declarationKey } = require('../../utils/content-declaratio
 const { publishedMediaType, postMediaLimitError, MAX_POST_MEDIA, MAX_POST_VIDEOS, POST_MEDIA_LIMIT_MESSAGE } = require('../../utils/post-media');
 const { emojiChoices, selectionOf, captureSelection, insertEmoji } = require('../../utils/emoji-input');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
-const { campusSchool, campusSections } = require('../../utils/campus');
+const { campusSchool, campusSections, campusCategoryCenters } = require('../../utils/campus');
 const { publicationBusiness } = require('../../utils/campus-business');
 const { layoutFromSizes, cachedSize, postContentWidth } = require('../../utils/post-image-layout');
 const publishQueue = require('../../services/publish-queue');
@@ -27,7 +21,7 @@ const MEDIA_ENTER_STAGGER_MS = 45;
 const MEDIA_ENTER_CLEAR_MS = 560;
 const MEDIA_LEAVE_MS = 240;
 const initialDestination = { publishScope: 'square', campusSection: '', campusAvailable: false, campusEditorLines: 1,
-  campusFadeLeft: false, campusFadeRight: false, destinationLocked: false };
+  campusStrip: null, destinationLocked: false };
 
 Component({
   properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, initialCampus: Boolean, initialCategory: String, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
@@ -56,7 +50,7 @@ Component({
     },
   },
   pageLifetimes: {
-    resize() { this.measure(); this.measureCampusOptions(); },
+    resize() { this.measure(); this._campusOptionsMeasure = null; this.measureCampusOptions(); },
     hide() {
       this._pageHidden = true;
       this._campusOptionsMeasure = null;
@@ -203,7 +197,7 @@ Component({
           const draft = drafts.get(user._id, this.data.draftId, this._campusSchoolId);
           if (!draft) throw new Error('草稿已不存在');
           const businessDraft = draft.campusSection === 'events' ? draft.campusBusinessDraft || {} : {};
-          if (this.data.publishScope === 'campus') this.setData({ campusSection: draft.campusSection || '', campusBusinessDraft: businessDraft, destinationLocked: true });
+          if (this.data.publishScope === 'campus') this.setData({ campusSection: draft.campusSection || '', campusBusinessDraft: businessDraft, destinationLocked: true }, () => this.measureCampusOptions());
           const images = draft.images.map(image => ({ ...image, path: '' }));
           this._activeDraft = { id: draft.id, revision: draft.revision };
           this._savedImages = images.map(image => image.fileID);
@@ -445,7 +439,7 @@ Component({
     },
     async saveAndClose() {
       if (this.busy() || !this.canSaveDestination()) return;
-      if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId) { showAppToast({ title: '请先写点内容或选择图片、视频', icon: 'none' }); return; }
+      if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId) { getApp().showGlassToast({ title: '请先写点内容或选择图片、视频' }); return; }
       this.cancelOptimization();
       this.closeEmoji();
       this.setData({ savingDraft: true, error: '' });
@@ -454,7 +448,7 @@ Component({
         if (this.data.images.length) await this.uploadSelectedImages();
         if (this._unloaded || version !== users.getSessionVersion()) return;
         if (!this.saveDraft()) throw new Error('草稿保存失败，请稍后重试');
-        showAppToast({ title: '已保存为草稿', icon: 'none' });
+        getApp().showGlassToast({ title: '已保存为草稿' });
         this.finishClose();
       } catch (error) { if (!this._unloaded && version === users.getSessionVersion()) this.setData({ error: error.message || '图片草稿保存失败，请重试' }); }
       finally { if (!this._unloaded) this.setData({ savingDraft: false }); }
@@ -465,7 +459,7 @@ Component({
       if (!users.getCachedUser()) { this.requestLogin(); return; }
       const remaining = MAX_POST_MEDIA - this.data.images.length;
       const limitError = postMediaLimitError(this.data.images) || (remaining <= 0 ? POST_MEDIA_LIMIT_MESSAGE : '');
-      if (limitError) { showAppToast({ title: limitError, icon: 'none' }); return; }
+      if (limitError) { getApp().showGlassToast({ title: limitError }); return; }
       const remainingVideos = MAX_POST_VIDEOS - this.data.images.filter(item => item.type === 'mp4').length;
       this.cancelOptimization();
       this.closeEmoji();
@@ -666,7 +660,7 @@ Component({
           await media.previewMedia(this.data.images.map((item, at) => ({ fileID: files[at], type: item.type === 'mp4' ? 'video' : 'image', poster: item.poster?.path || item.poster?.sourceFileID || item.poster?.fileID })), index);
         } else await media.previewImages(files, current);
       }
-      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '媒体预览失败', icon: 'none' }); }
+      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') getApp().showGlassToast({ title: error.message || '媒体预览失败' }); }
       finally { if (!this._unloaded) this.triggerEvent('resumenavigation'); }
     },
     imagesDidChange() {
@@ -805,15 +799,15 @@ Component({
       const sameSchool = Boolean(schoolId && schoolId === this._campusSchoolId);
       const campusSection = sameSchool ? this.data.campusSection : '';
       if (scope === 'campus') {
-        if (!schoolId) { showAppToast({ title: '完成学校认证后，即可加入校园圈', icon: 'none' }); return; }
+        if (!schoolId) { getApp().showGlassToast({ title: '完成学校认证后，即可加入校园圈' }); return; }
         this._campusSchoolId = schoolId;
       }
       this._requestId = token();
       this._campusOptionsMeasure = null;
-      this._campusOptionsWidth = 0;
+      this._campusCenters = null;
       this.setData({ publishScope: scope, campusSection, campusAvailable: Boolean(schoolId),
         ...(sameSchool ? {} : { campusBusinessDraft: {} }),
-        campusFadeLeft: false, campusFadeRight: false,
+        campusStrip: null,
         campusEditorLines: this.data.quotePostId || this.data.images.length || this.data.mediaViewItems.length ? this._compactEditorLines || 1 : 1 },
       () => this.measureCampusOptions());
       this.dismissPopover();
@@ -822,44 +816,45 @@ Component({
       return !this._unloaded && !this._closing && !this._pageHidden &&
         this.data.publishScope === 'campus' && this.data.campusAvailable;
     },
-    measureCampusOptions() {
-      if (!this.campusOptionsVisible() || typeof this.createSelectorQuery !== 'function' || this._campusOptionsMeasure) return;
-      const ticket = this._campusOptionsMeasure = {};
+    campusOptionTarget(key, animate) {
+      const centers = this._campusCenters;
+      return { left: centers.get(key) || 0, min: 0, max: centers.get(campusSections[campusSections.length - 1].key),
+        edges: true, selected: animate, id: (this.data.campusStrip?.id || 0) + 1 };
+    },
+    measureCampusOptions(animate = false) {
+      if (!this.campusOptionsVisible() || typeof this.createSelectorQuery !== 'function') return;
+      if (this._campusOptionsMeasure) {
+        if (animate) this._campusOptionsMeasure.animate = true;
+        return;
+      }
+      const ticket = this._campusOptionsMeasure = { animate };
       const query = this.createSelectorQuery();
-      query.select('.compose-campus-option-scroll').fields({ size: true, scrollOffset: true });
+      query.select('.compose-campus-option-scroll').boundingClientRect();
       query.select('.compose-campus-options').boundingClientRect();
-      query.exec(([viewport, row] = []) => {
+      query.selectAll('.compose-campus-options .compose-campus-option').boundingClientRect();
+      query.exec(([viewport, row, buttons] = []) => {
         if (ticket !== this._campusOptionsMeasure) return;
         this._campusOptionsMeasure = null;
-        if (!this.campusOptionsVisible() || !viewport?.width || !row?.width) return;
-        this._campusOptionsWidth = viewport.width;
-        this.updateCampusEdges(viewport.scrollLeft || 0, row.width);
+        if (!this.campusOptionsVisible()) return;
+        this._campusCenters = campusCategoryCenters(campusSections, viewport, row, buttons);
+        if (this._campusCenters) this.setData({ campusStrip: this.campusOptionTarget(this.data.campusSection, ticket.animate) });
       });
-    },
-    onCampusOptionsScroll(event) {
-      if (!this.campusOptionsVisible()) return;
-      if (!this._campusOptionsWidth) { this.measureCampusOptions(); return; }
-      const { scrollLeft, scrollWidth } = event.detail;
-      this.updateCampusEdges(scrollLeft, scrollWidth);
-    },
-    updateCampusEdges(scrollLeft, scrollWidth) {
-      if (!Number.isFinite(scrollLeft) || !Number.isFinite(scrollWidth)) return;
-      const remaining = Math.max(0, scrollWidth - this._campusOptionsWidth);
-      const offset = Math.max(0, Math.min(remaining, scrollLeft));
-      const campusFadeLeft = offset > 1;
-      const campusFadeRight = remaining - offset > 1;
-      if (campusFadeLeft !== this.data.campusFadeLeft || campusFadeRight !== this.data.campusFadeRight) {
-        this.setData({ campusFadeLeft, campusFadeRight });
-      }
     },
     selectCampusSection(event) {
       const key = event.currentTarget.dataset.key;
       const schoolId = this.campusSchool();
       if (this.busy() || this._pageHidden || this.data.panel || this.data.exitConfirmVisible ||
           this.data.publishScope !== 'campus' || !schoolId || schoolId !== this._campusSchoolId ||
-          this.data.editingPostId || key === this.data.campusSection || !campusSections.some(section => section.key === key)) return;
-      this._requestId = token();
-      this.setData({ campusSection: key, campusBusinessDraft: {} });
+          this.data.editingPostId || !campusSections.some(section => section.key === key)) return;
+      const patch = {};
+      if (key !== this.data.campusSection) {
+        this._requestId = token();
+        patch.campusSection = key;
+        patch.campusBusinessDraft = {};
+      }
+      if (this._campusCenters) patch.campusStrip = this.campusOptionTarget(key, true);
+      if (patch.campusSection || patch.campusStrip) this.setData(patch);
+      if (!this._campusCenters || this._campusOptionsMeasure) this.measureCampusOptions(true);
     },
     setCampusBusinessField(event) {
       if (this.busy() || this._pageHidden || this.data.panel || this.data.exitConfirmVisible || this.data.editingPostId && !this.data.campusBusinessSetupRequired ||
@@ -941,7 +936,7 @@ Component({
     publish() {
       if (this.busy() || !this.canSaveDestination() || !this.hasPublishableContent() || this.data.panel || this.data.exitConfirmVisible) return;
       if (this.data.publishScope === 'campus' && !campusSections.some(section => section.key === this.data.campusSection)) {
-        showAppToast({ title: '请先选择校园动态分类', icon: 'none' });
+        getApp().showGlassToast({ title: '请先选择校园动态分类' });
         return;
       }
       let business;
@@ -949,7 +944,7 @@ Component({
         (this.data.initialEdit?.campusBusinessSetupRequested || Object.keys(this.data.campusBusinessDraft).length);
       if (this.data.publishScope === 'campus' && (!this.data.editingPostId || setup)) {
         try { business = publicationBusiness(this.data.campusSection, this.data.campusBusinessDraft); }
-        catch (error) { showAppToast({ title: error.message, icon: 'none' }); return; }
+        catch (error) { getApp().showGlassToast({ title: error.message }); return; }
       }
       const user = users.getCachedUser(), version = users.getSessionVersion();
       if (!user || !this.data.user || user._id !== this.data.user._id) { this.requestLogin(); return; }
@@ -973,7 +968,7 @@ Component({
         draftRevision: this._activeDraft?.revision,
         knownUploads: this._knownUploads || [],
       });
-      if (job === '') { showAppToast({ title: '有内容正在发布，请稍后再试', icon: 'none' }); return; }
+      if (job === '') { getApp().showGlassToast({ title: '有内容正在发布，请稍后再试' }); return; }
       this._published = true;
       this.finishClose(false, false);
     },

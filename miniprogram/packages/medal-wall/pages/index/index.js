@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { openTab } = require('../../../../shell/navigation');
 const { MedalGLRenderer } = require('./medal-gl');
 const userService = require('../../../../services/user');
@@ -281,7 +275,7 @@ Page({
       nextIds = current.filter(id => id !== medal.id);
     } else {
       if (current.length >= 3) {
-        showAppToast({ title: '最多佩戴 3 枚勋章，请先卸下其他勋章', icon: 'none' });
+        getApp().showGlassToast({ title: '最多佩戴 3 枚勋章，请先卸下其他勋章' });
         return;
       }
       nextIds = [...current, medal.id];
@@ -312,7 +306,7 @@ Page({
           if (this._unloaded || userService.getSessionVersion() !== session) return;
           if (!this._pendingEquippedIds) {
             this.applyMedalState(this.data.unlockedIds, this._confirmedEquippedIds || []);
-            showAppToast({ title: (err && err.message) || '操作失败，已恢复', icon: 'none' });
+            getApp().showGlassToast({ title: (err && err.message) || '操作失败，已恢复' });
           }
         }
       }

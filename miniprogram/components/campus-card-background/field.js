@@ -1,6 +1,7 @@
 const ROUND_MASK = `
+uniform float uRadius;
 float cardMask(vec2 px) {
-  float r = 24.0 * uSize.y / 144.0;
+  float r = uRadius;
   vec2 q = abs(px - uSize * .5) - (uSize * .5 - r);
   float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
   return 1.0 - smoothstep(-.7, .7, d);

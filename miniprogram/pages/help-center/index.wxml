@@ -253,3 +253,4 @@
     </view>
   </view>
 </view>
+<glass-toast id="glass-toast" />

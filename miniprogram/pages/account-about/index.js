@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 
@@ -140,10 +134,10 @@ Page({
       data: user.accountId,
       // 仅在系统确认复制成功后展示指定文案。
       success: () => {
-        if (current()) showAppToast({ title: '已复制ID账号', icon: 'none' });
+        if (current()) getApp().showGlassToast({ title: '已复制ID账号' });
       },
       fail: () => {
-        if (current()) showAppToast({ title: '复制失败，请重试', icon: 'none' });
+        if (current()) getApp().showGlassToast({ title: '复制失败，请重试' });
       },
       complete: () => { this._copying = false; },
     });

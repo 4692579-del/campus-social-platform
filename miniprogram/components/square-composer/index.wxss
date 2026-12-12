@@ -85,7 +85,7 @@ button::after { border: 0; }
 .compose-campus-business .compose-campus-option::after { border: 0; }
 .compose-campus-business .compose-campus-option.is-selected { border-color: #4775fa; background: #eef3ff; color: #3463bb; }
 .compose-campus-viewport { position: relative; margin-top: 16rpx; }
-.compose-campus-option-scroll { display: block; width: 100%; }
+.compose-campus-option-scroll { display: block; width: 100%; overflow: hidden; touch-action: pan-y; }
 .compose-campus-viewport::before, .compose-campus-viewport::after {
   position: absolute; z-index: 1; top: 0; bottom: 0; width: 46rpx; content: ""; pointer-events: none;
   background: linear-gradient(var(--campus-edge-direction), #fff, rgba(255, 255, 255, 0));
@@ -103,7 +103,7 @@ button::after { border: 0; }
     mask-image: linear-gradient(var(--campus-edge-direction), #000, transparent);
   }
 }
-.compose-campus-options { display: inline-flex; flex-wrap: nowrap; gap: 10rpx; padding: 2rpx 2rpx 4rpx 0; vertical-align: top; }
+.compose-campus-options { display: inline-flex; width: max-content; flex-wrap: nowrap; gap: 10rpx; padding: 2rpx 2rpx 4rpx 0; vertical-align: top; }
 .compose-campus-options .compose-campus-option,
 .compose-campus-options .compose-campus-option[disabled] {
   display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; min-width: 0; height: 62rpx;

@@ -1,4 +1,5 @@
 <import src="../../templates/xiaocui-icon.wxml" />
+<wxs module="categoryMotion" src="../../utils/category-motion.wxs" />
 <import src="../../templates/emoji-picker.wxml" />
 <import src="../../custom-tab-bar/nav-glass.wxml" />
 <view class="composer-layer {{closing ? 'is-closing' : ''}}">
@@ -60,15 +61,17 @@
         </view>
         <view class="compose-campus-content">
           <text class="compose-campus-label">{{editingPostId ? '校园动态分类' : '选择分类（必选）'}}</text>
-          <view wx:if="{{campusAvailable}}" class="compose-campus-viewport {{campusFadeLeft ? 'can-scroll-left' : ''}} {{campusFadeRight ? 'can-scroll-right' : ''}}">
-            <scroll-view class="compose-campus-option-scroll" scroll-x enhanced show-scrollbar="{{false}}" bindscroll="onCampusOptionsScroll">
-              <view class="compose-campus-options" aria-role="radiogroup" aria-label="校园动态分类，必选一项">
+          <view wx:if="{{campusAvailable}}" class="compose-campus-viewport">
+            <view class="compose-campus-option-scroll" prop="{{campusStrip}}" change:prop="{{categoryMotion.sync}}"
+              bindtouchstart="{{categoryMotion.start}}" bindtouchmove="{{categoryMotion.move}}"
+              bindtouchend="{{categoryMotion.end}}" bindtouchcancel="{{categoryMotion.cancel}}">
+              <view class="compose-campus-options campus-categories" aria-role="radiogroup" aria-label="校园动态分类，必选一项">
                 <button wx:for="{{campusSections}}" wx:key="key" class="compose-campus-option campus-option-motion {{campusSection === item.key ? 'is-selected' : ''}}"
-                  data-key="{{item.key}}" bindtap="selectCampusSection" hover-class="campus-option-pressed"
+                  data-key="{{item.key}}" bindtap="selectCampusSection" hover-class="campus-option-pressed" hover-start-time="0" hover-stay-time="45"
                   disabled="{{!!editingPostId || publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}"
                   aria-role="radio" aria-checked="{{campusSection === item.key}}">{{item.label}}</button>
               </view>
-            </scroll-view>
+            </view>
           </view>
           <text wx:else class="compose-campus-label">完成学校认证后，即可加入校园圈</text>
           <view wx:if="{{campusAvailable && (!editingPostId || campusBusinessSetupRequired) && campusSection === 'events'}}">

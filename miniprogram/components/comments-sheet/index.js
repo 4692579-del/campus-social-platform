@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const users = require('../../services/user');
 const square = require('../../services/square');
 const media = require('../../services/post-images');
@@ -172,7 +166,7 @@ Component({
     async chooseCommentImages() {
       if (this._dead || this.data.sending || this.data.choosingImages) return;
       if (!users.getCachedUser()) { this.login(); return; }
-      if (this.data.selectedImages.length >= 3) { showAppToast({ title: '一次最多发送3张图片', icon: 'none' }); return; }
+      if (this.data.selectedImages.length >= 3) { getApp().showGlassToast({ title: '一次最多发送3张图片' }); return; }
       const epoch = this._epoch, version = users.getSessionVersion();
       this.closeEmoji();
       this._nativeMediaActive = true;
@@ -208,7 +202,7 @@ Component({
       if (!current) return;
       this._nativeMediaActive = true;
       try { await media.previewImages(files, current); }
-      catch (error) { if (!this._dead && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '图片暂时无法查看', icon: 'none' }); }
+      catch (error) { if (!this._dead && error.code !== 'SESSION_CHANGED') getApp().showGlassToast({ title: error.message || '图片暂时无法查看' }); }
       finally { this._nativeMediaActive = false; }
     },
     traceInput(kind, extra = {}) {
@@ -525,10 +519,10 @@ Component({
           const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
           if (!confirm.confirm || !valid()) return;
           const result = await square.reportReply(this.data.postId, id, reason.key);
-          if (valid()) showAppToast({ title: result?.alreadyReported ? '你已举报过这条评论' : '举报已提交', icon: 'none' });
+          if (valid()) getApp().showGlassToast({ title: result?.alreadyReported ? '你已举报过这条评论' : '举报已提交' });
         }
       } catch (error) {
-        if (valid() && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+        if (valid() && !/cancel/.test(error.errMsg || '')) getApp().showGlassToast({ title: error.message || '操作失败，请重试' });
       } finally { if (this._commentMenuBusy === menu) this._commentMenuBusy = null; }
     },
     showReplies(result, sort = this.data.replySort) {
@@ -711,7 +705,7 @@ Component({
           const confirmed = typeof square.cachedComment === 'function' ? square.cachedComment(id) || operation.confirmed : operation.confirmed;
           this.clearCommentMotions(id, false);
           this.applyCommentRow(confirmed);
-          showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+          getApp().showGlassToast({ title: error.message || '操作失败，请重试' });
         }
         else if (!this._dead && this._epoch === epoch) this.triggerEvent(users.getCachedUser() ? 'close' : 'login');
       } finally { if (latestClick()) this._commentClicks.delete(id); }
@@ -835,7 +829,7 @@ Component({
       if (this.data.newsComments || this.data.sending || this._dead) return;
       if (!users.getCachedUser()) { this.login(); return; }
       if (Array.from(replyText(this.data.text, true)).length > COMMENT_MAX) {
-        showAppToast({ title: '请缩短正文后再添加 @小萃', icon: 'none' });
+        getApp().showGlassToast({ title: '请缩短正文后再添加 @小萃' });
         return;
       }
       this.closeEmoji();

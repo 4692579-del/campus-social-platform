@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const { nav } = require('../../utils/post-view');
@@ -121,7 +115,7 @@ Page({
     if (this._pendingOnboarding) return this.openOnboarding(this._pendingOnboarding.user);
     if (!this.data.agreed) {
       this.setData({ agreementShaking: true });
-      showAppToast({ title: '请先阅读并同意服务协议和隐私保护指引', icon: 'none' });
+      getApp().showGlassToast({ title: '请先阅读并同意服务协议和隐私保护指引' });
       return;
     }
     const version = this._authVersion || 0;
@@ -149,7 +143,7 @@ Page({
     if (this._pendingOnboarding) return this.openOnboarding(this._pendingOnboarding.user);
     if (!this.data.agreed) {
       this.setData({ agreementShaking: true });
-      showAppToast({ title: '请先阅读并同意服务协议和隐私保护指引', icon: 'none' });
+      getApp().showGlassToast({ title: '请先阅读并同意服务协议和隐私保护指引' });
       return;
     }
     const version = this._authVersion || 0;
@@ -162,7 +156,7 @@ Page({
     } catch (error) {
       if (this._unloaded || version !== (this._authVersion || 0)) return;
       if (error.code === 'SECURITY_NO_EMAIL') {
-        showAppToast({ title: '绑定邮箱后可使用', icon: 'none' });
+        getApp().showGlassToast({ title: '绑定邮箱后可使用' });
       } else {
         this.setData({ error: error.message || '邮箱登录失败，请重试' });
       }

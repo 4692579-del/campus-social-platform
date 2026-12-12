@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const stories = require('../../services/stories');
 const users = require('../../services/user');
 const { showGlassModal } = require('../../utils/glass-dialog');
@@ -252,7 +246,7 @@ Component({
       if (item.videoFileID) {
         require('../../services/post-images').resolveVideoPlayback(item.videoFileID).then(url => {
           if (this.data.mode === 'view' && !this.data.closing && this.data.currentItem?._id === item._id) this.setData({ videoURL: url });
-        }).catch(() => { if (this.data.currentItem?._id === item._id) showAppToast({ title: '视频暂时无法播放', icon: 'none' }); });
+        }).catch(() => { if (this.data.currentItem?._id === item._id) getApp().showGlassToast({ title: '视频暂时无法播放' }); });
       } else this.startTimer();
     },
     startTimer() {
@@ -296,7 +290,7 @@ Component({
     onVideoEnded(event) {
       if (!this.data.closing && !this.data.paused && event.currentTarget.dataset.id === this.data.currentItem?._id) this.nextStory();
     },
-    onVideoError() { showAppToast({ title: '时刻视频暂时无法播放', icon: 'none' }); },
+    onVideoError() { getApp().showGlassToast({ title: '时刻视频暂时无法播放' }); },
     onSlideImageLoad(event) {
       const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
       if (!id || (this.data.loadedMap && this.data.loadedMap[id])) return;
@@ -484,7 +478,7 @@ Component({
         this.triggerEvent('deleted', { storyId });
       });
       stories.remove(storyId).catch(err => {
-        showAppToast({ title: err?.message || '删除失败，请重试', icon: 'none' });
+        getApp().showGlassToast({ title: err?.message || '删除失败，请重试' });
         this.triggerEvent('refresh');
       });
     },
@@ -522,7 +516,7 @@ Component({
         this.flyIntoAvatarAndClose();
       } catch (err) {
         this.setData({ publishing: false });
-        showAppToast({ title: err?.message || '发布失败，请重试', icon: 'none' });
+        getApp().showGlassToast({ title: err?.message || '发布失败，请重试' });
       }
     },
     flyIntoAvatarAndClose() {

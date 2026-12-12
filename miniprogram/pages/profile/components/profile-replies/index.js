@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const users = require('../../../../services/user');
 const square = require('../../../../services/square');
 const media = require('../../../../services/post-images');
@@ -119,14 +113,14 @@ Component({
       const item = this.entry(event), files = item && item.reply.images;
       if (!files || !files.length || item.reply.folded || !this.current()) return;
       try { await media.previewImages(files, files[Number(event.currentTarget.dataset.index) || 0]); }
-      catch (error) { if (this.current()) showAppToast({ title: error.message || '图片暂不可用', icon: 'none' }); }
+      catch (error) { if (this.current()) getApp().showGlassToast({ title: error.message || '图片暂不可用' }); }
     },
     async reactComment(event) {
       const item = this.entry(event), kind = event.currentTarget.dataset.kind;
       if (!item || item.reply.hiddenByAncestor || !this.current() || this._hidden) return;
       const row = item.reply, version = this._version;
       try { await square.commentState(item.postId, row._id, kind, kind === 'like' ? Boolean(row.folded || !row.liked) : !row.folded, row); }
-      catch (error) { if (this.current(version)) showAppToast({ title: error.message || '操作失败，请重试', icon: 'none' }); }
+      catch (error) { if (this.current(version)) getApp().showGlassToast({ title: error.message || '操作失败，请重试' }); }
     },
     commentForMenu(id) {
       if (this.data.accountId || !this.data.active || this._menuBusy || !this.current() || this._hidden) return null;
@@ -148,10 +142,10 @@ Component({
           square.deleteReply(item.postId, item._id).catch(error => {
             if (!this.current(version) || this._hidden) return;
             this.setData({ items: prevItems });
-            showAppToast({ title: error?.message || '删除失败，已恢复', icon: 'none' });
+            getApp().showGlassToast({ title: error?.message || '删除失败，已恢复' });
           });
         }
-      } catch (error) { if (this.current(version) && !/cancel/.test(error.errMsg || '')) showAppToast({ title: error.message || '删除失败，请重试', icon: 'none' }); }
+      } catch (error) { if (this.current(version) && !/cancel/.test(error.errMsg || '')) getApp().showGlassToast({ title: error.message || '删除失败，请重试' }); }
       finally { this._menuBusy = false; }
     },
     stopEvent() {},

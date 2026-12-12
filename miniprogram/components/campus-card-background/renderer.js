@@ -28,7 +28,7 @@ function program(gl, vertex, fragment, version2) {
     gl.bindAttribLocation(handle, 0, 'aPosition');
     gl.linkProgram(handle);
     if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(handle));
-    const uniforms = Object.fromEntries(['uSize', 'uTime', 'uLow', 'uHigh', 'uPixelScale', 'uLobes[0]', 'uAngles[0]'].map(name => [name, gl.getUniformLocation(handle, name)]));
+    const uniforms = Object.fromEntries(['uSize', 'uRadius', 'uTime', 'uLow', 'uHigh', 'uPixelScale', 'uLobes[0]', 'uAngles[0]'].map(name => [name, gl.getUniformLocation(handle, name)]));
     return { handle, ...uniforms };
   } catch (error) {
     gl.deleteProgram(handle);
@@ -122,6 +122,7 @@ function createRenderer(node, width, height, scale) {
     for (const stage of programs) {
       gl.useProgram(stage.handle);
       gl.uniform2f(stage.uSize, node.width, node.height);
+      gl.uniform1f(stage.uRadius, node.height / 6);
     }
     gl.uniform1f(field.uPixelScale, scale);
 

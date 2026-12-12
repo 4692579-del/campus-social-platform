@@ -282,8 +282,11 @@ test('校园动态只进校园会话缓存，媒体续签复用地址，换学�
   await f.service.list();
   const initial = await f.service.listCampus({ category: 'help' });
   assert.equal(initial.items[0]._id, id);
+  assert.equal(f.service.isCampusFresh('help'), true);
+  assert.equal(f.service.isCampusFresh('daily'), false);
   assert.equal(await f.service.renewCampusMedia(url), url);
   now += 120001;
+  assert.equal(f.service.isCampusFresh('help'), false);
   assert.equal(await f.service.renewCampusMedia(url), renewed);
   assert.equal(await f.service.renewCampusMedia(url), renewed);
   await f.service.publish('同校信息', 'campus-publish-request-1', [], 'none', '', undefined, '', { schoolId: 'school-a', category: 'help' });

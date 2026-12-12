@@ -63,10 +63,7 @@ function businessCard(business, now = Date.now()) {
   if (style.theme === 'partners') {
     return completed ? { ...card, art: '/images/campus-business/partners-gray.png' } : card;
   }
-  if (style.theme === 'connection') return card;
-  if (style.theme === 'lost') {
-    return { ...card, art: `/images/campus-business/lost-wifi${completed ? '-gray' : ''}.svg` };
-  }
+  if (style.theme === 'connection' || style.theme === 'lost') return card;
   if (style.theme !== 'events' || !business.startsAt || !business.endsAt) {
     const extension = style.theme === 'help' ? 'svg' : 'png';
     return { ...card, art: `/images/campus-business/${style.theme}${completed ? '-gray' : ''}.${extension}` };

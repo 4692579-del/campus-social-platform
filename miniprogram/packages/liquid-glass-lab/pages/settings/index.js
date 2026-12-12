@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { openTab } = require('../../../../shell/navigation');
 const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../../../utils/tab-page-layout');
 const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../../../utils/dock-transparency');
@@ -256,7 +250,7 @@ Page({
       this.paintSlider(blur, { draggingSlider: false, snapped: false });
     } catch (error) {
       this.paintSlider(this._savedBlur, { draggingSlider: false, snapped: false });
-      showAppToast({ title: '玻璃效果保存失败，请重试', icon: 'none' });
+      getApp().showGlassToast({ title: '玻璃效果保存失败，请重试' });
     }
   },
   prepareReturn() {

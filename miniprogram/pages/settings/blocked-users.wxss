@@ -1,4 +1,4 @@
-@import "./settings.wxss";
+@import "../../styles/settings.wxss";
 
 .blocked-user-row + .blocked-user-row { position: relative; }
 .blocked-user-row + .blocked-user-row::before {

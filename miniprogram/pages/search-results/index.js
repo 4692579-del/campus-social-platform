@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
@@ -87,7 +81,7 @@ Page({
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       const same = this._query && JSON.stringify(this._query) === JSON.stringify(value);
       if (!same) this.applyQuery(value, this.data.tabIndex); this.loadActive(true);
-    } catch (error) { showAppToast({ title: error.message, icon: 'none' }); }
+    } catch (error) { getApp().showGlassToast({ title: error.message }); }
   },
   applyQuery(value, preferredTab) {
     this._query = value; this._queryVersion = (this._queryVersion || 0) + 1; this._requests = {};

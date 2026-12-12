@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const display = require('./display-cache');
 const users = require('./user');
 const media = require('./post-images');
@@ -288,8 +282,8 @@ function publishOptimistic(localImage, caption = '') {
         removeLocal(tempId);
         emitChange();
       }
-      if (sessionKey() === key && typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
-        showAppToast({ title: (err && err.message) || '时刻发布失败，请重试', icon: 'none' });
+      if (sessionKey() === key) {
+        getApp().showGlassToast({ title: (err && err.message) || '时刻发布失败，请重试' });
       }
       throw err;
     }

@@ -1,0 +1,48 @@
+.glass-dialog-card, .glass-toast-card {
+  animation: glass-dialog-in 600ms linear backwards, glass-dialog-fade-in 200ms ease-out backwards;
+}
+.glass-dialog-layer.is-closing .glass-dialog-card,
+.glass-toast-layer.is-closing .glass-toast-card {
+  animation: glass-dialog-out 200ms cubic-bezier(.4, 0, 1, 1) both;
+}
+@keyframes glass-dialog-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes glass-dialog-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+/* Liquid Glass UI's GlassDialog spring (MIT), converted to 21 evenly spaced scale keyframes.
+ * https://github.com/bilalgursen/liquid-glass/blob/main/src/components/liquid-glass/glass-dialog.tsx#L90-L99
+ */
+@keyframes glass-dialog-in {
+  0% { transform: scale(0.92); }
+  5% { transform: scale(0.92752); }
+  10% { transform: scale(0.94424); }
+  15% { transform: scale(0.9632); }
+  20% { transform: scale(0.98016); }
+  25% { transform: scale(0.99312); }
+  30% { transform: scale(1.0016); }
+  35% { transform: scale(1.00608); }
+  40% { transform: scale(1.00752); }
+  45% { transform: scale(1.00712); }
+  50% { transform: scale(1.0056); }
+  55% { transform: scale(1.00384); }
+  60% { transform: scale(1.00216); }
+  65% { transform: scale(1.00088); }
+  70% { transform: scale(1); }
+  75% { transform: scale(0.99944); }
+  80% { transform: scale(0.99928); }
+  85% { transform: scale(0.99928); }
+  90% { transform: scale(0.99944); }
+  95% { transform: scale(0.9996); }
+  100% { transform: scale(1); }
+}
+@keyframes glass-dialog-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(16rpx) scale(.93); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-dialog-backdrop, .glass-dialog-card, .glass-toast-card { animation-duration: 1ms; }
+}

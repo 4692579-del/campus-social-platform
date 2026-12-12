@@ -36,3 +36,4 @@
     <view class="ai-about-note"><text>AI也会有疏漏，重要信息请核实。</text></view>
   </view>
 </view>
+<glass-toast id="glass-toast" />

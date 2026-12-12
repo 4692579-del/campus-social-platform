@@ -47,7 +47,7 @@
   width: 80rpx;
   height: 38.4rpx;
   background-color: var(--sc-paper);
-  border-radius: 1.28rpx;
+  border-radius: 8rpx;
   border-bottom: 2.56rpx solid var(--sc-edge);
   animation: campus-sc-card 4s ease-in-out infinite;
   overflow: hidden;
@@ -95,35 +95,30 @@
 }
 .sc-card .sc-lines {
   position: absolute;
-  top: 13.6rpx;
-  right: 12.8rpx;
-  width: 32rpx;
-  height: 2.4rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 6.4rpx;
+  width: 38.4rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background-color: var(--sc-ink);
+}
+.sc-card .sc-lines::before,
+.sc-card .sc-lines::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 100%;
+  border-radius: inherit;
   background-color: var(--sc-ink);
 }
 .sc-card .sc-lines::before {
-  content: "";
-  margin: auto;
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  top: 5.6rpx;
-  width: 38.4rpx;
-  height: 2.4rpx;
-  background-color: var(--sc-ink);
+  top: -8.4rpx;
+  width: 32rpx;
 }
 .sc-card .sc-lines::after {
-  content: "";
-  margin: auto;
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  top: 10.4rpx;
+  top: 8.4rpx;
   width: 35.2rpx;
-  height: 2.4rpx;
-  background-color: var(--sc-ink);
 }
 @keyframes campus-sc-card {
   0% {

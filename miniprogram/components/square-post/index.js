@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { rememberSize, imageLayout, patchImageLayout, cachedSize, STRIP_GAP_RPX } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
 const { businessCard, nextStatusChange } = require('../../utils/campus-business');
@@ -36,7 +30,7 @@ function selectFeedVideo(card, file) {
 
 Component({
   options: { multipleSlots: true },
-  properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
+  properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, campusFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
   data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 441, mediaOverflows: false, singleBadge: '', photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, mediaPreviewOpening: false, avatarPulsing: false, morePulsing: false,
     bookmarkSparks: [
       { angle: 0, color: '#4775fa', accent: '#38bdf8' },
@@ -440,7 +434,7 @@ Component({
       const post = this.data.post;
       const news = post.contentType === 'news';
       if ((news || post.author?.commentsDisabled) && !post.replyCount) {
-        showAppToast({ title: news ? '全球动态暂不支持评论' : '该账号已关闭评论', icon: 'none' });
+        getApp().showGlassToast({ title: news ? '全球动态暂不支持评论' : '该账号已关闭评论' });
         return;
       }
       this.playReplyMotion();
@@ -459,7 +453,7 @@ Component({
     like() {
       if (this._unloaded || this._pageHidden) return;
       if (this.data.post.contentType === 'news') {
-        showAppToast({ title: '全球动态暂不支持点赞', icon: 'none' });
+        getApp().showGlassToast({ title: '全球动态暂不支持点赞' });
         return;
       }
       this._likeIntent = this.data.likeMotion && this.data.viewer ? { id: this.data.post._id, from: Boolean(this.data.post.liked), expires: Date.now() + 750 } : null;
@@ -527,7 +521,7 @@ Component({
           await service.previewImages(files, current);
         }
       }
-      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') showAppToast({ title: error.message || '媒体预览失败，请重试', icon: 'none' }); }
+      catch (error) { if (!this._unloaded && error.code !== 'SESSION_CHANGED') getApp().showGlassToast({ title: error.message || '媒体预览失败，请重试' }); }
       finally {
         this._previewing = false;
         if (hasVideo && !this._unloaded) this.setData({ mediaPreviewOpening: false });

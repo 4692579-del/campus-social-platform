@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { openTab } = require('../../shell/navigation');
 const userService = require('../../services/user');
 const publishQueue = require('../../services/publish-queue');
@@ -125,7 +119,7 @@ Page({
       this.data.bio.replace(/\r\n?/g, '\n').trim() !== (user.bio || '') || this.data.birthDate !== (user.birthDate || '') ||
       this.data.cover !== (user.coverFileID || '') });
   },
-  showLocationNotice() { showAppToast({ title: '位置功能暂未开放', icon: 'none' }); },
+  showLocationNotice() { getApp().showGlassToast({ title: '位置功能暂未开放' }); },
   onCoverError() { this.setData({ coverFailed: true }); },
   async chooseCover() {
     if (this.data.loading || this.data.saving || this.data.choosingCover || this.data.choosingAvatar || !this.data.user) return;
@@ -192,7 +186,7 @@ Page({
       tempCoverPath,
       coverExt,
     });
-    if (job === '') { showAppToast({ title: '有内容正在发布，请稍后再试', icon: 'none' }); return; }
+    if (job === '') { getApp().showGlassToast({ title: '有内容正在发布，请稍后再试' }); return; }
     wx.navigateBack({ fail: () => openTab({ url: '/pages/home/index' }) });
   },
   cancel() {

@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { patchDisplay } = require('../../utils/display-patch');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
@@ -109,7 +103,7 @@ Page({
       if (current()) this.setData({ newsTranslation: translation, translatingNews: false });
     } catch (error) {
       if (current()) {
-        showAppToast({ title: error.message || '小萃翻译失败，请重试', icon: 'none' });
+        getApp().showGlassToast({ title: error.message || '小萃翻译失败，请重试' });
         if (error.code === 'NEWS_TRANSLATION_CHANGED') this.loadPost(true);
       }
     } finally {

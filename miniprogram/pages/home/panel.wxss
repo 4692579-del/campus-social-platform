@@ -112,7 +112,7 @@ page { background: #fff; }
   position: relative;
   border-bottom: 1rpx solid rgba(15, 20, 25, 0.07);
 }
-.campus-category-scroll { width: 100%; }
+.campus-category-scroll { width: 100%; overflow: hidden; touch-action: pan-y; }
 .campus-category-fade {
   position: absolute;
   top: 0;
@@ -147,11 +147,16 @@ page { background: #fff; }
   font-weight: 400;
   line-height: 1.2;
   white-space: nowrap;
-  transition-property: background-color, color, opacity;
+  transition: background-color 160ms ease-out, color 160ms ease-out, opacity 80ms ease-out;
 }
 .campus-category-prefix {
+  width: .65em;
+  text-align: center;
   color: #c7c7cc;
-  transition: color .2s ease;
+  transition: color 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .campus-categories .campus-category, .campus-category-prefix { transition: none; }
 }
 .campus-categories .campus-category.is-current {
   background: #f2f2f6;

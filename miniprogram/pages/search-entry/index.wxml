@@ -27,3 +27,4 @@
     </view>
   </scroll-view>
 </view>
+<glass-toast id="glass-toast" />

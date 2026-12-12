@@ -1,6 +1,10 @@
+.campus-categories {
+  transform: translate3d(0, 0, 0);
+  transition: transform 360ms cubic-bezier(.333333, 1, .666667, 1);
+}
 .campus-option-motion { transition: all .2s ease; }
 .campus-option-motion.campus-option-pressed { opacity: .72; }
 
 @media (prefers-reduced-motion: reduce) {
-  .campus-option-motion { transition: none; }
+  .campus-categories, .campus-option-motion { transition: none; }
 }

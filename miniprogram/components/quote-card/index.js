@@ -1,9 +1,3 @@
-function showAppToast(options) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  if (app && typeof app.showGlassToast === 'function') return app.showGlassToast(options);
-  if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') return wx.showToast(options);
-}
-
 const { postView } = require('../../utils/post-view');
 const { imageLayout, rememberSize, patchImageLayout } = require('../../utils/post-image-layout');
 const { postMedia } = require('../../utils/post-media');
@@ -15,7 +9,7 @@ function quoteImageLayout(row, width) {
 }
 
 Component({
-  properties: { quote: Object, removable: Boolean, disabled: Boolean },
+  properties: { quote: Object, campusFeed: Boolean, removable: Boolean, disabled: Boolean },
   data: { frames: [] },
   observers: { quote(value) {
     if (this._dead) return;
@@ -92,12 +86,12 @@ Component({
       if (this.data.removable || this._dead || this._hidden || this._opening) return;
       const id = event.currentTarget.dataset.id, row = this.data.frames.find(item => item._id === id);
       if (!row || row.loading) return;
-      if (row.failed) { showAppToast({ title: '原动态暂时无法读取，请稍后重试', icon: 'none' }); return; }
-      if (row.unavailable) { showAppToast({ title: '原动态已删除或不可见', icon: 'none' }); return; }
+      if (row.failed) { getApp().showGlassToast({ title: '原动态暂时无法读取，请稍后重试' }); return; }
+      if (row.unavailable) { getApp().showGlassToast({ title: '原动态已删除或不可见' }); return; }
       this._opening = true;
       wx.navigateTo({ url: `/pages/square-detail/index?id=${id}${this.data.quote?.scope === 'campus' ? '&scope=campus' : ''}`, fail: () => {
         this._opening = false;
-        if (!this._dead && !this._hidden) showAppToast({ title: '原动态打开失败，请重试', icon: 'none' });
+        if (!this._dead && !this._hidden) getApp().showGlassToast({ title: '原动态打开失败，请重试' });
       } });
     },
     photoLoaded(event) {
