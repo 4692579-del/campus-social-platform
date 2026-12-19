@@ -1,0 +1,182 @@
+<import src="../../custom-tab-bar/nav-glass.wxml"/>
+<wxs module="streamTouch" src="./stream-touch.wxs"/>
+<wxs module="badge" src="../../utils/official-badge.wxs"/>
+<view class="page" style="{{glassStyle}}">
+  <image class="chat-wallpaper" src="/pages/chat/cui-chat-wallpaper.svg" mode="aspectFill" aria-hidden="true"/>
+  <view class="top-haze" style="height:calc({{navHeight}}px + 38rpx)" aria-hidden="true"/>
+  <view class="chat-controls" style="top:{{navTop}}px;height:{{navButtonHeight}}px;{{glassStyle}}">
+    <navigation-back class="back" bind:back="back"/>
+    <view wx:if="{{ready}}" class="dots nav-glass" bindtap="settings" hover-class="is-glass-pressed" hover-stay-time="70" aria-role="button" aria-label="会话菜单">
+      <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" aria-hidden="true"/>
+      <view class="dot" aria-hidden="true"/>
+    </view>
+    <view wx:if="{{meta.peer.nickname}}" class="title {{titleLate?'title-late':''}}" bindtap="profile" hover-class="tap-dim" hover-stay-time="70" aria-role="button">
+      <text class="nickname">{{meta.peer.nickname}}</text>
+      <image wx:if="{{badge.source(meta.peer,meta.peer.verified)}}" class="peer-badge" src="{{badge.source(meta.peer,meta.peer.verified)}}" mode="aspectFit" aria-label="{{badge.isOfficial(meta.peer)?'官方认证':'学生认证'}}"/>
+    </view>
+  </view>
+  <view class="hint chat-error {{error?'red':'chat-loading'}} {{(error || loadingAction || !ready)?'is-visible':''}}" style="top:{{navHeight}}px" bindtap="{{error?'refresh':''}}" hover-class="{{error?'tap-dim':'none'}}" hover-stay-time="70" aria-hidden="{{!(error || loadingAction || !ready)}}">
+    <loading-spinner wx:if="{{!error && (loadingAction || !ready)}}" tone="muted" size="{{26}}"/>
+    <text>{{error || loadingAction || (!ready ? '正在加载消息' : lastBanner)}}</text>
+  </view>
+  <view class="conversation {{keyboardOpen?'keyboard-open':''}}" style="--safe-bottom:{{safeBottom ? safeBottom + 'px' : 'env(safe-area-inset-bottom)'}};--foot-bottom:{{keyboardOpen ? keyboard + 'px' : (safeBottom ? safeBottom + 'px' : 'env(safe-area-inset-bottom)')}};--keyboard-space:{{keyboardSpace ? keyboardSpace + 'px' : (safeBottom ? safeBottom + 'px' : 'env(safe-area-inset-bottom)')}};--keyboard-duration:{{keyboardDuration}}ms">
+  <scroll-view class="stream {{selected && !selected.closing?'menu-open':''}}" style="--controls-height:{{navHeight}}px;--prior:{{selected.prior || 0}}px;--next:{{selected.next || 0}}px;--shift:{{selected.shift || 0}}px" enhanced scroll-y upper-threshold="140" scroll-with-animation="{{sendScroll}}" scroll-top="{{stackScroll}}" scroll-into-view="{{anchor}}" bindtap="onStreamTap" bindtouchstart="{{streamTouch.start}}" bindtouchmove="{{streamTouch.move}}" bindtouchend="{{streamTouch.end}}" bindtouchcancel="{{streamTouch.end}}" bindscrolltoupper="older">
+    <view class="message-stack" style="min-height:{{stackFloor||0}}px">
+    <view class="message-flow {{reveal?'reveal':''}}">
+    <view class="message-row prior">
+      <view class="stream-start" aria-hidden="true"/>
+      <view class="hint" wx:if="{{ready && !meta.blocked && meta.remaining !== null}}">对方回复前最多可发送 3 条文字消息 · 剩余 {{meta.remaining}} 条</view>
+      <view wx:if="{{hasOlder}}" class="hint older-hint" catchtap="older" hover-class="tap-dim" hover-stay-time="70">
+        <loading-spinner wx:if="{{loadingOlder}}" tone="muted" size="{{22}}"/>
+        <text>{{loadingOlder ? '正在加载更早的消息' : '查看更早的消息'}}</text>
+      </view>
+    </view>
+    <view wx:if="{{ready && !rows.length && !error && !meta.blocked && meta.peer.nickname}}" class="chat-welcome">
+      <cached-photo class="avatar-outline welcome-face" src="{{meta.peer.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" catchtap="profile" hover-class="tap-dim" hover-stay-time="70"/>
+      <text class="welcome-name">{{meta.peer.nickname}}</text>
+      <text class="welcome-tip">发一条消息，开始私信吧</text>
+    </view>
+    <view wx:for="{{rows}}" wx:key="rowKey" class="message-row {{selected ? (index < selected.index ? 'prior' : index > selected.index ? 'next' : 'chosen') : ''}} {{highlight===item.seq?(flashVersion%2?'flash-a':'flash-b'):''}}">
+      <view id="m{{item.seq}}" class="message-anchor" aria-hidden="true"/>
+      <view class="stamp-slot {{item.stamp && !item.hideStamp?'has-stamp':''}}"><view class="stamp-clip">
+      <view class="stamp" wx:if="{{item.stamp}}">
+        <view class="stamp-pill">
+          <text>{{item.stamp}}</text>
+        </view>
+      </view>
+      </view></view>
+      <view wx:if="{{item.recalled || (item.folding && item.recalling)}}" class="{{item.folding?'notice-enter':''}}">
+        <view class="notice-clip"><view class="hint">{{item.mine?'你':'对方'}}撤回了一条消息</view></view>
+      </view>
+      <view wx:if="{{!item.recalled}}" class="line-slot {{item.folding?'folding':''}}" data-seq="{{item.seq}}" bindanimationend="exitEnded">
+      <view class="line-clip">
+      <view class="line {{item.mine?'mine':''}} {{item.close?'tight':''}} {{item.removing?'removing':''}} {{item.rowKey===deliverySlot?'has-delivery':''}}">
+        <cached-photo wx:if="{{!item.mine && !item.close}}" class="avatar-outline peer-face" src="{{meta.peer.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" catchtap="profile" hover-class="tap-dim" hover-stay-time="70" aria-label="查看对方主页"/>
+        <view wx:elif="{{!item.mine}}" class="peer-face" aria-hidden="true"/>
+        <text wx:if="{{item.status==='failed'}}" class="retry" data-seq="{{item.seq}}" catchtap="retry" hover-class="tap-scale" hover-stay-time="70">!</text>
+        <view wx:elif="{{item.mine && item.type==='text' && item.status==='sending'}}" class="sending-cue" aria-label="发送中"><loading-spinner tone="muted" size="{{24}}"/></view>
+        <view id="bubble{{item.seq}}" class="{{item.type==='image'?'photo':'bubble'}} {{item.entering?'entering':''}}" data-seq="{{item.seq}}" data-client-id="{{item.clientMsgId}}" data-entry-key="{{item.mine?item.clientMsgId:item.rowKey}}" bindanimationend="finishEntry" mark:bubble="{{true}}" bindtouchstart="onBubbleTouch" catchtap="onBubbleTouch" catchlongpress="menu" hover-class="{{item.type==='image'?'none':'bubble-pressed'}}" hover-start-time="70" hover-stay-time="90">
+          <view wx:if="{{item.quote}}" class="quote" data-seq="{{item.quote.seq}}" catchtap="locate" hover-class="tap-dim" hover-stay-time="70" aria-role="button">
+            <text class="quote-text">{{item.quote.mine?'我':meta.peer.nickname}} · {{item.quote.preview}}</text>
+            <image class="quote-jump" src="{{item.mine?'/pages/chat/quote-jump-white.svg':'/pages/chat/quote-jump.svg'}}" mode="aspectFit" aria-label="定位原消息"/>
+          </view>
+          <view wx:if="{{item.type==='image'}}" class="photo-frame {{item.status==='sending'?'uploading':''}} {{item.loaded?'loaded':''}} {{item.photoError?'has-error':''}}" style="width:{{item.photoWidth||440}}rpx;height:{{item.photoHeight||330}}rpx" data-seq="{{item.seq}}" catchtap="preview" hover-class="photo-pressed" hover-start-time="40" hover-stay-time="90">
+            <image wx:if="{{item.url}}" class="picture {{item.loaded?'visible':''}}" src="{{item.displayUrl||item.url}}" mode="aspectFit" data-key="{{item.rowKey}}" data-source="{{item.displayUrl||item.url}}" bindload="size" binderror="photoError"/>
+            <view wx:if="{{item.status==='sending' || item.status==='accepted'}}" class="photo-progress {{item.status==='sending'?'is-active':''}}" aria-label="图片发送中 {{item.progress||0}}%">
+              <loading-spinner tone="light" size="{{92}}"/>
+              <text>{{item.progress||0}}%</text>
+            </view>
+            <view wx:elif="{{item.photoError}}" class="photo-error">点击查看图片</view>
+            <loading-spinner wx:elif="{{!item.loaded}}" tone="muted" size="{{36}}"/>
+          </view>
+          <text wx:else>{{item.content}}</text>
+        </view>
+        <view wx:if="{{item.mine && item.rowKey===deliveredKey}}" class="delivery">
+          <text>已送达</text>
+          <image class="delivery-checks" src="/pages/chat/delivered.svg" mode="aspectFit" aria-hidden="true"/>
+        </view>
+      </view>
+      </view></view>
+    </view>
+    </view></view>
+    <view wx:if="{{!meta.blocked}}" class="composer-space {{reply?'has-reply':''}}" style="height:{{106 + (inputLines - 1) * 44}}rpx"/>
+    <view wx:if="{{!meta.blocked}}" class="keyboard-space" aria-hidden="true"/>
+    <view id="bottom" style="height:24rpx"/>
+  </scroll-view>
+  <view id="chat-foot" class="foot {{!meta.blocked?'floating':''}}" bindtransitionend="keyboardSettled">
+    <view wx:if="{{!meta.blocked}}" class="bottom-haze" aria-hidden="true"/>
+    <view wx:if="{{!meta.blocked}}" class="new-below nav-glass {{newBelow?'is-visible':''}}" bindtap="showLatest" hover-class="is-glass-pressed" hover-stay-time="70" aria-role="button" aria-label="查看新消息" aria-hidden="{{!newBelow}}">
+      <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" aria-hidden="true"/>
+      <text class="new-below-label">{{newBelowCount > 1 ? newBelowCount + ' 条新消息 ↓' : '新消息 ↓'}}</text>
+    </view>
+    <view wx:if="{{meta.blocked}}" class="hint blocked-hint">{{meta.blocked==='DM_BLOCKED_BY_SELF'?'你已拉黑对方，解除拉黑后可继续发消息':'对方暂不接收你的消息'}}</view>
+    <block wx:else>
+      <view class="tools {{canSend?'has-content':''}}" style="{{glassStyle}}">
+        <view class="tool nav-glass {{ready && meta.remaining!==null?'off':''}}" bindtap="choose" hover-class="is-glass-pressed" hover-stay-time="70" aria-disabled="{{!ready}}" aria-label="添加图片" aria-role="button">
+          <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" aria-hidden="true"/>
+          <image class="attach" src="/pages/chat/attachment.svg" mode="aspectFit" aria-hidden="true"/>
+        </view>
+        <view class="editor nav-glass {{reply?'has-reply':''}} {{nativeTextareaMetrics?'native-metrics':''}}" bindtouchstart="prepareComposer" bindtap="focusComposer">
+          <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" aria-hidden="true"/>
+          <view class="reply-slot" aria-hidden="{{!reply}}">
+            <view class="reply-preview">
+              <view class="reply-icon"><image src="/pages/chat/action-reply.svg" mode="aspectFit" aria-hidden="true"/></view>
+              <view class="reply-copy">
+                <view class="reply-author">{{(reply ? reply.mine : closingReply.mine)?'自我回复':meta.peer.nickname}}</view>
+                <view class="reply-excerpt">{{reply ? reply.preview : closingReply.preview}}</view>
+              </view>
+              <view class="reply-close" catchtap="cancelReply" hover-class="tap-scale" hover-stay-time="70" aria-role="button" aria-label="取消回复">×</view>
+            </view>
+          </view>
+          <view class="editor-entry" style="height:{{inputLines * 44}}rpx">
+            <textarea id="chat-input" fixed auto-height disabled="{{!ready}}" focus="{{focusRequested}}" hold-keyboard="{{true}}" show-confirm-bar="{{false}}" disable-default-padding="{{true}}" adjust-position="{{false}}" confirm-type="return" confirm-hold maxlength="-1" placeholder="{{reply?'回复':'消息'}}" placeholder-class="chat-placeholder" value="{{native}}" bindfocus="onInputFocus" bindblur="onInputBlur" bindinput="input" bindlinechange="lineChange" bindtouchstart="prepareComposer" bindkeyboardheightchange="keyboard"/>
+          </view>
+        </view>
+        <view class="tool send nav-glass" bindtap="send" hover-class="is-glass-pressed" hover-stay-time="70" aria-label="发送" aria-role="button" aria-hidden="{{!canSend}}">
+          <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" aria-hidden="true"/>
+          <image class="send-arrow" src="/pages/chat/send.svg" mode="aspectFit" aria-hidden="true"/>
+        </view>
+      </view>
+    </block>
+  </view>
+  </view>
+</view>
+<view wx:if="{{selected}}" class="post-popover-layer" catchtap="closeMenu" catchlongpress="closeMenu" catchtouchmove="noop">
+  <view class="post-popover-backdrop"/>
+  <view class="post-popover message-menu {{selected.closing?'is-closing':''}}" aria-role="menu" aria-label="消息操作"
+    style="left:{{selected.left}}px;top:{{selected.top}}px;width:{{selected.width}}px;height:{{selected.height}}px;transform-origin:{{selected.originX}}px {{selected.originY}}px;{{selected.glassStyle}}">
+    <view class="post-popover-surface">
+      <template is="dock-glass-surface" data="{{popover:true}}"/>
+      <view class="post-popover-items message-actions">
+        <view wx:for="{{selected.actions}}" wx:key="key" class="message-action {{item.icon==='delete'?'red':''}} {{item.icon==='copy' && selected.type!=='text'?'unavailable':''}}"
+          data-action="{{item.key}}" catchtap="act" hover-class="action-pressed" hover-start-time="0" hover-stay-time="70" aria-role="menuitem" aria-label="{{item.icon==='delete'?'仅为我删除':item.label}}" aria-disabled="{{item.icon==='copy' && selected.type!=='text'}}">
+          <image class="action-icon action-{{item.icon}}" src="/pages/chat/action-{{item.icon}}.svg" mode="aspectFit" aria-hidden="true"/>
+          <text>{{item.label}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+<view wx:if="{{textSelection || closingTextSelection}}" class="quote-options-layer chat-options {{!textSelection?'is-closing':''}}">
+  <view class="quote-options-backdrop" catchtap="closeTextSelection" catchtouchmove="noop"/>
+  <view class="quote-options-sheet" style="{{glassStyle}}" role="dialog" aria-modal="true" aria-label="选取">
+    <template is="dock-glass-surface" data="{{rim:true}}"/>
+    <view class="quote-options-body">
+      <button class="quote-options-grip" catchtap="closeTextSelection" aria-label="关闭选取面板" hover-class="none"><view class="bottom-sheet-handle"/></button>
+      <view class="selection-toolbar">
+        <text>选取</text>
+        <button class="selection-copy" bindtap="copySelectionAll" hover-class="action-pressed">复制全部</button>
+      </view>
+      <view class="quote-options-group selection-body">
+        <text class="selection-content" user-select="{{true}}">{{textSelection ? textSelection.content : closingTextSelection.content}}</text>
+      </view>
+    </view>
+  </view>
+</view>
+<view wx:if="{{settings}}" class="quote-options-layer chat-options {{settingsClosing?'is-closing':''}}">
+  <view class="quote-options-backdrop" catchtap="dismiss" catchtouchmove="noop"/>
+  <view class="quote-options-sheet" style="{{glassStyle}}" role="dialog" aria-modal="true" aria-label="会话菜单" bindanimationend="measureSwitches">
+    <template is="dock-glass-surface" data="{{rim:true}}"/>
+    <view class="quote-options-body">
+      <button class="quote-options-grip" catchtap="dismiss" aria-label="关闭会话菜单" hover-class="none"><view class="bottom-sheet-handle"/></button>
+      <view class="quote-options-group">
+        <button class="quote-option" bindtap="profile" hover-class="quote-option-pressed">查看主页</button>
+        <view class="quote-option">
+          <text>置顶会话</text>
+          <liquid-glass-switch class="chat-switch" checked="{{!!meta.pinned}}" initialized="{{ready}}" blocked="{{saving.pinned || settingsClosing}}" aria-label="置顶会话" data-field="pinned" bind:change="toggleOption"/>
+        </view>
+        <view class="quote-option">
+          <text>消息免打扰</text>
+          <liquid-glass-switch class="chat-switch" checked="{{!!meta.muted}}" initialized="{{ready}}" blocked="{{saving.muted || settingsClosing}}" aria-label="消息免打扰" data-field="muted" bind:change="toggleOption"/>
+        </view>
+        <button class="quote-option" disabled="{{true}}"><text>查找聊天记录</text><text class="coming-soon">暂未开放</text></button>
+      </view>
+      <view class="quote-options-group">
+        <button class="quote-option red" data-field="clear" bindtap="option" hover-class="quote-option-pressed">清空我的聊天记录</button>
+        <button class="quote-option red" data-field="block" bindtap="option" hover-class="quote-option-pressed">{{meta.blocked==='DM_BLOCKED_BY_SELF'?'解除拉黑':'拉黑'}}</button>
+      </view>
+    </view>
+  </view>
+</view>
+<glass-dialog id="glass-dialog"/>
+<glass-toast id="glass-toast" />

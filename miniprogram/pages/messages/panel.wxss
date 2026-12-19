@@ -1,2 +1,54 @@
 /* pages/messages/index.wxss */
 page { background: #fff; }
+.notif-page { display: flex; flex-direction: column; height: 100vh; background: #fff; }
+.notif-scroll { flex: 1; height: 0; }
+.notif-list { padding: 8rpx 0; }
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 22rpx;
+  padding: 26rpx 32rpx;
+  background: #fff;
+  border-bottom: 1rpx solid #eff3f4;
+  transition: background-color 140ms ease;
+}
+.notif-item-pressed { background: #f4f6f9; }
+.notif-icon-wrap {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: #edf3ff;
+}
+.notif-icon { width: 38rpx; height: 38rpx; }
+.notif-unread-dot {
+  position: absolute;
+  top: 4rpx;
+  right: 4rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #4775fa;
+  border: 3rpx solid #fff;
+}
+.notif-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6rpx; }
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.notif-title { color: #0f1419; font-size: 29rpx; font-weight: 600; line-height: 1.35; }
+.notif-item.is-read .notif-title { color: #30373e; font-weight: 500; }
+.notif-time { flex: none; color: #8e98a3; font-size: 23rpx; }
+.notif-content {
+  color: #536471;
+  font-size: 27rpx;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.notif-summary { color: #4775fa; font-size: 24rpx; font-weight: 500; line-height: 1.4; }
+.notif-bottom-space { height: calc(128rpx + env(safe-area-inset-bottom)); }

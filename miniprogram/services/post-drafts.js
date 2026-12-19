@@ -6,6 +6,17 @@ function ownsUpload(owner, fileID) {
   return typeof fileID === 'string' && fileID.startsWith('cloud://') && fileID.includes(`/square-uploads/${owner}/`);
 }
 
+function normalizePollDraft(poll) {
+  if (!poll || typeof poll !== 'object' || poll.enabled !== true) return null;
+  const options = Array.isArray(poll.options)
+    ? poll.options.slice(0, 4).map(item => (typeof item === 'string' ? item.replace(/[\r\n]+/g, ' ') : ''))
+    : ['', ''];
+  while (options.length < 2) options.push('');
+  const durationMinutes = Number.isSafeInteger(poll.durationMinutes) && poll.durationMinutes >= 5 && poll.durationMinutes <= 10080
+    ? poll.durationMinutes : 1440;
+  return { enabled: true, options, durationMinutes };
+}
+
 function normalize(owner, draft) {
   const images = Array.isArray(draft.images) ? draft.images
     .filter(image => image && ownsUpload(owner, image.fileID)).slice(0, 9)
@@ -13,7 +24,9 @@ function normalize(owner, draft) {
       ...(width > 0 && height > 0 ? { width, height } : {}),
       ...(type === 'mp4' && ownsUpload(owner, poster?.fileID) ? { poster: { fileID: poster.fileID } } : {}),
     })) : [];
-  return { ...draft, images };
+  const poll = images.length ? null : normalizePollDraft(draft.poll);
+  const { poll: _ignored, ...rest } = draft;
+  return { ...rest, images, ...(poll ? { poll } : {}) };
 }
 
 function list(owner, schoolId = '') {

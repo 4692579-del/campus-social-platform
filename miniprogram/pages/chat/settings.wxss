@@ -1,0 +1,10 @@
+.nav{position:relative;display:flex;align-items:center;justify-content:center;font-weight:600;margin-bottom:44rpx}
+.back{position:absolute;left:34rpx}
+.settings-list{animation:settings-fade-in 180ms ease-out}
+.setting{display:flex;align-items:center;justify-content:space-between;background:#f2f2f6;margin:20rpx 34rpx;border-radius:40rpx;padding:26rpx 32rpx;font-size:30rpx;color:#15191d;transition:background-color 140ms ease,transform 140ms ease}
+.setting-peer{color:#58616d;font-size:27rpx}
+.setting-pressed{background:#e5e7ec;transform:scale(.988)}
+.setting-value{color:#8e98a3;transition:color 160ms ease}
+.setting-value.is-on{color:#4775fa;font-weight:500}
+@keyframes settings-fade-in{from{opacity:0;transform:translateY(8rpx)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.settings-list{animation:none}.setting,.setting-value{transition:none}}

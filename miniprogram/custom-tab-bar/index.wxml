@@ -29,7 +29,7 @@
             <button class="tab-item {{selected === index ? 'is-selected' : ''}}"
               data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
               bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="cancelGlassPress">
-              <view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view>
+              <text wx:if="{{index === 1 && chatUnread}}" class="chat-count">{{chatUnread > 99 ? '99+' : chatUnread}}</text><view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view>
             </button>
           </block>
         </view>

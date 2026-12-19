@@ -11,7 +11,22 @@ const { readGlassMaterial } = require('../../utils/dock-transparency');
 const { campusSchool, campusSections, campusCategoryCenters } = require('../../utils/campus');
 const { publicationBusiness } = require('../../utils/campus-business');
 const { layoutFromSizes, cachedSize, postContentWidth } = require('../../utils/post-image-layout');
+const {
+  MIN_POLL_OPTIONS,
+  MAX_POLL_OPTIONS,
+  MAX_POLL_OPTION_LENGTH,
+  DEFAULT_POLL_MINUTES,
+  POLL_DAYS,
+  POLL_HOURS,
+  POLL_MINUTES,
+  clampPollDuration,
+  splitPollDuration,
+  formatPollDuration,
+  normalizePollOption,
+  validatePollDraft,
+} = require('../../utils/poll');
 const publishQueue = require('../../services/publish-queue');
+const POLL_MOTION_MS = 240;
 const SETTINGS_MENU_CLOSE_MS = 200;
 const SETTINGS_SHEET_CLOSE_MS = 260;
 const KEYBOARD_MOTION_MS = 250;
@@ -35,6 +50,15 @@ Component({
       { key: 'followers', label: '我的粉丝' }, { key: 'following', label: '我的关注' }],
     declarationOptions: declarations,
     quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '',
+    pollActive: false, pollMounted: false, pollClosing: false, pollOptions: [], pollActiveCount: 0, pollFocusedKey: '',
+    pollDurationMinutes: DEFAULT_POLL_MINUTES, pollDurationText: formatPollDuration(DEFAULT_POLL_MINUTES),
+    pollPickerValue: [1, 0, 0],
+    pollDurationRange: [
+      POLL_DAYS.map(n => `${n} 天`),
+      POLL_HOURS.map(n => `${n} 小时`),
+      POLL_MINUTES.map(n => `${n} 分钟`),
+    ],
+    pollError: '', editingHasPoll: false,
     emojiOpen: false, emojiChoices, editorCursor: -1 },
   lifetimes: {
     attached() { this.measure(); return this.initialize(); },
@@ -43,6 +67,7 @@ Component({
       this._editorFocusUntil = 0;
       this._unloaded = true;
       this.clearMediaMotionTimers();
+      this.clearPollMotionTimers();
       this._mediaSizes?.clear();
       clearTimeout(this._closeTimer);
       clearTimeout(this._limitHintTimer);
@@ -60,6 +85,7 @@ Component({
       this.hideLimitHint();
       this.closeOptimizeHelp();
       this.flushMediaMotion();
+      this.flushPollMotion();
       if (this.data.panel === 'settings' || this.data.panel === 'destination' || this.data.settingsSheetClosing) this.finishPanelClose();
       this.setData({ keyboardHeight: 0, editorFocused: false, editorFocusRequested: false });
     },
@@ -73,7 +99,7 @@ Component({
         if (!current) { this._activeDraft = null; this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
-        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._optimizedOriginal = null; this._mediaSizes?.clear(); this._campusSchoolId = ''; this.setData({ ...initialDestination, editorReady: false, user: null, content: '', images: [], ...this.mediaLayoutState([]), mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
+        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this.clearPollMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._savedPoll = ''; this._optimizedOriginal = null; this._mediaSizes?.clear(); this._campusSchoolId = ''; this.setData({ ...initialDestination, editorReady: false, user: null, content: '', images: [], ...this.mediaLayoutState([]), ...this.emptyPollState(), editingHasPoll: false, mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
       } else if (this.data.publishScope === 'campus' && this.campusSchool(current) !== this._campusSchoolId) {
         this.setData({ campusSection: '', campusBusinessDraft: {}, campusAvailable: false, canPublish: false });
         this.finishClose();
@@ -135,8 +161,9 @@ Component({
         this.hideLimitHint();
         this._savedContent = '';
         this._savedDeclaration = 'none';
-        this._savedImages = []; this._knownUploads = new Set(); this.clearMediaMotionTimers(); this._mediaSizes?.clear();
-        this.setData({ images: [], ...this.mediaLayoutState([]), declaration: 'none', noticeOrder: [], optimizeHelpVisible: false });
+        this._savedPoll = '';
+        this._savedImages = []; this._knownUploads = new Set(); this.clearMediaMotionTimers(); this.clearPollMotionTimers(); this._mediaSizes?.clear();
+        this.setData({ images: [], ...this.mediaLayoutState([]), ...this.emptyPollState(), editingHasPoll: false, declaration: 'none', noticeOrder: [], optimizeHelpVisible: false });
         this.setContent(''); this._requestId = null;
         this.setData({ replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none', settingsCustomized: false, panel: '', exitConfirmVisible: false, error: '', optimizeError: '', canUndoOptimization: false });
       }
@@ -178,6 +205,7 @@ Component({
         this._savedQuoteId = editQuoteId;
         this.setData({
           editingPostId: editSource._id,
+          editingHasPoll: Boolean(editSource.poll),
           campusBusinessSetupRequired: editSource.scope === 'campus' && editSource.campusBusinessSetupRequired === true,
           destinationLocked: true,
           images: editMedia,
@@ -206,7 +234,9 @@ Component({
           this._savedCampusSection = draft.campusSection || '';
           this._savedCampusBusinessDraft = JSON.stringify(businessDraft);
           this._savedQuoteId = /^p_[a-f0-9]{40}$/.test(draft.quotePostId || '') ? draft.quotePostId : '';
-          this.setData({ images, ...this.mediaLayoutState(images), declaration: this._savedDeclaration, settingsCustomized: this._savedDeclaration !== 'none', ...this.noticeState(false, this._savedDeclaration) });
+          const draftPollState = !images.length && this.data.publishScope === 'square' && draft.poll?.enabled ? this.pollStateFromDraft(draft.poll) : this.emptyPollState();
+          this._savedPoll = !images.length && this.data.publishScope === 'square' && draft.poll?.enabled ? JSON.stringify(draft.poll) : '';
+          this.setData({ images, ...this.mediaLayoutState(images), ...draftPollState, declaration: this._savedDeclaration, settingsCustomized: this._savedDeclaration !== 'none', ...this.noticeState(false, this._savedDeclaration) });
           this._savedContent = draft.content;
           this._requestId = draft.requestId || token();
           this.setContent(draft.content);
@@ -239,8 +269,16 @@ Component({
         JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) ||
         this.data.campusBusinessSetupRequired && Object.keys(businessDraft).length > 0;
     },
-    hasPublishableContent(content = this.data.content, declaration = this.data.declaration, images = this.data.images, businessDraft = this.data.campusBusinessDraft) {
+    hasPublishableContent(content = this.data.content, declaration = this.data.declaration, images = this.data.images, businessDraft = this.data.campusBusinessDraft, pollActive = this.data.pollActive, pollOptions = this.data.pollOptions, pollDurationMinutes = this.data.pollDurationMinutes) {
       const count = Array.from(content).length;
+      if (this.data.editingHasPoll && (!content.trim() || images.length > 0)) return false;
+      if (pollActive) {
+        if (this.data.publishScope !== 'square' || images.length > 0 || !content.trim() || count > 150) return false;
+        const activeTexts = (pollOptions || []).filter(item => !item.leaving).map(item => item.value);
+        const checked = validatePollDraft(activeTexts, pollDurationMinutes);
+        return checked.valid && (!this.data.quotePostId || this.data.quoteReady) &&
+          this.hasEditChanges(content, declaration, images, businessDraft);
+      }
       return Boolean(content.trim() || images.length || this.data.quotePostId) &&
         !postMediaLimitError(images) && count <= 150 &&
         (!this.data.quotePostId || this.data.quoteReady) &&
@@ -420,9 +458,11 @@ Component({
       const user = users.getCachedUser();
       if (!this.canSaveDestination() || !user || user._id !== this.data.user?._id || user._id !== this._editorOwnerId) return false;
       const { content, declaration, images, quotePostId } = this.data;
+      const pollDraft = this.pollDraftSnapshot();
       try {
         const saved = drafts.save(user._id, this._activeDraft?.id, this._activeDraft?.revision, {
           content, declaration, images, quotePostId, requestId: this._requestId || (this._requestId = token()),
+          ...(pollDraft ? { poll: pollDraft } : {}),
           ...(this.data.publishScope === 'campus' ? { campusSection: this.data.campusSection, campusBusinessDraft: this.data.campusBusinessDraft } : {}),
         }, this.draftSchool());
         if (!saved) return false;
@@ -433,13 +473,14 @@ Component({
         this._savedImages = images.map(image => image.fileID);
         this._savedDeclaration = declaration;
         this._savedQuoteId = quotePostId;
+        this._savedPoll = pollDraft ? JSON.stringify(pollDraft) : '';
         this.discardUnusedUploads(user._id);
         return true;
       } catch (error) { return false; }
     },
     async saveAndClose() {
       if (this.busy() || !this.canSaveDestination()) return;
-      if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId) { getApp().showGlassToast({ title: '请先写点内容或选择图片、视频' }); return; }
+      if (!this.data.content.trim() && !this.data.images.length && !this.data.quotePostId && !this.data.pollActive) { getApp().showGlassToast({ title: '请先写点内容或选择图片、视频' }); return; }
       this.cancelOptimization();
       this.closeEmoji();
       this.setData({ savingDraft: true, error: '' });
@@ -455,7 +496,7 @@ Component({
     },
     busy() { return this._unloaded || this._closing || this.data.publishing || this.data.savingDraft || this.data.choosingImages; },
     async choosePostImages() {
-      if (this.busy()) return;
+      if (this.busy() || this.data.pollActive || this.data.editingHasPoll) return;
       if (!users.getCachedUser()) { this.requestLogin(); return; }
       const remaining = MAX_POST_MEDIA - this.data.images.length;
       const limitError = postMediaLimitError(this.data.images) || (remaining <= 0 ? POST_MEDIA_LIMIT_MESSAGE : '');
@@ -774,7 +815,7 @@ Component({
         this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
       }
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
-      const patch = { panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false };
+      const patch = { panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, pollFocusedKey: '' };
       if (panel === 'settings' || panel === 'destination') patch.menuGlassStyle = readGlassMaterial(wx);
       this.setData(patch);
     },
@@ -799,6 +840,7 @@ Component({
       const sameSchool = Boolean(schoolId && schoolId === this._campusSchoolId);
       const campusSection = sameSchool ? this.data.campusSection : '';
       if (scope === 'campus') {
+        if (this.data.pollActive) { getApp().showGlassToast({ title: '校园圈暂不支持投票，请先移除投票' }); this.dismissPopover(); return; }
         if (!schoolId) { getApp().showGlassToast({ title: '完成学校认证后，即可加入校园圈' }); return; }
         this._campusSchoolId = schoolId;
       }
@@ -954,11 +996,22 @@ Component({
       this.cancelOptimization();
       this.closeEmoji();
       const editingId = this.data.editingPostId;
+      let pollPayload;
+      if (!editingId && this.data.publishScope === 'square' && this.data.pollActive) {
+        const activeTexts = this.data.pollOptions.filter(item => !item.leaving).map(item => item.value);
+        const checkedPoll = validatePollDraft(activeTexts, this.data.pollDurationMinutes);
+        if (!checkedPoll.valid) {
+          getApp().showGlassToast({ title: checkedPoll.reason || '请完善投票选项' });
+          return;
+        }
+        pollPayload = { options: checkedPoll.options, durationMinutes: checkedPoll.durationMinutes };
+      }
       const job = publishQueue.enqueuePostPublish({
         userId: user._id,
         sessionVersion: version,
         editingId,
         ...(destination ? { destination } : {}),
+        ...(pollPayload ? { poll: pollPayload } : {}),
         requestId: this._requestId,
         content: this.data.content,
         images: this.data.images,
@@ -995,6 +1048,7 @@ Component({
         this._savedImages = [];
         this._savedDeclaration = 'none';
         this._savedQuoteId = '';
+        this._savedPoll = '';
         this.discardUnusedUploads(user._id);
         return true;
       } catch (error) {
@@ -1008,9 +1062,235 @@ Component({
       this._quoteSequence = (this._quoteSequence || 0) + 1;
       this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' });
       this.clearMediaMotionTimers();
-      this.setData({ images: [], ...this.mediaLayoutState([]), error: '' });
+      this.clearPollMotionTimers();
+      this.setData({ images: [], ...this.mediaLayoutState([]), ...this.emptyPollState(), error: '' });
       this.setContent('');
       this.finishClose();
+    },
+    emptyPollState() {
+      return {
+        pollActive: false,
+        pollMounted: false,
+        pollClosing: false,
+        pollOptions: [],
+        pollActiveCount: 0,
+        pollFocusedKey: '',
+        pollDurationMinutes: DEFAULT_POLL_MINUTES,
+        pollDurationText: formatPollDuration(DEFAULT_POLL_MINUTES),
+        pollPickerValue: [1, 0, 0],
+        pollError: '',
+      };
+    },
+    pollStateFromDraft(draftPoll) {
+      const texts = Array.isArray(draftPoll?.options) ? draftPoll.options.slice(0, MAX_POLL_OPTIONS) : ['', ''];
+      while (texts.length < MIN_POLL_OPTIONS) texts.push('');
+      const options = texts.map(raw => {
+        const value = Array.from(normalizePollOption(raw)).slice(0, MAX_POLL_OPTION_LENGTH).join('');
+        return { key: token(), value, count: Array.from(value).length, entering: false, leaving: false };
+      });
+      const split = splitPollDuration(draftPoll?.durationMinutes);
+      const checked = validatePollDraft(options.map(item => item.value), split.totalMinutes);
+      return {
+        pollActive: true,
+        pollMounted: true,
+        pollClosing: false,
+        pollOptions: options,
+        pollActiveCount: options.length,
+        pollFocusedKey: '',
+        pollDurationMinutes: split.totalMinutes,
+        pollDurationText: formatPollDuration(split),
+        pollPickerValue: [split.days, split.hours, split.minutes],
+        pollError: checked.duplicate ? checked.reason : '',
+      };
+    },
+    pollDraftSnapshot() {
+      if (!this.data.pollActive || this.data.publishScope !== 'square') return null;
+      const options = this.data.pollOptions.filter(item => !item.leaving).map(item => item.value);
+      return { enabled: true, options, durationMinutes: this.data.pollDurationMinutes };
+    },
+    clearPollMotionTimers() {
+      if (this._pollCloseTimer) { clearTimeout(this._pollCloseTimer); this._pollCloseTimer = null; }
+      if (this._pollOptionTimers) {
+        for (const timer of this._pollOptionTimers.values()) clearTimeout(timer);
+        this._pollOptionTimers.clear();
+      }
+    },
+    flushPollMotion() {
+      this.clearPollMotionTimers();
+      if (this._unloaded) return;
+      if (this.data.pollClosing && !this.data.pollActive) {
+        this.setData(this.emptyPollState());
+        return;
+      }
+      if (this.data.pollOptions.some(item => item.entering || item.leaving)) {
+        const remaining = this.data.pollOptions.filter(item => !item.leaving).map(item => ({ ...item, entering: false }));
+        this.setData({ pollOptions: remaining, pollActiveCount: remaining.length });
+      }
+    },
+    togglePoll() {
+      if (this.busy() || this._pageHidden || !this.data.user || this.data.panel || this.data.exitConfirmVisible) return;
+      if (this.data.publishScope !== 'square' || this.data.editingPostId) return;
+      if (this.data.images.length || this.data.mediaViewItems.some(item => !item.leaving)) return;
+      if (this.data.pollActive) {
+        this.removePoll();
+        return;
+      }
+      this.clearPollMotionTimers();
+      this.closeEmoji();
+      const options = [
+        { key: token(), value: '', count: 0, entering: false, leaving: false },
+        { key: token(), value: '', count: 0, entering: false, leaving: false },
+      ];
+      const split = splitPollDuration(DEFAULT_POLL_MINUTES);
+      this._requestId = token();
+      this.setData({
+        pollActive: true,
+        pollMounted: true,
+        pollClosing: false,
+        pollOptions: options,
+        pollActiveCount: options.length,
+        pollFocusedKey: '',
+        pollDurationMinutes: split.totalMinutes,
+        pollDurationText: formatPollDuration(split),
+        pollPickerValue: [split.days, split.hours, split.minutes],
+        pollError: '',
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, this.data.campusBusinessDraft, true, options, split.totalMinutes),
+      });
+    },
+    removePoll() {
+      if (this.busy() || !this.data.pollActive) return;
+      this.clearPollMotionTimers();
+      this._requestId = token();
+      const patch = {
+        pollActive: false,
+        pollClosing: true,
+        pollFocusedKey: '',
+        pollError: '',
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, this.data.campusBusinessDraft, false, [], DEFAULT_POLL_MINUTES),
+      };
+      if (!this.data.quotePostId && !this.data.images.length && !this.data.mediaViewItems.length && this.data.keyboardHeight && !this.data.editorFocused) {
+        this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
+        patch.keyboardHeight = 0;
+        patch.editorFocusRequested = false;
+      }
+      this.setData(patch);
+      this._pollCloseTimer = setTimeout(() => {
+        this._pollCloseTimer = null;
+        if (!this._unloaded && !this.data.pollActive) this.setData(this.emptyPollState());
+      }, POLL_MOTION_MS);
+    },
+    addPollOption() {
+      if (this.busy() || !this.data.pollActive) return;
+      const activeCount = this.data.pollOptions.filter(item => !item.leaving).length;
+      if (activeCount >= MAX_POLL_OPTIONS) return;
+      const key = token();
+      const next = [...this.data.pollOptions, { key, value: '', count: 0, entering: true, leaving: false }];
+      this._requestId = token();
+      this.setData({
+        pollOptions: next,
+        pollActiveCount: activeCount + 1,
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, this.data.campusBusinessDraft, true, next, this.data.pollDurationMinutes),
+      });
+      this._pollOptionTimers = this._pollOptionTimers || new Map();
+      const timer = setTimeout(() => {
+        this._pollOptionTimers?.delete(key);
+        if (this._unloaded) return;
+        const idx = this.data.pollOptions.findIndex(item => item.key === key && item.entering);
+        if (idx >= 0) this.setData({ [`pollOptions[${idx}].entering`]: false });
+      }, 280);
+      this._pollOptionTimers.set(key, timer);
+    },
+    removePollOption(event) {
+      if (this.busy() || !this.data.pollActive) return;
+      const key = event?.currentTarget?.dataset?.key;
+      const active = this.data.pollOptions.filter(item => !item.leaving);
+      if (!key || active.length <= MIN_POLL_OPTIONS) return;
+      const idx = this.data.pollOptions.findIndex(item => item.key === key && !item.leaving);
+      if (idx < 0) return;
+      const next = this.data.pollOptions.map((item, at) => (at === idx ? { ...item, entering: false, leaving: true } : item));
+      const remainingTexts = next.filter(item => !item.leaving).map(item => item.value);
+      const checked = validatePollDraft(remainingTexts, this.data.pollDurationMinutes);
+      this._requestId = token();
+      this.setData({
+        pollOptions: next,
+        pollActiveCount: remainingTexts.length,
+        ...(this.data.pollFocusedKey === key ? { pollFocusedKey: '' } : {}),
+        pollError: checked.duplicate ? checked.reason : '',
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, this.data.campusBusinessDraft, true, next, this.data.pollDurationMinutes),
+      });
+      this._pollOptionTimers = this._pollOptionTimers || new Map();
+      const prev = this._pollOptionTimers.get(key);
+      if (prev) clearTimeout(prev);
+      const timer = setTimeout(() => {
+        this._pollOptionTimers?.delete(key);
+        if (this._unloaded) return;
+        const pruned = this.data.pollOptions.filter(item => item.key !== key);
+        this.setData({ pollOptions: pruned });
+      }, 220);
+      this._pollOptionTimers.set(key, timer);
+    },
+    onPollOptionFocus(event) {
+      if (this._unloaded || this._closing) return;
+      const key = event?.currentTarget?.dataset?.key || '';
+      this.closeEmoji();
+      this._editorFocusUntil = Date.now() + 1000;
+      const patch = {};
+      if (this.data.pollFocusedKey !== key) patch.pollFocusedKey = key;
+      if (this.data.editorFocused) patch.editorFocused = false;
+      if (this.data.editorFocusRequested) patch.editorFocusRequested = false;
+      if (Object.keys(patch).length) this.setData(patch);
+    },
+    onPollOptionBlur(event) {
+      if (this._unloaded || this._closing) return;
+      const key = event?.currentTarget?.dataset?.key || '';
+      if (this.data.pollFocusedKey === key) this.setData({ pollFocusedKey: '' });
+    },
+    onPollOptionInput(event) {
+      if (this._unloaded || this._closing || this.data.publishing || this.data.savingDraft || this.data.exitConfirmVisible) return;
+      const key = event?.currentTarget?.dataset?.key;
+      const idx = this.data.pollOptions.findIndex(item => item.key === key && !item.leaving);
+      if (idx < 0) return;
+      const raw = normalizePollOption(event?.detail?.value || '');
+      const value = Array.from(raw).slice(0, MAX_POLL_OPTION_LENGTH).join('');
+      const count = Array.from(value).length;
+      const next = this.data.pollOptions.map((item, at) => (at === idx ? { ...item, value, count } : item));
+      const activeTexts = next.filter(item => !item.leaving).map(item => item.value);
+      const checked = validatePollDraft(activeTexts, this.data.pollDurationMinutes);
+      this._requestId = token();
+      this.setData({
+        [`pollOptions[${idx}].value`]: value,
+        [`pollOptions[${idx}].count`]: count,
+        pollError: checked.duplicate ? checked.reason : '',
+        error: '',
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, this.data.campusBusinessDraft, true, next, this.data.pollDurationMinutes),
+      });
+      return value;
+    },
+    onPollDurationColumnChange(event) {
+      if (this.busy()) return;
+      const column = Number(event?.detail?.column);
+      const value = Number(event?.detail?.value);
+      if (!Number.isInteger(column) || column < 0 || column > 2 || !Number.isFinite(value)) return;
+      const next = [...(this.data.pollPickerValue || [1, 0, 0])];
+      next[column] = value;
+      const clamped = clampPollDuration(next[0], next[1], next[2]);
+      this.setData({ pollPickerValue: [clamped.days, clamped.hours, clamped.minutes] });
+    },
+    onPollDurationCancel() {
+      const split = splitPollDuration(this.data.pollDurationMinutes);
+      this.setData({ pollPickerValue: [split.days, split.hours, split.minutes] });
+    },
+    onPollDurationChange(event) {
+      if (this.busy()) return;
+      const [days = 0, hours = 0, minutes = 0] = Array.isArray(event?.detail?.value) ? event.detail.value : [1, 0, 0];
+      const clamped = clampPollDuration(days, hours, minutes);
+      this._requestId = token();
+      this.setData({
+        pollDurationMinutes: clamped.totalMinutes,
+        pollDurationText: formatPollDuration(clamped),
+        pollPickerValue: [clamped.days, clamped.hours, clamped.minutes],
+        canPublish: this.hasPublishableContent(this.data.content, this.data.declaration, this.data.images, this.data.campusBusinessDraft, this.data.pollActive, this.data.pollOptions, clamped.totalMinutes),
+      });
     },
     cancel() {
       if (this.busy() || this.data.exitConfirmVisible) return;
@@ -1018,16 +1298,17 @@ Component({
       this.cancelOptimization();
       this.closeEmoji();
       const imageKeys = this.data.images.map(image => image.fileID || image.key);
-      if ((this.data.content.length || this.data.images.length || this.data.quotePostId) && (this.data.content !== (this._savedContent || '') || this.data.declaration !== (this._savedDeclaration || 'none') || JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) || this.data.quotePostId !== (this._savedQuoteId || '') || this.data.campusSection !== (this._savedCampusSection || '') || JSON.stringify(this.data.campusBusinessDraft) !== (this._savedCampusBusinessDraft || '{}'))) {
+      const currentPoll = this.pollDraftSnapshot() ? JSON.stringify(this.pollDraftSnapshot()) : '';
+      if ((this.data.content.length || this.data.images.length || this.data.quotePostId || this.data.pollActive) && (this.data.content !== (this._savedContent || '') || this.data.declaration !== (this._savedDeclaration || 'none') || JSON.stringify(imageKeys) !== JSON.stringify(this._savedImages || []) || this.data.quotePostId !== (this._savedQuoteId || '') || currentPoll !== (this._savedPoll || '') || this.data.campusSection !== (this._savedCampusSection || '') || JSON.stringify(this.data.campusBusinessDraft) !== (this._savedCampusBusinessDraft || '{}'))) {
         if (this.data.keyboardHeight || this.data.editorFocused || this.data.editorFocusRequested) {
           this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
         }
-        this.setData({ exitConfirmVisible: true, panel: '', keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, error: '' });
+        this.setData({ exitConfirmVisible: true, panel: '', keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, pollFocusedKey: '', error: '' });
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
         return;
       }
       if (!this.data.content.length && !this.data.images.length &&
-          !this.data.quotePostId && !this.clearDraft()) return;
+          !this.data.quotePostId && !this.data.pollActive && !this.clearDraft()) return;
       this.finishClose();
     },
   },

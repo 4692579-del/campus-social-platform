@@ -1,0 +1,7 @@
+{
+  "navigationStyle": "custom",
+  "disableScroll": true,
+  "usingComponents": {
+    "liquid-glass-switch": "/components/liquid-glass-switch/index"
+  }
+}

@@ -104,6 +104,7 @@
       <view wx:if="{{mediaStrip && mediaOverflows && imageFiles.length >= 4}}" class="post-media-counter" aria-hidden="true">{{imageIndex + 1}} / {{imageFiles.length}}</view>
     </view>
     <template wx:if="{{campusCard}}" is="campus-business" data="{{card: campusCard, compact: campusFeed}}" />
+    <square-poll wx:if="{{post.poll && !post.repostUnavailable}}" post-id="{{post.repostPostId || post._id}}" poll="{{post.poll}}" />
     <view wx:if="{{post.declarationText}}" class="post-declaration"><image src="/images/interface/alert-circle-muted.svg" mode="aspectFit" /><text>{{post.declarationText}}</text></view>
     <quote-card wx:if="{{post.quotePostId || (post.repostPostId && post.quote)}}" id="post-quote" class="post-quote" quote="{{post.quote}}" campus-feed="{{campusFeed}}" />
     <view wx:if="{{detail && (post.detailTime || post.exactTime)}}" class="post-date">{{post.detailTime || post.exactTime}}</view>

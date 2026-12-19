@@ -1,0 +1,13 @@
+<view class="nav" style="padding-top:{{navTop}}px;height:{{navButtonHeight}}px"><navigation-back class="back" bind:back="back"/>聊天设置</view>
+<view wx:if="{{meta}}" class="settings-list">
+  <view class="setting setting-peer">{{meta.peer.nickname}} · {{meta.peer.accountId}}</view>
+  <view class="setting setting-action" bindtap="toggle" data-field="pinned" hover-class="setting-pressed" hover-stay-time="70">
+    <text class="setting-label">置顶会话</text>
+    <text class="setting-value {{meta.pinned?'is-on':''}}">{{meta.pinned?'已开启':'已关闭'}}</text>
+  </view>
+  <view class="setting setting-action" bindtap="toggle" data-field="muted" hover-class="setting-pressed" hover-stay-time="70">
+    <text class="setting-label">消息免打扰</text>
+    <text class="setting-value {{meta.muted?'is-on':''}}">{{meta.muted?'已开启':'已关闭'}}</text>
+  </view>
+</view>
+<glass-toast id="glass-toast" />

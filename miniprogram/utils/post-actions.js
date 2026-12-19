@@ -104,6 +104,8 @@ function paintReactions(page, id, post) {
     }
     if (post.campusBusiness && post.campusBusiness.version >= (row.campusBusiness?.version ?? -1) &&
       JSON.stringify(row.campusBusiness) !== JSON.stringify(post.campusBusiness)) values[`${key}[${index}].campusBusiness`] = post.campusBusiness;
+    if (post.poll && (post.poll.version >= (row.poll?.version ?? -1) || post.poll.ended && !row.poll?.ended || (post.poll.viewerChoice >= 0 && !(row.poll?.viewerChoice >= 0))) &&
+      JSON.stringify(row.poll) !== JSON.stringify(post.poll)) values[`${key}[${index}].poll`] = post.poll;
     if (Number.isSafeInteger(post.quoteCount) && row.quoteCount !== post.quoteCount) values[`${key}[${index}].quoteCount`] = post.quoteCount;
     if (typeof post.quoted === 'boolean' && row.quoted !== post.quoted) values[`${key}[${index}].quoted`] = post.quoted;
     if (post.quote && JSON.stringify(row.quote) !== JSON.stringify(post.quote)) values[`${key}[${index}].quote`] = post.quote;
@@ -224,7 +226,18 @@ module.exports = {
     if (state ? state.following : this.data.profileFollowing) return this.requestUnfollowConfirmation(this.data.profileUser);
     return this.persistFollowIntent(id, true);
   },
-  openProfileMessage() { if (!this._unloaded && this._visible !== false && this.data.isVisitor && this.data.profileFollowing) getApp().showGlassToast({ title: '私信功能暂未开放' }); },
+  openProfileMessage() {
+    if (this._unloaded || this._visible === false || !this.data.isVisitor) return;
+    const id = this.data.profileAccountId;
+    if (!/^[1-9]\d{7}$/.test(id)) return;
+    if (!users.getCachedUser()) return wx.navigateTo({ url: "/pages/login/index" });
+    // Show the known public name at once and start the first read during the page transition.
+    const chat = require('../services/chat');
+    const peer = this.data.profileUser;
+    if (peer && peer.accountId === id) chat.hintPeer({ ...peer, verified: !!this.data.isVerified });
+    wx.navigateTo({ url: "/pages/chat/index?accountId="+id });
+    chat.prefetch(id);
+  },
   followPostAuthor(event) {
     if (this._unloaded || this._visible === false || this.interactionBlocked && this.interactionBlocked() || !login(this)) return;
     const post = find(this, event.detail.id), id = post && post.author.accountId;

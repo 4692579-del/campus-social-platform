@@ -206,7 +206,7 @@
     <view wx:if="{{isVisitor && user && profileUser && !profileUnavailable && !profileBlocked}}" class="visitor-actions {{profileFollowing ? 'is-followed' : ''}}">
       <view class="visitor-follow-group">
         <button class="visitor-follow" bindtap="toggleProfileFollow" hover-class="visitor-action-pressed">{{profileFollowing ? '已关注' : '关注'}}</button>
-        <view class="visitor-message-slot"><button class="visitor-message" bindtap="openProfileMessage" disabled="{{!profileFollowing}}" aria-hidden="{{!profileFollowing}}" hover-class="visitor-action-pressed">私信</button></view>
+        <view class="visitor-message-slot"><button class="visitor-message" bindtap="openProfileMessage" hover-class="visitor-action-pressed">私信</button></view>
       </view>
       <button size="mini" class="profile-action share-action" bindtap="shareProfile" aria-label="分享主页" hover-class="visitor-action-pressed"><image class="share-icon" src="/images/interface/profile-share.svg" mode="aspectFit" /></button>
     </view>

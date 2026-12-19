@@ -1,4 +1,1 @@
-{
-  "component": true,
-  "usingComponents": {}
-}
+{"component":true,"usingComponents":{"membership-sheet":"/components/membership-sheet/index","home-glass-tabs":"/components/home-glass-tabs/index"}}

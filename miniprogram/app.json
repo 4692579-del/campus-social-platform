@@ -9,6 +9,7 @@
     "pages/account-security/verify"
   ],
   "subpackages": [
+    { "root": "pages/chat", "pages": ["index","settings"] },
     { "root": "pages/settings", "pages": ["index", "section", "blocked-users"] },
     { "root": "pages/xiaocui-about", "pages": ["index"] },
     { "root": "pages/profile", "pages": ["index"] },
@@ -50,7 +51,9 @@
     }
   ],
   "preloadRule": {
-    "pages/login/index": { "network": "all", "packages": ["onboarding"] }
+    "pages/login/index": { "network": "all", "packages": ["onboarding"] },
+    "pages/inbox/index": { "network": "all", "packages": ["pages/chat"] },
+    "pages/profile/index": { "network": "all", "packages": ["pages/chat"] }
   },
   "window": {
     "backgroundColor": "#FFFFFF",

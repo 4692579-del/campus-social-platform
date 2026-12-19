@@ -1,9 +1,10 @@
 const { sameScope } = require('./campus');
 const { presentation } = require('./campus-business');
+const { presentPoll } = require('./square-poll');
 const ID = /^p_[a-f0-9]{40}$/;
 const sourceId = row => row?.repostPostId || row?.quotePostId;
 // 只读取数据库中的当前成品；不保存客户端传来的引用快照或私有原图路径。
-function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts) {
+function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts, { readPollVotes, now = () => Date.now() } = {}) {
   return async function quoteViews(rows, viewer, schoolId) {
     const records = new Map();
     let ids = rows.map(sourceId).filter(id => ID.test(id || ''));
@@ -19,7 +20,12 @@ function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts) {
     }
     const visible = await excludeBlockedPosts([...records.values()].filter(Boolean), viewer);
     const allowed = new Map(visible.map(row => [row._id, row]));
-    const authors = await profilesFor([...new Set(visible.map(row => row.authorId))]);
+    const pollIds = visible.filter(row => row.scope === 'square' && row.poll && !row.repostPostId).map(row => row._id);
+    const [authors, pollVotes] = await Promise.all([
+      profilesFor([...new Set(visible.map(row => row.authorId))]),
+      readPollVotes && pollIds.length && viewer ? readPollVotes(pollIds, viewer._id) : Promise.resolve(new Map()),
+    ]);
+    const currentNow = now();
     function view(id, seen = new Set(), depth = 0) {
       if (!ID.test(id || '')) return null;
       if (depth >= 3 || seen.has(id)) return { _id: id, ...(schoolId ? { scope: 'campus' } : {}), collapsed: true };
@@ -33,7 +39,8 @@ function createQuoteReader(db, profilesFor, declarations, excludeBlockedPosts) {
           author: authors.get(row.authorId), createdAt: row.createdAt, declaration: 'repost' };
       }
       const business = schoolId && presentation(row);
-      return { _id: id, ...(schoolId ? { scope: 'campus', campusSection: row.campusSection } : {}), ...(business ? { campusBusiness: business } : {}), author: authors.get(row.authorId), content: row.content || '', images: row.images || [], ...(row.media ? { media: row.media } : {}),
+      const poll = !schoolId && row.poll ? presentPoll(row.poll, { viewerId: viewer?._id, authorId: row.authorId, viewerVote: pollVotes.get(row._id) ?? -1, now: currentNow }) : null;
+      return { _id: id, ...(schoolId ? { scope: 'campus', campusSection: row.campusSection } : {}), ...(business ? { campusBusiness: business } : {}), ...(poll ? { poll } : {}), author: authors.get(row.authorId), content: row.content || '', images: row.images || [], ...(row.media ? { media: row.media } : {}),
         createdAt: row.createdAt, declaration: declarations.includes(row.declaration) ? row.declaration : 'none',
         ...(row.quotePostId ? { quote: view(row.quotePostId, next, depth + 1) } : {}) };
     }

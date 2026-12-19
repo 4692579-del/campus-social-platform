@@ -156,7 +156,8 @@ function saveProfilePin(value) {
 const posts = new Map(), postTimes = new Map(), replies = new Map(), pending = new Map(), revisions = new Map();
 const hotReplies = new Map();
 const deleted = new Set();
-const likeWrites = new Map(), bookmarkWrites = new Map(), postListeners = new Set();
+const likeWrites = new Map(), bookmarkWrites = new Map(), pollWrites = new Map(), postListeners = new Set();
+let pollNotificationsCache = null, pollNotificationsRevision = 0;
 const children = new Map(), comments = new Map(), commentVersions = new Map();
 const commentWrites = new Map(), commentListeners = new Set();
 const aiWrites = new Map(), aiListeners = new Set();
@@ -238,6 +239,9 @@ function session() {
   deletedComments.clear();
   commentRemovals = 0;
   likeWrites.clear();
+  pollWrites.clear();
+  pollNotificationsCache = null;
+  pollNotificationsRevision++;
   return key;
 }
 function subscribeFollow(listener) { followListeners.add(listener); return () => followListeners.delete(listener); }
@@ -576,13 +580,29 @@ function bookmarkedPost(post, bookmarked) {
   const delta = Boolean(post.bookmarked) === bookmarked ? 0 : bookmarked ? 1 : -1;
   return { ...post, bookmarked, bookmarkCount: Math.max(0, (Number(post.bookmarkCount) || 0) + delta) };
 }
+function fresherPoll(currentPoll, incomingPoll) {
+  if (!incomingPoll) return currentPoll || null;
+  if (!currentPoll) return incomingPoll;
+  const curHasCounts = Array.isArray(currentPoll.counts);
+  const incHasCounts = Array.isArray(incomingPoll.counts);
+  if (currentPoll.viewerChoice >= 0 && !(incomingPoll.viewerChoice >= 0)) return currentPoll;
+  if (incomingPoll.viewerChoice >= 0 && !(currentPoll.viewerChoice >= 0)) return incomingPoll;
+  if (currentPoll.ended && curHasCounts && (!incomingPoll.ended || !incHasCounts)) return currentPoll;
+  if (incomingPoll.ended && incHasCounts && (!currentPoll.ended || !curHasCounts)) return incomingPoll;
+  if ((currentPoll.version || 0) > (incomingPoll.version || 0) && (curHasCounts || !incHasCounts)) return currentPoll;
+  return incomingPoll;
+}
+
 function latestQuoteBusiness(quote) {
-  if (!quote || quote.scope !== 'campus' || quote.unavailable || quote.collapsed) return quote;
-  const saved = posts.get(quote._id)?.campusBusiness;
-  const business = saved && saved.version > (quote.campusBusiness?.version ?? -1) ? saved : quote.campusBusiness;
+  if (!quote || quote.unavailable || quote.collapsed) return quote;
+  const savedPost = posts.get(quote._id);
+  const business = quote.scope === 'campus' && savedPost?.campusBusiness && savedPost.campusBusiness.version > (quote.campusBusiness?.version ?? -1)
+    ? savedPost.campusBusiness : quote.campusBusiness;
+  const poll = quote.scope !== 'campus' && (savedPost?.poll || quote.poll)
+    ? fresherPoll(savedPost?.poll, quote.poll) : quote.poll;
   const child = latestQuoteBusiness(quote.quote);
-  return business === quote.campusBusiness && child === quote.quote ? quote :
-    { ...quote, ...(business ? { campusBusiness: business } : {}), ...(child ? { quote: child } : {}) };
+  return business === quote.campusBusiness && poll === quote.poll && child === quote.quote ? quote :
+    { ...quote, ...(business ? { campusBusiness: business } : {}), ...(poll ? { poll } : {}), ...(child ? { quote: child } : {}) };
 }
 
 function pendingReactions(post) {
@@ -594,6 +614,10 @@ function pendingReactions(post) {
   if (current && (current.quoteVersion || 0) > (value.quoteVersion || 0)) value = { ...value, quoteCount: current.quoteCount, quoteVersion: current.quoteVersion, quoted: current.quoted };
   if (value.scope === 'campus' && current?.campusBusiness && current.campusBusiness.version > (value.campusBusiness?.version ?? -1)) {
     value = { ...value, campusBusiness: current.campusBusiness };
+  }
+  if (value.scope !== 'campus' && (value.poll || current?.poll)) {
+    const poll = fresherPoll(current?.poll, value.poll);
+    if (poll && poll !== value.poll) value = { ...value, poll };
   }
   const quote = latestQuoteBusiness(value.quote);
   if (quote !== value.quote) value = { ...value, quote };
@@ -1410,7 +1434,7 @@ async function prepareVideos(requestId, media, story = false, schoolId = '') {
     }
   }
 }
-async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media, repostPostId = '', destination) {
+async function publish(content, requestId, images = [], declaration = 'none', quotePostId = '', media, repostPostId = '', destination, poll) {
   const schoolId = destination?.schoolId;
   const category = destination?.category;
   if (schoolId && campusBookmarkSchool() !== schoolId) throw Object.assign(new Error('学校认证已变更，请重新进入校园圈'), { code: 'CAMPUS_SCHOOL_CHANGED' });
@@ -1422,7 +1446,7 @@ async function publish(content, requestId, images = [], declaration = 'none', qu
     if (preparedVideos) await prepareVideos(requestId, media, false, schoolId);
     const action = schoolId ? 'publishCampusPost' : 'publishSquarePost';
     const request = { ...(schoolId ? { schoolId } : {}), ...(preparedVideos ? { preparedVideos } : {}), post: { content, requestId,
-      ...(schoolId ? { scope: 'campus', campusSection: category, ...(destination.business ? { campusBusiness: destination.business } : {}) } : { scope: 'square' }), ...(images.length ? { images } : {}), ...(media ? { media } : {}),
+      ...(schoolId ? { scope: 'campus', campusSection: category, ...(destination.business ? { campusBusiness: destination.business } : {}) } : { scope: 'square', ...(poll ? { poll } : {}) }), ...(images.length ? { images } : {}), ...(media ? { media } : {}),
       ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(repostPostId ? { repostPostId } : {}) } };
     const legacyType = category === 'missed-connections' ? 'looking' : category === 'lost-found' ? 'lost' : '';
     session();
@@ -1862,4 +1886,77 @@ function getCampusProfileStats(accountId, force = false) {
     return result.profile;
   });
 }
-module.exports = { setCampusBusinessStatus, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, isCampusFresh, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+function votePoll(id, optionIndex) {
+  session();
+  if (!/^p_[a-f0-9]{40}$/.test(id || '')) return Promise.reject(new Error('投票动态无效'));
+  if (!Number.isSafeInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) return Promise.reject(new Error('请选择有效的投票选项'));
+  if (pollWrites.has(id)) return pollWrites.get(id);
+  const version = generation;
+  const task = (async () => {
+    const result = await call('voteSquarePoll', { postId: id, optionIndex }, true);
+    session();
+    if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+    if (!result?.post?.poll) throw new Error('投票状态未确认，请重试');
+    revisions.set(id, ++mutation);
+    updatePost(result.post);
+    for (const row of posts.values()) {
+      if (row.scope === 'campus' || !row.quote) continue;
+      const quote = latestQuoteBusiness(row.quote);
+      if (quote !== row.quote) updatePost({ ...row, quote });
+    }
+    saveConfirmedFeed(result.post);
+    return cachedPost(id) || result.post;
+  })().finally(() => {
+    if (pollWrites.get(id) === task) pollWrites.delete(id);
+  });
+  pollWrites.set(id, task);
+  return task;
+}
+
+function cachedPollNotifications() {
+  session();
+  return pollNotificationsCache?.value || null;
+}
+
+function listPollNotifications({ force = false } = {}) {
+  session();
+  const cached = pollNotificationsCache;
+  if (!force && cached && Date.now() - cached.time < TTL) return Promise.resolve(cached.value);
+  const revision = pollNotificationsRevision;
+  const version = generation;
+  return merged(`poll-notifs:${revision}`, async () => {
+    const result = await call('listSquarePollNotifications', {}, true);
+    session();
+    if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+    const value = {
+      items: Array.isArray(result?.items) ? result.items : [],
+      unreadCount: Math.max(0, Number(result?.unreadCount) || 0),
+    };
+    if (revision === pollNotificationsRevision) {
+      pollNotificationsCache = { time: Date.now(), value };
+    }
+    return value;
+  });
+}
+
+async function markPollNotificationsRead(postIds = []) {
+  session();
+  const ids = [...new Set((Array.isArray(postIds) ? postIds : []).filter(id => /^p_[a-f0-9]{40}$/.test(id || '')))];
+  if (!ids.length) return { updated: 0 };
+  const version = generation;
+  pollNotificationsRevision++;
+  if (pollNotificationsCache?.value) {
+    const idSet = new Set(ids);
+    const items = pollNotificationsCache.value.items.map(item => (idSet.has(item.postId) ? { ...item, read: true } : item));
+    pollNotificationsCache = {
+      time: pollNotificationsCache.time,
+      value: { items, unreadCount: items.filter(item => !item.read).length },
+    };
+  }
+  const result = await call('markSquarePollNotificationsRead', { postIds: ids }, true);
+  session();
+  if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+  return result;
+}
+
+module.exports = { setCampusBusinessStatus, votePoll, cachedPollNotifications, listPollNotifications, markPollNotificationsRead, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, isCampusFresh, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

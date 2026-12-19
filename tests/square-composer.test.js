@@ -1077,9 +1077,9 @@ test('发布textarea没有纵向滚动祖先、手势拦截祖先和行高回写
   assert.ok(ancestors.every(node => node.tag !== 'scroll-view' && !node.attributes.includes('catchtouchmove')));
   const textareas = [...markup.matchAll(/<textarea\b[^>]*>/g)].map(m => m[0]);
   assert.equal(textareas.length, 2, '紧凑 auto-height 与满高输入框分离为两个独立节点，避免同一 textarea 动态切换 auto-height 后遗留行内压扁高度');
-  assert.match(textareas[0], /wx:if="{{editorReady && \(publishScope === 'campus' \|\| quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
+  assert.match(textareas[0], /wx:if="{{editorReady && \(publishScope === 'campus' \|\| quotePostId \|\| images\.length \|\| mediaViewItems\.length \|\| pollMounted\)}}"/);
   assert.match(textareas[0], /auto-height="{{true}}"/);
-  assert.match(textareas[1], /wx:if="{{editorReady && publishScope !== 'campus' && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/);
+  assert.match(textareas[1], /wx:if="{{editorReady && publishScope !== 'campus' && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length \|\| pollMounted\)}}"/);
   assert.match(textareas[1], /auto-height="{{false}}"/);
   for (const textarea of textareas) {
     assert.match(textarea, /disable-default-padding="{{true}}"/);
@@ -1121,7 +1121,7 @@ test('引用发布的原生输入框不在引用滚动区域内，不再用隐�
   assert.ok(markup.indexOf('<textarea') < markup.indexOf('class="compose-attachments'));
   assert.ok(markup.indexOf('class="compose-selected-images') < markup.indexOf('class="compose-campus"'));
   assert.match(markup, /class="compose-campus-option-scroll"[^>]*change:prop="{{categoryMotion.sync}}"[^>]*bindtouchmove="{{categoryMotion.move}}"/);
-  assert.match(markup, /scroll-y="{{publishScope === 'campus' \|\| !!\(quotePostId \|\| images\.length \|\| mediaViewItems\.length\)}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
+  assert.match(markup, /scroll-y="{{publishScope === 'campus' \|\| !!\(quotePostId \|\| images\.length \|\| mediaViewItems\.length \|\| pollMounted\)}}"/); assert.match(markup, /bindtouchstart="editorTouchStart"/);
   assert.doesNotMatch(markup + css, /compose-editor-measure/);
   assert.doesNotMatch(css, /\.compose-body\.is-quoted[^}]*overflow-y/);
   assert.doesNotMatch(css, /\.has-quote \.compose-textarea[^}]*[;{]\s*height:\s*260rpx/);

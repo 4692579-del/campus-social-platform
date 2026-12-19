@@ -5,11 +5,6 @@
 @import "../../styles/tab-reveal.wxss";
 @import "../../styles/loading-shimmer.wxss";
 page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; }
-.search-shell { position:relative; width:100%; height:100vh; overflow:hidden; }
-.search-shell .tab-secondary-page { position:relative; left:0; transition:left .26s ease; }
-.search-shell.menu-open .tab-secondary-page { left:66.666667vw; }
-.search-shell.menu-instant .tab-secondary-page, .search-shell.menu-instant .profile-menu-layer,
-.search-shell.menu-instant .menu-panel, .search-shell.menu-instant .menu-backdrop { transition:none; }
 .search-page { display:flex; flex-direction:column; min-height:0; background:#fff; }
 .search-discovery-frame { --search-return-gap:0rpx; position:relative; flex:1; min-height:0; margin-top:20rpx; }
 .search-discovery-frame.is-refresh-returning { --search-return-gap:76rpx; }

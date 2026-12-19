@@ -174,7 +174,7 @@ async function uploadMediaList(images, knownUploads, sessionVersion, jobId, onPr
 }
 
 async function runPostJob(job) {
-  const { id, userId, sessionVersion, editingId, requestId, content, images, declaration, quotePostId, repostPostId, draftId, draftRevision, knownUploads, destination } = job;
+  const { id, userId, sessionVersion, editingId, requestId, content, images, declaration, quotePostId, repostPostId, draftId, draftRevision, knownUploads, destination, poll } = job;
   const hasMedia = Array.isArray(images) && images.length > 0;
   const mixed = hasMedia && images.some(item => item.type === 'mp4');
   const capRef = { value: hasMedia ? 68 : 88 };
@@ -221,7 +221,7 @@ async function runPostJob(job) {
 
     const savedPost = editingId
       ? await square.editPost(editingId, content, mixed ? [] : fileIDs, declaration, attachments, destination?.business)
-      : await square.publish(content, requestId, mixed ? [] : fileIDs, declaration, quotePostId, attachments, repostPostId, destination);
+      : await square.publish(content, requestId, mixed ? [] : fileIDs, declaration, quotePostId, attachments, repostPostId, destination, poll);
     if (!currentJob || currentJob.id !== id || users.getSessionVersion() !== sessionVersion) return;
 
     try { if (draftId) drafts.remove(userId, draftId, draftRevision, destination?.schoolId); } catch (_) { /* 本地清理失败不影响已完成的发布。 */ }

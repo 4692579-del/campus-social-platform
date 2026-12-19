@@ -1,0 +1,30 @@
+<view wx:if="{{view}}" class="poll-root {{compact ? 'is-compact' : ''}} {{view.showResults ? 'is-results' : 'is-voting'}} {{animatingReveal ? 'is-revealing' : ''}}" catchtap="stopEvent" aria-role="region" aria-label="投票">
+  <view class="poll-options">
+    <view wx:for="{{view.options}}" wx:key="index"
+      class="poll-option {{view.showResults ? 'is-result' : 'is-capsule'}} {{item.isLeader ? 'is-leader' : ''}} {{item.isSelected ? 'is-selected' : ''}} {{submittingIndex === index ? 'is-submitting' : ''}}"
+      data-index="{{index}}"
+      bindtap="{{view.canVote && !readonly ? 'onOptionTap' : ''}}"
+      hover-class="{{view.canVote && !readonly && submittingIndex < 0 ? 'poll-option-pressed' : 'none'}}"
+      hover-start-time="0"
+      hover-stay-time="70"
+      aria-role="{{view.canVote && !readonly ? 'button' : 'listitem'}}"
+      aria-label="{{item.label}}{{view.showResults ? '，' + item.percent + '%' + (item.isSelected ? '，已选择' : '') : ''}}">
+      <view class="poll-bar-fill {{item.isLeader ? 'is-leader' : ''}} {{view.showResults && item.ratio === 0 ? 'is-zero' : ''}}"
+        style="transform: scaleX({{!view.showResults || barRevealing ? 0 : (item.ratio > 0 ? item.ratio : 0)}});"
+        aria-hidden="true"></view>
+      <view wx:if="{{view.showResults && item.ratio === 0}}" class="poll-bar-zero {{barRevealing ? 'is-hidden' : ''}}" aria-hidden="true"></view>
+      <view class="poll-option-content">
+        <view class="poll-lead-spacer" aria-hidden="true"></view>
+        <view class="poll-label-group">
+          <text class="poll-label">{{item.label}}</text>
+          <image wx:if="{{view.showResults && item.isSelected}}" class="poll-check {{barRevealing ? 'is-hidden' : ''}}" src="/images/interface/poll-check.svg" mode="aspectFit" aria-label="你的选择" />
+        </view>
+        <view class="poll-tail-spacer" aria-hidden="true"></view>
+        <text wx:if="{{view.showResults}}" class="poll-percent {{barRevealing ? 'is-hidden' : ''}}">{{item.percent}}%</text>
+      </view>
+    </view>
+  </view>
+  <view class="poll-footer">
+    <text class="poll-meta">{{view.footerText}}</text>
+  </view>
+</view>

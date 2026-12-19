@@ -1,0 +1,19 @@
+// A scroll-view dragstart alone does not tell us how far the finger moved.
+function start(e,owner){
+  var t=e.touches && e.touches.length===1 && e.touches[0];
+  owner.getState().streamTouch=t?{x:t.clientX,y:t.clientY}:null;
+  owner.callMethod('cancelKeyboardScroll');
+}
+function end(e,owner){
+  owner.getState().streamTouch=null;
+}
+function move(e,owner){
+  var p=owner.getState().streamTouch;
+  if(!p) return;
+  if(e.touches.length!==1) return end(e,owner);
+  var t=e.touches[0],dx=Math.abs(t.clientX-p.x),dy=Math.abs(t.clientY-p.y);
+  if(dy<12 || dy<=dx) return;
+  end(e,owner);
+  owner.callMethod('onStreamDrag');
+}
+module.exports={start:start,move:move,end:end};

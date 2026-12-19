@@ -3,8 +3,8 @@
 <import src="../../templates/account-menu.wxml" />
 <import src="../../templates/post-popover.wxml" />
 <wxs module="discovery" src="./discovery-motion.wxs" />
-<view class="search-shell {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}">
-<view class="tab-secondary-page" prop="{{ {active:searchActive, compact:chromeCompact, menu:!!postPopover} }}" change:prop="{{discovery.sync}}">
+<view class="search-shell menu-shell {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}">
+<view class="tab-secondary-page menu-content" prop="{{ {active:searchActive, compact:chromeCompact, menu:!!postPopover} }}" change:prop="{{discovery.sync}}">
   <view class="tab-page-header" style="height: {{navHeight}}px;">
     <template is="account-avatar" data="{{navTop: navTop, navButtonHeight: navButtonHeight, menuOpen: menuOpen, avatarSource: avatarSource, avatarReady: avatarReady}}" />
     <view class="tab-page-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">搜索</view>

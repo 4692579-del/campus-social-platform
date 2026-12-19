@@ -209,3 +209,5 @@
 .tab-icon-active { position: absolute; visibility: hidden; }
 .is-selected .tab-icon-idle { visibility: hidden; }
 .is-selected .tab-icon-active { visibility: visible; }
+
+.chat-count{position:absolute;top:0;left:54%;z-index:12;background:#d84a4a;color:white;font-size:19rpx;line-height:30rpx;border-radius:20rpx;min-width:30rpx;padding:0 4rpx;pointer-events:none}

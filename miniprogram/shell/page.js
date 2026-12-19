@@ -16,6 +16,7 @@ module.exports = function shellPage(entry) {
     onLoad(options) { this.entryOptions = options; },
     onShow() {
       this.shellVisible = true;
+      if (typeof wx !== 'undefined' && wx.cloud && this.data.active !== 1) require('../services/chat').badge(this);
       if (this.pendingTab) {
         const { index } = this.pendingTab;
         this.pendingTab = null;

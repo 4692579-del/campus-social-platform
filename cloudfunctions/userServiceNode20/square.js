@@ -29,6 +29,7 @@ const { profileInterests } = require('./profile-interests');
 const { isNewsId, newsView } = require('./news-adapter');
 const { NEWS_CODES } = require('./world-news');
 const { translateNews, CODES: TRANSLATION_CODES } = require('./news-translation');
+const { POLL_ACTIONS, POLL_CODES, validatePollInput, pollCheckText, buildPollDocument, samePollInput, presentPoll, createPollService } = require('./square-poll');
 
 const NEWS_ACTIONS = new Set(['getSquarePost', 'setSquareReaction', 'listSquareReplies', 'listSquareReplyChildren',
   'setSquareCommentState', 'publishSquareReply', 'deleteSquareReply', 'reportSquareReply', 'reportSquarePost', 'getSquareReplyContext', 'translateNews']);
@@ -50,9 +51,10 @@ SQUARE_CODES.push('CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED', 'INVALID_CA
 SQUARE_ACTIONS.push('getSquarePublicProfile', 'getSquarePublicAccountInfo', 'reportSquareUser');
 SQUARE_ACTIONS.push('listNewsPosts', 'translateNews', 'listSquareVideos', ...FOLDER_ACTIONS, ...STORY_ACTIONS);
 SQUARE_CODES.push(...NEWS_CODES, ...TRANSLATION_CODES, ...FOLDER_CODES, ...STORY_CODES);
-SQUARE_ACTIONS.push(searchModule.ACTION, ...followsModule.ACTIONS);
+SQUARE_ACTIONS.push(searchModule.ACTION, ...followsModule.ACTIONS, ...POLL_ACTIONS);
 SQUARE_CODES.push(...searchModule.CODES);
 SQUARE_CODES.push(...followsModule.CODES);
+SQUARE_CODES.push(...POLL_CODES);
 SQUARE_CODES.push('PIN_EXISTS', 'PIN_CHANGED', 'PROFILE_NOT_FOUND', 'COMMENTS_DISABLED', 'NEWS_LIKES_DISABLED');
 function fail(code, message) { throw Object.assign(new Error(message), { code }); }
 function active(user) {
@@ -233,7 +235,12 @@ function createSquareService(db, options = {}) {
     catch (error) { fail('CONTENT_CHECK_UNAVAILABLE', checkUnavailableMessage(error)); }
     if (!permitted) fail('CONTENT_REJECTED', '这段内容暂时无法发布，请修改后重试');
   }
-  const quoteViews = createQuoteReader(db, profilesFor, DECLARATIONS, excludeBlockedPosts);
+  const clock = typeof options.now === 'function' ? options.now : () => Date.now();
+  let polls;
+  const quoteViews = createQuoteReader(db, profilesFor, DECLARATIONS, excludeBlockedPosts, {
+    readPollVotes: (ids, viewerId) => polls.readViewerVotes(ids, viewerId),
+    now: clock,
+  });
   async function presentNews(rows, viewer, detail = false) {
     if (!rows.length) return [];
     const states = viewer ? (await db.collection('news_interactions').where({ userId: viewer._id,
@@ -247,16 +254,23 @@ function createSquareService(db, options = {}) {
     const schoolId = rows[0].scope === 'campus' ? requireSchool(visibilityViewer, rows[0].schoolId) : '';
     const like = reactionKind('like', schoolId), bookmark = reactionKind('bookmark', schoolId);
     const authorIds = [...new Set(rows.map(row => row.authorId))];
-    const [authors, quotes, states, quoted] = await Promise.all([profilesFor(authorIds), quoteViews(rows, visibilityViewer, schoolId), viewer ? reactions.where({ userId: viewer._id, postId: db.command.in(rows.map(row => row._id)), active: true }).limit(40).get().then(result => result.data) : Promise.resolve([]),
+    const pollIds = schoolId ? [] : rows.filter(row => !row.repostPostId && row.poll).map(row => row._id);
+    const [authors, quotes, states, quoted, pollVotes] = await Promise.all([profilesFor(authorIds), quoteViews(rows, visibilityViewer, schoolId), viewer ? reactions.where({ userId: viewer._id, postId: db.command.in(rows.map(row => row._id)), active: true }).limit(60).get().then(result => result.data) : Promise.resolve([]),
       viewer ? posts.aggregate().match({ ...(schoolId ? { scope: 'campus', schoolId } : { scope: 'square' }), status: 'published', authorId: viewer._id,
-        quotePostId: db.command.in(rows.map(row => row._id)) }).group({ _id: '$quotePostId' }).end().then(result => new Set(result.list.map(row => row._id))) : Promise.resolve(new Set())]);
+        quotePostId: db.command.in(rows.map(row => row._id)) }).group({ _id: '$quotePostId' }).end().then(result => new Set(result.list.map(row => row._id))) : Promise.resolve(new Set()),
+      viewer && pollIds.length ? polls.readViewerVotes(pollIds, viewer._id) : Promise.resolve(new Map())]);
+    const currentNow = clock();
     const bookmarks = new Map(states.filter(state => state.kind === bookmark).map(state => [state.postId, state.bookmarkSortKey || '']));
     const items = rows.map(row => {
       const source = row.repostPostId ? quotes.get(row._id) : row;
       const content = source?.content || '';
       const business = schoolId && campusBusiness.presentation(row);
+      const poll = !schoolId && source?.poll
+        ? (row.repostPostId ? source.poll : presentPoll(source.poll, { viewerId: viewer?._id, authorId: row.authorId, viewerVote: pollVotes.get(row._id) ?? -1, now: currentNow }))
+        : null;
       return { _id: row._id, ...(schoolId ? { scope: 'campus', campusSection: row.campusSection } : {}),
         ...(business ? { campusBusiness: business } : {}),
+        ...(poll ? { poll } : {}),
         ...(schoolId && viewer?._id === row.authorId && campusBusiness.needsSetup(row) ? { campusBusinessSetupRequired: true } : {}),
         ...(schoolId && viewer?._id === row.authorId && !row.repostPostId ? { editableImages: row.images || [], editableMedia: row.media || [] } : {}),
         content: preview ? Array.from(content).slice(0, 280).join('') : content,
@@ -292,6 +306,7 @@ function createSquareService(db, options = {}) {
   const follows = followsModule.createFollows(db, { active, fail, profileOwner, recheckProfile, present });
   const history = createReplyHistory(db, { active, fail, postId, commentId, getPost, getComment, presentComments, profilesFor, excludeBlockedPosts });
   const bookmarkFolders = createBookmarkFolders(db, { active, excludeBlockedPosts, present });
+  polls = createPollService(db, { active, postId, postAuthorBlocked, present, profilesFor, excludeBlockedPosts, now: clock });
   const videoReceipt = (id, index, fileID, source = posts) => source.doc('v_' + hash(JSON.stringify([id, index, fileID])).slice(0, 40));
   const stories = createStories(db, {
     active,
@@ -335,6 +350,9 @@ function createSquareService(db, options = {}) {
     }
     if (action === searchModule.ACTION) return search(event, user);
     if (followsModule.ACTIONS.includes(action)) return follows(action, event, user);
+    if (action === 'voteSquarePoll') return polls.vote(event, user);
+    if (action === 'listSquarePollNotifications') return polls.listNotifications(user);
+    if (action === 'markSquarePollNotificationsRead') return polls.markNotificationsRead(event, user);
     if (action === 'getSquarePublicAccountInfo') {
       const owner = await recheckProfile(await profileOwner(event.accountId, user));
       const verified = author(owner).verified;
@@ -777,7 +795,7 @@ function createSquareService(db, options = {}) {
         const pin = profilePin(owner, deletedSchool);
         if (pin.id === id) await ownerRef.update({ data: profilePinPatch(owner, deletedSchool, '', pin.version + 1) });
         if (post.status !== 'deleted') {
-          await ref.update({ data: { status: 'deleted', deletedAt: db.serverDate() } });
+          await ref.update({ data: { status: 'deleted', deletedAt: db.serverDate(), ...(post.poll ? { hasPoll: false, pollDeleted: true } : {}) } });
           if (sameScope(quote, post.scope, deletedSchool)) await quoteRef.update({ data: { quoteCount: Math.max(0, (quote.quoteCount || 0) - 1), quoteVersion: (quote.quoteVersion || 0) + 1 } });
         }
         if (sameScope(quote, post.scope, deletedSchool) && quote.status === 'published') quotedId = quote._id;
@@ -862,7 +880,8 @@ function createSquareService(db, options = {}) {
       }
       if (typeof input.content === 'string' && Array.from(input.content).length > 150) fail('INVALID_POST', '最多输入150字（含空格和标点）');
       const hasMedia = plan.length > 0;
-      const content = (hasMedia || existing.quotePostId) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, 150);
+      if (existing.poll && hasMedia) fail('INVALID_POLL', '含投票的动态不能添加图片或视频');
+      const content = (!existing.poll && (hasMedia || existing.quotePostId)) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, 150);
       if (content) await checked(content, identity);
       let processedImages = [];
       if (newImageUploads.length) {
@@ -928,7 +947,7 @@ function createSquareService(db, options = {}) {
       // 顶层 event 还会带有云平台的调用元数据，只校验独立的业务对象。
       const input = event.post;
       if (!input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_POST', '发布页面需要更新，请重新编译后重试');
-      if (Object.keys(input).some(key => !['content', 'requestId', 'scope', 'images', ...(isReply ? ['postId', 'replyToId', 'askAI'] : ['declaration', 'quotePostId', 'repostPostId', 'media', ...(isCampusPost ? ['campusSection', 'campusBusiness'] : [])])].includes(key))) fail('INVALID_POST', '发布参数不正确，请重新打开发布页');
+      if (Object.keys(input).some(key => !['content', 'requestId', 'scope', 'images', ...(isReply ? ['postId', 'replyToId', 'askAI'] : ['declaration', 'quotePostId', 'repostPostId', 'media', ...(isCampusPost ? ['campusSection', 'campusBusiness'] : ['poll'])])].includes(key))) fail('INVALID_POST', '发布参数不正确，请重新打开发布页');
       if (isReply && input.askAI !== undefined && typeof input.askAI !== 'boolean') fail('INVALID_POST', 'AI 唤起参数不正确');
       const askAI = isReply && input.askAI === true;
       if (newsTarget && askAI) fail('INVALID_POST', '新闻评论暂不支持问问小萃');
@@ -941,8 +960,9 @@ function createSquareService(db, options = {}) {
       const schoolId = isCampusPost ? requireSchool(user, event.schoolId) : parent?.scope === 'campus' ? parent.schoolId : '';
       const repostId = !isReply && input.repostPostId !== undefined ? postId(input.repostPostId) : '';
       const business = isCampusPost ? campusBusiness.publicationBusiness(campusSection, input.campusBusiness, repostId) : {};
-      if (repostId && (input.content !== '' || input.quotePostId !== undefined || input.images !== undefined || input.media !== undefined ||
+      if (repostId && (input.content !== '' || input.quotePostId !== undefined || input.images !== undefined || input.media !== undefined || input.poll !== undefined ||
           input.declaration !== undefined && input.declaration !== 'repost')) fail('INVALID_POST', '仅转发只能携带原动态');
+      const validatedPoll = !isReply && !isCampusPost && input.poll !== undefined ? validatePollInput(input.poll) : null;
       const declaration = repostId ? 'repost' : !isReply && input.declaration !== undefined ? input.declaration : 'none';
       if (!DECLARATIONS.includes(declaration)) fail('INVALID_POST', '请选择有效的内容声明');
       const quoteId = !isReply && input.quotePostId !== undefined ? postId(input.quotePostId) : '';
@@ -967,10 +987,11 @@ function createSquareService(db, options = {}) {
       const mediaSources = postMedia(input.media, user, identity);
       const sources = mediaSources.length ? mediaSources.filter(item => item.type === 'image').map(item => item.fileID) :
         imageFiles(input.images, user, identity, isReply ? 3 : MAX_POST_MEDIA);
+      if (validatedPoll && (sources.length || mediaSources.length)) fail('INVALID_POLL', '投票不能与图片或视频同时发布');
       // 动态与回复都按原始 Unicode 码点计数，空格、换行和标点也占额度。
       const maximum = isReply ? 300 : 150;
       if (typeof input.content === 'string' && Array.from(input.content).length > maximum) fail('INVALID_POST', `最多输入${maximum}字（含空格和标点）`);
-      const content = (sources.length || mediaSources.length || quoteId || repostId) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, maximum);
+      const content = (!validatedPoll && (sources.length || mediaSources.length || quoteId || repostId)) && typeof input.content === 'string' && !input.content.trim() ? '' : text(input.content, maximum);
       const token = requestId(input.requestId);
       if (isReply && input.replyToId !== undefined) commentId(input.replyToId);
       const child = isReply && Boolean(input.replyToId);
@@ -988,11 +1009,12 @@ function createSquareService(db, options = {}) {
         isReply && Boolean(saved.askAI) !== askAI ||
         JSON.stringify(saved.imageSources || []) !== JSON.stringify(sources) || !isReply && (
           JSON.stringify(saved.mediaSources || []) !== JSON.stringify(mediaSources) || (saved.declaration || 'none') !== declaration || (saved.quotePostId || '') !== quoteId ||
-          (saved.repostRequestPostId || saved.repostPostId || '') !== repostId);
+          (saved.repostRequestPostId || saved.repostPostId || '') !== repostId || !samePollInput(saved.poll, validatedPoll));
       if (existing && conflicts(existing)) fail('REQUEST_CONFLICT', '相同提交标识的内容或回复对象已变更，请重新提交');
       if (!existing && parent) await requireOpenComments(db, parent);
       if (!existing) await referenced();
-      if (!existing && content) await checked(content, identity);
+      const textToCheck = validatedPoll ? pollCheckText(content, validatedPoll) : content;
+      if (!existing && textToCheck) await checked(textToCheck, identity);
       let images = existing && existing.images || [];
       if (!existing && sources.length) {
         if (!options.processSquareImages) fail('IMAGE_UPLOAD_UNAVAILABLE', '图片发布服务尚未更新，请重新部署 userService');
@@ -1055,6 +1077,7 @@ function createSquareService(db, options = {}) {
           ...(isReply ? { postId: parent._id, likeCount: 0, replyCount: 0, askAI, images, imageSources: sources,
             ...(target ? { rootId, replyToId: target._id, replyToAuthorId: latestTarget.authorId, ancestorIds: [...(latestTarget.ancestorIds || []), latestTarget._id] } : {}) }
             : { likeCount: 0, bookmarkCount: 0, replyCount: 0, repostCount: 0, quoteCount: 0, quoteVersion: 0, images, imageSources: sources, hasImages: images.length > 0, declaration,
+              ...(validatedPoll ? { hasPoll: true, poll: buildPollDocument(validatedPoll, clock()) } : {}),
               ...(media.length ? { media, mediaSources } : {}), ...(quoteId ? { quotePostId: quoteId } : {}),
               ...(repostId ? { repostPostId: latestSource._id, ...(latestSource._id !== repostId ? { repostRequestPostId: repostId } : {}) } : {}) }) } });
         if (event.preparedVideos === true) {

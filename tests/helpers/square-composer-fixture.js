@@ -10,9 +10,9 @@ function composerFixture(options = {}) {
     getCachedUser: () => current, getSessionVersion: () => version,
     restore: async () => { requests.push('restore'); return options.restore ? options.restore() : current; },
   };
-  const square = { cachedPost: () => options.cachedQuote || null, detail: async id => options.detail ? options.detail(id) : { _id: id, content: '真实被引用动态', images: [] }, optimizeContent: async (content, images = []) => { requests.push({ optimize: content, ...(images.length ? { images } : {}) }); return options.optimize ? options.optimize(content, images) : '优化后的内容'; }, publish: async (content, id, images = [], declaration = 'none', quotePostId = '', media, _repostPostId, destination) => {
-    calls.push({ content, id, ...(images.length ? { images } : {}), ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(media ? { media } : {}), ...(destination ? { destination } : {}) });
-    return options.publish ? options.publish(content, id, images, declaration, quotePostId) : { _id: 'p_' + 'a'.repeat(40), content, images, declaration, ...(quotePostId ? { quotePostId } : {}) };
+  const square = { cachedPost: () => options.cachedQuote || null, detail: async id => options.detail ? options.detail(id) : { _id: id, content: '真实被引用动态', images: [] }, optimizeContent: async (content, images = []) => { requests.push({ optimize: content, ...(images.length ? { images } : {}) }); return options.optimize ? options.optimize(content, images) : '优化后的内容'; }, publish: async (content, id, images = [], declaration = 'none', quotePostId = '', media, _repostPostId, destination, poll) => {
+    calls.push({ content, id, ...(images.length ? { images } : {}), ...(declaration !== 'none' ? { declaration } : {}), ...(quotePostId ? { quotePostId } : {}), ...(media ? { media } : {}), ...(destination ? { destination } : {}), ...(poll ? { poll } : {}) });
+    return options.publish ? options.publish(content, id, images, declaration, quotePostId, media, _repostPostId, destination, poll) : { _id: 'p_' + 'a'.repeat(40), content, images, declaration, ...(quotePostId ? { quotePostId } : {}), ...(poll ? { poll } : {}) };
   }, editPost: async (id, content, images, declaration, attachments, business) => {
     calls.push({ editingId: id, content, images, declaration, attachments, business });
     return options.editPost ? options.editPost(id, content, business) : { _id: id, content };

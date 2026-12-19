@@ -1,2 +1,74 @@
-/* 消息功能暂未开放，沿用共享占位页及悬浮导航安全区样式。 */
-page { background: #fff; }
+@import "../../styles/avatar.wxss";
+@import "../../styles/account-menu.wxss";
+@import "../../styles/account-avatar.wxss";
+@import "../../styles/official-badge.wxss";
+.inbox{height:100vh;background:#fff;color:#15191d;display:flex;flex-direction:column}
+.head{position:absolute;left:0;right:0;font-size:34rpx;font-weight:650}
+.head-normal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:1;transform:scale(1);transition:opacity 180ms ease,transform 220ms cubic-bezier(.22,.75,.3,1)}
+.head.is-searching .head-normal{opacity:0;transform:scale(.96);pointer-events:none}
+.head-title{line-height:1}
+.head .action{position:absolute;right:204rpx;display:flex;align-items:center;justify-content:center;width:76rpx;height:100%;margin:0;padding:0;background:transparent;min-width:0;color:#4775fa;font-size:27rpx;line-height:1;transition:opacity 120ms ease,transform 120ms ease}
+.head .action::after{border:none}
+.action image{width:40rpx;height:40rpx}
+.action-tap{opacity:.58;transform:scale(.92)}
+.head-search{position:absolute;top:0;bottom:0;right:204rpx;display:flex;align-items:center;gap:8rpx;opacity:0;transform:translateX(28rpx) scaleX(.94);transform-origin:right center;pointer-events:none;transition:opacity 180ms ease,transform 240ms cubic-bezier(.22,.75,.3,1)}
+.head.is-searching .head-search{opacity:1;transform:translateX(0) scaleX(1);pointer-events:auto}
+.query-box{flex:1;min-width:0;height:100%;display:flex;align-items:center;background:#f2f2f6;border-radius:50rpx;padding:0 12rpx 0 20rpx;box-sizing:border-box}
+.query{flex:1;min-width:0;height:100%;font-size:25rpx;text-align:left;font-weight:400;background:transparent}
+.query-clear{flex:none;display:flex;align-items:center;justify-content:center;width:40rpx;height:40rpx;border-radius:50%;background:rgba(40,50,65,.12);color:#5c6570;font-size:28rpx;line-height:1;opacity:0;transform:scale(.72);pointer-events:none;transition:opacity 140ms ease,transform 160ms cubic-bezier(.22,.75,.3,1)}
+.query-clear.is-visible{opacity:1;transform:scale(1);pointer-events:auto}
+.head .cancel-action{position:static;flex:none;width:76rpx;height:100%}
+.tabs{flex-shrink:0;margin:20rpx 28rpx 9rpx;position:relative}
+.counts{position:absolute;inset:0;pointer-events:none;display:flex}
+.counts view{flex:1;text-align:right;padding-right:10rpx}
+.counts .pill{font-size:18rpx;line-height:28rpx}
+.channel-viewport{position:relative;flex:1;height:0;overflow:hidden}
+.channel-track{display:flex;width:300%;height:100%;transition:transform 280ms cubic-bezier(.22,.75,.3,1)}
+.channel-pane{flex:0 0 33.333333%;width:33.333333%;height:100%;display:flex;flex-direction:column;box-sizing:border-box}
+.list{height:0;flex:1}
+.empty{margin:60rpx 28rpx 14rpx;border-radius:44rpx;background:#f2f2f6;padding:0 30rpx;height:72rpx;font-size:27rpx;text-align:center;line-height:72rpx;color:#687580;animation:inbox-fade-in 180ms ease-out;transition:background-color 140ms ease,transform 140ms ease}
+.empty.clickable{color:#4d5a67}
+.empty-pressed{background:#e5e7ec;transform:scale(.985)}
+.wrap-slot{display:grid;grid-template-rows:1fr;transition:grid-template-rows 220ms cubic-bezier(.22,.75,.3,1),opacity 180ms ease}
+.wrap-slot.is-folding{grid-template-rows:0fr;opacity:0;pointer-events:none}
+.wrap-clip{min-height:0;overflow:hidden}
+.wrap{position:relative;overflow:hidden;animation:inbox-fade-in 180ms ease-out}
+.actions{position:absolute;top:0;right:0;bottom:0;left:60px;display:flex;align-items:stretch;justify-content:flex-end;background:#1485ee;color:white;font-size:13px;font-weight:500}
+.skeleton-list{padding:0 30rpx}
+.skeleton-row{display:flex;align-items:center;height:144rpx}
+.skeleton-face,.skeleton-line{position:relative;overflow:hidden;background:#f0f2f5}
+.skeleton-face::after,.skeleton-line::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.72) 50%,transparent 70%);transform:translate3d(-100%,0,0);animation:inbox-shimmer 1150ms ease-in-out infinite}
+.skeleton-face{flex:none;width:96rpx;height:96rpx;border-radius:50%;margin-right:22rpx}
+.skeleton-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:18rpx;height:100%;border-bottom:1rpx solid #eff3f4;box-sizing:border-box}
+.skeleton-line{height:24rpx;border-radius:12rpx}
+.skeleton-name{width:34%;height:28rpx}
+.skeleton-preview{width:64%}
+@keyframes inbox-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes inbox-shimmer{to{transform:translate3d(100%,0,0)}}
+.swipe-btn{display:flex;align-items:center;justify-content:center;width:68px;transition:filter 100ms ease}
+.swipe-pin{background:#1485ee}
+.swipe-mute{background:#fa9d3b}
+.swipe-del{background:#fa5151}
+.swipe-btn-pressed{filter:brightness(.88)}
+.row,.line{display:flex;align-items:center}
+.row{position:relative;height:144rpx;background:white;padding:0 30rpx;transition:background-color 160ms ease}
+.pin{background:#f8f9fb}
+.row-pressed{background:#f1f3f6}
+.pin.row-pressed{background:#ebedf2}
+.face{width:96rpx;height:96rpx;border-radius:50%;overflow:hidden;margin-right:22rpx}
+.body{flex:1;min-width:0;border-bottom:1rpx solid #eff3f4;padding:23rpx 0}
+.line{height:48rpx;font-size:26rpx;color:#687580}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name{font-size:30rpx;font-weight:600;color:#15191d}
+.mark{width:30rpx;height:30rpx;margin-left:6rpx}
+.time,.pill{margin-left:auto;font-size:22rpx;color:#8e98a3;flex-shrink:0}
+.pill{display:inline-block;background:#4775fa;color:white;min-width:20rpx;line-height:36rpx;padding:0 8rpx;text-align:center;border-radius:30rpx;animation:inbox-badge-pop 220ms cubic-bezier(.22,1.12,.36,1)}
+@keyframes inbox-badge-pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
+.quiet{background:#c7cdd4}
+.draft{color:#d84a4a}
+.chat-muted{flex:none;margin-right:8rpx}
+.space{height:calc(128rpx + env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){
+  .head-normal,.head-search,.query-clear,.channel-track,.wrap-slot,.row,.empty,.swipe-btn{transition:none}
+  .pill,.wrap,.empty,.skeleton-face::after,.skeleton-line::after{animation:none}
+}

@@ -40,6 +40,7 @@
         <view wx:if="{{item.images.length === 1 && item.mediaItems[0].type !== 'video' && item.singleBadge}}" class="quote-media-badge" aria-hidden="true">{{item.singleBadge}}</view>
       </view></view>
       <template wx:if="{{item.campusCard}}" is="campus-business" data="{{card: item.campusCard, frame: index, compact: campusFeed}}" />
+      <square-poll wx:if="{{item.poll}}" post-id="{{item._id}}" poll="{{item.poll}}" compact="{{true}}" readonly="{{removable}}" />
       <view wx:if="{{item.declarationText}}" class="quote-declaration"><image class="quote-declaration-icon" src="/images/interface/alert-circle-muted.svg" /><text data-frame="{{index}}">{{item.declarationText}}</text></view>
     </block>
   </view>

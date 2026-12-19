@@ -41,11 +41,12 @@ button::after { border: 0; }
 .compose-destination-heading { display: flex; align-items: center; height: 52rpx; padding: 0 18rpx; color: #687580; font-size: 24rpx; font-weight: 600; }
 .compose-editor { position: relative; flex: 1 1 0; min-height: 0; margin: -22rpx 0 0 92rpx; }
 /* 原生编辑框独立于附件滚动区域；53rpx提供首帧占位，随后由auto-height接管，避免默认大高度闪现。 */
-.has-quote .compose-editor, .has-media .compose-editor { flex: 0 0 auto; min-height: 53rpx; }
+.has-quote .compose-editor, .has-media .compose-editor, .has-poll .compose-editor { flex: 0 0 auto; min-height: 53rpx; }
 .has-quote .compose-textarea { position: relative; top: auto; left: auto; height: 53rpx; min-height: 53rpx; max-height: 260rpx; }
 .has-media .compose-textarea { position: relative; top: auto; left: auto; height: 53rpx; min-height: 53rpx; max-height: 260rpx; }
+.has-poll .compose-textarea { position: relative; top: auto; left: auto; height: 53rpx; min-height: 53rpx; max-height: 260rpx; }
 .compose-attachments { display: block; flex: 0 0 auto; min-height: 0; height: 0; }
-.compose-attachments.has-quote, .compose-attachments.has-media, .has-campus-section .compose-attachments { flex: 1 1 0; height: 0; min-height: 0; }
+.compose-attachments.has-quote, .compose-attachments.has-media, .compose-attachments.has-poll, .has-campus-section .compose-attachments { flex: 1 1 0; height: 0; min-height: 0; }
 .compose-inline-quote { margin: 16rpx 0 24rpx 92rpx; padding: 0; }
 .compose-quote-error { margin-top: 10rpx; color: #bb4a4a; font-size: 23rpx; }
 .compose-quote-error button { display: inline; width: auto; margin: 0 0 0 8rpx; padding: 0; color: #4775fa; background: transparent; font-size: 23rpx; }
@@ -147,9 +148,9 @@ button::after { border: 0; }
 .compose-tools-divider { flex: 0 0 1rpx; width: 1rpx; height: 30rpx; margin: 0 4rpx; background: #d8dde3; }
 .compose-media { display: flex; align-items: center; flex-shrink: 0; gap: 24rpx; }
 .compose-media > view { display: flex; align-items: center; justify-content: center; width: 52rpx; height: 76rpx; }
-.compose-media .choose-image-button { display: flex; align-items: center; justify-content: center; width: 52rpx; min-width: 0; height: 76rpx; margin: 0; padding: 0; background: transparent; }
-.choose-image-button[disabled] { opacity: .45; }
-.compose-media .emoji-trigger.is-active { background: #e2edff; }
+.compose-media .choose-image-button { display: flex; align-items: center; justify-content: center; width: 52rpx; min-width: 0; height: 76rpx; margin: 0; padding: 0; border-radius: 16rpx; background: transparent; transition: opacity 200ms ease, background-color 200ms ease, transform 140ms ease; }
+.choose-image-button[disabled] { opacity: .34; }
+.compose-media .emoji-trigger.is-active { background: #e8f0ff; }
 .compose-selected-images { width: auto; margin: 18rpx -32rpx 24rpx; transition: height 240ms cubic-bezier(.22, .75, .3, 1), opacity 220ms ease, margin 240ms cubic-bezier(.22, .75, .3, 1); }
 .compose-selected-images.is-leaving { margin-top: 0; margin-bottom: 0; opacity: 0; pointer-events: none; }
 .selected-image-strip { display: inline-flex; align-items: flex-start; height: 100%; padding: 0 32rpx 0 124rpx; vertical-align: top; }
@@ -245,9 +246,47 @@ button::after { border: 0; }
 .compose-exit-error { padding: 0 10rpx 18rpx; color: #a44130; font-size: 24rpx; line-height: 1.5; text-align: center; }
 @keyframes compose-exit-in { from { opacity: 0; transform: translateY(16rpx) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes compose-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.compose-poll-slot { display: grid; grid-template-rows: 1fr; margin: 18rpx 0 24rpx 92rpx; animation: compose-poll-expand 260ms cubic-bezier(.22, .78, .3, 1) both; transition: grid-template-rows 240ms cubic-bezier(.22, .75, .3, 1), opacity 200ms ease, margin 240ms cubic-bezier(.22, .75, .3, 1); }
+.compose-poll-slot.is-closing { grid-template-rows: 0fr; opacity: 0; margin-top: 0; margin-bottom: 0; pointer-events: none; }
+.compose-poll-clip { min-height: 0; overflow: hidden; }
+.compose-poll-card { background: #fff; border: 1.5rpx solid #e1e6ec; border-radius: 40rpx; overflow: hidden; }
+.compose-poll-options { padding: 20rpx 20rpx 8rpx; }
+.compose-poll-row-slot { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 220ms cubic-bezier(.22, .75, .3, 1), opacity 180ms ease; }
+.compose-poll-row-slot.is-entering { animation: compose-poll-row-in 240ms cubic-bezier(.22, .8, .32, 1) both; }
+.compose-poll-row-slot.is-leaving { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.compose-poll-row-clip { min-height: 0; overflow: hidden; }
+.compose-poll-row { display: flex; align-items: center; padding-bottom: 14rpx; }
+.compose-poll-input-box { flex: 1; min-width: 0; display: flex; align-items: center; height: 84rpx; padding: 0 20rpx 0 28rpx; box-sizing: border-box; background: #fff; border: 1.5rpx solid #dfe4ea; border-radius: 999rpx; transition: border-color 180ms ease, background-color 180ms ease; }
+.compose-poll-input-box.is-focused { border-color: #4775fa; background: #fbfdff; }
+.compose-poll-input-box.is-focused.is-full { border-color: #e44646; }
+.compose-poll-input { flex: 1; min-width: 0; height: 100%; color: #0f1419; font-size: 28rpx; line-height: 84rpx; }
+.compose-poll-placeholder { color: #9aa3ae; }
+.compose-poll-count { flex: none; margin-left: 10rpx; color: #8c96a2; font-size: 21rpx; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 150ms ease, color 150ms ease; }
+.compose-poll-count.is-visible { opacity: 1; }
+.compose-poll-count.is-warning { color: #e44646; font-weight: 600; }
+.compose-poll-input-box .compose-poll-option-remove { flex: none; display: flex; align-items: center; justify-content: center; width: 42rpx; min-width: 0; height: 42rpx; margin: 0 0 0 10rpx; padding: 0; border-radius: 50%; background: #eef1f5; color: #687580; font-size: 28rpx; font-weight: 400; line-height: 1; transition: transform 120ms ease, background-color 120ms ease; }
+.compose-poll-add-slot { flex: 0 0 0; width: 0; margin-left: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; transition: width 220ms cubic-bezier(.22, .75, .3, 1), flex-basis 220ms cubic-bezier(.22, .75, .3, 1), margin-left 220ms cubic-bezier(.22, .75, .3, 1), opacity 180ms ease; opacity: 0; }
+.compose-poll-add-slot.is-visible { flex-basis: 56rpx; width: 56rpx; margin-left: 12rpx; opacity: 1; }
+.compose-poll-add-slot .compose-poll-add { display: flex; align-items: center; justify-content: center; width: 52rpx; min-width: 0; height: 52rpx; margin: 0; padding: 0; border-radius: 50%; background: #ebf1ff; color: #4775fa; font-size: 38rpx; font-weight: 500; line-height: 1; transition: transform 120ms ease, background-color 120ms ease; }
+.compose-poll-btn-pressed { transform: scale(.9); opacity: .75; }
+.compose-poll-error { padding: 0 10rpx 8rpx; color: #d84a4a; font-size: 23rpx; line-height: 1.4; animation: compose-fade .16s ease both; }
+.compose-poll-footer { display: flex; align-items: center; justify-content: flex-start; padding: 2rpx 20rpx 20rpx; }
+.compose-poll-footer .compose-poll-duration { display: inline-flex; align-items: center; gap: 12rpx; width: auto; min-width: 0; height: 64rpx; margin: 0; padding: 0 22rpx 0 26rpx; box-sizing: border-box; border: 1.5rpx solid #dfe4ea; border-radius: 999rpx; background: #f7f9fb; font-size: 25rpx; font-weight: 400; line-height: 1; white-space: nowrap; transition: background-color 140ms ease, transform 120ms ease; }
+.compose-poll-duration-label { color: #536471; font-weight: 400; }
+.compose-poll-duration-value { display: flex; align-items: center; gap: 6rpx; color: #4775fa; font-weight: 500; }
+.compose-poll-duration-value image { width: 22rpx; height: 22rpx; opacity: .72; }
+.compose-poll-duration-pressed { background: #eef2f6; transform: scale(.97); }
+@keyframes compose-poll-expand {
+  from { grid-template-rows: 0fr; opacity: 0; transform: translateY(10rpx); }
+  to { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
+}
+@keyframes compose-poll-row-in {
+  from { grid-template-rows: 0fr; opacity: 0; transform: translateY(-6rpx); }
+  to { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .compose-sheet, .compose-footer, .compose-tools, .compose-selected-images, .selected-image { transition: none; }
-  .selected-image.is-entering { animation: none; }
+  .compose-sheet, .compose-footer, .compose-tools, .compose-selected-images, .selected-image, .compose-media .choose-image-button, .compose-poll-slot, .compose-poll-row-slot, .compose-poll-input-box, .compose-poll-add-slot { transition: none; }
+  .selected-image.is-entering, .compose-poll-slot, .compose-poll-row-slot.is-entering { animation: none; }
   .compose-exit-backdrop { animation-duration: 1ms; }
 }
 @keyframes compose-media-in { from { opacity: 0; transform: scale(.86) translateY(18rpx); } to { opacity: 1; transform: scale(1) translateY(0); } }

@@ -1,12 +1,31 @@
-<view class="tab-secondary-page">
+<view class="tab-secondary-page notif-page">
   <view class="tab-page-header" style="height: {{navHeight}}px;">
-    <view class="tab-page-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">私信</view>
+    <view class="tab-page-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">通知</view>
   </view>
-<view class="cs-page has-tab-bar">
-  <view class="tab-placeholder">
-    <image class="tab-placeholder-icon" src="/images/tab-bar/messages-active.png" mode="aspectFit" />
-    <view class="tab-placeholder-title">私信</view>
-    <view class="cs-muted">私信功能即将开放</view>
+  <scroll-view wx:if="{{notifications.length}}" class="notif-scroll" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-triggered="{{refreshing}}" bindrefresherrefresh="pullNotifications">
+    <view class="notif-list">
+      <view wx:for="{{notifications}}" wx:key="postId" class="notif-item {{item.read ? 'is-read' : ''}}" data-post-id="{{item.postId}}" bindtap="openNotification" hover-class="notif-item-pressed" hover-start-time="50" hover-stay-time="80" aria-role="button">
+        <view class="notif-icon-wrap">
+          <image class="notif-icon" src="/images/interface/comment-poll-active.svg" mode="aspectFit" aria-hidden="true" />
+          <view wx:if="{{!item.read}}" class="notif-unread-dot" aria-label="未读"></view>
+        </view>
+        <view class="notif-body">
+          <view class="notif-head">
+            <text class="notif-title">{{item.title}}</text>
+            <text wx:if="{{item.endedTimeText}}" class="notif-time">{{item.endedTimeText}}</text>
+          </view>
+          <text wx:if="{{item.content}}" class="notif-content">{{item.content}}</text>
+          <text class="notif-summary">{{item.summary}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="notif-bottom-space"></view>
+  </scroll-view>
+  <view wx:else class="cs-page has-tab-bar">
+    <view class="tab-placeholder">
+      <image class="tab-placeholder-icon" src="/images/tab-bar/bell-active.svg" mode="aspectFit" />
+      <view class="tab-placeholder-title">通知</view>
+      <view class="cs-muted">通知功能暂未开放</view>
+    </view>
   </view>
-</view>
 </view>

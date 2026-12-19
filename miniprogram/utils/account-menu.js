@@ -1,3 +1,4 @@
+const { patchState } = require('./tab-page-layout');
 const menuItems = [
   { key: 'profile', label: '个人资料', icon: 'menu-user' },
   { key: 'membership', label: '荟萃计划', icon: 'menu-crown' },
@@ -15,6 +16,25 @@ const utilityMenuItems = [
 
 function accountMenuRoutes(api, users, notify = options => getApp().showGlassToast(options)) {
   return {
+    refreshAccountStats(user, square) {
+      const session = users.searchSessionKey();
+      const current = () => !this._unloaded && this._visible !== false && this.data.menuOpen && users.searchSessionKey() === session;
+      const showLikes = stats => { if (stats && current()) patchState(this, { menuLikeCount:stats.receivedLikes }); };
+      const showFollows = stats => { if (stats && current()) patchState(this, { followerCount:stats.followerCount, followingCount:stats.followingCount }); };
+      showLikes(square.cachedOwnStats());
+      showFollows(square.cachedFollowProfile(user.accountId));
+      square.getOwnStats().then(showLikes).catch(() => {});
+      if (user.accountId) square.getFollowProfile(user.accountId).then(showFollows).catch(() => {});
+    },
+    syncMenuDock(index, preparingReturn = false) {
+      const bar = typeof this.getShellDock === 'function' && this.getShellDock();
+      if (!bar || this._unloaded || (this._visible === false && !preparingReturn) || bar._switching) return;
+      const values = { compact:Boolean(this.data.chromeCompact && !this.data.menuOpen), menuOpen:this.data.menuOpen, menuInstant:this.data.menuInstant,
+        authBlocked:Boolean(this.interactionBlocked()), commentsOpen:false, composerOpen:false };
+      if (typeof bar.syncFromPage === 'function' && !preparingReturn) bar.syncFromPage(index, values);
+      else if (typeof bar.syncFromPage === 'function') patchState(bar, values);
+      else patchState(bar, { ...values, selected:index });
+    },
     closeMembership() {
       if (!this.data.membershipOpen) return;
       this.setData({ membershipOpen: false });

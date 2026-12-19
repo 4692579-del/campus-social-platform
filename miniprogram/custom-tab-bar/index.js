@@ -55,7 +55,7 @@ Component({
     items: [
       { label: '首页', path: '/pages/home/index', icon: 'home' },
       { label: '消息', path: '/pages/inbox/index', icon: 'paper-plane' },
-      { label: '私信', path: '/pages/messages/index', icon: 'bell' },
+      { label: '通知', path: '/pages/messages/index', icon: 'bell' },
       { label: '搜索', path: '/pages/search/index', icon: 'search' },
     ],
   },

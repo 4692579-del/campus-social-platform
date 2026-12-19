@@ -1,0 +1,52 @@
+var MAX=204, id='', row=null, x=0, y=0, lastX=0, lastTime=0, vx=0, offset=0, pos=0, axis=0, closedOnStart=false;
+function slide(v,animate){
+  pos=v;
+  if(row) row.setStyle({transform:'translate3d('+(-v)+'px,0,0)',transition:animate?'transform 260ms cubic-bezier(.22,1.06,.36,1)':'none'});
+}
+function close(){
+  if(!row && !pos){axis=0;return;}
+  slide(0,true);row=null;id='';axis=0;
+}
+function reset(next,prev){if(prev!==undefined && next!==prev) close();}
+function start(e,owner){
+  var targetId=e.currentTarget.dataset.id;
+  var next=owner.selectComponent('#dm'+targetId);
+  closedOnStart=false;
+  if(id && id!==targetId){
+    if(pos>0) closedOnStart=true;
+    close();
+  }
+  id=targetId;
+  row=next;offset=pos;
+  var touch=e.touches && e.touches[0];
+  if(!touch) return;
+  x=lastX=touch.clientX;y=touch.clientY;lastTime=e.timeStamp||0;vx=0;axis=0;
+}
+function move(e){
+  var touch=e.touches && e.touches[0];
+  if(!touch) return;
+  var dx=x-touch.clientX,dy=y-touch.clientY;
+  if(!axis && (dx*dx+dy*dy)>36){
+    axis=dx*dx>dy*dy?1:-1;
+    if(axis===-1 && pos>0) close();
+  }
+  if(axis===1){
+    var now=e.timeStamp||0, dt=now-lastTime;
+    if(dt>0) vx=(lastX-touch.clientX)/dt;
+    lastX=touch.clientX;lastTime=now;
+    var d=offset+dx;
+    slide(d<0?0:d>MAX?MAX+(d-MAX)*0.16:d,false);
+  }
+}
+function end(){
+  if(axis!==1) return;
+  var open=offset>0 ? !(vx<-0.3 || pos<156) : (pos>68 || (vx>0.3 && pos>24));
+  slide(open?MAX:0,true);
+  if(!open){row=null;id='';}
+}
+function tap(e,owner){
+  if(!closedOnStart && !pos && axis!==1) owner.callMethod('enter',{id:e.currentTarget.dataset.id});
+  closedOnStart=false;
+  close();
+}
+module.exports={start:start,move:move,end:end,close:close,reset:reset,tap:tap};

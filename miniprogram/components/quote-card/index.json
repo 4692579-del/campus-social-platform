@@ -3,6 +3,7 @@
   "usingComponents": {
     "campus-card-background": "../campus-card-background/index",
     "campus-status-motion": "../campus-status-motion/index",
+    "square-poll": "../square-poll/index",
     "media-image": "/components/media-image/index"
   }
 }

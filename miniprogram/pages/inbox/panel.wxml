@@ -1,12 +1,82 @@
-<view class="tab-secondary-page">
-  <view class="tab-page-header" style="height: {{navHeight}}px;">
-    <view class="tab-page-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">消息</view>
+<wxs module="sw" src="./swipe.wxs"/>
+<wxs module="badge" src="../../utils/official-badge.wxs"/>
+<import src="../../templates/account-avatar.wxml"/>
+<import src="../../templates/account-menu.wxml"/>
+<view class="menu-shell {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}">
+<view class="inbox menu-content" bindtap="{{sw.close}}" reset="{{swipeReset}}" change:reset="{{sw.reset}}">
+  <view class="tab-page-header" style="height:{{navHeight}}px">
+    <template is="account-avatar" data="{{navTop:navTop,navButtonHeight:navButtonHeight,menuOpen:menuOpen,avatarSource:user.avatarFileID || '/images/avatar.png',avatarReady:avatarReady}}"/>
+    <view class="head {{searching?'is-searching':''}}" style="top:{{navTop}}px;height:{{navButtonHeight}}px">
+      <view class="head-normal" aria-hidden="{{searching}}">
+        <text class="head-title">消息</text>
+        <button class="action" aria-label="搜索会话" bindtap="startSearch" hover-class="action-tap" hover-stay-time="70"><image src="/images/tab-bar/search-active.svg" mode="aspectFit"/></button>
+      </view>
+      <view class="head-search" style="left:calc(44rpx + {{navButtonHeight}}px)" aria-hidden="{{!searching}}">
+        <view class="query-box">
+          <input wx:if="{{searching || searchClosing}}" class="query" focus="{{searching}}" disabled="{{!searching}}" confirm-type="search" placeholder="昵称、ID 或消息" value="{{query}}" bindinput="search"/>
+          <view class="query-clear {{searching && query?'is-visible':''}}" catchtap="clearSearch" hover-class="action-tap" hover-stay-time="70" aria-role="button" aria-label="清空搜索" aria-hidden="{{!(searching && query)}}">×</view>
+        </view>
+        <button class="action cancel-action" bindtap="cancelSearch" hover-class="action-tap" hover-stay-time="70">取消</button>
+      </view>
+    </view>
   </view>
-<view class="cs-page has-tab-bar">
-  <view class="tab-placeholder">
-    <image class="tab-placeholder-icon" src="/images/tab-bar/paper-plane-active.svg" mode="aspectFit" />
-    <view class="tab-placeholder-title">消息</view>
-    <view class="cs-muted">消息功能暂未开放</view>
+  <view class="tabs">
+    <home-glass-tabs tabs="{{tabs}}" active-key="{{key}}" active-index="{{index}}" active="{{shellActive}}" blocked="{{menuOpen || membershipOpen}}" bind:change="select"/>
+    <view class="counts"><view wx:for="{{tabs}}" wx:key="key"><text class="pill" wx:if="{{counts[item.key]}}">{{counts[item.key]>99?'99+':counts[item.key]}}</text></view></view>
+  </view>
+  <view class="empty clickable" wx:if="{{!logged}}" bindtap="login" hover-class="empty-pressed" hover-stay-time="70">登录后查看消息</view>
+  <view wx:else class="channel-viewport">
+    <view class="channel-track" style="transform:translate3d({{-index * 100 / 3}}%,0,0)">
+      <view class="channel-pane">
+        <scroll-view class="list" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-triggered="{{refreshing}}" bindrefresherrefresh="pull" bindscrolltolower="more" bindscroll="{{sw.close}}">
+          <view wx:for="{{rows}}" wx:key="conversationId" hidden="{{item.hide}}" class="wrap-slot {{item.folding?'is-folding':''}}">
+          <view class="wrap-clip">
+          <view class="wrap">
+            <view class="actions">
+              <view class="swipe-btn swipe-pin" data-i="{{index}}" data-field="pinned" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70">{{item.pinned?'取消置顶':'置顶'}}</view>
+              <view class="swipe-btn swipe-mute" data-i="{{index}}" data-field="muted" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70">{{item.muted?'取消静音':'免打扰'}}</view>
+              <view class="swipe-btn swipe-del" data-i="{{index}}" data-field="clear" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70">删除</view>
+            </view>
+            <view id="dm{{item.peer.accountId}}" class="row {{item.pinned?'pin':''}}" data-id="{{item.peer.accountId}}" hover-class="row-pressed" hover-start-time="60" hover-stay-time="90" bindtouchstart="{{sw.start}}" bindtouchmove="{{sw.move}}" bindtouchend="{{sw.end}}" bindtouchcancel="{{sw.close}}" catchtap="{{sw.tap}}">
+              <cached-photo class="avatar-outline face" src="{{item.peer.avatarFileID || '/images/avatar.png'}}" mode="aspectFill"/>
+              <view class="body">
+                <view class="line">
+                  <text class="cut name">{{item.peer.nickname}}</text>
+                  <image class="mark" wx:if="{{badge.source(item.peer,item.peer.verified)}}" src="{{badge.source(item.peer,item.peer.verified)}}"/>
+                  <image wx:if="{{item.muted}}" class="mark chat-muted" src="/images/interface/chat-muted.svg" mode="aspectFit" aria-label="消息免打扰"/>
+                  <text class="time">{{item.time}}</text>
+                </view>
+                <view class="line"><view class="cut"><text class="draft" wx:if="{{item.draft}}">[草稿] </text>{{item.draft || item.preview}}</view><text wx:if="{{item.unreadCount}}" class="pill {{item.muted?'quiet':''}}">{{item.unreadCount>99?'99+':item.unreadCount}}</text><image class="time mark" wx:elif="{{item.pinned}}" src="/images/interface/pin.svg"/></view>
+              </view>
+            </view>
+          </view>
+          </view></view>
+          <view class="empty clickable" wx:if="{{error}}" bindtap="refresh" hover-class="empty-pressed" hover-stay-time="70">{{error}}</view>
+          <view class="skeleton-list" wx:elif="{{busy && !rows.length}}">
+            <view class="skeleton-row" wx:for="{{skeletons}}" wx:key="*this">
+              <view class="skeleton-face"/>
+              <view class="skeleton-body">
+                <view class="skeleton-line skeleton-name"/>
+                <view class="skeleton-line skeleton-preview"/>
+              </view>
+            </view>
+          </view>
+          <view class="empty" wx:elif="{{!rows.length || empty}}"><text>{{query?'没有匹配的会话':'暂无私信'}}</text></view>
+          <view class="space"/>
+        </scroll-view>
+      </view>
+      <view class="channel-pane">
+        <view class="empty" wx:if="{{verified}}">集市聊天即将开放</view>
+        <view class="empty clickable" wx:else bindtap="certify" hover-class="empty-pressed" hover-stay-time="70">完成学校认证后可使用集市沟通 ›</view>
+      </view>
+      <view class="channel-pane">
+        <view class="empty" wx:if="{{verified}}">跑腿聊天即将开放</view>
+        <view class="empty clickable" wx:else bindtap="certify" hover-class="empty-pressed" hover-stay-time="70">完成学校认证后可使用跑腿沟通 ›</view>
+      </view>
+    </view>
   </view>
 </view>
+  <template is="account-menu" data="{{user:user,menuOpen:menuOpen,navHeight:navHeight,menuLikeCount:menuLikeCount,followerCount:followerCount,followingCount:followingCount,menuItems:menuItems,utilityMenuItems:utilityMenuItems}}"/>
 </view>
+<membership-sheet wx:if="{{membershipOpen}}" top="{{navHeight}}" capsule-height="{{navButtonHeight}}" bind:close="closeMembership"/>
+<glass-dialog id="glass-dialog"/>

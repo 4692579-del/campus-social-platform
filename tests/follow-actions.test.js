@@ -39,7 +39,7 @@ async function followedFixture() { const f=await fixture(),add=f.page.toggleProf
 test('主页点击立即切换及更新统计，不等待查询或保存；重复点击已关注只打开取关确认',async()=>{
   const f=await fixture(),pending=f.page.toggleProfileFollow();
   assert.equal(f.page.data.profileFollowing,true);assert.equal(f.page.data.followerCount,1);assert.equal(f.page.data.followBusy,false);assert.equal(f.calls.length,1);
-  f.page.openProfileMessage();assert.deepEqual(f.toasts,['私信功能暂未开放']);
+  let url; f.wx.navigateTo = o=>{url=o.url;}; f.page.openProfileMessage();assert.equal(url,'/pages/chat/index?accountId=87654321');
   const prompt=f.page.toggleProfileFollow();assert.ok(f.page.data.unfollowTarget);assert.equal(f.calls.length,1);
   f.page.cancelUnfollowPrompt();await prompt;f.page.closeUnfollowPrompt(true);f.resolve();await pending;
   assert.equal(f.page.data.profileFollowing,true);assert.equal(f.page.data.followerCount,1);

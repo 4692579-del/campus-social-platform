@@ -185,14 +185,7 @@ require('../../shell/panel')(3, {
     this.applyMenuUser(user);
     patchState(this, { menuOpen:true, menuInstant:false, authChecking:false });
     this.syncNavigation();
-    const session = users.searchSessionKey();
-    const current = () => !this._unloaded && this._visible !== false && this.data.menuOpen && users.searchSessionKey() === session;
-    const showLikes = stats => { if (stats && current()) patchState(this, { menuLikeCount:stats.receivedLikes }); };
-    const showFollows = stats => { if (stats && current()) patchState(this, { followerCount:stats.followerCount, followingCount:stats.followingCount }); };
-    showLikes(square.cachedOwnStats());
-    showFollows(square.cachedFollowProfile(user.accountId));
-    square.getOwnStats().then(showLikes).catch(() => {});
-    if (user.accountId) square.getFollowProfile(user.accountId).then(showFollows).catch(() => {});
+    this.refreshAccountStats(user, square);
   },
   async confirmMenuAccount() {
     this.pauseCuiPromo();
@@ -603,13 +596,5 @@ require('../../shell/panel')(3, {
     }
     this.closePlatformMenu();
   },
-  syncNavigation(preparingReturn = false) {
-    const bar = typeof this.getShellDock === 'function' && this.getShellDock();
-    if (!bar || this._unloaded || (this._visible === false && !preparingReturn) || bar._switching) return;
-    const values = { compact:Boolean(this.data.chromeCompact && !this.data.menuOpen), menuOpen:this.data.menuOpen, menuInstant:this.data.menuInstant,
-      authBlocked:Boolean(this.interactionBlocked()), commentsOpen:false, composerOpen:false };
-    if (typeof bar.syncFromPage === 'function' && !preparingReturn) bar.syncFromPage(3, values);
-    else if (typeof bar.syncFromPage === 'function') patchState(bar, values);
-    else patchState(bar, { ...values, selected:3 });
-  },
+  syncNavigation(preparing) { this.syncMenuDock(3, preparing); },
 });

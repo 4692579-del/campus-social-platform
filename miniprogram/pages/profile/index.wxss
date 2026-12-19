@@ -186,8 +186,7 @@ page .post-popover-layer { z-index: 310; }
 .profile-page .visitor-follow, .profile-page .visitor-message { display:flex; align-items:center; justify-content:center; height:76rpx; border:0; border-radius:999rpx; padding:0; margin:0; font-size:28rpx; font-weight:650; line-height:1; }
 .profile-page .visitor-follow { flex:1; min-width:0; background:#4775fa; color:#fff; transition:background-color 300ms ease,color 300ms ease; }
 .profile-page .visitor-follow::after, .profile-page .visitor-message::after { border:0; }
-.visitor-message-slot { width:0; margin-left:0; overflow:hidden; opacity:0; transition:width 320ms cubic-bezier(.22,.75,.3,1),margin-left 320ms cubic-bezier(.22,.75,.3,1),opacity 240ms ease; }
-.is-followed .visitor-message-slot { width:calc(50% - 7rpx); margin-left:14rpx; opacity:1; }
+.visitor-message-slot { width:calc(50% - 7rpx); margin-left:14rpx; opacity:1; }
 .profile-page .visitor-message { width:100%; background:#edf0f4; color:#171b20; }
 .profile-page .is-followed .visitor-follow { color:#171b20; background:#edf0f4; }
 .visitor-action-pressed { opacity:.75; }
