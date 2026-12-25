@@ -163,6 +163,7 @@ Page({
     }
   },
   onUnload() {
+    this._unloaded = true;
     this._visible = false;
     clearTimeout(this._storyVisibilityCloseTimer);
     clearTimeout(this._wechatBindingCloseTimer);
@@ -176,7 +177,9 @@ Page({
   },
   openStoryVisibility() {
     if (this.data.sectionId !== 'privacy' || this._visible === false || this._returning || this.data.storyVisibilityOpen) return;
-    this.setData({ storyVisibilityOpen: true, storyVisibilityGlass: readGlassMaterial(wx) });
+    this.setData({ storyVisibilityOpen: true, visibilityReady: false, storyVisibilityGlass: readGlassMaterial(wx) }, () => {
+      if (!this._unloaded && this.data.storyVisibilityOpen && !this.data.storyVisibilityClosing) this.setData({ visibilityReady: true });
+    });
   },
   async chooseStoryVisibility(event) {
     const hours = event?.currentTarget?.dataset?.hours;
@@ -214,7 +217,9 @@ Page({
     if (this.data.sectionId !== 'account' || this._visible === false || this._returning ||
         this.data.emailBindOpen || this.data.wechatBinding || this._logoutRequest) return;
     if (!users.getCachedUser()?._id) return;
-    this.setData({ wechatBinding: { glass: readGlassMaterial(wx) } });
+    this.setData({ wechatBinding: { glass: readGlassMaterial(wx) }, bindingReady: false }, () => {
+      if (!this._unloaded && this.data.wechatBinding && !this.data.wechatBindingClosing) this.setData({ bindingReady: true });
+    });
   },
   closeWechatBinding() {
     if (!this.data.wechatBinding || this.data.wechatBindingClosing) return;

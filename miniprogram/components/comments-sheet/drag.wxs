@@ -1,0 +1,58 @@
+// 拖动只改当前面板样式。开始和结束交回逻辑层处理键盘、停靠、关闭。
+function paint(state, top, offset) {
+  if (!state.panel || (state.top === top && state.offset === offset)) return;
+  state.top = top;
+  state.offset = offset;
+  state.panel.setStyle({ top: (top + offset) + 'px', bottom: -offset + 'px' });
+}
+function sync(config, old, owner) {
+  var state = owner.getState();
+  state.config = config;
+  if (!state.panel || config.dragging) return;
+  state.drag = null;
+  state.panel.removeClass('is-dragging');
+  paint(state, config.top, config.offset);
+}
+function point(event) {
+  var touch = event.changedTouches && event.changedTouches[0] || event.touches && event.touches[0];
+  return touch && (typeof touch.clientY === 'number' ? touch.clientY : touch.pageY);
+}
+function start(event, owner) {
+  var state = owner.getState();
+  var c = state.config;
+  var y = point(event);
+  if (!c || c.closing || typeof y !== 'number' || !event.touches || event.touches.length !== 1) return;
+  state.panel = owner.selectComponent('.comments-panel');
+  if (!state.panel) return;
+  state.drag = { y: y, top: c.rest, last: y };
+  state.panel.addClass('is-dragging');
+  owner.callMethod('dragStart', { touches: [{ clientY: y }] });
+}
+function move(event, owner) {
+  var state = owner.getState();
+  var d = state.drag;
+  var c = state.config;
+  if (!d || !c || c.closing) return;
+  if (event.touches.length !== 1) return cancel(event, owner);
+  var y = point(event);
+  if (typeof y !== 'number') return;
+  d.last = y;
+  var top = d.top + y - d.y;
+  var compact = Math.round(c.height * 0.32);
+  var offset = c.dismiss ? Math.max(0, Math.min(top, c.height) - compact) : 0;
+  paint(state, Math.max(c.expanded, Math.min(compact, top)), offset);
+}
+function end(event, owner) {
+  var state = owner.getState();
+  if (!state.drag) return;
+  var y = point(event);
+  owner.callMethod('dragEnd', { changedTouches: [{ clientY: typeof y === 'number' ? y : state.drag.last }] });
+  state.drag = null;
+}
+function cancel(event, owner) {
+  var state = owner.getState();
+  if (!state.drag) return;
+  state.drag = null;
+  owner.callMethod('dragCancel', {});
+}
+module.exports = { sync: sync, start: start, move: move, end: end, cancel: cancel };

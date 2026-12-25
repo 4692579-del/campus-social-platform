@@ -16,7 +16,7 @@
 
     <view wx:if="{{loadError && !hasLoaded}}" class="medal-error">
       <text>{{loadError}}</text>
-      <button size="mini" class="medal-retry-btn" bindtap="retryLoad">重新加载</button>
+      <button size="mini" class="medal-retry-btn" bindtap="retryLoad" hover-start-time="0" hover-stay-time="70">重新加载</button>
     </view>
 
     <view class="medal-sections">
@@ -36,7 +36,7 @@
             data-id="{{item.id}}"
             bindtap="openMedal"
             aria-role="button"
-            aria-label="{{item.name}}，已获得{{item.equipped ? '，佩戴中' : ''}}，点击查看3D勋章"
+            aria-label="{{item.name}}，已获得{{item.equipped ? '，佩戴中' : ''}}，点击查看3D勋章" hover-class="cui-press" hover-start-time="0" hover-stay-time="70"
           >
             <view class="medal-icon-wrap">
               <image id="medal-icon-{{item.id}}" class="medal-icon" src="{{item.icon}}" mode="aspectFit" />
@@ -63,7 +63,7 @@
             data-id="{{item.id}}"
             bindtap="openMedal"
             aria-role="button"
-            aria-label="{{item.name}}，未获得，{{item.desc}}"
+            aria-label="{{item.name}}，未获得，{{item.desc}}" hover-class="cui-press" hover-start-time="0" hover-stay-time="70"
           >
             <view class="medal-icon-wrap">
               <image id="medal-icon-{{item.id}}" class="medal-icon" src="{{item.icon}}" mode="aspectFit" />
@@ -106,11 +106,11 @@
         wx:if="{{!isVisitor && activeMedal.unlocked}}"
         class="medal-equip-btn {{activeMedal.equipped ? 'is-equipped' : ''}}"
         bindtap="toggleEquipActiveMedal"
-        hover-class="medal-equip-btn-pressed"
+        hover-class="medal-equip-btn-pressed" hover-start-time="0" hover-stay-time="70"
       >{{activeMedal.equipped ? '卸下勋章' : '佩戴勋章'}}</button>
       <view wx:elif="{{!activeMedal.unlocked}}" class="medal-locked-pill">暂未获得</view>
 
-      <view class="medal-close-btn" bindtap="closeMedal" hover-class="medal-close-btn-pressed" aria-role="button" aria-label="关闭勋章预览">
+      <view class="medal-close-btn" bindtap="closeMedal" hover-class="medal-close-btn-pressed" aria-role="button" aria-label="关闭勋章预览" hover-start-time="0" hover-stay-time="70">
         <view class="medal-close-x"></view>
       </view>
     </view>

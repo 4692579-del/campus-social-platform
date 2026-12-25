@@ -14,7 +14,7 @@ function fixture({useSync=false}={}){
   };
   runSource('miniprogram/pages/chat/index.js',{
     wx,Page(p){page=p;},getApp:()=>({showGlassToast:({title})=>toasts.push(title)}),
-    require:id=>id.endsWith('post-popover')?popover:id.endsWith('glass-dialog')?
+    require:id=>id.endsWith('post-menu-motion')?require('../miniprogram/utils/post-menu-motion'):id.endsWith('post-popover')?popover:id.endsWith('glass-dialog')?
       require('../miniprogram/utils/glass-dialog'):{session:()=>owner},
     setTimeout(fn,delay){timers.set(fn,delay);return fn;},clearTimeout(fn){timers.delete(fn);}
   });
@@ -126,6 +126,78 @@ test('取消回复立即解除业务引用，过渡中保留预览，迟到清�
 });
 
 const toggle=(field,value)=>({currentTarget:{dataset:{field}},detail:{value}});
+test('会话玻璃持续采样屏幕背景，缩放和内容淡入只在同级菜单上执行',()=>{
+  const fs=require('node:fs');
+  const css=fs.readFileSync('miniprogram/styles/circle-menu.wxss','utf8');
+  const markup=fs.readFileSync('miniprogram/pages/chat/index.wxml','utf8');
+  assert.doesNotMatch(css+markup,/conversation-frost|conversation-material|conversation-clear/);
+  assert.match(markup,/circle-glass" style="\{\{settingsMaterial\}\}"[^>]*>\s*<regular-glass [^>]+\/>\s*<\/view>\s*<view id="chat-menu-motion"/);
+  for(const name of ['grow','shrink']){
+    const frames=css.split('@keyframes circle-'+name+'{')[1].split('\n}')[0];
+    for(let i=0;i<=20;i++) assert.ok(frames.includes(5*i+'%{inset:var(--box'+i+');border-radius:var(--curve'+i+')}'));
+    assert.doesNotMatch(frames,/opacity|transform|background/);
+  }
+  const {page}=fixture();
+  page.data.ready=true;
+  page.settings();
+  const material=page.data.settingsMaterial;
+  assert.match(material,/--transfer:blur\(.+--bleed:blur\(/);
+  page.dismiss();
+  assert.equal(page.data.settingsMaterial,material);
+});
+
+test('顶部会话菜单按主页、会话偏好、危险操作分组，保留开关与禁用说明',()=>{
+  const markup=require('node:fs').readFileSync('miniprogram/pages/chat/index.wxml','utf8');
+  const panel=markup.split('id="chat-menu-motion"')[1].split('</scroll-view>')[0];
+  const groups=panel.split('class="quote-options-group conversation-group"').slice(1);
+  assert.equal(groups.length,3);
+  assert.match(groups[0],/user\.svg[\s\S]*查看主页/);
+  assert.equal(groups[1].match(/<liquid-glass-switch/g).length,2);
+  assert.match(groups[1],/disabled="\{\{true\}\}"[\s\S]*查找聊天记录[\s\S]*暂未开放/);
+  assert.match(groups[2],/data-field="clear"[\s\S]*data-field="block"/);
+});
+
+test('会话菜单与三点按钮同心等径，短屏可滚动，收回期间不能误触或被旧回调关闭',()=>{
+  const {page,wx,timers}=fixture();
+  page.data.ready=true;
+  Object.assign(page.data,{navTop:48,navButtonHeight:32});
+  wx.getWindowInfo=()=>({windowWidth:375,windowHeight:310});
+  wx.getMenuButtonBoundingClientRect=()=>({left:280});
+  page.settings();
+  const box=page.data.settingsBox;
+  assert.ok(box.scroll && box.left+box.width<=272 && box.height+box.top<=294);
+  const source=page.data.settingsMotion.match(/--in0:([^;]+)/)[1];
+  const [x,y,,sx,sy]=source.match(/-?[\d.]+(?=px|,|\))/g).map(Number);
+  assert.equal(box.left+box.width/2+x,85.5);
+  assert.equal(box.top+box.height/2+y,64);
+  assert.ok(Math.abs(box.width*sx-35)<.02 && Math.abs(box.height*sy-35)<.02);
+  page.dismiss();
+  assert.ok(page.data.settingsMotion.includes('--out-end:'+source+';'));
+  const [fallback]=[...timers].find(([,ms])=>ms===400);
+  page.settingsAnimation({target:{id:'chat-menu-motion'},detail:{animationName:'menu-absorb'}});
+  assert.equal(page.data.settings,false);
+  page.settings();
+  fallback();
+  assert.equal(page.data.settings,true);
+});
+
+test('会话菜单任意采样帧反向时，尺寸、位置和圆角从原帧接续',()=>{
+  const {circleMenuMotion}=require('../miniprogram/utils/post-menu-motion');
+  const box={width:250,height:288,originX:25.5,originY:17.5,diameter:35};
+  const styles=css=>Object.fromEntries(css.split(';').filter(Boolean).map(pair=>pair.split(':')));
+  const open=styles(circleMenuMotion(box));
+  for(let i=0;i<20;i++){
+    const close=styles(circleMenuMotion(box,i*25));
+    assert.equal(close['--out0'],open['--in'+i]);
+    assert.equal(close['--out0r'],open['--in'+i+'r']);
+    assert.equal(close['--out-end'],open['--in0']);
+    for(const key of ['--box','--curve']){
+      assert.equal(close[key+0],open[key+i]);
+      assert.equal(close[key+20],open[key+0]);
+    }
+  }
+});
+
 test('会话面板的查找占位不提交，开关不关闭面板，收起期间不重复提交',async()=>{
   const {page,timers}=fixture();
   const updates=[];
@@ -145,7 +217,7 @@ test('会话面板的查找占位不提交，开关不关闭面板，收起期�
   await page.toggleOption(toggle('pinned',false));
   assert.deepEqual(updates,[['updateChatConversationState',true]]);
   assert.equal(page.data.settingsClosing,true);
-  const [close]=[...timers].find(([,ms])=>ms===220);
+  const [close]=[...timers].find(([,ms])=>ms===400);
   close();
   assert.equal(page.data.settings,false);
 });

@@ -128,3 +128,32 @@ test('退出或换账号期间返回的删除确认不会调用删除服务', as
   definition.observers.groups.call(viewer, []);
   assert.deepEqual(events, ['close', 'close']);
 });
+
+test('访客面板收起保留节点到本层动画结束，重新打开不接收旧请求', async () => {
+  let definition;
+  const waiting = [];
+  runSource('miniprogram/components/story-viewer/index.js', {
+    Component: def => { definition = def; }, setTimeout, clearTimeout,
+    require: name => ({
+      '../../services/stories': { listViewers: () => new Promise(done => waiting.push(done)), relativeTime: () => '刚刚' },
+      '../../services/user': { getCachedUser: () => ({ _id: 'alice' }), searchSessionKey: () => 'a' },
+      '../../utils/dock-transparency': { glassMaterialStyle: () => '' },
+      '../../utils/dock-blur': { DEFAULT_BLUR: 8 },
+    }[name] || {}),
+  });
+  const c = { ...definition.methods, _storySession: 'a',
+    data: { ...definition.data, currentGroup: { authorId: 'alice' }, currentItem: { _id: 's', isOwn: true } },
+    setData(values, done) { Object.assign(this.data, values); done?.(); } };
+  const first = c.openViewers();
+  c.closeViewers();
+  c.finishViewers({ target: { id: 'child' }, detail: { propertyName: 'transform' } });
+  assert.equal(c.data.viewersOpen, true);
+  assert.equal(c.data.paused, true);
+  c.finishViewers({ target: { id: 'viewer-motion' }, detail: { propertyName: 'transform' } });
+  assert.equal(c.data.viewersOpen, false);
+  assert.equal(c.data.paused, false);
+  const next = c.openViewers();
+  waiting[1]([{ name: 'new' }]); await next;
+  waiting[0]([{ name: 'old' }]); await first;
+  assert.equal(c.data.viewers[0].name, 'new');
+});

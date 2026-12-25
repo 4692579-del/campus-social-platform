@@ -29,7 +29,7 @@
         <view class="dock-slider-icon" aria-hidden="true"></view>
       </button>
       <view class="dock-slider-control {{draggingSlider ? 'is-dragging' : ''}} {{sliderWebglActive ? 'is-webgl-active' : ''}}"
-        style="--dock-slider-position: {{sliderPosition}}%;"
+        style="--dock-slider-position: {{sliderPosition}}%; --thumb-center: {{thumbCenter}};"
         catchtouchstart="startSliderDrag" catchtouchmove="moveSliderDrag"
         catchtouchend="endSliderDrag" catchtouchcancel="cancelSliderDrag"
         aria-role="slider" aria-valuemin="{{minBlur}}" aria-valuemax="{{maxBlur}}" aria-valuenow="{{blur}}"
@@ -42,7 +42,7 @@
         </view>
         <view class="dock-slider-mark {{snapped ? 'is-active' : ''}}" aria-hidden="true"></view>
         <view class="dock-slider-thumb" style="{{thumbGlassStyle}}" data-thumb="{{true}}" aria-hidden="true">
-          <template is="nav-glass-surface" data="{{surfaceClass: 'dock-slider-thumb-glass'}}" />
+          <regular-glass fixed pill class="dock-slider-thumb-glass" aria-hidden="true" />
           <view class="dock-slider-thumb-rest"></view>
         </view>
       </view>

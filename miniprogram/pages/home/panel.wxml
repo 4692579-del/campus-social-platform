@@ -6,7 +6,7 @@
 <wxs module="categoryMotion" src="../../utils/category-motion.wxs" />
 <wxs module="headerMotion" src="./header-motion.wxs" />
 <template name="home-post-feed">
-  <view wx:if="{{error}}" class="feed-error"><text>{{error}}</text><button size="mini" bindtap="retryFeed">重试</button></view>
+  <view wx:if="{{error}}" class="feed-error"><text>{{error}}</text><button size="mini" bindtap="retryFeed" hover-start-time="0" hover-stay-time="70">重试</button></view>
   <view wx:for="{{loading && !items.length ? skeletons : []}}" wx:key="*this" class="feed-skeleton {{shimmerActive ? '' : 'is-paused'}}" aria-hidden="true">
     <view class="skeleton-avatar loading-shimmer"></view>
     <view class="skeleton-body"><view class="loading-shimmer"></view><view class="loading-shimmer"></view><view class="loading-shimmer"></view></view>
@@ -26,12 +26,12 @@
   <view wx:if="{{!loading && !items.length && !error}}" class="feed-empty">
     <view class="empty-heading">{{following ? user ? hasMore ? '看看更早的关注动态' : '还没有关注动态' : '登录后查看关注动态' : campus ? '还没有校园动态' : '广场还很安静'}}</view>
     <view wx:if="{{!campus && (!following || user)}}" class="empty-caption">{{following ? '关注感兴趣的人，在这里查看他们的动态' : '写下一个想法，开启第一段对话'}}</view>
-    <button wx:if="{{!following}}" size="mini" class="empty-publish" bindtap="openComposer">发布第一条动态</button>
-    <button wx:elif="{{!user}}" size="mini" class="empty-publish" bindtap="openMenu">登录</button>
+    <button wx:if="{{!following}}" size="mini" class="empty-publish" bindtap="openComposer" hover-start-time="0" hover-stay-time="70">发布第一条动态</button>
+    <button wx:elif="{{!user}}" size="mini" class="empty-publish" bindtap="openMenu" hover-start-time="0" hover-stay-time="70">登录</button>
   </view>
   <view wx:if="{{appending}}" class="feed-end is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
   <view wx:elif="{{items.length && !hasMore}}" class="feed-end">已经看到这里了</view>
-  <button wx:if="{{hasMore && !appending && (following || !items.length)}}" class="following-more" data-feed="{{campus ? 'campus' : following ? 'following' : 'square'}}" bindtap="loadMoreFeed">{{following ? '加载更多关注动态' : '加载更多动态'}}</button>
+  <button wx:if="{{hasMore && !appending && (following || !items.length)}}" class="following-more" data-feed="{{campus ? 'campus' : following ? 'following' : 'square'}}" bindtap="loadMoreFeed" hover-start-time="0" hover-stay-time="70">{{following ? '加载更多关注动态' : '加载更多动态'}}</button>
 </template>
 <view class="home-shell {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}} {{chromeCompact ? 'chrome-compact' : ''}}" aria-hidden="{{!!quoteOptions}}">
   <view class="home-page" style="--home-header-height: {{chromeHeaderHeight}}px; --home-safe-top: {{chromeSafeTop}}px;" prop="{{ {compact: chromeCompact, frozen: !!quoteOptions, active: activeTab, header: chromeHeaderHeight, safe: chromeSafeTop, blocked: menuOpen || authorMenu || postPopover || commentPostId || composerOpen || authChecking || brandRefreshPhase !== 'idle'} }}" change:prop="{{headerMotion.sync}}">
@@ -42,6 +42,7 @@
       <home-glass-tabs
         id="home-glass-tabs"
         class="home-tabs"
+        glass-track="{{true}}"
         tabs="{{tabs}}"
         active-key="{{activeTab}}"
         active-index="{{activeTabIndex}}"
@@ -53,10 +54,10 @@
     <template is="post-popover" data="{{menu: authorMenu, closing: !authorMenuExpanded, kind: 'author', label: '作者菜单', options: [ {key: 'follow', label: authorMenu.following ? '取关' : '关注', icon: authorMenu.following ? 'unfollow' : 'follow'}, {key: 'profile', label: '查看个人主页', icon: 'user'} ]}}" />
     <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollow" bind:confirm="confirmUnfollow" />
     <view class="home-panels-viewport">
-      <view class="home-panels" style="left: {{-100 * activeTabIndex}}%;">
+      <view class="home-panels" style="--track-x: {{-100 * activeTabIndex}}%;">
         <scroll-view wx:for="{{tabs}}" wx:key="key" wx:for-item="tab" class="home-feed" data-feed="{{tab.key}}" aria-hidden="{{activeTab !== tab.key}}"
           bindscroll="{{headerMotion.scroll}}" capture-bind:touchstart="onHomeFeedTouchStart" binddragstart="onHomeFeedDragStart" scroll-into-view="{{topTargets[tab.key]}}" scroll-with-animation
-          scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}" enhanced show-scrollbar="{{false}}" enable-back-to-top
+          scroll-y="{{activeTab === tab.key && !menuOpen && !authorMenu && !postPopover && !commentPostId && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}" enhanced scroll-anchoring show-scrollbar="{{false}}" enable-back-to-top
           refresher-enabled="{{activeTab === tab.key && (tab.key === 'square' && !postRemoval || tab.key === 'following' && user || tab.key === 'campus' && campusSchoolId) && !menuOpen && !authorMenu && !postPopover && !commentPostId && !authChecking && !composerOpen && !quoteOptions && !storyViewerMode}}"
           refresher-triggered="{{activeTab === tab.key && nativeRefreshing}}" refresher-threshold="{{refreshThreshold}}" refresher-default-style="none" refresher-background="#FFFFFF"
           bindrefresherpulling="pullHomeFeed" bindrefresherrefresh="refreshFeed" bindrefresherrestore="restoreHomePull" bindrefresherabort="cancelHomePull" bindtouchend="releaseHomePull" bindtouchcancel="cancelHomePull" bindscrolltolower="loadMoreFeed" lower-threshold="160">
@@ -65,11 +66,11 @@
           <block wx:if="{{tab.key === 'campus'}}">
             <block wx:if="{{campusSchoolId}}">
               <view class="campus-entries">
-                <button class="campus-entry campus-entry-market" data-label="二手集市" bindtap="campusEntry" hover-class="campus-entry-pressed" aria-label="二手集市，暂未开放">
+                <button class="campus-entry campus-entry-market" data-label="二手集市" bindtap="campusEntry" hover-class="campus-entry-pressed" aria-label="二手集市，暂未开放" hover-start-time="0" hover-stay-time="70">
                   <view class="campus-entry-copy"><text class="campus-entry-title">二手集市</text><text class="campus-entry-status">暂未开放</text></view>
                   <view class="campus-entry-emblem" aria-hidden="true"><image src="/images/interface/shopping-bag.svg" mode="aspectFit" /></view>
                 </button>
-                <button class="campus-entry campus-entry-errands" data-label="跑腿互助" bindtap="campusEntry" hover-class="campus-entry-pressed" aria-label="跑腿互助，暂未开放">
+                <button class="campus-entry campus-entry-errands" data-label="跑腿互助" bindtap="campusEntry" hover-class="campus-entry-pressed" aria-label="跑腿互助，暂未开放" hover-start-time="0" hover-stay-time="70">
                   <view class="campus-entry-copy"><text class="campus-entry-title">跑腿互助</text><text class="campus-entry-status">暂未开放</text></view>
                   <view class="campus-entry-emblem" aria-hidden="true"><image src="/images/interface/clock-muted.svg" mode="aspectFit" /></view>
                 </button>

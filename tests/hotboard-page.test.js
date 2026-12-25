@@ -39,6 +39,33 @@ function pageFixture(read, api = {}, pendingIndex = () => null, account = {}){
   return {page,cache,calls,routes,openHotboard,options};
 }
 
+test('转场期间保留首屏榜单，合并可取消的测量、头像、视频和推荐工作', async () => {
+  const jobs = new Map(), calls = [];
+  const f = pageFixture(undefined, { nextTick: callback => callback(),
+    cloud: { getTempFileURL: async () => ({ fileList: [{ status: 0, tempFileURL: 'test-video' }] }) },
+    createVideoContext: () => ({ play: () => calls.push('play'), pause() {} }),
+  });
+  let moving = true;
+  f.page.deferPanelTask = (key, run) => {
+    if (moving) jobs.set(key, run);
+    return moving;
+  };
+  for (const name of ['measureSearchLayout', 'measureBoardIndicator', 'refreshMenuAvatar', 'loadRecommendations']) {
+    f.page[name] = () => calls.push(name);
+  }
+  f.page.onShow(); f.page.onReady();
+  await flush();
+  assert.equal(f.page.data.cuiPromoSrc, 'test-video');
+  assert.equal(f.page.data.cuiPromoMounted, false);
+  assert.deepEqual(f.calls, ['toutiao']);
+  assert.deepEqual(calls, []);
+  moving = false;
+  for (const run of jobs.values()) run();
+  assert.deepEqual(calls, ['measureSearchLayout', 'measureBoardIndicator', 'refreshMenuAvatar', 'loadRecommendations', 'play']);
+  f.page.onHide();
+  await flush();
+});
+
 test('搜索先显示页面，首次渲染后才挂载榜单和发起请求，返回时保留原内容', async () => {
   const ticks = [];
   const f = pageFixture(undefined, { nextTick: callback => ticks.push(callback) });

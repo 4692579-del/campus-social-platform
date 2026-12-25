@@ -16,7 +16,7 @@ function fixture(entry) {
       ...(patch.transitionDir !== undefined ? { transitionDir: patch.transitionDir } : {}),
       ...(patch.transitionPhase !== undefined ? { transitionPhase: patch.transitionPhase } : {}),
     });
-    if (patch.active !== undefined) shell.data.visited[patch.active] = true;
+    if (patch['visited[' + patch.active + ']']) shell.data.visited[patch.active] = true;
     paints.push(callback);
   };
   function ready(index) {
@@ -118,11 +118,17 @@ test('切换底栏标签播放 25vw 方向性渐消渐显过渡，过渡结束�
   assert.equal(shell.data.exiting, 0);
   assert.equal(shell.data.transitionDir, 'forward');
   assert.equal(shell.data.transitionPhase, 'a');
+  assert.equal(shell.data.visited[3], true);
   assert.equal(home.hides, 0);
   paints.splice(0).forEach(paint => paint?.());
   // 过渡动画播放期间新页已激活，旧页尚未触发 onHide（避免视频在退场动画中黑闪）
   assert.equal(search.shows, 1);
   assert.equal(home.hides, 0);
+  const jobs = [];
+  assert.ok(shell.deferPanelTask(home, 'old', () => jobs.push('old')));
+  assert.ok(shell.deferPanelTask(search, 'video', () => jobs.push('superseded')));
+  assert.ok(shell.deferPanelTask(search, 'video', () => jobs.push('video')));
+  assert.deepEqual(jobs, []);
 
   // 等待 300ms 过渡完成并落帧后，清理过渡类并调用旧页 onHide
   await new Promise(resolve => setTimeout(resolve, 330));
@@ -130,17 +136,43 @@ test('切换底栏标签播放 25vw 方向性渐消渐显过渡，过渡结束�
   assert.equal(shell.data.transitionDir, '');
   paints.splice(0).forEach(paint => paint?.());
   assert.equal(home.hides, 1);
+  assert.deepEqual(jobs, ['video']);
+  assert.equal(shell.deferPanelTask(search, 'now', () => {}), false);
 
   // 向左切页（3 -> 0）：方向为 backward 且交替阶段 b，中途快速再切走（0 -> 2）会立即冲刷旧退场
   shell.selectFromDock({ detail: { index: 0 } });
   assert.equal(shell.data.exiting, 3);
   assert.equal(shell.data.transitionDir, 'backward');
+  assert.equal(shell.data.visited[0], true);
   assert.equal(shell.data.transitionPhase, 'b');
+  paints.splice(0).forEach(paint => paint?.());
+  assert.ok(shell.deferPanelTask(home, 'stories', () => jobs.push('abandoned')));
   shell.selectFromDock({ detail: { index: 2 } });
   assert.equal(search.hides, 1);
   assert.equal(shell.data.transitionDir, 'forward');
   assert.equal(shell.data.transitionPhase, 'a');
   shell.onHide();
+  paints.splice(0).forEach(paint => paint?.());
+  assert.deepEqual(jobs, ['video']);
+  assert.equal(shell._afterTransition, null);
   assert.equal(shell.data.exiting, -1);
   assert.equal(shell.data.transitionDir, '');
+});
+
+test('已访问面板使用可反向的位移和透明度过渡，大列表按整屏距离移动并保留兼容回退', () => {
+  const css = fs.readFileSync('miniprogram/shell/main.wxss', 'utf8');
+  assert.match(css, /transition: transform 290ms[^;]*opacity 290ms/);
+  assert.doesNotMatch(css, /animation: shell-enter/);
+  const markup = fs.readFileSync('miniprogram/shell/main.wxml', 'utf8');
+  assert.equal((markup.match(/<[\w-]+-panel wx:if="{{visited\[\d\]}}"/g) || []).length, 4);
+  assert.doesNotMatch(markup, /<view[^>]*wx:if="{{visited/);
+  assert.match(css, /prefers-reduced-motion[\s\S]*transition: none !important/);
+  for (const [file, count] of [['home/panel', 1], ['search/panel', 3], ['search-results/index', 3], ['history/index', 4]]) {
+    const path = 'miniprogram/pages/' + file;
+    const styles = fs.readFileSync(path + '.wxss', 'utf8');
+    assert.match(fs.readFileSync(path + '.wxml', 'utf8'), /--track-x:.*100/);
+    assert.match(styles, /left: var\(--track-x\)/);
+    const distance = count === 1 ? 'var(--track-x)' : 'calc(var(--track-x) / ' + count + ')';
+    assert.ok(styles.includes('transform: translateX(' + distance + '); transition-property: transform'));
+  }
 });

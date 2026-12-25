@@ -3,7 +3,14 @@ const path = require('node:path');
 
 function loadPostActions(users, square, wx = {}, getCurrentPages = () => [], publishQueue = {}) {
   const context = { module: { exports: {} }, wx, getCurrentPages, setTimeout, clearTimeout,
-    require: name => name === './glass-dialog' ? loadWxModule('utils/glass-dialog.js', wx) : name.includes('services/user') ? users : name.includes('services/square') ? square : name.includes('publish-queue') ? publishQueue : require(path.join('../../miniprogram/utils', name)) };
+    require: name => {
+      if (name === '../services/chat') return loadWxModule('services/chat.js', wx, { require: () => users });
+      if (name === './glass-dialog') return loadWxModule('utils/glass-dialog.js', wx);
+      if (name.includes('services/user')) return users;
+      if (name.includes('services/square')) return square;
+      if (name.includes('publish-queue')) return publishQueue;
+      return require(path.join('../../miniprogram/utils', name));
+    } };
   runSource(path.join(__dirname, '../../miniprogram/utils/post-actions.js'), context);
   return context.module.exports;
 }
@@ -17,8 +24,9 @@ function applyPageData(data, values) {
 }
 const postMenuAnchor = { left: 340, top: 160, width: 24, bottom: 184 };
 function choosePostMenu(page, action, kind = 'post') {
+  const delay = page.data.postPopover?.motion ? require('../../miniprogram/utils/post-menu-motion').RETURN_MS : 200;
   page.onPostPopoverSelect({ currentTarget: { dataset: { kind, action } } });
-  return new Promise(resolve => setTimeout(resolve, 220));
+  return new Promise(resolve => setTimeout(resolve, delay + 20));
 }
 
 function controlRemovalCanvas(page, rect) {

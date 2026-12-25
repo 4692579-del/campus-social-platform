@@ -2,7 +2,8 @@ const users = require('../services/user');
 const square = require('../services/square');
 const { postPreview, token } = require('./post-view');
 const publishQueue = require('../services/publish-queue');
-const { CLOSE_DURATION, popoverLayout } = require('./post-popover');
+const { CLOSE_DURATION, popoverLayout, popoverSurface, circleMenuMotion } = require('./post-popover');
+const { prepareMenuEdges } = require('./post-menu-motion');
 const { showGlassModal } = require('./glass-dialog');
 const { readGlassMaterial } = require('./dock-transparency');
 const { reusablePostMedia } = require('./post-media');
@@ -133,16 +134,27 @@ module.exports = {
     });
   },
   hydrateFollowAuthors(rows) {
-    if (typeof square.getFollowStates !== 'function' || !users.getCachedUser()) return;
+    if (typeof square.getFollowStates !== 'function') return;
     const account = snapshot(), ids = [...new Set((rows || []).map(post => post.author && post.author.accountId).filter(Boolean))];
+    if (!account.id || !ids.length) return;
     const paint = () => {
-      if (!current(this, account)) return;
-      if (typeof this.refreshFollowPreviews === 'function') this.refreshFollowPreviews();
-      const patch = {}; for (const id of ids) { const state = square.cachedFollowState(id); if (state) patch[`followByAccount.${id}`] = state; }
+      const snapshot = square.followSnapshot?.(ids);
+      const patch = {};
+      for (const id of ids) {
+        const state = snapshot ? snapshot.states.get(id) : square.cachedFollowState(id);
+        const old = this.data.followByAccount?.[id];
+        if (state && (!old || old.following !== state.following || old.version !== state.version || !!old.pending !== !!state.pending)) {
+          patch[`followByAccount.${id}`] = state;
+        }
+      }
+      this.refreshFollowPreviews?.(snapshot?.states, rows, patch);
       if (this.data.authorMenu) { const post = findListed(this, this.data.authorMenu.id), state = post && square.cachedFollowState(post.author.accountId); if (state && this.data.authorMenu.following !== state.following) patch['authorMenu.following'] = state.following; }
       if (Object.keys(patch).length) this.setData(patch);
+      return !snapshot || snapshot.stale;
     };
-    paint(); return square.getFollowStates(ids).then(paint).catch(() => { /* 不把未知状态伪造成已关注。 */ });
+    if (paint()) return square.getFollowStates(ids).then(() => {
+      if (current(this, account)) paint();
+    }).catch(() => { /* 不把未知状态伪造成已关注。 */ });
   },
   paintFollowPresentation(accountId) {
     const state = square.cachedFollowState(accountId) || { accountId, following: false, version: 0 }, patch = {};
@@ -209,7 +221,7 @@ module.exports = {
       }
     };
     if (immediate || this._unloaded) { finish(); return; }
-    this.setData({ unfollowClosing: true }); prompt.timer = setTimeout(finish, 200);
+    this.setData({ unfollowClosing: true }); prompt.timer = setTimeout(finish, 404);
   },
   cancelUnfollowPrompt() { if (!this.data.unfollowBusy && !this.data.unfollowClosing) this.closeUnfollowPrompt(); },
   confirmUnfollowPrompt() {
@@ -289,8 +301,11 @@ module.exports = {
     this.stopHomeRefresh?.();
     this.resetProfilePull?.();
     try { wx.hideKeyboard?.({ fail() {} }); } catch (_) { /* 桌面或旧客户端仍可打开面板。 */ }
-    this.setData({ quoteOptions: { postId: id, sessionVersion: users.getSessionVersion(), glassStyle: readGlassMaterial(wx),
-      canUseMedia: reusablePostMedia(post).length > 0, closing: false } });
+    const menu = this._openingQuoteMenu = { postId: id, sessionVersion: users.getSessionVersion(), glassStyle: readGlassMaterial(wx),
+      canUseMedia: reusablePostMedia(post).length > 0, closing: false };
+    this.setData({ quoteOptions: menu }, () => {
+      if (!this._unloaded && this._openingQuoteMenu === menu && this.data.quoteOptions && !this.data.quoteOptions.closing) this.setData({ 'quoteOptions.entered': true });
+    });
     this.syncNavigation?.();
   },
   selectQuoteOption() {
@@ -346,6 +361,7 @@ module.exports = {
   clearQuoteOptions() {
     clearTimeout(this._quoteOptionsTimer);
     this._quoteOptionsTimer = null;
+    this._openingQuoteMenu = null;
     if (!this._unloaded && this.data.quoteOptions) this.setData({ quoteOptions: null });
   },
   openPost(event) {
@@ -358,10 +374,11 @@ module.exports = {
       if (!this._unloaded && this._visible !== false) getApp().showGlassToast({ title: '动态打开失败，请重试' });
     } });
   },
-  startPostUpdates() {
+  startPostUpdates(refreshProfile = true) {
     this.stopPostUpdates();
+    this._cancelMenuEdges = prepareMenuEdges(wx, this);
     if (typeof square.subscribeFollow === 'function') this._stopFollowUpdates = square.subscribeFollow(event => this.onFollowConfirmed(event));
-    this.refreshFollowPresentation();
+    if (refreshProfile) this.refreshFollowPresentation();
     if (typeof square.subscribePost !== 'function') return;
     this._stopPostUpdates = square.subscribePost(post => {
       if (!current(this, snapshot()) || !this.data.user || this.data.user._id !== users.getCachedUser()._id) return;
@@ -378,7 +395,19 @@ module.exports = {
       if (Object.keys(values).length) this.setData(values);
     });
   },
-  stopPostUpdates() { this.clearQuoteOptions(); this.closePostPopover(true); this.closeUnfollowPrompt(true); if (this._stopFollowUpdates) this._stopFollowUpdates(); this._stopFollowUpdates = null; if (this._stopPostUpdates) this._stopPostUpdates(); if (this._stopAIUpdates) this._stopAIUpdates(); this._stopPostUpdates = null; this._stopAIUpdates = null; },
+  stopPostUpdates() {
+    this._cancelMenuEdges?.();
+    this._cancelMenuEdges = null;
+    this.clearQuoteOptions();
+    this.closePostPopover(true);
+    this.closeUnfollowPrompt(true);
+    if (this._stopFollowUpdates) this._stopFollowUpdates();
+    this._stopFollowUpdates = null;
+    if (this._stopPostUpdates) this._stopPostUpdates();
+    if (this._stopAIUpdates) this._stopAIUpdates();
+    this._stopPostUpdates = null;
+    this._stopAIUpdates = null;
+  },
   async reactPost(event) {
     if (this._unloaded || this._visible === false || this.data.menuOpen || this.data.postsMenuOpen || this.interactionBlocked && this.interactionBlocked()) return;
     const { id, kind } = event.detail;
@@ -438,7 +467,11 @@ module.exports = {
     if (!menu || menu.closing) return;
     const option = menu.options.find(item => item.key === action);
     if (option?.opensSecondary && menu.secondaryOptions?.length) {
-      if (!menu.secondaryOpen) this.setData({ 'postPopover.secondaryOpen': true, 'postPopover.selectedKey': action });
+      if (!menu.secondaryOpen) {
+        const surface = popoverSurface(wx, { ...menu, width: menu.expandedWidth }, this._postPopover.anchor);
+        this.setData({ 'postPopover.secondaryOpen': true, 'postPopover.selectedKey': action,
+          'postPopover.material': surface.material, 'postPopover.motion': surface.motion });
+      }
       return;
     }
     const onPrimarySelect = this._postPopover?.onPrimarySelect;
@@ -460,10 +493,12 @@ module.exports = {
       alignRight: true, ...layoutOptions, expandRight: Boolean(secondaryOptions?.length), secondaryOpen,
     });
     return new Promise(resolve => {
-      this._postPopover = { resolve, closing: false, onPrimarySelect };
+      const pending = this._postPopover = { resolve, closing: false, onPrimarySelect, anchor };
       this.setData({ postPopover: { ...layout, options, label, kind, centered, selectedKey, closing: false,
         ...(secondaryOptions?.length ? { secondaryOptions, secondarySelectedKey, secondaryOpen } : {}),
-      } });
+      } }, () => {
+        if (layout.motion && this._postPopover === pending) pending.startedAt = Date.now();
+      });
     });
   },
   closePostPopover(immediate = false, choice = '') {
@@ -478,8 +513,14 @@ module.exports = {
     };
     if (immediate) { finish(''); return; }
     pending.closing = true;
-    this.setData({ 'postPopover.closing': true }, () => {
-      if (this._postPopover === pending) pending.timer = setTimeout(() => finish(choice), CLOSE_DURATION);
+    const duration = CLOSE_DURATION;
+    const menu = this.data.postPopover;
+    const elapsed = pending.startedAt == null ? 0 : Date.now() - pending.startedAt;
+    const patch = { 'postPopover.closing': true };
+    if (menu?.motion && elapsed < (menu.circle ? 300 : 240)) patch['postPopover.interrupted'] = true;
+    if (menu?.circle) patch['postPopover.motion'] = circleMenuMotion(menu, elapsed);
+    this.setData(patch, () => {
+      if (this._postPopover === pending) pending.timer = setTimeout(() => finish(choice), duration);
     });
   },
   async managePost(event) {

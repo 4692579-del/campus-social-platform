@@ -7,16 +7,21 @@
   position: relative;
   z-index: 0;
   height: 74rpx;
-  padding: 6rpx;
+  padding: 0;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #f2f2f6;
   overflow: visible;
 }
 
-/* WebGL2 完成首帧绘制并激活后，由 GPU 画布接管灰底轨道、液态玻璃胶囊与文字的真实折射渲染。 */
-.hgt-root.is-webgl-active {
-  background: transparent;
+/* Native glass samples the feed. Only the canvas projects the rim when active. */
+.hgt-material { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.hgt-root.is-webgl-active .hgt-material { --glass-edge-display: none; }
+.hgt-root:not(.has-glass-track):not(.is-webgl-active)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(118,118,128,.12);
 }
 
 .hgt-track {
@@ -26,12 +31,12 @@
   overflow: visible;
 }
 
-/* 四周外扩 36rpx，确保按下放大、拖拽过冲与 3D 悬浮阴影完整落在画布内不被裁切。 */
+/* 四周外扩，确保按下放大、拖拽过冲与 3D 悬浮阴影完整落在画布内不被裁切。 */
 .hgt-gl-canvas {
   position: absolute;
-  inset: -36rpx;
-  width: calc(100% + 72rpx);
-  height: calc(100% + 72rpx);
+  inset: -26px -42px;
+  width: calc(100% + 84px);
+  height: calc(100% + 52px);
   z-index: -1;
   pointer-events: none;
   background: transparent;
@@ -45,18 +50,35 @@
   opacity: 1;
 }
 
-/* 模拟器或首帧 WebGL2 就绪前的静态 CSS 占位，与原视觉保持完全一致。 */
+/* WebGL2 未就绪时由 drag.wxs 在视图层直接移动胶囊。 */
 .hgt-pill-fallback {
   position: absolute;
   z-index: 1;
-  top: 0;
-  bottom: 0;
+  top: 6rpx;
+  bottom: 6rpx;
   left: 0;
-  border-radius: 999rpx;
-  background: #fff;
   pointer-events: none;
   will-change: transform;
   transition: transform 280ms cubic-bezier(.22, .8, .28, 1);
+}
+
+.hgt-pill-fallback::before {
+  content: '';
+  position: absolute;
+  inset: 0 6rpx;
+  box-sizing: border-box;
+  border-radius: 999rpx;
+  background: #fff;
+  transition: inset 200ms ease-out, background 180ms ease-out, box-shadow 180ms ease-out;
+}
+
+.has-glass-track .hgt-pill-fallback::before { background: rgba(118,118,128,.14); }
+
+/* Match the raised lens in tabs-motion.js (10px beyond each segment edge). */
+.hgt-root .hgt-pill-fallback.is-held::before {
+  inset: -8px -10px;
+  background: rgba(255,255,255,.56);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 3px 12px rgba(0,0,0,.13);
 }
 
 .hgt-items {
@@ -88,9 +110,9 @@
   border: 0;
   border-radius: 999rpx;
   background: transparent;
-  color: #5b636e;
-  font-size: 28rpx;
-  font-weight: 600;
+  color: #000;
+  font-size: 13px;
+  font-weight: 400;
   line-height: 1;
   white-space: nowrap;
   touch-action: none;
@@ -102,8 +124,7 @@
 }
 
 .hgt-root .hgt-tab.selected {
-  color: #15191d;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .hgt-text {
@@ -117,6 +138,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hgt-pill-fallback,
+  .hgt-pill-fallback::before,
   .hgt-root .hgt-tab {
     transition: none;
   }

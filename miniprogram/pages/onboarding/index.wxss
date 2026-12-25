@@ -24,8 +24,6 @@ page {
   --ob-chip-bg: #eceef1;
   --ob-chip-selected-bg: #c6cbd2;
   --ob-chip-text: #171b20;
-  --ob-back-bg: #ffffff;
-  --ob-back-pressed: #e8ebf1;
   --ob-error: #e13b3b;
   --ob-field-height: 98rpx;
 
@@ -139,36 +137,7 @@ page {
   pointer-events: none;
 }
 
-.ob-nav-side button.ob-back-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 70rpx;
-  min-width: 0;
-  height: 70rpx;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ob-back-bg);
-  transition: transform 120ms ease, background-color 140ms ease;
-}
-
-.ob-nav-side button.ob-back-btn::after,
-.ob-page button.ob-primary-btn::after {
-  border: 0;
-}
-
-.ob-nav-side button.ob-back-btn.ob-back-btn-pressed {
-  background: var(--ob-back-pressed);
-  transform: scale(.92);
-}
-
-.ob-back-icon {
-  display: block;
-  width: 36rpx;
-  height: 36rpx;
-}
+.ob-page button.ob-primary-btn::after { border: 0; }
 
 .ob-progress {
   flex: 1 1 0;

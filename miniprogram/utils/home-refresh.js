@@ -13,7 +13,9 @@ module.exports = {
   pullHomeFeed(event) {
     if (!this.canPullHomeFeed(event) || this.data.pullRefreshing) return;
     if (this._pullReturnTimer) { clearTimeout(this._pullReturnTimer); this._pullReturnTimer = null; }
-    this._pullProgress = clamp(Number(event.detail.dy) / THRESHOLD);
+    const progress = clamp(Number(event.detail.dy) / THRESHOLD);
+    if (this.data.brandRefreshPhase === 'pulling' && progress === this._pullProgress) return;
+    this._pullProgress = progress;
     if (this.data.brandRefreshPhase !== 'pulling') { this.stopBrandBounce(); this.setData({ brandRefreshPhase: 'pulling' }); }
     this.paintHomeBrand({ phase: 'pulling', progress: this._pullProgress });
   },

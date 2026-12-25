@@ -419,7 +419,9 @@ Page({
     const id = event.currentTarget.dataset.id;
     const guide = GUIDES.find(item => item.id === id);
     if (!guide || this.data.activeGuide) return;
-    this.setData({ activeGuide: guide, guideSheetClosing: false });
+    this.setData({ activeGuide: guide, guideSheetClosing: false, guideReady: false }, () => {
+      if (!this._unloaded && this.data.activeGuide && !this.data.guideSheetClosing) this.setData({ guideReady: true });
+    });
   },
 
   closeGuide() {

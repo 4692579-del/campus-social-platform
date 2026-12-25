@@ -154,3 +154,60 @@ test('同一用户换头像时保留已解码的原图，连续替换时忽略�
   load(photo.data.layers[0].id); assert.equal(photo.data.layers.length, 2);
   load(photo.data.layers[1].id); assert.deepEqual(Array.from(photo.data.layers, item => item.path), ['local-c']);
 });
+
+test('图片文件使用异步接口，20 张合并一次索引提交，清理不会被旧写入或下载覆盖', async () => {
+  const paths = new Set(), writes = [], jobs = new Map();
+  let folders = 0, jobId = 0, stored, downloads = 0, stat;
+  const fs = {
+    mkdir({ success }) { folders++; success(); },
+    stat({ success }) { success({ stats: { size: 256 } }); },
+    access({ path, success, fail }) { if (paths.has(path)) success(); else fail(); },
+    copyFile({ destPath, success }) { paths.add(destPath); success(); },
+    unlink({ filePath }) { paths.delete(filePath); },
+  };
+  const wx = {
+    env: { USER_DATA_PATH: '/user' }, getFileSystemManager: () => fs,
+    getStorageSync: () => stored, removeStorageSync() { stored = null; },
+    setStorage({ data, complete }) { writes.push(() => { stored = data; complete(); }); },
+    cloud: { async downloadFile() { downloads++; return { tempFilePath: '/tmp/image' }; } },
+  };
+  const cache = require('./helpers/vm-source').loadWxModule('services/image-cache.js', wx, {
+    setTimeout(fn) { jobs.set(++jobId, fn); return jobId; }, clearTimeout(id) { jobs.delete(id); },
+  });
+  const urls = Array.from({ length: 20 }, (_, i) => 'cloud://test/square-media/u/post/' + i + '.png');
+  const saved = await Promise.all(urls.map(url => cache.resolve(url)));
+  assert.equal(folders, 1); assert.equal(downloads, 20); assert.equal(paths.size, 20);
+  assert.equal(await cache.resolve(urls[0]), saved[0]); assert.equal(downloads, 20);
+  assert.equal(jobs.size, 1);
+  for (const fn of jobs.values()) fn();
+  jobs.clear();
+  assert.equal(writes.length, 1);
+  paths.delete(saved[0]);
+  await cache.resolve(urls[0]);
+  assert.equal(downloads, 21);
+  fs.stat = ({ success }) => { stat = success; };
+  const pending = cache.resolve('cloud://test/avatars/u/other.jpg');
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  cache.clear(); writes.shift()();
+  assert.equal(stored, null);
+  stat({ stats: { size: 512 } });
+  await assert.rejects(pending, { code: 'SESSION_CHANGED' });
+  assert.equal(paths.size, 0); assert.equal(writes.length, 0);
+});
+
+test('内容图片使用外层可见性，不重复注册监听，进入视口才开始加载，往返不重复下载', async () => {
+  let definition, starts = 0, observers = 0;
+  const images = { eligible: () => true, resolve: async src => { starts++; return src; } };
+  runSource('miniprogram/components/cached-photo/index.js', { require: () => images, Component: value => { definition = value; } });
+  const photo = { ...definition.methods, data: { src: 'cloud://test/square-media/u/one.jpg', managed: true, lazyLoad: true, layers: [] },
+    setData(patch) { Object.assign(this.data, patch); }, createIntersectionObserver() { observers++; } };
+  definition.lifetimes.attached.call(photo); definition.lifetimes.ready.call(photo);
+  assert.equal(observers, 0); assert.equal(starts, 0);
+  for (const active of [true, false, true]) {
+    photo.data.active = active;
+    definition.observers.active.call(photo, active);
+    await Promise.resolve();
+  }
+  assert.equal(starts, 1); assert.equal(photo.data.layers.length, 1);
+  definition.lifetimes.detached.call(photo);
+});

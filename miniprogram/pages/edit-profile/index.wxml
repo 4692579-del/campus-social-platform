@@ -2,22 +2,22 @@
   <view class="edit-header" style="padding-top: {{navHeight}}px;">
     <view class="toolbar-title" style="top: {{navTop}}px; height: {{navButtonHeight}}px; line-height: {{navButtonHeight}}px;">编辑个人资料</view>
     <view class="edit-toolbar">
-      <button size="mini" class="toolbar-button cancel-button" bindtap="cancel" disabled="{{saving || choosingCover || choosingAvatar}}">取消</button>
-      <button size="mini" class="toolbar-button done-button cui-loading-inline" form-type="submit" disabled="{{loading || saving || choosingCover || choosingAvatar || !user || !dirty}}"><loading-spinner wx:if="{{saving}}" tone="light" size="{{24}}" /><text>{{saving ? '保存中' : '完成'}}</text></button>
+      <button size="mini" class="toolbar-button cancel-button" bindtap="cancel" disabled="{{saving || choosingCover || choosingAvatar}}" hover-start-time="0" hover-stay-time="70">取消</button>
+      <button size="mini" class="toolbar-button done-button cui-loading-inline" form-type="submit" disabled="{{loading || saving || choosingCover || choosingAvatar || !user || !dirty}}" hover-start-time="0" hover-stay-time="70"><loading-spinner wx:if="{{saving}}" tone="light" size="{{24}}" /><text>{{saving ? '保存中' : '完成'}}</text></button>
     </view>
   </view>
   <view wx:if="{{loading}}" class="page-notice cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取个人资料</text></view>
   <block wx:elif="{{user}}">
     <view class="edit-cover" style="height: calc({{navHeight}}px + 260rpx);">
       <cached-photo wx:if="{{cover && !coverFailed}}" class="cover-image" src="{{cover}}" mode="aspectFill" binderror="onCoverError" />
-      <button size="mini" class="cover-change" bindtap="chooseCover" disabled="{{saving || choosingCover || choosingAvatar}}" loading="{{choosingCover}}">{{choosingCover ? '选择中' : '更换封面'}}</button>
+      <button size="mini" class="cover-change" bindtap="chooseCover" disabled="{{saving || choosingCover || choosingAvatar}}" loading="{{choosingCover}}" hover-start-time="0" hover-stay-time="70">{{choosingCover ? '选择中' : '更换封面'}}</button>
     </view>
     <view class="avatar-row">
-      <button size="mini" class="avatar-picker" bindtap="chooseAvatarPhoto" disabled="{{saving || choosingCover || choosingAvatar || user.xiaocuiProfile}}" aria-label="从相册选取头像原图">
+      <button size="mini" class="avatar-picker" bindtap="chooseAvatarPhoto" disabled="{{saving || choosingCover || choosingAvatar || user.xiaocuiProfile}}" aria-label="从相册选取头像原图" hover-start-time="0" hover-stay-time="70">
         <cached-photo class="edit-avatar avatar-outline" src="{{avatar || '/images/avatar.png'}}" mode="aspectFill" />
         <view class="avatar-overlay"><view class="camera-icon"><view class="camera-lens"></view></view><view class="camera-plus">+</view></view>
       </button>
-      <button wx:if="{{!user.xiaocuiProfile}}" size="mini" class="wechat-avatar-picker" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{saving || choosingCover || choosingAvatar}}">使用微信头像</button>
+      <button wx:if="{{!user.xiaocuiProfile}}" size="mini" class="wechat-avatar-picker" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{saving || choosingCover || choosingAvatar}}" hover-start-time="0" hover-stay-time="70">使用微信头像</button>
     </view>
     <view wx:if="{{error}}" class="cs-error edit-error">{{error}}</view>
     <view class="field-row">
@@ -28,14 +28,14 @@
       <view class="field-label">简介</view>
       <view class="bio-editor"><textarea class="bio-input" name="bio" value="{{bio}}" bindinput="onBioChange" maxlength="320" disabled="{{saving}}" placeholder="在你的个人资料中添加简介" placeholder-class="placeholder" /><view class="bio-count">{{bioLength}}/160</view></view>
     </view>
-    <button size="mini" class="field-row location-row" bindtap="showLocationNotice" disabled="{{saving}}"><view class="field-label">位置</view><view class="placeholder field-value">添加你的位置</view><view class="row-chevron"></view></button>
+    <button size="mini" class="field-row location-row" bindtap="showLocationNotice" disabled="{{saving}}" hover-start-time="0" hover-stay-time="70"><view class="field-label">位置</view><view class="placeholder field-value">添加你的位置</view><view class="row-chevron"></view></button>
     <view class="field-row birthday-row">
       <view class="field-label">出生日期</view>
       <picker class="date-picker" mode="date" start="1900-01-01" end="{{today}}" value="{{birthDate || today}}" bindchange="onBirthDateChange" disabled="{{saving}}"><view class="date-value {{birthDate ? '' : 'placeholder'}}">{{birthDate || '添加出生日期'}}<view class="row-chevron"></view></view></picker>
-      <button wx:if="{{birthDate}}" size="mini" class="clear-date" bindtap="clearBirthDate" disabled="{{saving}}">清空</button>
+      <button wx:if="{{birthDate}}" size="mini" class="clear-date" bindtap="clearBirthDate" disabled="{{saving}}" hover-start-time="0" hover-stay-time="70">清空</button>
     </view>
   </block>
-  <view wx:elif="{{error}}" class="page-notice"><view>{{error}}</view><button class="cs-secondary retry" bindtap="loadProfile">重新读取</button><navigation-back class="edit-return" bind:back="backToProfile" label="返回上一页" /></view>
+  <view wx:elif="{{error}}" class="page-notice"><view>{{error}}</view><button class="cs-secondary retry" bindtap="loadProfile" hover-start-time="0" hover-stay-time="70">重新读取</button><navigation-back class="edit-return" bind:back="backToProfile" label="返回上一页" /></view>
   <canvas wx:if="{{choosingAvatar}}" id="avatar-export-canvas" class="avatar-export-canvas" type="2d" aria-hidden="true"></canvas>
 </form>
 <glass-toast id="glass-toast" />

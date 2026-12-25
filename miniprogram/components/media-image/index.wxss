@@ -7,6 +7,7 @@
 .media-frame.is-ready { background: var(--media-image-ready-background, #f0f2f4); }
 .is-ready .media-photo { opacity: 1; }
 .is-ready .media-shimmer { opacity: 0; }
+.media-frame .media-shimmer::after { animation-iteration-count: 1; }
 .is-ready .media-shimmer::after, .is-error .media-shimmer::after { animation: none; opacity: 0; }
 .is-known .media-photo, .is-known .media-shimmer { transition: none; }
 .media-failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }

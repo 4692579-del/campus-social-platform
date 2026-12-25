@@ -28,7 +28,7 @@
     {
       "root": "pages/onboarding",
       "name": "onboarding",
-      "pages": ["index"]
+      "pages": ["index", "lab"]
     },
     {
       "root": "packages/medal-wall",
@@ -51,6 +51,7 @@
     }
   ],
   "preloadRule": {
+    "pages/home/index": { "network": "wifi", "packages": ["pages/square-detail", "pages/profile"] },
     "pages/login/index": { "network": "all", "packages": ["onboarding"] },
     "pages/inbox/index": { "network": "all", "packages": ["pages/chat"] },
     "pages/profile/index": { "network": "all", "packages": ["pages/chat"] }
@@ -66,6 +67,7 @@
     "navigation-back": "/components/navigation-back/index",
     "navigation-header": "/components/navigation-header/index",
     "glass-toast": "/components/glass-toast/index",
+    "regular-glass": "/components/regular-glass/index",
     "glass-dialog": "/components/glass-dialog/index",
     "publish-progress-bar": "/components/publish-progress-bar/index",
     "cached-photo": "/components/cached-photo/index",

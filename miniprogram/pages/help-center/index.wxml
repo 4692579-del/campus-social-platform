@@ -60,7 +60,7 @@
           hover-class="hc-starter-pressed"
           hover-stay-time="70"
           aria-role="button"
-          aria-hidden="{{item.slot === 'exit' || item.slot === 'enter' || item.slot === 'parked'}}"
+          aria-hidden="{{item.slot === 'exit' || item.slot === 'enter' || item.slot === 'parked'}}" hover-start-time="0"
         >
           <view class="hc-starter-pill">
             <image class="hc-starter-spark" src="/images/interface/xiaocui-spark.svg" mode="aspectFit" aria-hidden="true" />
@@ -79,7 +79,7 @@
         data-id="{{item.guideId}}"
         bindtap="onOpenGuide"
         disabled="{{!item.guideId}}"
-        hover-class="hc-shortcut-pressed"
+        hover-class="hc-shortcut-pressed" hover-start-time="0" hover-stay-time="70"
       >
         <image class="hc-shortcut-icon" src="./images/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" />
         <text class="hc-shortcut-label">{{item.label}}</text>
@@ -102,7 +102,7 @@
             data-index="{{index}}"
             bindtap="onSelectFaqTab"
             aria-role="tab"
-            aria-selected="{{faqTabIndex === index}}"
+            aria-selected="{{faqTabIndex === index}}" hover-class="cui-press" hover-start-time="0" hover-stay-time="70"
           >
             <text id="hc-faq-tab-label-{{index}}">{{item.label}}</text>
           </view>
@@ -154,7 +154,7 @@
           data-label="在线客服"
           bindtap="onComingSoon"
           hover-class="hc-assist-pressed"
-          aria-role="button"
+          aria-role="button" hover-start-time="0" hover-stay-time="70"
         >
           <image class="hc-assist-svg" src="./images/24_online_support.svg" mode="aspectFit" aria-hidden="true" />
           <text class="hc-assist-title">联系在线客服</text>
@@ -166,7 +166,7 @@
           data-label="意见反馈与问题报告"
           bindtap="onComingSoon"
           hover-class="hc-assist-pressed"
-          aria-role="button"
+          aria-role="button" hover-start-time="0" hover-stay-time="70"
         >
           <image class="hc-assist-svg" src="./images/25_feedback_report.svg" mode="aspectFit" aria-hidden="true" />
           <text class="hc-assist-title">意见反馈与问题报告</text>
@@ -186,7 +186,7 @@
     style="transform: translate3d(0, -{{keyboardHeight}}px, 0); transition-duration: {{motionMs}}ms;"
   >
     <view class="hc-dock-pill nav-glass" style="{{glassStyle}} {{labBackdropStyle}}">
-      <template is="dock-glass-surface" data="{{rim: true}}" />
+      <template is="dock-glass-surface" data="{{pill: true}}" />
       <view class="hc-dock-inner">
         <view class="hc-dock-mascot" aria-hidden="true">
           <template is="xiaocui-icon" />
@@ -221,7 +221,7 @@
           class="hc-dock-send {{promptInput ? 'is-active' : ''}}"
           catchtap="onSubmitPrompt"
           hover-class="hc-dock-send-pressed"
-          aria-label="向小萃提问"
+          aria-label="向小萃提问" hover-start-time="0" hover-stay-time="70"
         >
           <image src="/images/interface/arrow-up-white.svg" mode="aspectFit" aria-hidden="true" />
         </button>
@@ -229,15 +229,15 @@
     </view>
   </view>
 
-  <view wx:if="{{activeGuide}}" class="quote-options-layer {{guideSheetClosing ? 'is-closing' : ''}}">
+  <view wx:if="{{activeGuide}}" class="quote-options-layer {{guideSheetClosing ? 'is-closing' : ''}} {{guideReady ? '' : 'sheet-preparing'}}">
     <view class="quote-options-backdrop" catchtap="closeGuide" catchtouchmove="stopPropagation" aria-hidden="true"></view>
     <view class="quote-options-sheet" style="{{glassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{activeGuide.title}}">
-      <template is="dock-glass-surface" data="{{rim: true}}" />
+      <template is="dock-glass-surface" data="{{sheet: true}}" />
       <view class="quote-options-body hc-sheet-body">
         <view class="bottom-sheet-handle hc-sheet-grip" aria-hidden="true"></view>
         <view class="hc-sheet-head">
           <text class="hc-sheet-title">{{activeGuide.title}}</text>
-          <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南">
+          <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南" hover-start-time="0" hover-stay-time="70">
             <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
           </view>
         </view>
@@ -248,7 +248,7 @@
             <text class="hc-sheet-step-text">{{item}}</text>
           </view>
         </view>
-        <button class="hc-sheet-done" bindtap="closeGuide" hover-class="hc-tap-fade">我知道了</button>
+        <button class="hc-sheet-done" bindtap="closeGuide" hover-class="hc-tap-fade" hover-start-time="0" hover-stay-time="70">我知道了</button>
       </view>
     </view>
   </view>

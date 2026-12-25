@@ -1,4 +1,5 @@
 @import "../../styles/bottom-sheet-corners.wxss";
+@import "../../styles/press-feedback.wxss";
 
 :host {
   display: block;
@@ -33,14 +34,14 @@
   min-height: 0;
   border-radius: 0;
   box-shadow: none;
-  animation: none;
+  transition: none;
 }
 
 .email-bind-backdrop {
   position: absolute;
   inset: 0;
   background: rgba(20, 26, 38, .36);
-  animation: email-bind-fade-in 260ms ease both;
+  transition: opacity 260ms ease-out;
 }
 
 .email-bind-sheet {
@@ -56,7 +57,7 @@
   background: #ffffff;
   color: #171b20;
   box-shadow: 0 -10rpx 40rpx rgba(15, 23, 37, .08);
-  animation: email-bind-rise 320ms cubic-bezier(.22, .75, .3, 1) both;
+  transition: transform 320ms cubic-bezier(.32, .04, .24, 1);
 }
 
 .email-bind-header {
@@ -609,32 +610,16 @@
 }
 
 .is-closing .email-bind-backdrop {
-  animation: email-bind-fade-out 240ms ease both;
+  opacity: 0; transition: opacity 240ms ease-out;
 }
 
 .is-closing .email-bind-sheet {
-  animation: email-bind-sink 240ms cubic-bezier(.4, 0, 1, 1) both;
+  transform: translateY(100%); transition: transform 240ms cubic-bezier(.4, 0, .78, .32);
 }
 
-@keyframes email-bind-rise {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
 
-@keyframes email-bind-sink {
-  from { transform: translateY(0); }
-  to { transform: translateY(100%); }
-}
 
-@keyframes email-bind-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
 
-@keyframes email-bind-fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
 
 @keyframes email-bind-caret {
   0%, 49% { opacity: 1; }
@@ -668,7 +653,7 @@
 @media (prefers-reduced-motion: reduce) {
   .email-bind-layer .email-bind-sheet,
   .email-bind-layer .email-bind-backdrop {
-    animation-duration: 1ms;
+    transition-duration: 1ms;
   }
   .email-bind-hero-ring.is-outer,
   .email-bind-hero-ring.is-inner {
@@ -682,3 +667,7 @@
     transition: none;
   }
 }
+
+.sheet-preparing > .email-bind-sheet { animation: none; transform: translateY(100%); transition: none; visibility: hidden; }
+
+.sheet-preparing > .email-bind-backdrop { opacity: 0; transition: none; }

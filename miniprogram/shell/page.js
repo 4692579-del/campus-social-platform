@@ -74,14 +74,23 @@ module.exports = function shellPage(entry) {
       this.pendingDeactivate = null;
       pending?.onHide?.();
     },
+    // 仅推迟可丢弃的次要工作。账号校验、首屏数据和用户主动操作始终立即执行。
+    deferPanelTask(panel, name, run) {
+      if (!this.shellVisible || panel !== this.visiblePanel) return true;
+      if (!this._afterTransition) return false;
+      this._afterTransition.set(name, run);
+      return true;
+    },
     clearTabTransition(resetData = true) {
+      this._afterTransition = null;
+      this.pendingPaint = null;
       if (this._transitionTimer != null) {
         clearTimeout(this._transitionTimer);
         this._transitionTimer = null;
       }
       this._transitionToken = (this._transitionToken || 0) + 1;
       if (resetData && (this.data.exiting !== -1 || this.data.transitionDir)) {
-        this.setData({ active: this.data.active, exiting: -1, transitionDir: '', transitionPhase: '' });
+        this.setData({ exiting: -1, transitionDir: '', transitionPhase: '' });
       }
     },
     deactivatePanel() {
@@ -114,12 +123,14 @@ module.exports = function shellPage(entry) {
       const transitionPhase = shouldAnimate ? (this._transitionPhase = this._transitionPhase === 'a' ? 'b' : 'a') : '';
       const token = this._transitionToken = (this._transitionToken || 0) + 1;
       const paint = this.pendingPaint = {};
+      const firstEntry = !this.data.visited[index];
+      this._afterTransition = shouldAnimate ? new Map() : null;
 
       // 原页与新页在单次 setData 中同步启动 25vw 方向性渐消/渐显过渡；
-      // 过渡期间保留原页视频不提前卸载，待 220ms 彻底隐去后再触发原页 onHide 清理视频，避免切走黑闪。
+      // 过渡期间保留原页视频，待 290ms 动画结束并落帧后再清理。
       this.setData({
         active: index,
-        ['visited[' + index + ']']: true,
+        ...(firstEntry ? { ['visited[' + index + ']']: true } : {}),
         exiting: shouldAnimate ? from : -1,
         transitionDir,
         transitionPhase,
@@ -137,13 +148,18 @@ module.exports = function shellPage(entry) {
           this._transitionTimer = null;
           if (this._transitionToken !== token) return;
           this.setData({
-            active: this.data.active,
             exiting: -1,
             transitionDir: '',
             transitionPhase: '',
           }, () => {
             if (this._transitionToken !== token) return;
             if (leaving && this.pendingDeactivate === leaving) this.flushPendingDeactivate();
+            const tasks = this._afterTransition;
+            this._afterTransition = null;
+            for (const run of tasks.values()) {
+              if (this._transitionToken !== token || !this.shellVisible) break;
+              run();
+            }
           });
         }, TAB_TRANSITION_SETTLE_MS);
       });

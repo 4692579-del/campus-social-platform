@@ -5,7 +5,7 @@
       <input class="security-code-input" type="number" maxlength="6" value="{{fields[item.purpose].code}}"
         placeholder="六位验证码" aria-label="{{item.label}}" data-purpose="{{item.purpose}}" bindinput="inputCode" disabled="{{busy}}"/>
       <button class="security-code-send" data-purpose="{{item.purpose}}" bindtap="send"
-        disabled="{{busy || fields[item.purpose].sending || fields[item.purpose].seconds > 0}}">
+        disabled="{{busy || fields[item.purpose].sending || fields[item.purpose].seconds > 0}}" hover-start-time="0" hover-stay-time="70">
         <loading-spinner wx:if="{{fields[item.purpose].sending}}" tone="muted" size="{{24}}" />
         <text>{{fields[item.purpose].sending ? '发送中' : fields[item.purpose].seconds > 0 ? fields[item.purpose].seconds + ' 秒后重发' : '获取验证码'}}</text>
       </button>
@@ -14,4 +14,4 @@
   </view>
 </view>
 <text wx:if="{{error}}" class="security-code-error" aria-role="alert">{{error}}</text>
-<button class="security-code-submit" bindtap="submit" disabled="{{busy}}"><loading-spinner wx:if="{{busy}}" tone="light" size="{{30}}" /><text>{{submitLabel}}</text></button>
+<button class="security-code-submit" bindtap="submit" disabled="{{busy}}" hover-start-time="0" hover-stay-time="70"><loading-spinner wx:if="{{busy}}" tone="light" size="{{30}}" /><text>{{submitLabel}}</text></button>

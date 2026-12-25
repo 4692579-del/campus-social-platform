@@ -7,22 +7,8 @@
     <view class="ob-nav-row" style="top: {{navTop}}px; height: {{navButtonHeight}}px;">
       <navigation-back wx:if="{{editingInterests}}" class="ob-interest-back" disabled="{{submitting}}" bind:back="onBackTap" />
       <view wx:else class="ob-nav-side is-left" style="width: {{navSideWidth}}px;">
-        <button
-          class="ob-back-btn"
-          hover-class="ob-back-btn-pressed"
-          hover-stay-time="90"
-          bindtap="onBackTap"
-          disabled="{{finishing || step === 3 || avatarChoosing}}"
-          aria-hidden="{{step === 3}}"
-          aria-label="{{step === -1 ? '返回登录页' : '返回上一步'}}"
-        >
-          <image
-            class="ob-back-icon"
-            src="/images/interface/chevron-left.svg"
-            mode="aspectFit"
-            aria-hidden="true"
-          />
-        </button>
+        <navigation-back disabled="{{finishing || step === 3 || avatarChoosing}}" bind:back="onBackTap"
+          label="{{step === -1 ? (preview ? '返回开发者工具' : '返回登录页') : '返回上一步'}}" />
       </view>
 
       <view
@@ -83,7 +69,7 @@
             hover-class="ob-primary-btn-pressed"
             hover-stay-time="90"
             bindtap="onPrimaryAction"
-            disabled="{{submitting || finishing}}"
+            disabled="{{submitting || finishing}}" hover-start-time="0"
           >
             <text>现在开始</text>
           </button>
@@ -117,7 +103,7 @@
               hover-class="ob-avatar-pressed"
               hover-stay-time="100"
               aria-role="button"
-              aria-label="设置个人头像"
+              aria-label="设置个人头像" hover-start-time="0"
             >
               <image
                 class="ob-avatar-img"
@@ -189,7 +175,7 @@
               hover-class="ob-primary-btn-pressed"
               hover-stay-time="90"
               bindtap="onPrimaryAction"
-              disabled="{{submitting || finishing || avatarChoosing}}"
+              disabled="{{submitting || finishing || avatarChoosing}}" hover-start-time="0"
             >
               <text>继续</text>
             </button>
@@ -236,7 +222,7 @@
         hover-class="ob-primary-btn-pressed"
         hover-stay-time="90"
         bindtap="onPrimaryAction"
-        disabled="{{submitting || finishing}}"
+        disabled="{{submitting || finishing}}" hover-start-time="0"
       >
         <text>{{editingInterests ? (submitting ? '正在保存' : '保存') : '继续'}}</text>
       </button>
@@ -311,7 +297,7 @@
               hover-class="ob-primary-btn-pressed"
               hover-stay-time="90"
               bindtap="onPrimaryAction"
-              disabled="{{submitting || finishing}}"
+              disabled="{{submitting || finishing}}" hover-start-time="0"
             >
               <text>继续</text>
             </button>
@@ -348,7 +334,7 @@
             <image class="ob-complete-arrow" src="/images/onboarding/swipe-up.svg" mode="aspectFit" />
             <image class="ob-complete-arrow ob-complete-arrow-lower" src="/images/onboarding/swipe-up.svg" mode="aspectFit" />
           </view>
-          <text class="ob-complete-swipe-label">轻扫进入</text>
+          <text class="ob-complete-swipe-label">{{preview ? '轻扫返回开发者工具' : '轻扫进入'}}</text>
         </view>
       </view>
     </view>

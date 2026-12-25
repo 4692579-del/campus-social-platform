@@ -1,0 +1,25 @@
+<navigation-header theme="settings" title="开发者工具" bind:back="back" />
+<view wx:if="{{enabled}}" class="settings-layout">
+  <text class="lab-note">仅开发版和体验版可用。预览使用模拟账号，选择只保留到本次会话结束，不会修改真实资料或关注关系。</text>
+  <view class="settings-section">
+    <text class="settings-section-label">新用户入驻引导</text>
+    <view class="settings-group">
+      <view class="settings-entry" wx:for="{{entries}}" wx:key="index" data-step="{{item.index}}" bindtap="preview"
+        hover-class="settings-entry-pressed" hover-start-time="0" hover-stay-time="70" aria-role="button">
+        <text class="settings-entry-title {{index === 0 ? 'lab-start' : ''}}">{{item.title}}</text>
+        <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
+      </view>
+    </view>
+  </view>
+  <view class="settings-section">
+    <text class="settings-section-label">本次测试</text>
+    <view class="settings-group">
+      <view class="settings-entry"><text class="settings-entry-title">{{summary}}</text></view>
+      <view class="settings-entry" bindtap="reset" hover-class="settings-entry-pressed" hover-start-time="0" hover-stay-time="70" aria-role="button">
+        <text class="settings-entry-title lab-reset">重置入驻测试数据</text>
+      </view>
+    </view>
+  </view>
+</view>
+<glass-dialog id="glass-dialog" />
+<glass-toast id="glass-toast" />

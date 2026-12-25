@@ -1,6 +1,10 @@
 const { readGlassMaterial } = require('./dock-transparency');
 
-const CLOSE_DURATION = 200;
+const { menuMotion, circleMenuMotion, menuMaterial, RETURN_MS: CLOSE_DURATION } = require('./post-menu-motion');
+
+function popoverSurface(api, layout, anchor) {
+  return { motion: menuMotion(layout, anchor), material: menuMaterial(api, layout) };
+}
 
 function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alignRight = false, origin, placement, expandRight = false, secondaryOpen = false } = {}) {
   let windowHeight = 667;
@@ -20,6 +24,21 @@ function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alig
   const diameter = Math.min(anchorWidth, anchorHeight);
   const centerX = anchor.left + anchorWidth / 2;
   const centerY = anchorTop + anchorHeight / 2;
+  if (origin === 'circle') {
+    // Stay clear of the system capsule while keeping the real button as the pivot.
+    let right = windowWidth - 12;
+    try {
+      const capsule = api.getMenuButtonBoundingClientRect?.();
+      if (capsule?.left && anchorTop < capsule.bottom) right = Math.min(right, capsule.left - 8);
+    } catch (_) { /* No capsule on older clients. */ }
+    const width = Math.min(172, windowWidth - 24);
+    const height = 16 + rows * 44;
+    const left = Math.max(12, Math.min(anchor.left - 8, right - width));
+    const top = Math.max(safeTop, Math.min(anchorTop, windowHeight - height - 12));
+    const box = { width, height, left, top, originX: centerX - left, originY: centerY - top, diameter };
+    return { ...box, circle: true, dotScale: width / diameter, motion: circleMenuMotion(box),
+      material: menuMaterial(api, box), glassStyle: readGlassMaterial(api) };
+  }
   const edgeOffset = origin === 'avatar' ? diameter * Math.SQRT1_2 / 2 : 0;
   const alignedLeft = Number.isFinite(placement?.right) ? placement.right - openWidth :
     Number.isFinite(placement?.center) ? placement.center - openWidth / 2 :
@@ -36,7 +55,8 @@ function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alig
   const startShiftY = (originY - height / 2) * startScaleY;
   return { width, height, left, top, originX, originY, startScaleX, startScaleY, startShiftX, startShiftY,
     ...(expandRight ? { expandedWidth: Math.min(width * 2, windowWidth - left - 12) } : {}),
+    ...popoverSurface(api, { width: openWidth, height, originX, originY }, anchor),
     glassStyle: readGlassMaterial(api) };
 }
 
-module.exports = { CLOSE_DURATION, popoverLayout };
+module.exports = { CLOSE_DURATION, circleMenuMotion, popoverLayout, popoverSurface };

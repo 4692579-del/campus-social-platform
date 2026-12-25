@@ -9,11 +9,12 @@ async function fixture(target = '87654321') {
   const calls=[],toasts=[],requests=[],paints=[];
   const row={_id:'p_'+'a'.repeat(40),content:'动态',images:[],author:{accountId:target,nickname:'对方',avatarFileID:'avatar'}};
   const users={getCachedUser:()=>viewer,getSessionVersion:()=>session,
-    searchSessionKey:()=>`${viewer?._id || 'guest'}:${session}`,consumeSearchEntry:()=>null,
+    searchSessionKey:()=>`${viewer?._id || 'guest'}:${session}`,consumeSearchEntry:()=>null,cloudSession:()=>({}),
     getCachedPublicProfile:id=>id===target ? row.author : null,logout(){viewer=null;session++;}};
   const profile=id=>({accountId:id,followingCount:id===target?0:Number(following),followerCount:id===target?Number(following):0,version,...(id===target?{following,relationVersion:version}:{})});
   const ok=square=>({result:{success:true,square}});
   const wx={showToast:args=>toasts.push(args.title),showModal:()=>{throw new Error('取关不能再使用原生确认框');},cloud:{callFunction:({data})=>{
+    if(data.action==='listChatMessages')return Promise.resolve({result:{success:true,items:[]}});
     if(data.action==='getSquareFollowProfile')return Promise.resolve(ok({profile:profile(data.accountId)}));
     if(data.action==='getSquareFollowStates')return Promise.resolve(ok({items:data.accountIds.map(accountId=>({accountId,following:accountId===target&&following,version}))}));
     if(data.action!=='setSquareFollow')throw new Error('unexpected '+data.action);

@@ -3,6 +3,7 @@ const { readBlur } = require('../../../../utils/dock-blur');
 const { glassMaterialStyle } = require('../../../../utils/dock-transparency');
 const { settingsForBlur } = require('../../../../custom-tab-bar/glass-settings');
 const { createPopupRenderer } = require('../liquid-glass-select/popup-renderer');
+const { regularGlass, backdrop } = require('../../../../utils/regular-glass/material');
 const { ActionMotion } = require('./action-motion');
 const { drawRim, tintClip, traceContour } = require('./draw-contour');
 
@@ -40,6 +41,7 @@ Component({
         return;
       }
       if (!this._layout) {
+        this._motion.aim(hasText);
         this.prepare(this.data.mode);
         return;
       }
@@ -110,6 +112,7 @@ Component({
           // Leave room for the nod and the curved bridge on narrow screens.
           const spacerTravel = Math.min(height * 0.75, Math.max(0, 2 * (sideRoom - height * 0.2)));
           this._layout = { width, height, pad, canvasWidth, canvasHeight, spacerTravel, dpr: pixelRatio || 1 };
+          this._filter = backdrop(regularGlass(width, height, pixelRatio, this._material.backdropBlur, Infinity)).filter;
           this.setData({ canvasStyle: 'left:-' + pad + 'px;top:-' + pad + 'px;width:' +
             canvasWidth + 'px;height:' + canvasHeight + 'px;' });
           if (canvas?.node !== this._node && mode) this.attachCanvas(canvas?.node, mode);
@@ -173,8 +176,7 @@ Component({
         editorStyle: 'right:calc(28rpx + ' + bodyRight.toFixed(2) + 'px);',
         // Native canvas layers cannot consistently sit behind the native
         // input. Paint only the rim on them and put the glass tint underneath.
-        tintStyle: 'background:rgba(255,255,255,' + this._material.backdropOpacity / 100 +
-          ');clip-path:' + tintClip(contour, body.y) + ';',
+        tintStyle: '--nickname-filter:' + this._filter + ';clip-path:' + tintClip(contour, body.y) + ';',
         clearVisible: iconAlpha > 0,
         clearEnabled: canClear,
         clearStyle: 'width:' + height + 'px;height:' + height + 'px;opacity:' + iconAlpha.toFixed(3) +
@@ -197,6 +199,8 @@ Component({
         const dt = this._last == null ? 1 / 60 : Math.min(1 / 30, Math.max(0, (now - this._last) / 1000));
         this._last = now;
         const moving = motion.step(dt, this._layout.width, this._layout.spacerTravel);
+        // Keep the last contour and premultiplied rim on screen after the
+        // spring settles. Replacing them with measured views flashes a square.
         this.draw();
         if (moving) this.schedule();
         else this._last = null;

@@ -1,25 +1,32 @@
 .quote-options-layer { position: fixed; z-index: 2400; inset: 0; }
+.quote-options-layer, .compose-settings-layer {
+  --glass-scrim: .08;
+  --glass-input: brightness(calc(1 / (1 - var(--glass-scrim))));
+}
 .quote-options-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, .20);
-  animation: quote-options-fade-in 260ms ease both;
+  background: rgba(0, 0, 0, var(--glass-scrim));
+  transition: opacity 260ms ease-out;
 }
-.quote-options-sheet {
+.quote-options-sheet, .compose-settings {
+  --sheet-gap: max(18rpx, env(safe-area-inset-bottom, 0px));
+  --sheet-exit: calc(100% + var(--sheet-gap) + 56px);
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: 54rpx 54rpx 0 0;
-  animation: quote-options-slide-in 300ms cubic-bezier(.22, .75, .3, 1) backwards;
+  right: 18rpx;
+  bottom: 18rpx;
+  bottom: var(--sheet-gap);
+  left: 18rpx;
+  border-radius: 32px;
+  transition: transform 300ms cubic-bezier(.32, .04, .24, 1);
 }
 .quote-options-body {
   position: relative;
   box-sizing: border-box;
-  max-height: calc(100vh - 28rpx);
+  max-height: calc(100vh - var(--sheet-gap) - 32rpx - env(safe-area-inset-top, 0px));
   overflow-y: auto;
   padding: 4rpx 28rpx 28rpx;
-  padding-bottom: max(28rpx, calc(16rpx + env(safe-area-inset-bottom)));
+  border-radius: inherit;
   color: #171b20;
 }
 .quote-options-grip {
@@ -102,14 +109,14 @@
   transform: rotate(-45deg);
 }
 .quote-options-grip::after, .quote-option::after { border: 0; }
-.quote-options-layer.is-closing .quote-options-backdrop { animation: quote-options-fade-out 220ms ease both; }
-.quote-options-layer.is-closing .quote-options-sheet { animation: quote-options-slide-out 220ms cubic-bezier(.4, 0, 1, 1) both; }
-@keyframes quote-options-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes quote-options-fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes quote-options-slide-in { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes quote-options-slide-out { from { transform: none; } to { transform: translateY(100%); } }
+.quote-options-layer.is-closing .quote-options-backdrop { opacity: 0; transition: opacity 220ms ease-out; }
+.quote-options-layer.is-closing .quote-options-sheet { transform: translateY(var(--sheet-exit)); transition: transform 220ms cubic-bezier(.4, 0, .78, .32); }
 @media (prefers-reduced-motion: reduce) {
-  .quote-options-backdrop, .quote-options-sheet { animation-duration: 1ms; }
+  .quote-options-backdrop, .quote-options-sheet { transition-duration: 1ms; }
   .quote-options-layer.is-closing .quote-options-backdrop,
-  .quote-options-layer.is-closing .quote-options-sheet { animation-duration: 1ms; }
+  .quote-options-layer.is-closing .quote-options-sheet { transition-duration: 1ms; }
 }
+
+.sheet-preparing > .quote-options-sheet { animation: none; transform: translateY(var(--sheet-exit)); transition: none; visibility: hidden; }
+
+.sheet-preparing > .quote-options-backdrop { opacity: 0; transition: none; }

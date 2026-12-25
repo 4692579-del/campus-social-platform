@@ -1,5 +1,6 @@
 const { openTab } = require('../../shell/navigation');
 const { groups, sections } = require('./content');
+const { isDeveloperToolsEnabled } = require('../../utils/developer-tools');
 
 const { title, icon } = sections.account;
 
@@ -36,10 +37,17 @@ function buildSearchIndex() {
 }
 
 const searchIndex = buildSearchIndex();
+const visibleGroups = groups.slice();
+if (isDeveloperToolsEnabled()) {
+  const entry = { id: 'developer', title: '开发者工具', icon: '04_device_permissions', url: '/pages/onboarding/lab' };
+  visibleGroups.push({ id: entry.id, entries: [entry] });
+  searchIndex.push({ ...entry, key: entry.id, subtitle: '新用户入驻引导',
+    searchText: '开发者工具 实验室 新用户入驻引导 登录引导 新手引导 onboarding 测试' });
+}
 
 Page({
   data: {
-    groups,
+    groups: visibleGroups,
     account: { title, icon },
     searchQuery: '',
     searchKeyword: '',

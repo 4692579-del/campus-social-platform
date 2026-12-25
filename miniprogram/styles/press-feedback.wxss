@@ -1,0 +1,2 @@
+/* 用原生 hover 即时反馈，不覆盖专用触摸动效或改变命中范围。 */
+.button-hover, .cui-press { opacity: .76; }

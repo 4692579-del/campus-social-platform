@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { runSource } = require('./helpers/vm-source');
-const { glassMaterialStyle } = require('../miniprogram/utils/dock-transparency');
 
 function fixture() {
   let app, definition, host, listener, id = 0;
@@ -23,9 +22,20 @@ function fixture() {
     setTimeout(fn, ms) { timers.set(++id, { fn, ms }); return id; },
     clearTimeout(key) { timers.delete(key); },
   });
-  const toast = { ...definition.methods, data: structuredClone(definition.data),
+  let modal;
+  runSource('miniprogram/components/glass-dialog/index.js', {
+    Component: value => { modal = value; },
+    require: () => require('../miniprogram/utils/dock-transparency'),
+    wx: { getWindowInfo: () => window },
+    setTimeout(fn, ms) { timers.set(++id, { fn, ms }); return id; },
+    clearTimeout(key) { timers.delete(key); },
+  });
+  const dialog = { ...modal.methods, data: structuredClone(modal.data),
     setData(patch) { Object.assign(this.data, patch); } };
-  return { app, toast, window, timers,
+  const toast = { selectComponent: key => key === '#notice' ? dialog : null, ...definition.methods, data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch); } };
+  return { app, toast, dialog, window, timers,
+    resume: () => definition.pageLifetimes.show.call(toast),
     mount() {
       host = toast;
       definition.lifetimes.attached.call(toast);
@@ -45,29 +55,35 @@ function fixture() {
   };
 }
 
-test('页面挂载前只保留最新提示，使用底栏材质并沿用停留时间和弹窗退场', () => {
+test('启动和后续提示都必须按蓝色“好”确认，等待、遮罩、重复通知均不能顶掉当前提示', async () => {
   const f = fixture();
-  f.app.showGlassToast({ title: '第一条' });
-  f.app.showGlassToast({ title: '已保存', icon: 'success', mask: true });
+  const { dialog, timers } = f;
+  f.app.showGlassToast({ title: '已退出登录', duration: 1 });
+  f.app.showGlassToast({ title: '已保存' });
   f.mount();
-  const data = f.toast.data;
-  assert.equal(data.title, '已保存');
-  assert.equal(data.glassStyle, glassMaterialStyle(11));
-  assert.equal(data.visible, true);
-  assert.equal(data.icon, undefined);
-  f.next(1500)();
-  assert.equal(data.closing, true);
-  const stale = f.next(210);
-  f.app.showGlassToast({ title: '重试', duration: 2400, icon: 'error' });
-  stale();
-  assert.equal(data.visible, true);
-  assert.equal(data.closing, false);
-  f.next(2400)();
-  f.next(210)();
-  assert.equal(data.visible, false);
+  assert.equal(dialog.data.visible, true);
+  assert.equal(dialog.data.title, '已退出登录');
+  assert.equal(dialog.data.confirmText, '好');
+  assert.equal(dialog.data.confirmTone, 'primary');
+  assert.equal(dialog.data.showCancel, false);
+  dialog.onBackdropTap();
+  f.app.showGlassToast({ title: '已保存' });
+  assert.equal(dialog.data.title, '已退出登录');
+  assert.equal(timers.size, 0);
+  dialog.onConfirm();
+  dialog.onConfirm();
+  f.next(404)();
+  await Promise.resolve();
+  assert.equal(dialog.data.title, '已保存');
+  assert.equal(dialog.data.visible, true);
+  assert.equal(timers.size, 0);
+  dialog.onConfirm();
+  f.next(404)();
+  await Promise.resolve();
+  assert.equal(dialog.data.visible, false);
 });
 
-test('键盘只扣减尚未缩窗的部分，页面隐藏和卸载隔离旧计时器', () => {
+test('键盘只扣减尚未缩窗的部分，切后台保留未确认的提示', () => {
   const f = fixture();
   f.mount();
   f.keyboard(300);
@@ -81,15 +97,15 @@ test('键盘只扣减尚未缩窗的部分，页面隐藏和卸载隔离旧计�
   assert.equal(f.toast.data.bottom, 300);
   f.keyboard(0);
   assert.equal(f.toast.data.bottom, 0);
-  const late = f.next(1500);
   f.hide();
-  late();
-  assert.equal(f.toast.data.visible, false);
+  f.resume();
+  assert.equal(f.dialog.data.visible, true);
+  assert.equal(f.dialog.data.title, '输入中');
   assert.equal(f.timers.size, 0);
   f.detach();
 });
 
-test('每个正式路由挂载一次提示，主分包均无原生 Toast，提示无图标、遮罩或触摸拦截', () => {
+test('每个正式路由挂载一次提示，主分包均无原生 Toast，统一使用正式确认弹窗', () => {
   const root = path.resolve('miniprogram');
   const read = name => fs.readFileSync(path.join(root, name), 'utf8');
   const config = JSON.parse(read('app.json'));
@@ -102,11 +118,7 @@ test('每个正式路由挂载一次提示，主分包均无原生 Toast，提�
     if (file.endsWith('.js')) assert.doesNotMatch(read(file), /\.(showToast|hideToast)\b/, file);
   }
   const markup = read('components/glass-toast/index.wxml');
-  assert.match(markup, /dock-glass-surface.*rim: true/);
-  assert.doesNotMatch(markup, /<image|<icon|backdrop|catchtouch|bindtap/);
-  const css = read('components/glass-toast/index.wxss');
-  assert.match(css, /pointer-events: none/);
-  assert.match(css, /nav-glass.wxss/);
-  assert.match(css, /glass-dialog-motion.wxss/);
-  assert.match(read('styles/glass-dialog.wxss'), /glass-dialog-motion.wxss/);
+  assert.match(markup, /<root-portal>[\s\S]*<glass-dialog id="notice"/);
+  const css = read('styles/glass-dialog.wxss');
+  assert.match(css, /\.glass-dialog-btn\.is-primary:not\(\[disabled\]\)::before \{ background: #0088ff;/);
 });

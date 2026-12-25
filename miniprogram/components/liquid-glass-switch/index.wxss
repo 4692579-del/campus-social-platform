@@ -11,7 +11,7 @@
 }
 
 .lgs-root.is-disabled {
-  opacity: .4;
+  opacity: .5;
 }
 
 .lgs-track {

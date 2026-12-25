@@ -10,14 +10,15 @@
 @import "../../styles/bottom-sheet-corners.wxss";
 @import "../../styles/bottom-sheet-handle.wxss";
 @import "../../styles/campus-option-motion.wxss";
+@import "../../styles/press-feedback.wxss";
 :host { display: block; }
 button::after { border: 0; }
 .composer-layer { position: fixed; z-index: 2700; top: 0; right: 0; bottom: 0; left: 0; color: #0f1419; }
-.composer-backdrop, .settings-backdrop { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 37, .32); animation: compose-fade .26s ease both; }
-.compose-sheet { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; min-height: 0; background: #fff; overflow: hidden; box-shadow: 0 -8rpx 40rpx rgba(15, 23, 37, .06); animation: compose-rise .26s cubic-bezier(.22, .68, .2, 1) backwards; --keyboard-motion-ease: cubic-bezier(.25, .1, .25, 1); transition: height var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
+.composer-backdrop, .settings-backdrop { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 37, .32); transition: opacity .26s ease-out; }
+.compose-sheet { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; min-height: 0; background: #fff; overflow: hidden; box-shadow: 0 -8rpx 40rpx rgba(15, 23, 37, .06); --keyboard-motion-ease: cubic-bezier(.25, .1, .25, 1); transition: transform .26s cubic-bezier(.32, .04, .24, 1), height var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
 .compose-sheet:not(.sheet-large-top-corners) { border-radius: 38rpx 38rpx 0 0; }
-.is-closing .compose-sheet { animation: compose-fall .26s cubic-bezier(.4, 0, .78, .32) both; }
-.is-closing .composer-backdrop { animation: compose-fade-out .26s ease both; }
+.is-closing .compose-sheet { transform: translateY(100%); transition: transform .26s cubic-bezier(.4, 0, .78, .32); }
+.is-closing .composer-backdrop { opacity: 0; transition: opacity .26s ease-out; }
 .compose-header { position: relative; display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; height: 112rpx; padding: 8rpx 32rpx 0; border-bottom: 1rpx solid rgba(15, 20, 25, 0.07); box-sizing: border-box; }
 .compose-header .compose-cancel { width: 88rpx; min-width: 0; margin: 0; padding: 0; background: transparent; color: #30373e; font-size: 29rpx; line-height: 76rpx; text-align: left; }
 .compose-title { position: absolute; left: 210rpx; right: 210rpx; text-align: center; font-size: 32rpx; font-weight: 700; pointer-events: none; }
@@ -165,8 +166,8 @@ button::after { border: 0; }
 .selected-video .post-play-badge { width: 64rpx; height: 64rpx; }
 .media-limit-hint { margin: 0 16rpx 16rpx 92rpx; color: #b34a23; font-size: 22rpx; }
 .selected-media-badge { position: absolute; z-index: 2; right: 12rpx; bottom: 12rpx; padding: 4rpx 10rpx; border-radius: 8rpx; background: rgba(15, 20, 25, 0.56); color: #fff; font-size: 19rpx; font-weight: 600; line-height: 24rpx; pointer-events: none; }
-.selected-image .remove-image { position: absolute; z-index: 4; top: 16rpx; right: 16rpx; display: flex; align-items: center; justify-content: center; width: 52rpx; min-width: 0; height: 52rpx; margin: 0; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, .54); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); line-height: 1; }
-.remove-image image { display: block; width: 24rpx; height: 24rpx; }
+.selected-image .remove-image { position: absolute; z-index: 4; top: 16rpx; right: 16rpx; display: flex; align-items: center; justify-content: center; width: 52rpx; min-width: 0; height: 52rpx; margin: 0; padding: 0; border-radius: 50%; background: transparent; line-height: 1; }
+.remove-image image { position: relative; display: block; width: 24rpx; height: 24rpx; }
 .compose-upload-status { display: flex; align-items: center; gap: 10rpx; padding: 10rpx 32rpx; color: #536471; font-size: 24rpx; }
 .compose-media image, .post-options image { flex-shrink: 0; width: 48rpx; height: 48rpx; }
 .compose-tools .post-options { display: flex; align-items: center; flex-shrink: 0; gap: 8rpx; width: auto; min-width: 0; height: 76rpx; margin: 0; padding: 0; background: transparent; color: #687580; font-size: 28rpx; line-height: 1; }
@@ -185,67 +186,34 @@ button::after { border: 0; }
 .compose-error { margin: 12rpx 32rpx; padding: 14rpx 20rpx; border-radius: 14rpx; background: #fff4f1; color: #a44130; font-size: 24rpx; line-height: 1.5; }
 .compose-settings-layer { position: absolute; z-index: 10; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
 .compose-settings-dismiss { z-index: 10; }
+.compose-settings-layer .settings-backdrop { background: rgba(0, 0, 0, var(--glass-scrim)); }
 .compose-settings-anchor { position: relative; flex-shrink: 0; }
 .compose-settings-anchor.is-open { z-index: 11; }
-.compose-settings-menu, .compose-destination-menu {
-  --popover-start-x: 0rpx;
-  --popover-start-y: 0rpx;
-  --popover-start-scale-x: .025;
-  --popover-start-scale-y: .025;
-}
 .compose-settings-menu {
   /* The pivot remains at the center of the toolbar's 48rpx icon. */
   left: 0; bottom: calc(50% + 44rpx); width: 284rpx; height: 162rpx;
   transform-origin: 24rpx calc(100% + 44rpx);
 }
-.is-closing > .post-popover-surface,
-.is-closing > .post-popover-surface > .dock-glass-backdrop,
-.is-closing > .post-popover-surface > .post-popover-items { animation-play-state: paused; }
 .compose-settings {
-  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
-  padding: 0 28rpx; border-radius: 54rpx 54rpx 0 0; box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 0 28rpx; box-sizing: border-box;
   color: #171b20; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-  background-color: rgba(255, 255, 255, var(--dock-material-fallback-opacity, .95));
-  overflow: hidden; animation: compose-rise .24s cubic-bezier(.22, .68, .2, 1) backwards;
+  transition: transform .24s cubic-bezier(.32, .04, .24, 1);
 }
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .compose-settings {
-    background-color: rgba(255, 255, 255, var(--dock-material-opacity, .60));
-    -webkit-backdrop-filter: blur(var(--dock-material-blur, 8px)) saturate(100%);
-    backdrop-filter: blur(var(--dock-material-blur, 8px)) saturate(100%);
-  }
-}
-.compose-settings > .dock-glass-surface {
-  background-color: transparent !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border: 0.5px solid rgba(0, 0, 0, .08);
-  border-bottom: 0;
-  box-shadow:
-    inset 0 0.85px 0.85px rgba(255, 255, 255, .94),
-    inset 0 8px 12px -4px rgba(18, 28, 48, .034),
-    inset 6px 0 10px -4px rgba(18, 28, 48, .024),
-    inset -6px 0 10px -4px rgba(18, 28, 48, .024),
-    0 -2px 12px rgba(0, 0, 0, .035),
-    0 -8px 28px rgba(0, 0, 0, .045);
-}
-.compose-settings-layer.is-closing .compose-settings { pointer-events: none; animation: compose-fall .26s cubic-bezier(.4, 0, .78, .32) both; }
-.compose-settings-layer.is-closing .settings-backdrop { animation: compose-fade-out .26s ease both; }
+.compose-settings-layer.is-closing .compose-settings { pointer-events: none; transform: translateY(var(--sheet-exit)); transition: transform .26s cubic-bezier(.4, 0, .78, .32); }
+.compose-settings-layer.is-closing .settings-backdrop { opacity: 0; transition: opacity .26s ease-out; }
 .settings-heading, .settings-content, .settings-actions { position: relative; z-index: 1; }
 .settings-heading { flex-shrink: 0; padding-top: 36rpx; }
 .settings-heading .quote-options-close { right: 0; }
 .settings-content { flex: 0 0 auto; }
+.settings-content .quote-options-group { background: #f5f5f7; }
+.settings-content .quote-option + .quote-option::before { content: none; }
 .settings-caption { margin: 0 30rpx 12rpx; color: #6e6e73; font-size: 16px; font-weight: 600; line-height: 21px; }
 .quote-options-group + .settings-caption { margin-top: 22rpx; }
 .settings-content .quote-option { min-height: var(--settings-row-height, 89rpx); padding-top: 0; padding-bottom: 0; text-align: left; }
-.settings-actions { flex-shrink: 0; padding: 32rpx 0 calc(24rpx + env(safe-area-inset-bottom)); }
+.settings-actions { flex-shrink: 0; padding: 32rpx 0 24rpx; }
 .settings-actions .settings-done { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 84rpx; margin: 0; padding: 0; border-radius: 48rpx; background: #4775fa; color: #fff; font-size: 30rpx; font-weight: 600; line-height: 1; transition: transform 120ms ease, opacity 120ms ease; }
-.compose-exit-layer { position: absolute; z-index: 30; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32rpx 0 calc(32rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
-.compose-exit-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .28); animation: glass-dialog-fade-in 200ms ease-out backwards; }
-.compose-exit-dialog { position: relative; }
+.compose-exit-layer { position: absolute; z-index: 30; }
 .compose-exit-error { padding: 0 10rpx 18rpx; color: #a44130; font-size: 24rpx; line-height: 1.5; text-align: center; }
-@keyframes compose-exit-in { from { opacity: 0; transform: translateY(16rpx) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes compose-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
 .compose-poll-slot { display: grid; grid-template-rows: 1fr; margin: 18rpx 0 24rpx 92rpx; animation: compose-poll-expand 260ms cubic-bezier(.22, .78, .3, 1) both; transition: grid-template-rows 240ms cubic-bezier(.22, .75, .3, 1), opacity 200ms ease, margin 240ms cubic-bezier(.22, .75, .3, 1); }
 .compose-poll-slot.is-closing { grid-template-rows: 0fr; opacity: 0; margin-top: 0; margin-bottom: 0; pointer-events: none; }
 .compose-poll-clip { min-height: 0; overflow: hidden; }
@@ -287,9 +255,12 @@ button::after { border: 0; }
 @media (prefers-reduced-motion: reduce) {
   .compose-sheet, .compose-footer, .compose-tools, .compose-selected-images, .selected-image, .compose-media .choose-image-button, .compose-poll-slot, .compose-poll-row-slot, .compose-poll-input-box, .compose-poll-add-slot { transition: none; }
   .selected-image.is-entering, .compose-poll-slot, .compose-poll-row-slot.is-entering { animation: none; }
-  .compose-exit-backdrop { animation-duration: 1ms; }
 }
 @keyframes compose-media-in { from { opacity: 0; transform: scale(.86) translateY(18rpx); } to { opacity: 1; transform: scale(1) translateY(0); } }
-@keyframes compose-fall { from { transform: translateY(0); } to { transform: translateY(100%); } }
 @keyframes compose-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes compose-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+.sheet-preparing > .compose-sheet { animation: none; transform: translateY(100%); transition: none; visibility: hidden; }
+.sheet-preparing > .compose-settings { animation: none; transform: translateY(var(--sheet-exit)); transition: none; visibility: hidden; }
+
+.sheet-preparing > .composer-backdrop, .sheet-preparing > .settings-backdrop { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .compose-sheet, .compose-settings, .composer-backdrop, .settings-backdrop { transition-duration: 1ms !important; } }

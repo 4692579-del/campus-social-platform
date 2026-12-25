@@ -103,6 +103,7 @@ Component({
       });
     },
     detached() {
+      this.cancelViewers();
       this._storySession = null;
       this._stopObservingBlur?.();
       this.stopTimer();
@@ -178,6 +179,7 @@ Component({
         this.triggerEvent('close');
         return;
       }
+      this.cancelViewers();
       this._storySession = users.searchSessionKey();
       const list = this.data.groups || [];
       const slides = flattenSlides(list);
@@ -442,21 +444,39 @@ Component({
     },
     async openViewers() {
       const item = this.data.currentItem;
-      if (!this.canManageStory(item)) return;
-      this.setData({ viewersOpen: true, viewersLoading: true, paused: true });
+      if (!this.canManageStory(item) || this.data.viewersOpen || this.data.closing) return;
+      const request = this._viewerRequest = {};
+      const current = () => this._viewerRequest === request && this.data.viewersOpen && this.canManageStory(item);
+      this.setData({ viewersOpen: true, viewersClosing: false, viewersReady: false, viewersLoading: true, paused: true }, () => {
+        if (this._viewerRequest === request && this.data.viewersOpen) this.setData({ viewersReady: true });
+      });
       try {
         const list = await stories.listViewers(item._id);
-        if (!this.canManageStory(item) || !this.data.viewersOpen) return;
+        if (!current()) return;
         this.setData({
           viewersLoading: false,
           viewers: list.map(v => ({ ...v, timeText: stories.relativeTime(v.viewedAt) })),
         });
       } catch (_) {
-        if (this.canManageStory(item) && this.data.viewersOpen) this.setData({ viewersLoading: false, viewers: [] });
+        if (current()) this.setData({ viewersLoading: false, viewers: [] });
       }
     },
+    cancelViewers() {
+      this._viewerRequest = null;
+      if (this._viewersTimer != null) clearTimeout(this._viewersTimer);
+      this._viewersTimer = null;
+    },
     closeViewers() {
-      this.setData({ viewersOpen: false, paused: false });
+      if (!this.data.viewersOpen || this.data.viewersClosing) return;
+      this.cancelViewers();
+      this.setData({ viewersClosing: true });
+      this._viewersTimer = setTimeout(() => this.finishViewers(), 260);
+    },
+    finishViewers(event) {
+      if (!this._storySession || !this.data.viewersOpen || !this.data.viewersClosing ||
+          (event && (event.target?.id !== 'viewer-motion' || event.detail?.propertyName !== 'transform'))) return;
+      this.cancelViewers();
+      this.setData({ viewersOpen: false, viewersClosing: false, paused: false });
     },
     async onDeleteStory() {
       const item = this.data.currentItem;
@@ -563,6 +583,7 @@ Component({
     },
     close(fromDrag = false, afterClose) {
       if (this.data.closing || !this.data.mode) return;
+      this.cancelViewers();
       const isDragClose = fromDrag === true;
       this.stopTimer();
       clearTimeout(this._holdTimer);

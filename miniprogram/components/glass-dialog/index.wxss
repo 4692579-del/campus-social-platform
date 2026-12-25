@@ -1,2 +1,10 @@
 @import "../../custom-tab-bar/nav-glass.wxss";
 @import "../../styles/glass-dialog.wxss";
+
+.glass-dialog-layer.is-notice {
+  z-index: 2147483647;
+  bottom: var(--notice-inset);
+}
+.is-notice .glass-dialog-body {
+  max-height: calc(100vh - var(--notice-inset) - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}

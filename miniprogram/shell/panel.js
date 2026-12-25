@@ -15,6 +15,9 @@ module.exports = function registerPanel(index, definition) {
     },
     methods: {
       ...methods,
+      deferPanelTask(name, run) {
+        return this.shell?.deferPanelTask(this, name, run);
+      },
       connect(shell) {
         if (this.shell) return;
         this.shell = shell;

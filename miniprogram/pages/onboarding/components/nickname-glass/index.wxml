@@ -2,8 +2,8 @@
 
 <view class="nickname-glass" style="{{glassStyle}}">
   <view class="nickname-tint" wx:if="{{tintStyle}}" style="{{canvasStyle}} {{tintStyle}}" aria-hidden="true" />
-  <view class="nickname-backdrop dock-glass-no-elevation" wx:else aria-hidden="true">
-    <template is="dock-glass-surface" data="{{rim: true}}" />
+  <view class="nickname-backdrop" wx:else aria-hidden="true">
+    <template is="dock-glass-surface" data="{{pill: true}}" />
   </view>
   <canvas wx:if="{{mode === 'webgl'}}" id="nickname-webgl" class="nickname-canvas {{painted ? 'is-painted' : ''}}" style="{{canvasStyle}}" type="webgl" aria-hidden="true" />
   <canvas wx:elif="{{mode === '2d'}}" id="nickname-2d" class="nickname-canvas {{painted ? 'is-painted' : ''}}" style="{{canvasStyle}}" type="2d" aria-hidden="true" />

@@ -59,6 +59,7 @@ Component({
     viewportHeight: 812, sheetTop: 260, keyboardMotionMs: KEYBOARD_MOTION_MS, expanded: false, dragging: false, dismissOffset: 0, closing: false,
     replyTarget: null, inputFocused: false, inputFocusRequested: false, nativeTextareaMetrics: false, scrollIntoView: '', emojiOpen: false, emojiChoices },
   lifetimes: {
+    ready() { if (!this._dead && !this.data.embedded && !this.data.closing) this.setData({ sheetReady: true }); },
     attached() {
       try {
         const device = typeof wx.getDeviceInfo === 'function' ? wx.getDeviceInfo() : wx.getSystemInfoSync();
@@ -80,7 +81,7 @@ Component({
         const thread = this.thread(result.reply.rootId);
         thread.items = [...thread.items.filter(row => row._id !== result.reply._id), result.reply];
         if (result.created) thread.fresh.add(result.reply._id);
-        this.renderComments();
+        this.renderComments(result.reply.rootId);
         this.triggerEvent('changed', { id: this.data.postId });
       });
       this.measureSheet();
@@ -92,7 +93,7 @@ Component({
   },
   pageLifetimes: { resize() { this._replySortMeasure = null; this.measureSheet(); }, hide() {
     this._replySortMeasure = null;
-    this.hideLimitHint(); this._pageHidden = true; this.cancelCommentPress(); this.closeEmoji(); this.clearCommentMotions(); this.clearAITimers();
+    this.dragCancel(); this.hideLimitHint(); this._pageHidden = true; this.cancelCommentPress(); this.closeEmoji(); this.clearCommentMotions(); this.clearAITimers();
     this.dismissCommentMenu();
     if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.resetKeyboard();
   }, show() {
@@ -130,7 +131,7 @@ Component({
       this._commentMotions.set(id, motion);
       motion.timer = setTimeout(() => {
         if (!this.valid(epoch, version) || this._pageHidden || this._commentMotions.get(id) !== motion) return;
-        this._commentMotions.delete(id); this.renderComments();
+        this._commentMotions.delete(id); this.renderComments(this.findComment(id)?.rootId || id);
       }, kind === 'fold' && active ? 1320 : 440);
     },
     commentMotionView(row, lookup) {
@@ -260,7 +261,7 @@ Component({
       this._sheetStops = { compact, expanded: this.data.embedded ? compact : Math.min(compact, capsuleBottom + 12) };
       this._drag = null;
       const sheetTop = this.data.expanded ? this._sheetStops.expanded : compact;
-      const layout = { viewportHeight: height, sheetTop, dragging: false, dismissOffset: 0, keyboardTop: this.keyboardTop(sheetTop, this.data.keyboardHeight) };
+      const layout = { viewportHeight: height, expandedStop: this._sheetStops.expanded, sheetTop, dragging: false, dismissOffset: 0, keyboardTop: this.keyboardTop(sheetTop, this.data.keyboardHeight) };
       const changed = Object.fromEntries(Object.entries(layout).filter(([key, value]) => this.data[key] !== value));
       if (Object.keys(changed).length) this.setData(changed);
     },
@@ -274,29 +275,36 @@ Component({
     },
     dragStart(event) {
       const y = this.touchY(event);
-      if (this.data.embedded || this.data.closing || this._dead || typeof y !== 'number' || !this._sheetStops) return;
+      if (this.data.embedded || this.data.closing || this._dead || this._pageHidden || typeof y !== 'number' || !this._sheetStops) return;
       this.closeEmoji();
       this._drag = { y, top: this.data.sheetTop, expanded: this.data.expanded };
       this.setData({ dragging: true });
       if (this.data.keyboardHeight || this.data.inputFocused || this.data.inputFocusRequested) this.dismissKeyboard();
     },
-    dragMove(event) {
+    dragPosition(event) {
       const y = this.touchY(event);
       if (!this._drag || typeof y !== 'number') return;
       const { compact, expanded } = this._sheetStops;
       const top = this._drag.top + y - this._drag.y;
       const dismissOffset = this.data.swipeDismiss && !this.data.sending && !this.data.choosingImages
         ? Math.max(0, Math.min(top, this.data.viewportHeight) - compact) : 0;
-      this.setData({ sheetTop: Math.max(expanded, Math.min(compact, top)), dismissOffset });
+      return { sheetTop: Math.max(expanded, Math.min(compact, top)), dismissOffset };
+    },
+    dragMove(event) {
+      const position = this.dragPosition(event);
+      if (position) this.setData(position);
     },
     dragEnd(event) {
       if (!this._drag) return;
-      this.dragMove(event);
-      if (this.data.dismissOffset >= SWIPE_DISMISS_DISTANCE) { this.close(); return; }
+      const { sheetTop, dismissOffset } = this.dragPosition(event) || this.data;
+      if (dismissOffset >= SWIPE_DISMISS_DISTANCE && !this.data.sending && !this.data.choosingImages) {
+        this.beginSheetClose({ sheetTop, dismissOffset });
+        return;
+      }
       const { compact, expanded } = this._sheetStops;
       const midpoint = (compact + expanded) / 2;
       // 松手后只停靠在两个固定位置；恰好一半时保留开始拖动前的档位。
-      const expand = this.data.sheetTop === midpoint ? this._drag.expanded : this.data.sheetTop < midpoint;
+      const expand = sheetTop === midpoint ? this._drag.expanded : sheetTop < midpoint;
       this._drag = null;
       this.setData({ expanded: expand, sheetTop: expand ? expanded : compact, dragging: false, dismissOffset: 0 });
     },
@@ -313,13 +321,14 @@ Component({
       const sheetTop = this._sheetStops[expanded ? 'expanded' : 'compact'];
       this.setData({ expanded, sheetTop, dragging: false, keyboardTop: this.keyboardTop(sheetTop, this.data.keyboardHeight) });
     },
-    close() {
+    close() { this.beginSheetClose(); },
+    beginSheetClose(position = {}) {
       if (this._dead || this.data.closing || this.data.sending || this.data.choosingImages) return;
       this.cancelCommentPress();
       this.dismissCommentMenu();
       if (this.data.swipeDismiss && !this.data.embedded) {
         this._drag = null;
-        this.setData({ closing: true, dragging: false, inputFocusRequested: false }, () => {
+        this.setData({ ...position, closing: true, dragging: false, inputFocusRequested: false }, () => {
           if (!this._dead && !this._sheetCloseFinished) this._sheetCloseTimer = setTimeout(() => this.finishSheetClose(), SHEET_CLOSE_MS + 60);
         });
       }
@@ -328,7 +337,7 @@ Component({
     },
     finishSheetClose(event) {
       if (!this.data.closing || this._dead || this._sheetCloseFinished ||
-          (event && event.detail?.animationName !== 'comments-slide-out')) return;
+          (event && (event.target?.id !== 'comment-motion' || event.detail?.propertyName !== 'transform'))) return;
       this._sheetCloseFinished = true;
       clearTimeout(this._sheetCloseTimer);
       this.triggerEvent('close');
@@ -343,8 +352,18 @@ Component({
       this.setData({ inputFocusRequested: true });
     },
     valid(epoch, version) { return !this._dead && this._epoch === epoch && users.getSessionVersion() === version; },
-    renderComments() {
+    renderComments(rootId) {
       let roots = this._roots, threads = this._threads;
+      // 排序或待发送行有可能改变列表位置。其余局部交互只重新投影所在的评论组。
+      const minute = Math.floor(Date.now() / 60000);
+      const index = rootId && !this._pendingReply && this.data.replySort !== 'hot' && minute === this._commentMinute
+        ? this.data.items.findIndex(row => row._id === rootId) : -1;
+      if (index >= 0) {
+        const root = roots.find(row => row._id === rootId);
+        if (!root) return;
+        roots = [root];
+        threads = threads.has(rootId) ? new Map([[rootId, threads.get(rootId)]]) : new Map();
+      } else this._commentMinute = minute;
       const pending = this._pendingReply;
       if (pending) {
         if (!pending.rootId) roots = [...roots, pending];
@@ -358,19 +377,22 @@ Component({
       const lookup = new Map([...roots, ...[...threads.values()].flatMap(thread => thread.items)].map(row => [row._id, row]));
       const sort = this.data.replySort;
       const items = commentGroups(roots, threads, { sort }), values = {};
-      const layout = new Map(commentGroups(roots, threads, { retainFolded: true, sort }).map(row => [row._id, row]));
+      const folded = roots.some(root => root.folded) || [...threads.values()].some(thread => thread.items.some(row => row.folded));
+      const layout = folded ? new Map(commentGroups(roots, threads, { retainFolded: true, sort }).map(row => [row._id, row])) : null;
       for (const root of items) {
         root.highlighted = root._id === this._highlightReply;
         const thread = threads.get(root._id);
         root.threadEarlier = Boolean(thread && thread.focusStart > 0);
-        const retained = layout.get(root._id);
+        const retained = layout ? layout.get(root._id) : root;
         Object.assign(root, this.commentMotionView(root, lookup));
         root.motionVisibleChildren = retained.visibleChildren.map(row => this.commentMotionView({ ...row, highlighted: row._id === this._highlightReply }, lookup));
         root.motionFreshChildren = retained.freshChildren.map(row => this.commentMotionView({ ...row, highlighted: row._id === this._highlightReply }, lookup));
         root.motionShowExpand = retained.showExpand; root.motionShowCollapse = retained.showCollapse;
         for (const row of [...root.visibleChildren, ...root.freshChildren]) row.highlighted = row._id === this._highlightReply;
       }
-      if (items.length !== this.data.items.length || items.some((row, index) => row._id !== this.data.items[index]._id)) values.items = items;
+      if (index >= 0) {
+        if (JSON.stringify(items[0]) !== JSON.stringify(this.data.items[index])) values[`items[${index}]`] = items[0];
+      } else if (items.length !== this.data.items.length || items.some((row, index) => row._id !== this.data.items[index]._id)) values.items = items;
       else for (let index = 0; index < items.length; index++) if (JSON.stringify(items[index]) !== JSON.stringify(this.data.items[index])) values[`items[${index}]`] = items[index];
       if (Object.keys(values).length) this.setData(values);
     },
@@ -380,9 +402,10 @@ Component({
       let found = false;
       if (this._focusRoot && this._focusRoot._id === row._id) this._focusRoot = row;
       const replace = item => { if (item._id !== row._id) return item; found = true; return row; };
-      this._roots = this._roots.map(replace);
-      for (const thread of this._threads.values()) thread.items = thread.items.map(replace);
-      if (found) this.renderComments();
+      const thread = row.rootId && this._threads.get(row.rootId);
+      if (thread) thread.items = thread.items.map(replace);
+      else this._roots = this._roots.map(replace);
+      if (found) this.renderComments(row.rootId || row._id);
     },
     removeCommentRow(row) {
       if (row.postId !== this.data.postId) return;
@@ -430,8 +453,11 @@ Component({
     openCommentSheet(sheet) {
       this.clearCommentSheet();
       return new Promise(resolve => {
-        this._commentSheetPending = { resolve, closing: false, timer: null };
-        this.setData({ commentSheet: { ...sheet, glassStyle: readGlassMaterial(wx), closing: false } });
+        const pending = this._commentSheetPending = { resolve, closing: false, timer: null };
+        const menu = { ...sheet, glassStyle: readGlassMaterial(wx), closing: false };
+        this.setData({ commentSheet: menu }, () => {
+          if (!this._dead && this._commentSheetPending === pending && !pending.closing) this.setData({ 'commentSheet.entered': true });
+        });
       });
     },
     clearCommentSheet(choice = '') {
@@ -569,7 +595,7 @@ Component({
       const id = event.currentTarget.dataset.id, thread = this.thread(id);
       if (thread.loading || !thread.focusStart || this._dead) return;
       const epoch = this._epoch, version = users.getSessionVersion(), offset = Math.max(0, thread.focusStart - 20);
-      thread.loading = true; thread.error = ''; this.renderComments();
+      thread.loading = true; thread.error = ''; this.renderComments(id);
       try {
         const read = square.replyWindow || square.listChildren;
         const result = await read(this.data.postId, id, { offset, force: true });
@@ -577,7 +603,7 @@ Component({
         thread.items = [...new Map([...result.items, ...thread.items].filter(row => !this._removedComments.has(row._id)).map(row => [row._id, row])).values()];
         thread.focusStart = offset;
       } catch (error) { if (this.valid(epoch, version)) thread.error = error.message || '回复读取失败，请重试'; }
-      finally { thread.loading = false; if (this.valid(epoch, version)) this.renderComments(); }
+      finally { thread.loading = false; if (this.valid(epoch, version)) this.renderComments(id); }
     },
     thread(id) {
       if (!this._threads.has(id)) {
@@ -588,7 +614,12 @@ Component({
       return this._threads.get(id);
     },
     findComment(id) {
-      return this._roots.find(row => row._id === id) || [...this._threads.values()].flatMap(thread => thread.items).find(row => row._id === id);
+      const root = this._roots.find(row => row._id === id);
+      if (root) return root;
+      for (const thread of this._threads.values()) {
+        const child = thread.items.find(row => row._id === id);
+        if (child) return child;
+      }
     },
     selectReply(event) {
       if (this.commentsAreClosed() || this.data.sending) return;
@@ -634,14 +665,14 @@ Component({
       if (!root || root.folded) return;
       const thread = this.thread(id);
       thread.open = true;
-      this.renderComments();
+      this.renderComments(id);
       if (thread.focusStart !== undefined) return;
       return this.loadChildren(id);
     },
     collapseThread(event) {
       const thread = this.thread(event.currentTarget.dataset.id);
       thread.open = false; thread.fresh.clear();
-      this.renderComments();
+      this.renderComments(event.currentTarget.dataset.id);
     },
     moreChildren(event) { return this.loadChildren(event.currentTarget.dataset.id, true); },
     retryChildren(event) { return this.loadChildren(event.currentTarget.dataset.id, false, true); },
@@ -649,7 +680,7 @@ Component({
       const thread = this.thread(id);
       if (thread.loading || this._dead) return;
       const epoch = this._epoch, version = users.getSessionVersion();
-      thread.loading = append || !thread.items.length; thread.error = ''; this.renderComments();
+      thread.loading = append || !thread.items.length; thread.error = ''; this.renderComments(id);
       try {
         const read = thread.focusStart !== undefined && square.replyWindow ? square.replyWindow : square.listChildren;
         const result = await read(this.data.postId, id, { offset: append ? thread.nextOffset : 0, force });
@@ -663,7 +694,7 @@ Component({
         else if (!this._dead && this._epoch === epoch) this.triggerEvent('close');
       } finally {
         thread.loading = false;
-        if (this.valid(epoch, version)) this.renderComments();
+        if (this.valid(epoch, version)) this.renderComments(id);
       }
     },
     async reactComment(event) {

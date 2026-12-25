@@ -43,6 +43,23 @@ test('发布面板保留所选影音顺序和视频封面，保存后以本人�
   assert.ok(submitted[1].poster.includes('/square-uploads/alice/'));
 });
 
+test('退出确认在弹窗淡出后仅处理一次，切后台作废迟到的丢弃操作', async () => {
+  const f = composerFixture(); await f.attach(); const c = f.component;
+  const select = choice => c.selectExitAction({ currentTarget: { dataset: { choice } } });
+  c.onInput(input('保留未保存内容')); c.cancel();
+  select('continueEditing'); select('discardAndClose');
+  assert.ok(c.data.exitConfirmClosing && c.data.exitConfirmVisible);
+  assert.equal(f.delays.get(c._exitTimer), 404);
+  f.flushClose();
+  assert.ok(!c.data.exitConfirmVisible && c.data.editorFocused);
+  c.cancel(); select('discardAndClose');
+  const stale = f.timers.get(c._exitTimer);
+  f.hide(); stale();
+  assert.equal(c.data.content, '保留未保存内容');
+  assert.ok(!c.data.closing);
+  f.detach();
+});
+
 test('发布表情保留原生选区并插入标准字符，允许连续点选且提交原字符', async () => {
   const f = composerFixture({ getSelectedTextRange: ({ success }) => success({ start: 1, end: 3 }) });
   await f.attach(); const c = f.component;
@@ -1079,7 +1096,7 @@ test('发布textarea没有纵向滚动祖先、手势拦截祖先和行高回写
   assert.equal(textareas.length, 2, '紧凑 auto-height 与满高输入框分离为两个独立节点，避免同一 textarea 动态切换 auto-height 后遗留行内压扁高度');
   assert.match(textareas[0], /wx:if="{{editorReady && \(publishScope === 'campus' \|\| quotePostId \|\| images\.length \|\| mediaViewItems\.length \|\| pollMounted\)}}"/);
   assert.match(textareas[0], /auto-height="{{true}}"/);
-  assert.match(textareas[1], /wx:if="{{editorReady && publishScope !== 'campus' && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length \|\| pollMounted\)}}"/);
+  assert.match(markup, /<block wx:if="{{editorReady && publishScope !== 'campus' && !\(quotePostId \|\| images\.length \|\| mediaViewItems\.length \|\| pollMounted\)}}"/);
   assert.match(textareas[1], /auto-height="{{false}}"/);
   for (const textarea of textareas) {
     assert.match(textarea, /disable-default-padding="{{true}}"/);
@@ -1094,7 +1111,7 @@ test('发布textarea没有纵向滚动祖先、手势拦截祖先和行高回写
   assert.match(css, /\.compose-textarea[^}]*height: 100%/);
   assert.match(css, /\.compose-attachments\s*\{[^}]*height:\s*0;/);
   assert.match(css, /\.compose-footer\s*\{[^}]*padding-bottom var\(--keyboard-motion-duration\)/);
-  assert.match(css, /\.compose-sheet[^}]*animation: compose-rise[^;]*backwards/);
+  assert.match(css, /\.compose-sheet[^}]*transition: transform \.26s[^;]*height var\(--keyboard-motion-duration\)/);
 });
 
 
@@ -1188,7 +1205,8 @@ test('设置声明与退出确认只覆盖和禁用编辑器，不卸载或替�
   const fields = [...markup.matchAll(/<textarea\b[^>]*>/g)].map(m => m[0]);
   assert.equal(fields.length, 2);
   for (const field of fields) {
-    assert.match(field, /wx:if="{{editorReady && /); assert.match(field, /disabled="{{[^}]*panel[^}]*exitConfirmVisible/);
+    assert.doesNotMatch(field.match(/wx:if="[^"]+"/)[0], /panel|exitConfirmVisible/);
+    assert.match(field, /disabled="{{[^}]*panel[^}]*exitConfirmVisible/);
   }
   assert.doesNotMatch(markup, /compose-editor-preview/);
   const css = fs.readFileSync('miniprogram/components/square-composer/index.wxss', 'utf8');
@@ -1208,7 +1226,9 @@ test('发布页媒体紧随输入框下方，按动态卡片比例规则尺寸�
   assert.match(markup, /catchtap="removeImage"[\s\S]*\/images\/interface\/x-white\.svg/);
   assert.match(css, /@import "\.\.\/\.\.\/styles\/post-media-frame\.wxss";/);
   assert.match(css, /\.has-media \.compose-textarea[^}]*height:\s*53rpx;[^}]*max-height:\s*260rpx;/);
-  assert.match(css, /\.remove-image\s*\{[^}]*top:\s*16rpx;[^}]*right:\s*16rpx;[^}]*background:\s*rgba\(0,\s*0,\s*0,\s*\.54\);/);
+  assert.match(css, /\.remove-image\s*\{[^}]*top:\s*16rpx;[^}]*right:\s*16rpx;[^}]*background:\s*transparent;/);
+  assert.match(markup, /class="remove-image"[^>]*><regular-glass fixed dark pill/);
+  assert.match(fs.readFileSync('miniprogram/components/regular-glass/index.wxss', 'utf8'), /\.dark \.face \{[^}]*background: rgba\(35,38,43,\.65\)/);
   assert.match(css, /@keyframes compose-media-in/);
   assert.match(css, /\.selected-image\.is-leaving/);
   assert.ok(fs.existsSync('miniprogram/images/interface/x-white.svg'));

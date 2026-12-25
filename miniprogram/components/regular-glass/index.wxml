@@ -1,0 +1,8 @@
+<view style="{{paint}}" class="glass {{alert ? 'alert' : ''}} {{fixed ? 'fixed' : ''}} {{sheet || stretch ? 'sheet' : ''}} {{stretch ? 'flexible' : ''}} {{dark ? 'dark' : ''}} {{closing ? 'returning' : ''}} {{interrupted ? 'interrupted' : ''}}" aria-hidden="true">
+  <view class="face"></view>
+  <view class="face bleed"></view>
+  <view class="edge"></view>
+  <view class="optics">
+    <view wx:for="{{fixed && (pill || diameter || sizeRpx) ? [] : tiles}}" wx:key="*this" class="tile tile-{{item}}"></view>
+  </view>
+</view>

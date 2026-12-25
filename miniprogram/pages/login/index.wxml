@@ -37,7 +37,7 @@
         hover-stay-time="100"
         bindtap="login"
         disabled="{{loading || openingOnboarding}}"
-        aria-label="微信登录"
+        aria-label="微信登录" hover-start-time="0"
       >
         <loading-spinner wx:if="{{openingOnboarding || (loading && loadingMethod !== 'email')}}" tone="dark" size="{{32}}" />
         <image wx:else class="login-wechat-icon" src="/images/login/wechat-icon.png" mode="aspectFit" aria-hidden="true" />
@@ -56,7 +56,7 @@
         hover-stay-time="100"
         bindtap="loginWithEmail"
         disabled="{{loading || openingOnboarding}}"
-        aria-label="邮箱登录"
+        aria-label="邮箱登录" hover-start-time="0"
       >
         <image wx:if="{{!(loading && loadingMethod === 'email')}}" class="login-email-icon" src="/images/login/qq-icon.png" mode="aspectFit" aria-hidden="true" />
         <loading-spinner wx:if="{{loading && loadingMethod === 'email'}}" tone="light" size="{{32}}" />
@@ -69,7 +69,7 @@
         bindtap="toggleAgreement"
         aria-role="checkbox"
         aria-checked="{{agreed}}"
-        aria-label="同意服务协议和隐私保护指引"
+        aria-label="同意服务协议和隐私保护指引" hover-class="cui-press" hover-start-time="0" hover-stay-time="70"
       >
         <view wx:if="{{agreed}}" class="login-agreement-tick"></view>
       </view>

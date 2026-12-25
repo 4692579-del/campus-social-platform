@@ -144,6 +144,12 @@ test('访客主页菜单在确认后才提交用户举报，取消和过期确�
   const canceled = f.page.openProfileUserMenu();
   await settle(); await f.page.openProfileUserMenu();
   assert.deepEqual(keys(), ['report', 'block']);
+  const menu = f.page.data.postPopover;
+  assert.equal(menu.circle, true);
+  assert.equal(menu.left + menu.originX, postMenuAnchor.left + postMenuAnchor.width / 2);
+  assert.equal(menu.top + menu.originY, (postMenuAnchor.top + postMenuAnchor.bottom) / 2);
+  assert.match(menu.material, /--transfer:blur/);
+  assert.match(menu.motion, /--box0:/);
   await choosePostMenu(f.page, 'block');
   confirmations.shift().success({ confirm: false }); await canceled;
   assert.deepEqual(reports, []);
@@ -154,7 +160,10 @@ test('访客主页菜单在确认后才提交用户举报，取消和过期确�
   assert.equal(f.page.data.postPopover, null);
   const pickReport = async () => {
     await settle();
-    await choosePostMenu(f.page, 'report');
+    const closing = choosePostMenu(f.page, 'report');
+    assert.match(f.page.data.postPopover.motion, /--out-end:/);
+    await closing;
+    assert.equal(f.page.data.postPopover.circle, true);
     assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.label), ['垃圾广告', '违法违规', '色情低俗', '辱骂骚扰', '其他问题']);
     await choosePostMenu(f.page, 'spam');
   };

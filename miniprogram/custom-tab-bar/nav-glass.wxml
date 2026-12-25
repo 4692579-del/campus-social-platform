@@ -5,11 +5,9 @@
     <view class="nav-glass-shine"></view>
   </view>
 </template>
+<template name="alert-glass-surface">
+  <regular-glass fixed alert radius="{{34}}" closing="{{closing}}" resize-key="{{resizeKey || ''}}" class="nav-glass-surface" aria-hidden="true" />
+</template>
 <template name="dock-glass-surface">
-  <block wx:if="{{popover}}">
-    <view class="nav-glass-surface dock-glass-backdrop" aria-hidden="true"></view>
-    <view class="nav-glass-surface dock-glass-fill" aria-hidden="true"></view>
-    <view class="nav-glass-surface dock-glass-outline" aria-hidden="true"></view>
-  </block>
-  <view wx:else class="nav-glass-surface dock-glass-surface dock-glass-outline {{rim ? 'dock-glass-rim' : ''}}" aria-hidden="true"></view>
+  <regular-glass fixed="{{true}}" sheet="{{sheet}}" pill="{{pill}}" size-rpx="{{size || 0}}" resize-key="{{resizeKey || ''}}" class="nav-glass-surface" aria-hidden="true" />
 </template>

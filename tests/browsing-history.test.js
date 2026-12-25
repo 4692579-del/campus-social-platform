@@ -249,14 +249,14 @@ test('长按历史菜单可移除单条，批量模式支持全选、反选单�
   assert.deepEqual(calls, [first]);
   page.chooseVisitDelete();
   assert.equal(page.data.visitActionDialog.closing, true);
-  advance(210);
+  advance(404);
   assert.equal(page.data.visitMenuId, '');
   assert.deepEqual(history.read('alice', 'visited', storage), [second, third]);
   assert.equal(visibleIds(page).includes(first), false);
 
   page.openVisitMenu(cardEvent(second));
   page.chooseVisitManage();
-  advance(210);
+  advance(404);
   page.selectAllVisits();
   assert.equal(page.data.allVisitsSelected, true);
   page.openVisited(cardEvent(third));
@@ -287,7 +287,7 @@ test('全选覆盖尚未加载的记录，迟到的分页不会恢复已移除�
   assert.equal(pending.length, 2);
   page.openVisitMenu(cardEvent(ids.at(-1)));
   page.chooseVisitManage();
-  advance(210);
+  advance(404);
   page.selectAllVisits();
   assert.equal(page.data.selectedVisitCount, 14);
   page.deleteSelectedVisits();

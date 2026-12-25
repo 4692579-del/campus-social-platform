@@ -3,8 +3,9 @@ const { DEFAULT_LAYOUT, readTabLayout, patchState } = require('../../../../utils
 const { DEFAULT_TRANSPARENCY, glassStyle } = require('../../../../utils/dock-transparency');
 const { MIN_BLUR, MAX_BLUR, DEFAULT_BLUR, clampBlur, readBlur, saveBlur } = require('../../../../utils/dock-blur');
 
-const TRACK_START = 6;
-const TRACK_END = 94;
+const { SLIDER_STYLE, normalized } = require('../../components/liquid-glass-slider/slider-settings');
+const TRACK_START = SLIDER_STYLE.trackStart;
+const TRACK_END = SLIDER_STYLE.trackEnd;
 const TRACK_MID = (TRACK_START + TRACK_END) / 2;
 const TRACK_SPAN = TRACK_END - TRACK_START;
 const SNAP_RADIUS_PX = 4;
@@ -53,6 +54,9 @@ Page({
     this.paintSlider(this._savedBlur);
   },
   onReady() {
+    if (!this._track && !this._trackQuery && typeof wx !== 'undefined' && wx.createSelectorQuery) {
+      this.measureTrack();
+    }
     if (this._previewHintCancelled) return;
     this._previewHintTimer = setTimeout(() => this.playPreviewHint(), PREVIEW_HINT_DELAY);
   },
@@ -109,7 +113,11 @@ Page({
     patchState(this, { navTop, navButtonHeight, navHeight });
   },
   paintSlider(blur, state = {}) {
-    patchState(this, { blur, sliderPosition: sliderPosition(blur), ...state });
+    const position = sliderPosition(blur);
+    const u = normalized(position);
+    const inset = SLIDER_STYLE.w * (.5 - u);
+    const thumbCenter = `calc(${100 * u}% ${inset < 0 ? '-' : '+'} ${Math.abs(inset)}px)`;
+    patchState(this, { blur, sliderPosition: position, thumbCenter, ...state });
   },
   measureTrack(onMeasured) {
     const query = wx.createSelectorQuery();
@@ -117,34 +125,36 @@ Page({
     query.select('#dock-slider-track').boundingClientRect(rect => {
       if (this._trackQuery !== query) return;
       if (rect?.width > 0) this._track = rect;
-      onMeasured(this._track);
+      onMeasured?.(this._track);
     }).exec();
   },
   startSliderDrag(event) {
     if (this._drag || event.touches.length !== 1) return;
     const { identifier, clientX } = event.touches[0];
     if (!Number.isFinite(clientX)) return;
-    const grabbedThumb = Boolean(event.target?.dataset?.thumb);
+    const glass = this.sliderGlass();
+    const presented = glass?.presentedValue?.();
     const startPosition = this.data.sliderPosition;
     const drag = this._drag = {
-      identifier, startX: clientX, x: clientX, grabbedThumb,
-      startPosition, moved: false,
-      snapPulsePlayed: grabbedThumb && this.data.blur === DEFAULT_BLUR,
+      identifier, startX: clientX, x: clientX, presented,
+      moved: false, sampleX: clientX, sampleTime: event.timeStamp,
     };
     patchState(this, { draggingSlider: true });
-    if (grabbedThumb) {
-      this.sliderGlass()?.onPressStart?.({
-        position: startPosition,
-        targetPosition: startPosition,
-        grabbedThumb: true,
-      });
-    }
     const begin = track => {
       if (this._drag !== drag) return;
       if (!track) { this.cancelSliderDrag(); return; }
       const { left, width } = track;
-      const center = left + width * this.data.sliderPosition / 100;
+      const center = left + width * startPosition / 100;
+      // The hidden DOM thumb can already be at the destination while the glass
+      // is still in flight. Use the presented lens for both hit testing and pan.
+      drag.grabbedThumb = Number.isFinite(presented) && glass?.hitsThumb
+        ? glass.hitsThumb(clientX - left)
+        : Boolean(event.target?.dataset?.thumb);
+      drag.snapPulsePlayed = drag.grabbedThumb && this.data.blur === DEFAULT_BLUR;
       drag.offset = drag.grabbedThumb ? drag.startX - center : 0;
+      if (drag.grabbedThumb) {
+        glass?.onPressStart?.({ position: startPosition, targetPosition: startPosition, grabbedThumb: true });
+      }
       const latestX = drag.x;
       drag.x = drag.startX;
       if (!drag.grabbedThumb) {
@@ -172,7 +182,16 @@ Page({
   moveSliderDrag(event) {
     const drag = this._drag;
     const touch = drag && event.touches.find(item => item.identifier === drag.identifier);
-    if (touch) this.moveSliderTo(touch.clientX);
+    if (!touch || drag.ended || !Number.isFinite(touch.clientX)) return;
+    // PanGestureRecognizer weights the last two deltas separately (timestamps in ms).
+    const dt = event.timeStamp - drag.sampleTime;
+    if (dt > 0) {
+      drag.previousSpeed = drag.speed;
+      drag.speed = dt < 1 ? 0 : (touch.clientX - drag.sampleX) * 1000 / dt;
+    }
+    drag.sampleX = touch.clientX;
+    drag.sampleTime = event.timeStamp;
+    this.moveSliderTo(touch.clientX);
   },
   moveSliderTo(x, isInitialJump = false) {
     if (!Number.isFinite(x)) return;
@@ -182,9 +201,13 @@ Page({
     if (drag.offset === undefined) return;
     const { left, width } = this._track;
     const distance = x - drag.offset - left;
-    const rawUnclamped = 100 * distance / width;
+    const rawUnclamped = drag.grabbedThumb && Number.isFinite(drag.presented)
+      ? TRACK_START + TRACK_SPAN * (drag.presented + (x - drag.startX) / width)
+      : 100 * distance / width;
     const raw = Math.min(TRACK_END, Math.max(TRACK_START, rawUnclamped));
-    const centerDistance = Math.abs(distance - width * TRACK_MID / 100);
+    const centerDistance = drag.grabbedThumb && Number.isFinite(drag.presented)
+      ? Math.abs((rawUnclamped - TRACK_MID) * width / TRACK_SPAN)
+      : Math.abs(distance - width * TRACK_MID / 100);
     // Ease into and out of the center so the thumb never jumps when the snap releases.
     const blend = Math.max(0, Math.min(1, (centerDistance - SNAP_RADIUS_PX) / SNAP_BLEND_PX));
     const position = TRACK_MID + (raw - TRACK_MID) * blend * blend * (3 - 2 * blend);
@@ -212,13 +235,28 @@ Page({
     const touch = drag && event.changedTouches.find(item => item.identifier === drag.identifier);
     if (!touch) return;
     this.moveSliderTo(touch.clientX);
+    drag.releaseTime = event.timeStamp;
     if (drag.offset === undefined) drag.ended = true;
     else this.finishSliderDrag();
   },
   finishSliderDrag() {
     const drag = this._drag;
     this._drag = null;
-    this.commitSlider(this.data.blur);
+    let blur = this.data.blur;
+    // Project only an actual pan, from the last drawn value. Cui's center detent
+    // takes precedence and failed writes still roll back to the confirmed value.
+    const presented = this.sliderGlass()?.presentedValue?.();
+    const elapsed = drag.releaseTime - drag.sampleTime;
+    if (drag.moved && !this.data.snapped && Number.isFinite(presented) &&
+        elapsed >= 0 && elapsed <= 130 && Number.isFinite(drag.speed)) {
+      const speed = drag.previousSpeed == null ? drag.speed : .2 * drag.speed + .8 * drag.previousSpeed;
+      const offset = .099 * speed;
+      if (Math.abs(offset) >= 10) {
+        const target = Math.min(1, Math.max(0, presented + offset / this._track.width));
+        blur = MIN_BLUR + target * (MAX_BLUR - MIN_BLUR);
+      }
+    }
+    this.commitSlider(blur);
     this.sliderGlass()?.onPressEnd?.({
       position: this.data.sliderPosition,
       dragged: Boolean(drag?.moved),

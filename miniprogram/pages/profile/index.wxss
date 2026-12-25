@@ -1,3 +1,4 @@
+@import "../../styles/circle-menu.wxss";
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/tab-reveal.wxss";
 @import "../../styles/history-card.wxss";
@@ -6,6 +7,23 @@
 .history-card-meta .history-card-continue { flex: 0 0 auto; margin: -8rpx -6rpx -8rpx 0; padding: 8rpx 6rpx; background: transparent; color: #4775fa; font-size: 22rpx; font-weight: 500; line-height: 32rpx; }
 page { height: 100%; overflow: hidden; background: #fff; }
 page .post-popover-layer { z-index: 310; }
+.profile-circle-items { box-sizing: border-box; padding: 8px; }
+button.profile-circle-option {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  width: 100%; height: 44px; margin: 0; padding: 0;
+  color: #171b20; background: transparent; border: 0; border-radius: 22px;
+  font-size: 16px; font-weight: 400; line-height: 1;
+}
+.profile-circle-option::after { border: 0; }
+.profile-circle-option image { width: 20px; height: 20px; }
+.profile-circle-option.is-danger { color: #d84a4a; }
+.profile-circle-option.is-pressed { background: rgba(60,60,67,.1); }
+.profile-circle-source { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.profile-circle-face {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+  border-radius: 50%; background: rgba(35,38,43,.65);
+}
+.profile-circle-face image { width: 40rpx; height: 40rpx; }
 .profile-shell {
   --profile-control-background: #f2f2f6;
   --profile-font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
@@ -126,10 +144,14 @@ page .post-popover-layer { z-index: 310; }
 .profile-draft-panel .history-card::after {
   content: ""; position: absolute; inset: 0; border: 1rpx solid #d3d8df; border-radius: inherit; pointer-events: none;
 }
-.profile-panels, .profile-scope-track { position: relative; left: var(--profile-panel-offset); width: 100%; transition: left .26s ease; }
+.profile-panels, .profile-scope-track { position: relative; left: var(--profile-panel-offset); width: 100%; transition: left .26s cubic-bezier(.22, .86, .36, 1); }
 .profile-panel { position: absolute; top: 0; width: 100%; overflow: hidden; pointer-events: none; }
 .profile-panel.is-active { position: relative; pointer-events: auto; }
-.profile-scope-panels { position: relative; width: 100%; transition: left .26s cubic-bezier(.22, .67, .35, 1); }
+.profile-scope-panels { position: relative; width: 100%; left: var(--scope-x); transition: left .26s cubic-bezier(.22, .86, .36, 1); }
+@supports (transform: translateX(1%)) {
+  .profile-panels, .profile-scope-track { left: 0; transform: translateX(var(--profile-panel-offset)); transition-property: transform; }
+  .profile-scope-panels { left: 0; transform: translateX(var(--scope-x)); transition-property: transform; }
+}
 .profile-scope-panel { position: absolute; top: 0; width: 100%; pointer-events: none; }
 .profile-scope-panel.is-active { position: relative; }
 .profile-panel.is-active .profile-scope-panel.is-active { pointer-events: auto; }
@@ -146,7 +168,7 @@ page .post-popover-layer { z-index: 310; }
   position: absolute; top: var(--profile-scope-inset); bottom: var(--profile-scope-inset); left: var(--profile-scope-inset);
   width: calc(50% - var(--profile-scope-inset));
   border-radius: 999rpx; background: #fff; pointer-events: none;
-  transition: transform .26s cubic-bezier(.22, .67, .35, 1);
+  transition: transform .26s cubic-bezier(.22, .86, .36, 1);
 }
 .profile-scope-selection.is-campus { transform: translateX(100%); }
 .profile-scope-tabs .profile-scope-tab {

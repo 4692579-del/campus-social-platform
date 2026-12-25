@@ -7,6 +7,38 @@ const DAY = 86400000;
 let sequence = 0;
 let index;
 let revision = 0;
+const deferred = new Map();
+let scheduled = false;
+let batching = false;
+
+function commitIndex() {
+  if (batching) return;
+  try { if (index.length) wx.setStorageSync(INDEX, index); else wx.removeStorageSync(INDEX); } catch (_) {}
+}
+
+// 仅合并可从云端重建的展示快照。退出、写操作和权限变化使排队的数据立即失效。
+function writeLater(owner, group, key, value, ttl) {
+  if (typeof setTimeout !== 'function') return write(owner, group, key, value, ttl);
+  deferred.set(JSON.stringify([owner, group, key]), { owner, group, key, value, until: Date.now() + ttl });
+  if (scheduled) return;
+  scheduled = true;
+  setTimeout(() => {
+    scheduled = false;
+    if (!deferred.size) return;
+    const before = entries();
+    batching = true;
+    try {
+      for (const row of deferred.values()) {
+        const remaining = row.until - Date.now();
+        if (remaining > 0) write(row.owner, row.group, row.key, row.value, remaining);
+      }
+    } finally {
+      deferred.clear();
+      batching = false;
+      if (before !== index) commitIndex();
+    }
+  }, 350);
+}
 
 function entries() {
   if (!index) {
@@ -26,9 +58,9 @@ function discard(predicate) {
   for (const row of removed) {
     try { wx.removeStorageSync(row.slot); } catch (_) {}
   }
-  try { if (index.length) wx.setStorageSync(INDEX, index); else wx.removeStorageSync(INDEX); } catch (_) {}
+  commitIndex();
 }
-function fence() { revision++; }
+function fence() { revision++; deferred.clear(); }
 function clear(owner, group) {
   fence();
   discard(row => (owner === undefined || row.owner === owner) && (!group || row.group === group));
@@ -51,6 +83,7 @@ function read(owner, group, key) {
 }
 function write(owner, group, key, value, ttl = DAY) {
   if (!owner || !value) return;
+  if (!batching && deferred.size) deferred.delete(JSON.stringify([owner, group, key]));
   try {
     const postIds = new Set();
     const encoded = JSON.stringify(value, group === 'square' ? (field, item) => {
@@ -83,7 +116,7 @@ function write(owner, group, key, value, ttl = DAY) {
       total -= oldest.bytes;
       wx.removeStorageSync(oldest.slot);
     }
-    wx.setStorageSync(INDEX, index);
+    commitIndex();
   } catch (_) {}
 }
 // Update confirmed snapshots without extending their original disclosure lifetime.
@@ -97,4 +130,4 @@ function reconcile(group, postId, transform) {
     if (changed) write(row.owner, group, row.key, value, row.until - Date.now());
   }
 }
-module.exports = { read, write, clear, invalidateKeys, reconcile, fence, revision: () => revision, DAY };
+module.exports = { read, write, writeLater, clear, invalidateKeys, reconcile, fence, revision: () => revision, DAY };

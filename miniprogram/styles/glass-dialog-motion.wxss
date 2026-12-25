@@ -1,48 +1,53 @@
-.glass-dialog-card, .glass-toast-card {
-  animation: glass-dialog-in 600ms linear backwards, glass-dialog-fade-in 200ms ease-out backwards;
-}
-.glass-dialog-layer.is-closing .glass-dialog-card,
-.glass-toast-layer.is-closing .glass-toast-card {
-  animation: glass-dialog-out 200ms cubic-bezier(.4, 0, 1, 1) both;
-}
-@keyframes glass-dialog-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes glass-dialog-fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-/* Liquid Glass UI's GlassDialog spring (MIT), converted to 21 evenly spaced scale keyframes.
- * https://github.com/bilalgursen/liquid-glass/blob/main/src/components/liquid-glass/glass-dialog.tsx#L90-L99
- */
-@keyframes glass-dialog-in {
-  0% { transform: scale(0.92); }
-  5% { transform: scale(0.92752); }
-  10% { transform: scale(0.94424); }
-  15% { transform: scale(0.9632); }
-  20% { transform: scale(0.98016); }
-  25% { transform: scale(0.99312); }
-  30% { transform: scale(1.0016); }
-  35% { transform: scale(1.00608); }
-  40% { transform: scale(1.00752); }
-  45% { transform: scale(1.00712); }
-  50% { transform: scale(1.0056); }
-  55% { transform: scale(1.00384); }
-  60% { transform: scale(1.00216); }
-  65% { transform: scale(1.00088); }
-  70% { transform: scale(1); }
-  75% { transform: scale(0.99944); }
-  80% { transform: scale(0.99928); }
-  85% { transform: scale(0.99928); }
-  90% { transform: scale(0.99944); }
-  95% { transform: scale(0.9996); }
+@import "./alert-opacity.wxss";
+/* AlertTransitionAnimator, UiUi cc7b613f. Scale only on presentation. */
+.glass-dialog-card { animation: alert-scale 404ms linear backwards; }
+.glass-dialog-body, .glass-dialog-backdrop { animation: alert-appear 404ms linear backwards; }
+.glass-dialog-layer.is-closing .glass-dialog-card { animation: none; }
+.glass-dialog-layer.is-closing .glass-dialog-body,
+.glass-dialog-layer.is-closing .glass-dialog-backdrop { animation: alert-disappear 404ms linear both; }
+@keyframes alert-scale {
+  0% { transform: scale(1.2); }
+  2.5% { transform: scale(1.195425); }
+  5% { transform: scale(1.184238); }
+  7.5% { transform: scale(1.169359); }
+  10% { transform: scale(1.152786); }
+  12.5% { transform: scale(1.13585); }
+  15% { transform: scale(1.119404); }
+  17.5% { transform: scale(1.103965); }
+  20% { transform: scale(1.089818); }
+  22.5% { transform: scale(1.077086); }
+  25% { transform: scale(1.065786); }
+  27.5% { transform: scale(1.05587); }
+  30% { transform: scale(1.047246); }
+  32.5% { transform: scale(1.039804); }
+  35% { transform: scale(1.033422); }
+  37.5% { transform: scale(1.02798); }
+  40% { transform: scale(1.023362); }
+  42.5% { transform: scale(1.019458); }
+  45% { transform: scale(1.016172); }
+  47.5% { transform: scale(1.013413); }
+  50% { transform: scale(1.011105); }
+  52.5% { transform: scale(1.009178); }
+  55% { transform: scale(1.007574); }
+  57.5% { transform: scale(1.006241); }
+  60% { transform: scale(1.005136); }
+  62.5% { transform: scale(1.004221); }
+  65% { transform: scale(1.003465); }
+  67.5% { transform: scale(1.002842); }
+  70% { transform: scale(1.002328); }
+  72.5% { transform: scale(1.001905); }
+  75% { transform: scale(1.001558); }
+  77.5% { transform: scale(1.001273); }
+  80% { transform: scale(1.001039); }
+  82.5% { transform: scale(1.000848); }
+  85% { transform: scale(1.000691); }
+  87.5% { transform: scale(1.000563); }
+  90% { transform: scale(1.000458); }
+  92.5% { transform: scale(1.000373); }
+  95% { transform: scale(1.000303); }
+  97.5% { transform: scale(1.000246); }
   100% { transform: scale(1); }
 }
-@keyframes glass-dialog-out {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(16rpx) scale(.93); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .glass-dialog-backdrop, .glass-dialog-card, .glass-toast-card { animation-duration: 1ms; }
+  .glass-dialog-card { animation: none; }
 }

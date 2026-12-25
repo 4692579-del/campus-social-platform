@@ -40,19 +40,19 @@
   </view>
 </template>
 
-<view class="membership-layer {{closing ? 'is-closing' : ''}}">
+<view class="membership-layer {{closing ? 'is-closing' : ''}} {{sheetReady ? '' : 'sheet-preparing'}}">
   <view class="membership-backdrop" bindtap="close" catchtouchmove="stopMove"></view>
   <view class="membership-sheet sheet-large-top-corners {{plans[selected].free ? 'is-free' : ''}} {{layout ? 'has-layout' : ''}}" style="top: {{top}}px; --membership-paid-height: {{layout ? layout.paidHeight : 0}}px; --membership-free-height: {{layout ? layout.freeHeight + (aiDetailsExpanded[0] ? layout.freeDetailsHeight : 0) : 0}}px;" aria-role="dialog" aria-modal="true" aria-label="荟萃计划">
     <view class="membership-header" style="min-height: {{capsuleHeight}}px;">
       <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
-      <button class="membership-close" style="width: {{capsuleHeight}}px; height: {{capsuleHeight}}px;" bindtap="close" aria-label="关闭荟萃计划"><image src="/images/interface/x.svg" mode="aspectFit" /></button>
+      <button class="membership-close" style="width: {{capsuleHeight}}px; height: {{capsuleHeight}}px;" bindtap="close" aria-label="关闭荟萃计划" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/x.svg" mode="aspectFit" /></button>
     </view>
     <view class="membership-title" aria-role="heading" aria-label="荟萃计划由此弹奏">
       <image class="membership-title-art" src="/images/membership/sheet-title.svg" mode="aspectFit" aria-hidden="true" />
     </view>
     <view class="membership-tabs" aria-label="会员档位">
       <view class="membership-tab-indicator" style="width: {{100 / plans.length}}%; left: {{selected * 100 / plans.length}}%;" aria-hidden="true"></view>
-      <button wx:for="{{plans}}" wx:key="name" class="membership-tab {{selected === index ? 'is-selected' : ''}}" data-index="{{index}}" bindtap="selectPlan" aria-role="tab" aria-selected="{{selected === index}}">{{item.name}}</button>
+      <button wx:for="{{plans}}" wx:key="name" class="membership-tab {{selected === index ? 'is-selected' : ''}}" data-index="{{index}}" bindtap="selectPlan" aria-role="tab" aria-selected="{{selected === index}}" hover-start-time="0" hover-stay-time="70">{{item.name}}</button>
     </view>
     <view class="membership-benefits-viewport">
       <view class="membership-card">
@@ -69,16 +69,16 @@
     </view>
     <view class="membership-footer" aria-hidden="{{plans[selected].free}}">
       <view class="membership-prices">
-        <button class="membership-price {{billing === 'monthly' ? 'is-selected' : ''}}" data-billing="monthly" bindtap="selectBilling" aria-pressed="{{billing === 'monthly'}}">
+        <button class="membership-price {{billing === 'monthly' ? 'is-selected' : ''}}" data-billing="monthly" bindtap="selectBilling" aria-pressed="{{billing === 'monthly'}}" hover-start-time="0" hover-stay-time="70">
           <text class="membership-price-label">连续包月</text>
           <view class="membership-price-amount"><text class="membership-price-value">¥{{plans[paymentPlanIndex].monthly}}</text><text class="membership-period">/月</text></view>
         </button>
-        <button class="membership-price {{billing === 'yearly' ? 'is-selected' : ''}}" data-billing="yearly" bindtap="selectBilling" aria-pressed="{{billing === 'yearly'}}">
+        <button class="membership-price {{billing === 'yearly' ? 'is-selected' : ''}}" data-billing="yearly" bindtap="selectBilling" aria-pressed="{{billing === 'yearly'}}" hover-start-time="0" hover-stay-time="70">
           <view class="membership-price-title"><text class="membership-price-label">连续包年</text><text class="membership-discount">8折</text></view>
           <view class="membership-price-amount"><text class="membership-price-value">¥{{plans[paymentPlanIndex].yearly}}</text><text class="membership-period">/年</text><text class="membership-original">¥{{plans[paymentPlanIndex].original}}</text></view>
         </button>
       </view>
-      <button class="membership-subscribe" disabled aria-label="开通荟萃{{plans[paymentPlanIndex].name}}，暂未开放">开通荟萃{{plans[paymentPlanIndex].name}} · 暂未开放</button>
+      <button class="membership-subscribe" disabled aria-label="开通荟萃{{plans[paymentPlanIndex].name}}，暂未开放" hover-start-time="0" hover-stay-time="70">开通荟萃{{plans[paymentPlanIndex].name}} · 暂未开放</button>
       <view class="membership-subscription-info">
         <view>升级退差价</view>
         <view>{{billing === 'yearly' ? '每年' : '每月'}}自动续费 随时取消 <text class="membership-info-emphasis">恢复订阅</text></view>

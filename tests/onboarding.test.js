@@ -159,12 +159,240 @@ test('兴趣标签体系覆盖五个分类 42 项，昵称校验复用服务端 
   assert.equal(normalizeGender('unknown'), '');
 });
 
-test('正式构建保留首次登录引导并排除开发者测试入口', () => {
+test('开发版和体验版显示引导实验室，正式版和未知环境拒绝列表、搜索和直接预览', async () => {
   const appConfig = JSON.parse(fs.readFileSync('miniprogram/app.json', 'utf8'));
-  assert.ok(appConfig.subpackages.some(pkg => pkg.root === 'pages/onboarding' && pkg.pages.includes('index')));
-  assert.ok(!appConfig.pages.includes('pages/developer-tools/index'));
-  assert.doesNotMatch(fs.readFileSync('miniprogram/pages/settings/index.wxml', 'utf8'), /开发者工具/);
-  assert.ok(!fs.existsSync('miniprogram/services/onboarding-mock.js'));
+  assert.ok(appConfig.subpackages.some(pkg => pkg.root === 'pages/onboarding' && pkg.pages.includes('index') && pkg.pages.includes('lab')));
+  for (const envVersion of ['develop', 'trial', 'release', 'unknown']) {
+    const enabled = ['develop', 'trial'].includes(envVersion);
+    const env = createRuntime({ envVersion, previousPage: { route: 'pages/onboarding/lab' } });
+    const settings = env.loadPage('miniprogram/pages/settings/index.js');
+    settings.applySearch('实验室');
+    assert.equal(settings.data.searchResults.length, enabled ? 1 : 0);
+    assert.equal(settings.data.groups.some(group => group.entries.some(item => item.url === '/pages/onboarding/lab')), enabled);
+    const lab = env.loadPage('miniprogram/pages/onboarding/lab.js');
+    lab.onShow();
+    assert.equal(lab.data.enabled, enabled);
+    const pending = env.userServiceMock.stageLogin({ _id: 'pending' });
+    for (const step of ['-1', '0', '1', '2', '3', '99']) {
+      const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+      await page.onLoad({ mode: 'test', step });
+      assert.equal(page.data.ready, enabled && step !== '99');
+      if (page.data.ready) {
+        assert.equal(page.data.step, Number(step));
+        page.onReady();
+        env.flushTimers();
+        if (step === '2') assert.equal(page.data.selectedInterestCount, 3);
+        if (step === '3') assert.equal(page.data.completeSwipeReady, true);
+      }
+      page.onUnload();
+      assert.equal(env.userServiceMock.getOnboardingLogin(), pending);
+    }
+  }
+});
+
+test('完整预览只使用会话内模拟资料和关注，上滑回到工具页，支持重置和切账号隔离', async () => {
+  const cachedUser = { _id: 'real', nickname: '真实账号' };
+  const env = createRuntime({ cachedUser, previousPage: { route: 'pages/onboarding/lab' } });
+  const lab = env.loadPage('miniprogram/pages/onboarding/lab.js');
+  lab.onShow();
+  lab.preview({ currentTarget: { dataset: { step: 'full' } } });
+  assert.deepEqual(env.calls.at(-1), ['navigateTo', '/pages/onboarding/index?mode=test&step=full']);
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  page.getOpenerEventChannel = () => ({ emit: () => assert.fail('预览不能发送登录事件') });
+  await page.onLoad({ mode: 'test', step: 'full' });
+  page.onReady();
+  env.flushTimers();
+  assert.equal(page.data.nickname, '');
+  page.onPrimaryAction();
+  env.flushTimers();
+  page.onNicknameInput({ detail: { value: '预览同学' } });
+  page.selectGender({ detail: { value: 'secret' } });
+  page.onPrimaryAction();
+  env.flushTimers();
+  for (const id of ['music', 'photography', 'gaming']) page.toggleInterest({ detail: { id } });
+  await page.onPrimaryAction();
+  env.flushTimers();
+  for (const item of page.data.recommendations.slice(0, 2)) {
+    page.toggleFollow({ currentTarget: { dataset: { id: item.accountId } } });
+  }
+  await page.onPrimaryAction();
+  env.flushTimers();
+  assert.equal(page.data.step, 3);
+  await page.finishOnboarding();
+  env.flushTimers();
+  assert.equal(env.calls.at(-1)[0], 'navigateBack');
+  page.onUnload();
+  lab.onShow();
+  assert.match(lab.data.summary, /完成入驻.*关注 2 人/);
+  await lab.reset();
+  lab.onShow();
+  assert.equal(lab.data.summary, '暂无测试记录');
+  const later = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await later.onLoad({ mode: 'test', step: '0' });
+  assert.equal(later.data.nickname, '');
+  later.onUnload();
+  env.userServiceMock.getSessionVersion = () => 2;
+  lab.onShow();
+  assert.equal(lab.data.summary, '暂无测试记录');
+  assert.deepEqual(env.userServiceMock.getCachedUser(), cachedUser);
+  assert.equal(env.storage.size, 0);
+  assert.ok(!env.calls.some(([name]) => name === 'openTab'));
+});
+
+test('入驻选择框沿用统一玻璃，性别菜单保留液态拉伸、分离、逐行显现和反向收回', () => {
+  const root = 'miniprogram/pages/onboarding/';
+  const read = name => fs.readFileSync(root + name, 'utf8');
+  const select = 'components/liquid-glass-select/';
+  const markup = read(select + 'index.wxml');
+  assert.match(read('index.wxml'), /<navigation-back disabled="\{\{finishing \|\| step === 3 \|\| avatarChoosing/);
+  assert.match(read('components/nickname-glass/index.wxml'), /dock-glass-surface/);
+  assert.doesNotMatch(read('components/interest-accordion/index.wxml').split('class="ob-chip-flow"')[1].split('class="interest-close')[0], /regular-glass/);
+  assert.match(markup, /glass-popup-canvas/);
+  assert.match(markup, /optionStyles\[index\]/);
+  assert.equal((markup.match(/<regular-glass fixed/g) || []).length, 2);
+  assert.doesNotMatch(markup, /post-popover/);
+  assert.match(read(select + 'index.js'), /new PopupMotion\(REFERENCE_OPTION_COUNT\)/);
+  assert.match(read(select + 'popup-renderer.js'), /return melt\(panel,body/);
+  const { PopupMotion } = require('../miniprogram/pages/onboarding/components/liquid-glass-select/popup-motion');
+  const layout = { width: 330, triggerHeight: 49, triggerY: 28, panelY: 89, panelHeight: 144,
+    panelRadius: 24, direction: 1, pad: 28 };
+  const motion = new PopupMotion(4);
+  function frame(goal) {
+    motion.step(1 / 60, goal, false, 3, layout.width, true);
+    return motion.shape(layout, goal || motion.open.x >= .004);
+  }
+  const opening = Array.from({ length: 120 }, () => {
+    const shape = frame(true);
+    return { shape, joined: motion.joined, first: motion.option(0, 3), last: motion.option(2, 3) };
+  });
+  assert.ok(opening.some(item => item.joined));
+  assert.ok(opening.some(item => item.first.opacity > 0 && item.last.opacity === 0));
+  assert.equal(opening.at(-1).shape.parted, true);
+  assert.equal(opening.at(-1).last.opacity, 1);
+  for (let i = 0; i < 7; i++) frame(false);
+  const middle = motion.open.x;
+  assert.ok(middle > 0 && middle < 1);
+  frame(true);
+  assert.ok(motion.open.x >= middle && motion.open.x < 1);
+  for (let i = 0; i < 120; i++) frame(false);
+  assert.equal(frame(false).blob, null);
+});
+
+function onboardingComponent(name) {
+  const filename = path.resolve('miniprogram/pages/onboarding/components', name, 'index.js');
+  let definition;
+  runSource(filename, {
+    require: require('node:module').createRequire(filename),
+    Component(value) { definition = value; },
+  });
+  return { ...definition.methods, data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch); } };
+}
+
+test('性别菜单在液态连接分离时即使用正式玻璃，回弹和逆向收回继续运行', () => {
+  const { PopupMotion } = require('../miniprogram/pages/onboarding/components/liquid-glass-select/popup-motion');
+  for (const hz of [30, 60, 120]) {
+    const menu = onboardingComponent('liquid-glass-select');
+    menu.data.options = [{}, {}, {}];
+    menu._layout = { width: 390, triggerHeight: 57, triggerY: 28, panelY: 97, panelHeight: 144,
+      panelRadius: 24, direction: 1, pad: 28 };
+    const motion = menu._motion = new PopupMotion(4);
+    let renders = 0;
+    menu._renderer = { isReady: true, draw() { renders++; return { ok: true }; } };
+    function step(goal) {
+      menu._goal = goal;
+      const moving = motion.step(1 / hz, goal, false, 3, 390, true);
+      assert.ok(menu.draw(goal || motion.open.x >= .004, moving));
+      return moving;
+    }
+    for (let i = 0; i < hz; i++) step(true);
+    assert.ok(renders > 0);
+    assert.equal(menu.data.interactive, true);
+    assert.equal(menu.data.canvasVisible, false);
+    assert.equal(menu.data.panelDrawn, true);
+    const atOneSecond = renders;
+    assert.equal(step(true), true);
+    for (let i = 0; i < hz * 5; i++) step(true);
+    assert.equal(renders, atOneSecond);
+    assert.equal(menu.data.panelGlassStyle, '');
+    assert.equal(menu.data.triggerGlassStyle, '');
+    for (let i = 0; i < hz; i++) step(false);
+    assert.ok(renders > atOneSecond);
+    assert.equal(menu.data.panelDrawn, false);
+  }
+});
+
+test('昵称输入和清空后保留最后绘制的轮廓，清空按钮不另挂玻璃层', () => {
+  const { ActionMotion } = require('../miniprogram/pages/onboarding/components/nickname-glass/action-motion');
+  const field = onboardingComponent('nickname-glass');
+  field._layout = { width: 332, height: 49, pad: 38, canvasWidth: 408, canvasHeight: 125, spacerTravel: 32, dpr: 3 };
+  field._motion = new ActionMotion(false);
+  field._filter = 'blur(8px)';
+  field._renderer = { isReady: true, draw: () => ({ ok: true }) };
+  for (const apart of [true, false]) {
+    field._motion.aim(apart);
+    let frames = 0;
+    while (field._motion.step(1 / 60, 332, 32)) assert.ok(++frames < 600);
+    field.draw();
+    assert.equal(field.data.painted, true);
+    assert.match(field.data.tintStyle, /clip-path:polygon/);
+    assert.equal(field.data.clearVisible, apart);
+    assert.equal(field.data.clearEnabled, apart);
+    const state = structuredClone(field.data);
+    field.draw();
+    assert.deepEqual(field.data, state);
+  }
+  const markup = fs.readFileSync('miniprogram/pages/onboarding/components/nickname-glass/index.wxml', 'utf8');
+  assert.doesNotMatch(markup.match(/<button[^]*?<\/button>/)[0], /regular-glass/);
+});
+
+test('兴趣卡片展开、反向收起和高光结束时保持同一尺寸来源', () => {
+  const { createPill, aimPill, advancePill } = require('../miniprogram/pages/onboarding/components/interest-accordion/pill-motion');
+  const accordion = onboardingComponent('interest-accordion');
+  const pill = createPill({ width: 120, height: 56 }, { width: 320, height: 188 }, false);
+  const closed = accordion.pillStyle(pill);
+  for (const [open, count] of [[true, 12], [false, 6], [true, 35], [true, 200], [false, 35]]) {
+    aimPill(pill, open);
+    for (let i = 0; i < count; i++) {
+      advancePill(pill, 1 / 60);
+      const style = accordion.pillStyle(pill);
+      assert.ok(style.startsWith('width:' + pill.width.x.toFixed(2) + 'px;height:' + pill.height.x.toFixed(2) + 'px;'));
+      assert.ok(pill.height.x >= 56 && pill.height.x <= 188);
+      if (!pill.moving && open) assert.match(style, /^width:320\.00px;height:188\.00px;--card-visibility:visible;/);
+    }
+  }
+  assert.equal(accordion.pillStyle(pill), closed);
+});
+
+test('兴趣分类同时收放和快速反向时，每张卡片每帧只有一条玻璃轮廓', () => {
+  const { createPill, aimPill, advancePill } = require('../miniprogram/pages/onboarding/components/interest-accordion/pill-motion');
+  const accordion = onboardingComponent('interest-accordion');
+  const css = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.wxss', 'utf8');
+  const glass = fs.readFileSync('miniprogram/components/regular-glass/index.wxss', 'utf8');
+  const { PILL_RADIUS } = require('../miniprogram/pages/onboarding/components/interest-accordion/pill-motion');
+  assert.ok(css.includes('--pill-radius: ' + PILL_RADIUS + 'px;'));
+  assert.match(css, /\.interest-clip\s*\{[^}]*border-radius: var\(--pill-radius\)/);
+  assert.match(css, /\.interest-surface\.is-morphing\s*\{[^}]*--motion-radius: var\(--pill-radius\)/);
+  assert.match(glass, /\.interrupted \.face, \.interrupted \.edge, \.interrupted \.edge::after\s*\{\s*border-radius: var\(--motion-radius, inherit\)/);
+  assert.doesNotMatch(css, /--open-weight|--closed-scale|--open-scale/);
+  const layers = [...css.matchAll(/\.interest-surface\.is-\w+\s*\{\s*visibility: var\(--(\w+)-visibility, (visible|hidden)\)/g)];
+  assert.equal(layers.length, 3);
+  for (const hz of [30, 60, 120]) {
+    const pills = [188, 270].map(height => createPill({ width: 120, height: 56 }, { width: 320, height }, false));
+    for (const [target, seconds] of [[0, .6], [1, .23], [0, .14], [1, .6], [-1, .6]]) {
+      pills.forEach((pill, i) => aimPill(pill, i === target));
+      for (let frame = 0; frame < hz * seconds; frame++) {
+        for (const pill of pills) {
+          advancePill(pill, 1 / hz);
+          const style = accordion.pillStyle(pill);
+          const values = Object.fromEntries([...style.matchAll(/--(\w+)-visibility:(\w+);/g)].map(([, k, v]) => [k, v]));
+          const visible = layers.filter(([, k, fallback]) => (values[k] || fallback) === 'visible');
+          assert.deepEqual(visible.map(([, k]) => k), [pill.moving ? 'morph' : pill.expanded ? 'card' : 'capsule']);
+          assert.doesNotMatch(style, /NaN|undefined|Infinity/);
+        }
+      }
+    }
+  }
 });
 
 test('完整入驻流程支持前进、返回保留数据、防连点、完成动画重播及上滑进入首页', async () => {
@@ -898,7 +1126,12 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   }
   const interestsJs = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.js', 'utf8');
   assert.match(interestsJs, /CAPSULE_ENTER_DELAYS\s*=\s*\[171,\s*343,\s*529,\s*729,\s*943\]/);
-  assert.match(interestsWxml, /<liquid-glass-field\b[^>]*active="\{\{\(active \|\| leaving\) && !!livePills\[groupIndex\]\}\}"[^>]*frame-driven="\{\{true\}\}"/);
+  assert.ok(interestsWxml.includes('<regular-glass fixed radius="{{28}}" resize-key="{{glassSizes[groupIndex].open}}"'));
+  assert.ok(interestsWxml.includes('fixed pill resize-key="{{glassSizes[groupIndex].closed}}"'));
+  assert.doesNotMatch(interestsWxml, /fixed stretch/);
+  assert.doesNotMatch(interestsWxss, /--depth|--shade/);
+  assert.doesNotMatch(interestsWxml, /frame-driven|livePills/);
+  assert.ok(interestsWxss.includes('background-color: var(--ob-chip-bg, #eceef1)'));
   assert.match(interestsWxss, /\.ob-chip\s*\{[^}]*padding:\s*0 30rpx;/);
   assert.doesNotMatch(interestsWxss, /\.ob-chip\.is-selected\s*\{[^}]*padding:/);
   assert.match(interestsWxml, /class="ob-chip-prefix"[^>]*>#<\/text>/);
@@ -914,7 +1147,7 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   }
 });
 
-test('兴趣手风琴圆形控制按钮使用纯 CSS 避免未展开时原生 canvas 透出，展开左右灰边平滑减淡但不消失', () => {
+test('兴趣手风琴圆形控制按钮复用无屏幕画布的光影 避免未展开时原生 canvas 透出，展开左右灰边平滑减淡但不消失', () => {
   const interestsWxml = fs.readFileSync('miniprogram/pages/onboarding/components/interest-accordion/index.wxml', 'utf8');
   const popupRenderer = fs.readFileSync('miniprogram/pages/onboarding/components/liquid-glass-select/popup-renderer.js', 'utf8');
   const { createPill, aimPill, advancePill, pillSideEdgeStrength } = require('../miniprogram/pages/onboarding/components/interest-accordion/pill-motion');
@@ -923,12 +1156,12 @@ test('兴趣手风琴圆形控制按钮使用纯 CSS 避免未展开时原生 ca
   assert.equal(controlButtons.length, 3);
   for (const buttonMarkup of controlButtons) {
     assert.doesNotMatch(buttonMarkup, /<liquid-glass-field\b/, '圆形控制按钮不得内嵌原生 WebGL canvas');
-    assert.match(buttonMarkup, /class="interest-control-glass"/);
+    assert.ok(buttonMarkup.includes('<regular-glass fixed pill diameter="{{36}}"'));
   }
 
-  assert.match(popupRenderer, /float baseEdge = mix\(0\.042, 0\.068, y\);/);
-  assert.match(popupRenderer, /float sideEdge = 0\.105 \* abs\(normal\.x\) \* \(1\.0 - uMaterial\.y\) \* uSideEdgeStrength;/);
-  assert.match(popupRenderer, /float darkEdge = baseEdge \+ sideEdge;/);
+  assert.match(popupRenderer, /GLASS_GLSL, bindGlass/);
+  assert.match(popupRenderer, /glassLight\(d,field\(p-vec2\(0\.,8\.\)\),n,uSideEdgeStrength\)/);
+  assert.match(popupRenderer, /uniforms.uSideEdgeStrength, sideEdgeStrength/);
 
   const pill = createPill({ width: 120, height: 56 }, { width: 292, height: 220 }, false);
   assert.equal(pillSideEdgeStrength(pill), 1);

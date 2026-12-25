@@ -188,7 +188,7 @@ function createTabsHarness(options = {}) {
       clearRect() {}, scale() {}, fillText() {}, measureText: () => ({}),
       getImageData: () => ({ data: new Uint8ClampedArray(width * height * 4) }),
     }) }),
-    getWindowInfo: () => ({ pixelRatio: options.dpr ?? 2, windowWidth: 375, windowHeight: 812 }),
+    getWindowInfo: () => ({ pixelRatio: options.dpr ?? 2, windowWidth: options.windowWidth ?? 375, windowHeight: 812 }),
     nextTick: cb => cb(),
   };
 
@@ -220,6 +220,7 @@ function createTabsHarness(options = {}) {
     ...definition.methods,
     data: {
       ...structuredClone(definition.data),
+      glassTrack: options.glassTrack ?? true,
       tabs: HOME_TABS,
       activeKey: 'square',
       activeIndex: 0,
@@ -266,7 +267,7 @@ function createTabsHarness(options = {}) {
               } : null;
             }
             if (op.selector === '.hgt-root') {
-              const rect = { width: 347, height: 37, left: 14, top: 100 };
+              const rect = { width: 347, height: 37, left: 14, top: 100, ...options.rect };
               op.cb?.(rect);
               return rect;
             }
@@ -301,13 +302,55 @@ function createTabsHarness(options = {}) {
   };
 }
 
+test('顶部轨道填满原有 74rpx，WebGL 和回退胶囊四周各留 6rpx', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../miniprogram/components/home-glass-tabs/index.wxss'), 'utf8');
+  assert.match(css, /\.hgt-root\s*\{[^}]*height: 74rpx;/);
+  assert.match(css, /\.hgt-root:not\(\.has-glass-track\):not\(\.is-webgl-active\)::before\s*\{[^}]*inset: 0;/);
+  assert.match(css, /\.hgt-pill-fallback\s*\{[^}]*top: 6rpx;\s*bottom: 6rpx;/);
+  assert.match(css, /\.hgt-pill-fallback::before\s*\{[^}]*inset: 0 6rpx;/);
+  assert.match(tabsRenderer.TABS_FRAG, /capsule\(p - uLayout\.xy \* \.5, uLayout\.xy\)/);
+  for (const windowWidth of [360, 375, 430]) {
+    const height = Math.round(windowWidth * 74 / 750);
+    const width = windowWidth * 694 / 750;
+    const h = createTabsHarness({ windowWidth, rect: { width, height } });
+    h.mount();
+    const { uLayout, uLens } = h.glMock.uniformValues;
+    assert.equal(uLayout[1], height);
+    assert.equal(uLens[1], height / 2);
+    const gap = (height - uLens[3]) / 2;
+    assert.ok(Math.abs(gap - windowWidth * 6 / 750) < .001);
+    assert.ok(Math.abs(uLens[0] - uLens[2] / 2 - gap) < .001);
+    h.comp.onTabTap({ currentTarget: { dataset: { key: 'following', index: 2 } } });
+    drain(h);
+    const [x, , w] = h.glMock.uniformValues.uLens;
+    assert.ok(Math.abs(width - x - w / 2 - gap) < .001);
+    h.detach();
+  }
+});
+
+test('仅首页启用玻璃，轨道边缘进入位移采样，静止和拖动沿用同一文字图集', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '../miniprogram', file), 'utf8');
+  assert.match(read('pages/home/panel.wxml'), /<home-glass-tabs[^>]*glass-track="{{true}}"/);
+  assert.doesNotMatch(read('pages/inbox/panel.wxml'), /glass-track/);
+  assert.match(read('components/home-glass-tabs/index.wxml'), /<regular-glass wx:if="{{glassTrack}}"[^>]*fixed pill/);
+  const homeCss = read('pages/home/panel.wxss');
+  assert.match(homeCss, /\.home-header\s*\{[^}]*background: #fff;/);
+  assert.doesNotMatch(homeCss, /\.home-header\s*\{[^}]*border-bottom:/);
+  assert.doesNotMatch(homeCss, /home-haze/);
+  assert.match(read('pages/home/panel.wxml'), /compact: chromeCompact[^>]*headerMotion\.sync/);
+  assert.match(tabsRenderer.TABS_FRAG, /glassLight\(d, shifted, glassNormal\(q\), 1\.\)/);
+  assert.match(tabsRenderer.TABS_FRAG, /mix\(track\(glass\), track\(glass \+ warp\), lift\)/);
+  assert.match(tabsRenderer.TABS_FRAG, /sampleRefractedText\(samplePoint, offset\)/);
+  const inbox = createTabsHarness({ glassTrack: false });
+  inbox.mount();
+  assert.equal(inbox.glMock.uniformValues.uGlassTrack, 0);
+  inbox.detach();
+});
+
 test('顶部标签复用静态与选中文字纹理，滑动保留轨道和边缘折射', () => {
   assert.doesNotMatch(tabsRenderer.TABS_FRAG, /uPremult|uOutline/);
-  assert.match(tabsRenderer.TABS_FRAG, /uTrackRect/);
-  assert.match(tabsRenderer.TABS_FRAG, /uTextRect/);
-  assert.match(tabsRenderer.TABS_FRAG, /vec4 textSample = sampleRefractedText/);
-  assert.match(tabsRenderer.TABS_FRAG, /sampleTrackDispersion/);
-
+  assert.match(tabsRenderer.TABS_FRAG, /sampleRefractedText/);
+  assert.match(tabsRenderer.TABS_FRAG, /depth \/ \(14\.\*lift\)/);
   // 常驻壳面板不使用 display:none 隐藏以保护 WebGL2 画布，搜索页视频由 cuiPromoMounted 在隐藏后卸载防止穿透与黑闪
   const shellWxml = fs.readFileSync(path.join(__dirname, '../miniprogram/shell/main.wxml'), 'utf8');
   assert.doesNotMatch(shellWxml, /\shidden="/);
@@ -321,151 +364,96 @@ test('顶部标签复用静态与选中文字纹理，滑动保留轨道和边�
   assert.equal(h.comp.data.webglActive, true);
   assert.equal(h.glMock.texUploadCount, 2);
   const restUniforms = draws.at(-1);
-  // 静止时使用纯白胶囊，边缘折射 power 为 0。
-  assert.equal(restUniforms.uGlassMix, 0);
-  assert.equal(restUniforms.uLensPower, 0);
-
-  // 点击跨标签切换到「关注」(0 -> 2)：检查运动中点的轨道边缘折射和玻璃态
+  assert.equal(restUniforms.uGlassTrack, 1);
+  assert.deepEqual(restUniforms.uBox.slice(0, 2), [173.5, 18.5]);
+  assert.deepEqual(restUniforms.uLens, [57.5,18.5,109,31]);
+  assert.equal(restUniforms.uFlex[3], 0);
   h.comp.onTabTap({ currentTarget: { dataset: { key: 'following', index: 2 } } });
   h.advance(160);
   assert.equal(h.glMock.flushFrame(), true);
   const midUniforms = draws.at(-1);
-  assert.ok(midUniforms.uGlassMix > 0.9, '滑行中应进入清透液态玻璃态');
-  assert.ok(midUniforms.uLensPower > 0.5, '滑行中应开启轨道上下边缘与两端圆弧折射');
-
-  // 完整播完后恢复静止纯白实体胶囊，零残留折射
-  while (h.glMock.flushFrame()) h.advance(16);
-  const settled = draws.at(-1);
-  assert.equal(settled.uGlassMix, 0);
-  assert.equal(settled.uLensPower, 0);
-
+  assert.ok(midUniforms.uFlex[3] > .90);
+  assert.ok(midUniforms.uLens[3] > 45);
+  drain(h);
+  assert.equal(draws.at(-1).uFlex[3], 0);
+  assert.equal(h.glMock.texUploadCount, 2);
+  assert.equal(h.glMock.pixelReads, 0);
   h.detach();
   assert.equal(h.glMock.loseContextCount, 1);
 });
 
-test('点击相邻与跨标签切换具备启动拉伸、过冲回弹与连点无缝中断衔接', () => {
+function drain(h) {
+  for (let i = 0; i < 260 && h.glMock.rafQueue.size; i++) {
+    h.advance(16);
+    h.glMock.flushFrame();
+  }
+  assert.equal(h.glMock.rafQueue.size, 0);
+}
+
+test('连续跨栏切换保留已绘制中心和速度，外部切换不触发额外点击或抬起', () => {
   const h = createTabsHarness();
   h.mount();
-
-  // 相邻切换：0 -> 1，先采样完整曲线验证启动拉伸、拱起、过冲与回弹
-  const probeTap = tabsMotion.createTabsTapFlight(() => 0);
-  probeTap.start(1, 3, { position: 0 }, 0);
-  const samples = [];
-  for (let t = 0; t <= 640; t += 20) {
-    samples.push(probeTap.read(1, t));
-  }
-  const maxScaleX = Math.max(...samples.map(s => s.scaleX));
-  const minScaleX = Math.min(...samples.map(s => s.scaleX));
-  const maxScaleY = Math.max(...samples.map(s => s.scaleY));
-  const maxPos = Math.max(...samples.map(s => s.position));
-  assert.ok(maxScaleX > 1.14, '启动加速应明显横向拉伸');
-  assert.ok(minScaleX < 0.97, '落位回弹阶段应出现柔和挤压收窄');
-  assert.ok(maxScaleY > 1.22, '滑行阶段应纵向拱起跨越轨道边缘触发折射');
-  assert.ok(maxPos > 103, '到达目标后应有柔和过冲再回弹');
-
-  // 真实组件点击相邻切换 0 -> 1，并在飞行中途 120ms 立即连点跨标签切往「关注」(2)
-  h.comp.onTabTap({ currentTarget: { dataset: { key: 'campus', index: 1 } } });
-  assert.equal(h.events.at(-1).detail.key, 'campus');
-  h.advance(120);
+  const tap = index => h.comp.onTabTap({ currentTarget: { dataset: { index } } });
+  tap(2);
+  h.advance(90);
   h.glMock.flushFrame();
-  const displayedBefore = h.comp._displayedTap;
-  assert.ok(displayedBefore.position > 40 && displayedBefore.position < 90);
-  h.comp.onTabTap({ currentTarget: { dataset: { key: 'following', index: 2 } } });
-  const immediatelyAfter = h.comp.session().tap.read(2, h.now);
-  assert.ok(Math.abs(immediatelyAfter.position - displayedBefore.position) < 1e-6, '中断连点必须从当前真实绘制位置出发');
-  assert.ok(immediatelyAfter.glassMix > 0.8, '中断连点应保留当前玻璃态无闪烁');
-
-  // 点击飞行途中在当前目标槽按住正在飞过的胶囊并无缝转为拖拽：不得跳回起点或终点
-  h.advance(120);
+  const from = h.glMock.uniformValues.uLens[0];
+  assert.ok(from > 60 && from < 289);
+  tap(0);
+  assert.equal(h.glMock.uniformValues.uLens[0], from);
+  h.advance(2);
   h.glMock.flushFrame();
-  const midFlightPos = h.comp._displayedTap.position;
-  assert.ok(midFlightPos > 140 && midFlightPos < 210);
-  const slotWidth = (347 - 6) / 3;
-  const hitX = 14 + 3 + slotWidth * (0.5 + midFlightPos / 100);
-  h.comp.onTabTouchStart({
-    currentTarget: { dataset: { index: 2 } },
-    touches: [{ identifier: 3, clientX: hitX, clientY: 118 }],
-  });
-  assert.equal(h.comp._glassTouch.lifted, true);
-  const grabbed = h.comp.readLensFrame(h.comp.session().lift.read());
-  assert.ok(Math.abs(grabbed.position - midFlightPos) < 1e-3, '飞行中途按住胶囊应从当前位置无缝接管拖拽');
-
+  assert.ok(h.glMock.uniformValues.uLens[0] > from);
+  drain(h);
+  assert.equal(h.glMock.uniformValues.uLens[0], 57.5);
+  h.comp.setProps({ activeIndex: 1 });
+  h.advance(100);
+  h.glMock.flushFrame();
+  assert.ok(h.glMock.uniformValues.uLens[0] > 100);
+  assert.equal(h.glMock.uniformValues.uFlex[3], 0);
+  drain(h);
+  assert.equal(h.glMock.uniformValues.uLens[0], 173);
+  assert.equal(h.events.length, 2);
   h.detach();
 });
 
-test('按下瞬间同步放大、缓慢与快速拖拽形变差异、往返拖拽、边界橡皮筋挤压与松手吸附判定', () => {
-  const draws = [];
-  const h = createTabsHarness({ onDraw: (_, info) => draws.push(info.uniformValues) });
+test('已选标签同步抬起、越界阻尼、松手按手指所在分段切换，拦截合成 tap', () => {
+  const h = createTabsHarness();
   h.mount();
-
-  const slotWidth = (347 - 6) / 3; // ~113.67px
-  const tab0X = 14 + 3 + slotWidth * 0.5;
-  const tabY = 118;
-
-  // 1. 按下当前胶囊瞬间 0ms 立即同步进入抬起状态
-  h.comp.onTabTouchStart({
-    currentTarget: { dataset: { index: 0 } },
-    touches: [{ identifier: 1, clientX: tab0X, clientY: tabY }],
+  const point = clientX => ({ identifier: 1, clientX, clientY: 118 });
+  const start = index => h.comp.onTabTouchStart({
+    currentTarget: { dataset: { index } }, touches: [point(71 + 116*index)],
   });
-  assert.equal(h.comp._glassTouch.lifted, true, '命中当前胶囊后应同步 0ms 触发抬起放大');
-  h.advance(130);
-  h.glMock.flushFrame();
-  const liftedUniforms = draws.at(-1);
-  assert.ok(liftedUniforms.uShapeScale[1] > 1.15, '按下后胶囊应立即放大');
-  assert.ok(liftedUniforms.uGlassMix > 0.9, '按下后应快速转为液态玻璃态');
-
-  // 2. 缓慢拖拽 vs 快速拖拽：速度越快横向拉伸越大，且极速拉伸下仍保持满强度边缘折射
-  h.advance(160);
-  h.glMock.flushFrame(); // lift 已达 1.0
-  h.comp.onTabTouchMove({ touches: [{ identifier: 1, clientX: tab0X + 12, clientY: tabY }] });
-  h.advance(60);
-  h.comp.onTabTouchMove({ touches: [{ identifier: 1, clientX: tab0X + 20, clientY: tabY }] });
-  const slowFrame = h.comp.readLensFrame(h.comp.session().lift.read());
-
-  h.advance(8);
-  h.comp.onTabTouchMove({ touches: [{ identifier: 1, clientX: tab0X + 140, clientY: tabY }] });
-  h.advance(16);
-  const fastFrame = h.comp.readLensFrame(h.comp.session().lift.read());
-  assert.ok(fastFrame.scaleX > slowFrame.scaleX + 0.03, '快速拖拽拉伸幅度必须大于缓慢拖拽');
-
-  // 验证即使在高速拉伸最扁瞬间，边缘折射依然保持满强度不断裂
-  h.glMock.flushFrame();
-  assert.equal(draws.at(-1).uLensPower, 1, '高速拖拽期间边缘折射不得衰减中断');
-
-  // 3. 反复来回拖拽至右边界外（超过关注 200%）：触发橡皮筋阻力过冲与边界挤压
-  h.advance(16);
-  h.comp.onTabTouchMove({ touches: [{ identifier: 1, clientX: tab0X + slotWidth * 3.2, clientY: tabY }] });
-  h.advance(40);
-  const rightEdge = h.comp.readLensFrame(h.comp.session().lift.read());
-  assert.ok(rightEdge.position > 200 && rightEdge.position <= 205.5, '右边界应有克制的橡皮筋过冲');
-  assert.ok(rightEdge.scaleX < 1, '撞到右边界圆弧时胶囊应自然横向挤压变扁');
-
-  // 再往回拖到左边界外（低于动态广场 0%）
-  h.advance(16);
-  h.comp.onTabTouchMove({ touches: [{ identifier: 1, clientX: tab0X - slotWidth * 1.2, clientY: tabY }] });
-  h.advance(40);
-  const leftEdge = h.comp.readLensFrame(h.comp.session().lift.read());
-  assert.ok(leftEdge.position < 0 && leftEdge.position >= -5.5, '左边界应有对称的橡皮筋过冲');
-
-  // 再拖到「校园圈」(100% 附近) 松手：准确判定目标并触发切换 + 动量吸附 + 抑制误触 tap
-  h.advance(16);
-  h.comp.onTabTouchMove({ touches: [{ identifier: 1, clientX: tab0X + slotWidth * 0.92, clientY: tabY }] });
-  h.advance(16);
-  const eventsBefore = h.events.length;
-  h.comp.onTabTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: tab0X + slotWidth * 0.92, clientY: tabY }] });
-  assert.equal(h.events.length, eventsBefore + 1);
-  assert.equal(h.events.at(-1).detail.key, 'campus');
-  assert.equal(h.events.at(-1).detail.source, 'drag');
-  assert.equal(h.comp.session().drag.isSnapping(), true);
-
-  // 松手后的合成 tap 不得二次误触切换
-  h.comp.onTabTap({ currentTarget: { dataset: { key: 'following', index: 2 } } });
-  assert.equal(h.comp.data.activeKey, 'campus');
-
-  while (h.glMock.flushFrame()) h.advance(16);
-  assert.equal(h.comp.session().drag.isSnapping(), false);
-  assert.equal(draws.at(-1).uGlassMix, 0, '松手吸附完成后应平滑恢复纯白实体胶囊');
-
+  start(0);
+  assert.ok(h.comp._glassTouch.lifted);
+  drain(h);
+  assert.deepEqual(h.glMock.uniformValues.uLens, [57.5,18.5,135,47]);
+  h.comp.onTabTouchMove({ touches: [point(-120)] });
+  drain(h);
+  const x = h.glMock.uniformValues.uLens[0];
+  assert.ok(x > 45.5 && x < 50);
+  h.comp.onTabTouchMove({ touches: [point(183)] });
+  h.comp.onTabTouchEnd({ touches: [], changedTouches: [point(183)] });
+  h.comp.onTabTap({ currentTarget: { dataset: { index: 2 } } });
+  assert.equal(h.events.length, 1);
+  assert.equal(h.events[0].detail.key, 'campus');
+  assert.equal(h.events[0].detail.source, 'drag');
+  drain(h);
+  assert.equal(h.glMock.uniformValues.uFlex[3], 0);
+  start(1);
+  h.comp.setProps({ blocked: true });
+  h.comp.onTabTouchEnd({ touches: [], changedTouches: [point(301)] });
+  drain(h);
+  assert.equal(h.events.length, 1);
+  h.comp.setProps({ blocked: false });
+  start(2);
+  assert.equal(h.comp._glassTouch.lifted, false);
+  h.comp.onTabTouchEnd({ touches: [], changedTouches: [point(303)] });
+  assert.equal(h.events.at(-1).detail.key, 'following');
+  h.hide();
+  assert.equal(h.glMock.rafQueue.size, 0);
+  h.show();
+  assert.equal(h.glMock.uniformValues.uFlex[3], 0);
   h.detach();
 });
 
@@ -489,5 +477,158 @@ test('页面隐藏、遮挡拦截与 WebGL 上下文丢失恢复均不残留卡�
   assert.equal(h.comp.data.webglActive, true);
   assert.equal(h.glMock.texUploadCount, 2);
 
+  h.detach();
+});
+
+
+test('真实尺寸带 px 时 WebGL 在松手前跟随触点移动，取消不切换', () => {
+  const h = createTabsHarness({ rect: { width: '347px', height: '37px' } });
+  h.mount();
+  const event = clientX => ({ currentTarget: { dataset: { index: 0 } }, touches: [{ identifier: 5, clientX }] });
+  h.comp.onTabTouchStart(event(71));
+  h.comp.onTabTouchMove(event(185));
+  h.advance(60);
+  h.glMock.flushFrame();
+  const center = h.glMock.uniformValues.uLens[0];
+  assert.ok(center > 57.5 && center < 171.5);
+  assert.equal(h.events.length, 0);
+  h.comp.onTabTouchCancel();
+  drain(h);
+  assert.equal(h.glMock.uniformValues.uLens[0], 57.5);
+  assert.equal(h.events.length, 0);
+  h.detach();
+});
+
+const inboxTransition = { windowWidth: 430, rect: { left: 90.0359, width: 398, top: 108, height: 42 } };
+
+test('消息页入场期间测到横移坐标，WebGL 快速往返点按只认命中的按钮，拖动按实际落点切换', () => {
+  const h = createTabsHarness(inboxTransition);
+  h.mount();
+  assert.equal(h.comp.data.trackLeft, 16);
+  const point = clientX => ({ clientX, clientY: 130, identifier: 2 });
+  const touch = (index, start, end) => {
+    const currentTarget = { dataset: { index } };
+    h.comp.onTabTouchStart({ currentTarget, touches: [point(start)] });
+    h.comp.onTabTouchEnd({ touches: [], changedTouches: [point(end)] });
+    h.comp.onTabTap({ currentTarget });
+  };
+  // 转场未结束时第二格还在屏幕第三格的位置；之后在分界处轻微抖动。
+  touch(1, 289, 289);
+  touch(2, 282, 280);
+  touch(0, 82, 82);
+  touch(0, 82, 213);
+  assert.deepEqual(h.events.map(e => [e.detail.index, e.detail.source]),
+    [[1, 'tap'], [2, 'tap'], [0, 'tap'], [1, 'drag']]);
+  drain(h);
+  assert.equal(h.glMock.uniformValues.uLens[0], 198.5);
+  h.detach();
+});
+
+function fallbackHarness(options = {}) {
+  const h = createTabsHarness({ disableWebgl2: true, rect: { width: '360px', height: '37px' }, ...options });
+  h.mount();
+  const drag = require('../miniprogram/components/home-glass-tabs/drag.wxs');
+  const state = {}, style = {}, calls = [];
+  const owner = {
+    getState: () => state,
+    selectComponent(selector) {
+      assert.equal(selector, '.hgt-pill-fallback');
+      return {
+        setStyle(values) { Object.assign(style, values); },
+        addClass(name) { style[name] = true; },
+        removeClass(name) { delete style[name]; },
+      };
+    },
+    callMethod(name, args) {
+      calls.push(name);
+      h.comp[name](args);
+    },
+  };
+  const sync = () => {
+    const d = h.comp.data;
+    drag.sync({
+      enabled: !d.webglActive && d.active && !d.blocked && !d.pageHidden,
+      index: d.activeIndex, count: d.tabs.length, left: d.trackLeft, width: d.trackWidth,
+    }, state.track, owner);
+  };
+  sync();
+  const send = (method, ...coords) => {
+    const points = coords.map((clientX, identifier) => ({ identifier, clientX }));
+    drag[method]({ touches: method === 'end' ? [] : points, changedTouches: points }, owner);
+  };
+  return { ...h, style, calls, sync, send };
+}
+
+test('消息页首次入场在左右两个方向测量，回退滑块均能从私信拖到集市', () => {
+  for (const left of [90.0359, -76]) {
+    const h = fallbackHarness({ ...inboxTransition, rect: { ...inboxTransition.rect, left } });
+    h.send('start', 82);
+    assert.ok(h.style['is-held']);
+    h.send('move', 213);
+    assert.equal(h.style.transform, 'translate3d(131px,0,0)');
+    h.send('end', 213);
+    assert.equal(h.comp.data.activeIndex, 1);
+    h.detach();
+  }
+});
+
+test('无 WebGL2 时滑块在视图层连续跟手、反向及回弹，松手才提交一次', () => {
+  const h = fallbackHarness();
+  assert.equal(h.comp.data.webglActive, false);
+  assert.equal(h.comp.data.trackWidth, 360);
+  h.send('start', 74);
+  assert.ok(h.style['is-held']);
+  h.send('move', 164);
+  assert.equal(h.style['transition-property'], 'none');
+  assert.equal(h.style.transform, 'translate3d(90px,0,0)');
+  h.sync();
+  h.send('move', 115);
+  assert.equal(h.style.transform, 'translate3d(41px,0,0)');
+  h.send('move', -120);
+  const edge = parseFloat(h.style.transform.slice('translate3d('.length));
+  assert.ok(edge > -12 && edge < 0);
+  h.send('move', 180);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.events.length, 0);
+  h.send('end', 180);
+  assert.ok(!h.style['is-held']);
+  h.comp.onTabTap({ currentTarget: { dataset: { index: 0 } } });
+  assert.equal(h.style.transform, 'translate3d(100%,0,0)');
+  assert.equal(h.style['transition-property'], 'transform');
+  assert.deepEqual(h.calls, ['finishFallbackDrag']);
+  assert.equal(h.events.length, 1);
+  assert.equal(h.events[0].detail.source, 'drag');
+  assert.equal(h.comp.data.activeIndex, 1);
+  h.detach();
+});
+
+test('回退滑块遇到取消、多指、遮挡或页面隐藏都归位，保留原点击入口', () => {
+  const h = fallbackHarness();
+  for (const interrupt of [
+    () => h.send('cancel'),
+    () => h.send('move', 230, 270),
+    () => h.comp.setProps({ blocked: true }),
+    () => h.hide(),
+  ]) {
+    h.send('start', 74);
+    h.send('move', 200);
+    assert.equal(h.style.transform, 'translate3d(126px,0,0)');
+    interrupt();
+    h.sync();
+    h.send('end', 200);
+    assert.ok(!h.style['is-held']);
+    assert.equal(h.style.transform, 'translate3d(0%,0,0)');
+    h.comp.setProps({ blocked: false });
+    h.show();
+    h.sync();
+  }
+  h.send('start', 190);
+  h.send('end', 190);
+  assert.equal(h.calls.length, 0);
+  h.comp.onTabTap({ currentTarget: { dataset: { index: 1 } } });
+  h.sync();
+  assert.equal(h.events.length, 1);
+  assert.equal(h.events[0].detail.source, 'tap');
+  assert.equal(h.style.transform, 'translate3d(100%,0,0)');
   h.detach();
 });

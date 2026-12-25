@@ -174,6 +174,8 @@ test('板块胶囊和主标签共用吸顶层，横向切换时白底留在视�
   assert.match(css, /\.profile-content-header \{[^}]*position: sticky/);
   assert.match(css, /\.profile-scope-viewport \{ overflow: hidden; background: #fff; \}/);
   assert.match(css, /\.profile-panels, \.profile-scope-track \{[^}]*left: var\(--profile-panel-offset\)[^}]*transition: left/);
+  assert.match(css, /\.profile-panels, \.profile-scope-track \{[^}]*transform: translateX\(var\(--profile-panel-offset\)\)/);
+  assert.equal((markup.match(/class="profile-scope-panels" style="--scope-x:/g) || []).length, 5);
   assert.doesNotMatch(markup + css, /profile-scope-float|data-floating/);
 });
 
@@ -424,4 +426,32 @@ test('惯性中缺失末尾事件时持续校准至顶部，停在页面中部�
   for (let i = 0; i < 2; i++) { f.settle(); f.scrollReads.shift()(measuredScroll(120)); }
   f.settle(); assert.equal(f.scrollReads.length, 0);
   assert.equal(page._profileScrollTop, 120); // 中部停留时不得擅自跳回顶部。
+});
+
+test('个人主页封面由视图层跟随，连续滚动不提交背景字段，停稳只测一次，旧校准不覆盖新滚动', () => {
+  const f = fixture(), state = {}, styles = {};
+  const view = require('./helpers/vm-source').loadWxModule('pages/profile/navigation.wxs', {});
+  const owner = { getState: () => state, selectComponent: name => ({ setStyle(patch) {
+    Object.assign(styles[name] ||= {}, patch);
+  } }), callMethod: (key, value) => f.page[key](value) };
+  const geometry = { cover: 222, nav: 92 };
+  view.sync(geometry, null, owner);
+  for (let i = 1; i <= 120; i++) {
+    f.tick(1000 + i * 17);
+    view.scroll({ detail: { scrollTop: i } }, owner);
+    const expected = navigationAt(i, 92, f.page._navGeometry);
+    assert.equal(Number(styles['.profile-nav-blur'].opacity), expected.navBlurOpacity);
+    assert.equal(Number(styles['.profile-nav-tint'].opacity), expected.navShadeOpacity);
+    assert.equal(styles['.profile-nav-scene'].transform, 'translateY(-' + expected.navCoverOffset + 'px)');
+  }
+  assert.equal(f.updates.length, 0);
+  f.settle(); f.scrollReads.shift()(measuredScroll(120)); f.settle();
+  assert.equal(f.scrollReads.length, 0);
+  f.page.onProfileScrollUpper(); f.scrollReads.shift()(measuredScroll(0));
+  const sample = f.page.data.navSample;
+  view.sync({ ...geometry, sample }, geometry, owner);
+  assert.equal(styles['.profile-nav-background'].visibility, 'hidden');
+  view.scroll({ detail: { scrollTop: 80 } }, owner);
+  view.sync({ ...geometry, sample }, geometry, owner);
+  assert.equal(styles['.profile-nav-scene'].transform, 'translateY(-80px)');
 });

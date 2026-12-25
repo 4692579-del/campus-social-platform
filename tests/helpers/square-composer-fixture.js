@@ -62,6 +62,8 @@ function composerFixture(options = {}) {
       draftId: options.draftId || '', draftOwnerId: options.draftOwnerId || 'alice', initialMedia: options.initialMedia || null, initialCampus: options.initialCampus === true },
     setData(values, done) { applyPageData(this.data, values); done?.(); }, triggerEvent(name, detail) { events.push({ name, detail }); } };
   return { component, page: component, calls, storage, events, toasts, requests, timers, delays, queue: queue.module.exports, drafts: drafts.module.exports,
+    ready: () => definition.lifetimes.ready.call(component),
+    syncEditorMode: () => Object.values(definition.observers)[0].call(component),
     attach: () => definition.lifetimes.attached.call(component), detach: () => definition.lifetimes.detached.call(component),
     hide: () => definition.pageLifetimes.hide.call(component), show: () => definition.pageLifetimes.show.call(component),
     setUser(value) { current = value; version++; },

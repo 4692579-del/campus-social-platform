@@ -27,7 +27,7 @@ const {
 } = require('../../utils/poll');
 const publishQueue = require('../../services/publish-queue');
 const POLL_MOTION_MS = 240;
-const SETTINGS_MENU_CLOSE_MS = 200;
+const { popoverSurface, CLOSE_DURATION: SETTINGS_MENU_CLOSE_MS } = require('../../utils/post-popover');
 const SETTINGS_SHEET_CLOSE_MS = 260;
 const KEYBOARD_MOTION_MS = 250;
 const KEYBOARD_RESIZE_GRACE_MS = 400;
@@ -39,8 +39,10 @@ const initialDestination = { publishScope: 'square', campusSection: '', campusAv
   campusStrip: null, destinationLocked: false };
 
 Component({
+  // 正文是纯逻辑数据；只有 nativeContent 用于显式修正原生输入框。
+  options: { pureDataPattern: /^content$/ },
   properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, initialCampus: Boolean, initialCategory: String, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
-  data: { editorReady: false, user: null, editingPostId: '', content: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 441, mediaOverflows: false, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
+  data: { entryFinished: false, editorReady: false, user: null, editingPostId: '', content: '', nativeContent: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 441, mediaOverflows: false, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
     viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 89, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
     panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
@@ -60,15 +62,37 @@ Component({
     ],
     pollError: '', editingHasPoll: false,
     emojiOpen: false, emojiChoices, editorCursor: -1 },
+  observers: {
+    // 两种 textarea 的 auto-height 固定，仅在切换原生节点时同步当前输入。
+    'publishScope, quotePostId, images, mediaViewItems, pollMounted, editorReady'() {
+      const d = this.data;
+      const compact = Boolean(d.publishScope === 'campus' || d.quotePostId || d.images.length || d.mediaViewItems.length || d.pollMounted);
+      const mode = d.editorReady ? (compact ? 'compact' : 'full') : '';
+      if (mode === this._editorMode) return;
+      this._editorMode = mode;
+      if (mode && d.nativeContent !== d.content) this.setData({ nativeContent: d.content });
+    },
+  },
   lifetimes: {
     attached() { this.measure(); return this.initialize(); },
+    // 在首轮布局完成后才创建进场动画，避免初始高度过渡和原生编辑器挂载吃掉开头。
+    ready() {
+      if (this._unloaded || this._closing) return;
+      this.setData({ sheetReady: true }, () => {
+        if (this._unloaded || this._closing || this.data.entryFinished) return;
+        // Fallback when reduced motion or interruption skips transitionend.
+        this._entryTimer = setTimeout(() => this.finishEntry(), 320);
+      });
+    },
     detached() {
       this.cancelOptimization();
       this._editorFocusUntil = 0;
       this._unloaded = true;
+      clearTimeout(this._entryTimer);
       this.clearMediaMotionTimers();
       this.clearPollMotionTimers();
       this._mediaSizes?.clear();
+      clearTimeout(this._exitTimer);
       clearTimeout(this._closeTimer);
       clearTimeout(this._limitHintTimer);
       this.resetSettingsClose();
@@ -78,6 +102,9 @@ Component({
     resize() { this.measure(); this._campusOptionsMeasure = null; this.measureCampusOptions(); },
     hide() {
       this._pageHidden = true;
+      clearTimeout(this._exitTimer);
+      if (this.data.exitConfirmClosing) this.setData({ exitConfirmClosing: false });
+      this.finishEntry();
       this._campusOptionsMeasure = null;
       this.closeEmoji();
       this._editorFocusUntil = 0;
@@ -99,7 +126,7 @@ Component({
         if (!current) { this._activeDraft = null; this._savedQuoteId = ''; this.setData({ quotePostId: '', quote: null, quoteReady: false, quoteLoading: false, quoteError: '' }); }
         this.hideLimitHint();
         if (current) this.onLoggedIn(current);
-        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this.clearPollMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._savedPoll = ''; this._optimizedOriginal = null; this._mediaSizes?.clear(); this._campusSchoolId = ''; this.setData({ ...initialDestination, editorReady: false, user: null, content: '', images: [], ...this.mediaLayoutState([]), ...this.emptyPollState(), editingHasPoll: false, mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
+        else { this.cancelOptimization(); this.clearMediaMotionTimers(); this.clearPollMotionTimers(); this._editorOwnerId = null; this._savedContent = ''; this._savedImages = []; this._savedDeclaration = 'none'; this._savedPoll = ''; this._optimizedOriginal = null; this._mediaSizes?.clear(); this._campusSchoolId = ''; this.setData({ ...initialDestination, editorReady: false, user: null, content: '', nativeContent: '', images: [], ...this.mediaLayoutState([]), ...this.emptyPollState(), editingHasPoll: false, mediaLimitError: '', declaration: 'none', replyAudience: 'anyone', viewAudience: 'anyone', settingsCustomized: false, count: 0, remainingCount: 150, countWarning: false, countProgress: 0, canPublish: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], panel: '', exitConfirmVisible: false }); this.requestLogin(); }
       } else if (this.data.publishScope === 'campus' && this.campusSchool(current) !== this._campusSchoolId) {
         this.setData({ campusSection: '', campusBusinessDraft: {}, campusAvailable: false, canPublish: false });
         this.finishClose();
@@ -125,9 +152,12 @@ Component({
         const keyboardResize = this._layoutWidth === width && (this.data.editorFocused || this.data.editorFocusRequested || this.data.keyboardHeight || Date.now() < (this._editorFocusUntil || 0));
         const height = keyboardResize ? Math.max(info.windowHeight || 812, this.data.viewportHeight) : info.windowHeight || 812;
         this._layoutWidth = width;
-        const settingsMaxHeight = Math.max(0, height - top - 16);
+        const safeBottom = info.safeArea ? (info.screenHeight || height) - info.safeArea.bottom : 0;
+        const settingsMaxHeight = Math.max(0, height - top - Math.max(width * 18 / 750, safeBottom || 0));
         // 按内容撑高；短屏缩紧选项行，为标题、两组小标题、完成按钮及安全区留足空间。
-        const settingsRowHeight = Math.min(89, Math.max(52, Math.floor((settingsMaxHeight * 750 / width - 458) / 8)));
+        // 104rpx 标题、46rpx 分组间隔、140rpx 操作区，另留 12rpx 取整余量。
+        const chromeRpx = 104 + 46 + 140 + 12;
+        const settingsRowHeight = Math.min(89, Math.max(40, Math.floor(((settingsMaxHeight - 42) * 750 / width - chromeRpx) / 8)));
         const next = { viewportHeight: height, sheetTop: top, settingsMaxHeight, settingsRowHeight };
         const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => this.data[key] !== value));
         if (Object.keys(patch).length) this.setData(patch);
@@ -328,30 +358,35 @@ Component({
       for (const key of ['optimize', 'declaration']) if (visible[key] && !noticeOrder.includes(key)) noticeOrder.push(key);
       return { noticeOrder };
     },
-    setContent(content, cursor = -1) {
+    setContent(content, cursor = -1, typing = false) {
       const changed = content !== this.data.content;
       if (changed) { this._editRevision = (this._editRevision || 0) + 1; this._optimizedOriginal = null; this._editorSelection = selectionOf(content, { cursor }); }
       const count = Array.from(content).length;
       const remainingCount = Math.max(0, 150 - count);
       const canOptimize = Boolean(content.trim() || this.data.images.some(image => image.type !== 'mp4' && !image.existing && !image.sourceFileID)) && count <= 150;
-      this.setData({ content, mediaLimitError: postMediaLimitError(this.data.images), ...(cursor !== this.data.editorCursor ? { editorCursor: cursor } : {}), count, remainingCount, countWarning: remainingCount <= 20,
+      // 普通输入由原生控件持有；显式清空或撤销回到上次绑定值时也要确保生效。
+      if (!typing && changed && content === this.data.nativeContent) this.setData({ nativeContent: this.data.content });
+      const next = { content, ...(!typing ? { nativeContent: content } : {}), mediaLimitError: postMediaLimitError(this.data.images), ...(cursor !== this.data.editorCursor ? { editorCursor: cursor } : {}), count, remainingCount, countWarning: remainingCount <= 20,
         ...(!canOptimize ? { optimizeHelpVisible: false } : {}),
         canOptimize, ...this.noticeState(canOptimize), ...(changed ? { canUndoOptimization: false, optimizeError: '' } : {}),
-        countProgress: Math.min(360, Math.round(count * 360 / 150)), canPublish: this.hasPublishableContent(content) });
+        countProgress: Math.min(360, Math.round(count * 360 / 150)), canPublish: this.hasPublishableContent(content) };
+      if (next.noticeOrder.join() === this.data.noticeOrder.join()) delete next.noticeOrder;
+      if (typing && this.data.error) next.error = '';
+      const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== this.data[key]));
+      if (Object.keys(patch).length) this.setData(patch);
     },
     onInput(event) {
       if (this._unloaded || this._closing || this.data.publishing || this.data.savingDraft || this.data.exitConfirmVisible) return;
       const characters = Array.from(event.detail.value);
-      const content = characters.slice(0, 150).join('');
+      const content = characters.length > 150 ? characters.slice(0, 150).join('') : event.detail.value;
       if (content !== this.data.content) this.cancelOptimization();
       if (content !== this.data.content) this._requestId = token();
       // textarea 不采用 input 回调返回值，必须下发两次不同的 value 修正重复超限输入。
-      if (characters.length > 150) this.setData({ content: event.detail.value });
-      this.setContent(content, this.data.editorCursor);
+      if (characters.length > 150) this.setData({ nativeContent: event.detail.value, error: '' });
+      this.setContent(content, this.data.editorCursor, characters.length <= 150);
       this._editorSelection = selectionOf(content, event.detail);
       if (characters.length >= 150) this.showLimitHint();
       else this.hideLimitHint();
-      this.setData({ error: '' });
       // 即使截断结果与上一次绑定值相同，也让原生输入框丢弃超出的粘贴/输入。
       return content;
     },
@@ -445,7 +480,7 @@ Component({
     },
     showLimitHint() {
       clearTimeout(this._limitHintTimer);
-      this.setData({ limitHintVisible: true });
+      if (!this.data.limitHintVisible) this.setData({ limitHintVisible: true });
       this._limitHintTimer = setTimeout(() => {
         if (!this._unloaded && !this._closing) this.setData({ limitHintVisible: false });
       }, 2500);
@@ -749,6 +784,21 @@ Component({
         return finalize(resolved);
       });
     },
+    onSheetTransitionEnd(event) {
+      if (event.target?.id !== 'compose-motion' || event.detail?.propertyName !== 'transform') return;
+      if (this._closing) this.completeClose(event);
+      else this.finishEntry();
+    },
+    finishEntry() {
+      clearTimeout(this._entryTimer);
+      if (!this._unloaded && !this._closing && !this.data.entryFinished) this.setData({ entryFinished: true });
+    },
+    activateEditor() {
+      if (this._unloaded || this._closing || this._pageHidden || this.busy() || !this.data.user ||
+          this.data.panel || this.data.exitConfirmVisible || users.getCachedUser()?._id !== this.data.user._id) return;
+      this.finishEntry();
+      this.focusEditor();
+    },
     focusEditor() {
       if (!this.data.user || this.busy() || this.data.panel || this.data.exitConfirmVisible) return;
       this._editorFocusUntil = Date.now() + 1000;
@@ -816,12 +866,25 @@ Component({
       }
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       const patch = { panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, pollFocusedKey: '' };
-      if (panel === 'settings' || panel === 'destination') patch.menuGlassStyle = readGlassMaterial(wx);
-      this.setData(patch);
+      if (panel === 'settings' || panel === 'destination') {
+        patch.menuGlassStyle = readGlassMaterial(wx);
+        const unit = (this._layoutWidth || 375) / 750;
+        const [width, height, originX, originY] = (panel === 'settings' ? [284, 162, 24, 206] : [232, 214, 178, -33])
+          .map(value => value * unit);
+        patch.menuSurface = popoverSurface(wx, { width, height, originX, originY }, { height: 48 * unit });
+        this._menuStartedAt = Date.now();
+      }
+      this.showPanel(patch);
+    },
+    showPanel(patch) {
+      if (!['options', 'declaration'].includes(patch.panel)) return this.setData(patch);
+      this.setData({ ...patch, settingsReady: false }, () => {
+        if (!this._unloaded && this.data.panel === patch.panel && !this.data.settingsSheetClosing) this.setData({ settingsReady: true });
+      });
     },
     dismissPopover(nextPanel = '') {
-      this.animateSettingsClose({ settingsMenuClosing: true }, SETTINGS_MENU_CLOSE_MS, () => {
-        this.setData({ panel: nextPanel, settingsMenuClosing: false });
+      this.animateSettingsClose({ settingsMenuClosing: true, 'menuSurface.interrupted': Date.now() - this._menuStartedAt < 240 }, SETTINGS_MENU_CLOSE_MS, () => {
+        this.showPanel({ panel: nextPanel, settingsMenuClosing: false, menuSurface: null });
       });
     },
     campusSchool(user = users.getCachedUser()) {
@@ -971,9 +1034,20 @@ Component({
       this.closeEmoji();
       this.hideLimitHint();
       this._closing = true;
-      this.setData({ closing: true, editorFocused: false, editorFocusRequested: false, panel: '', settingsMenuClosing: false, settingsSheetClosing: false, exitConfirmVisible: false });
+      clearTimeout(this._entryTimer);
+      this._closeResult = { published, edited };
+      this.setData({ closing: true, editorFocused: false, editorFocusRequested: false, panel: '', settingsMenuClosing: false, settingsSheetClosing: false, exitConfirmVisible: false }, () => {
+        if (this._closeResult && !this._unloaded) this._closeTimer = setTimeout(() => this.completeClose(), 260);
+      });
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
-      this._closeTimer = setTimeout(() => { if (!this._unloaded) this.triggerEvent('close', { published, edited }); }, 260);
+    },
+    completeClose(event) {
+      if (!this._closeResult || this._unloaded || (event &&
+        (event.target?.id !== 'compose-motion' || event.detail?.propertyName !== 'transform'))) return;
+      const result = this._closeResult;
+      this._closeResult = null;
+      clearTimeout(this._closeTimer);
+      this.triggerEvent('close', result);
     },
     publish() {
       if (this.busy() || !this.canSaveDestination() || !this.hasPublishableContent() || this.data.panel || this.data.exitConfirmVisible) return;
@@ -1024,6 +1098,21 @@ Component({
       if (job === '') { getApp().showGlassToast({ title: '有内容正在发布，请稍后再试' }); return; }
       this._published = true;
       this.finishClose(false, false);
+    },
+    selectExitAction(event) {
+      if (this.busy() || !this.data.exitConfirmVisible || this.data.exitConfirmClosing) return;
+      const choice = event.currentTarget.dataset.choice;
+      const version = users.getSessionVersion();
+      this.setData({ exitConfirmClosing: true });
+      this._exitTimer = setTimeout(() => {
+        this._exitTimer = null;
+        if (this._unloaded || this._pageHidden || !this.data.exitConfirmClosing) return;
+        this.setData({ exitConfirmClosing: false });
+        if (version !== users.getSessionVersion() || !this.data.exitConfirmVisible || this.busy()) return;
+        if (choice === 'continueEditing') this.continueEditing();
+        else if (choice === 'discardAndClose') this.discardAndClose();
+        else if (choice === 'saveAndClose') this.saveAndClose();
+      }, 404);
     },
     continueEditing() {
       if (this.busy() || !this.data.exitConfirmVisible) return;
@@ -1303,7 +1392,7 @@ Component({
         if (this.data.keyboardHeight || this.data.editorFocused || this.data.editorFocusRequested) {
           this.holdViewportDuringKeyboardClose(this.data.keyboardMotionMs);
         }
-        this.setData({ exitConfirmVisible: true, panel: '', keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, pollFocusedKey: '', error: '' });
+        this.setData({ exitConfirmVisible: true, exitConfirmClosing: false, panel: '', keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, pollFocusedKey: '', error: '' });
         if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
         return;
       }

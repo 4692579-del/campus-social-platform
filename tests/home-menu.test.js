@@ -336,18 +336,18 @@ test('测量到头像右下边缘后立即展开玻璃菜单，点击外部原�
   assert.equal(f.page.data.authorMenuExpanded, false);
   f.page.dismissAuthorMenu();
   assert.equal(f.delays.size, 1);
-  f.runTimer(200);
+  f.runTimer(320);
   assert.equal(f.page.data.authorMenu, null);
 
   options.dockTransparency = 72;
   options.dockBlur = 12;
   open(); assert.equal(f.page.data.authorMenu.glassStyle, glassStyle(34) + ' --dock-material-blur:12px;'); f.page.dismissAuthorMenu();
-  f.runTimer(200);
+  f.runTimer(320);
   assert.equal(f.page.data.authorMenu, null);
   assert.equal(f.delays.size, 0);
   open(); f.page.dismissAuthorMenu();
   assert.equal(f.delays.size, 1);
-  assert.ok([...f.delays.values()].includes(200));
+  assert.ok([...f.delays.values()].includes(320));
   f.page.onHide();
   assert.equal(f.page.data.authorMenu, null);
   assert.equal(f.delays.size, 0);
@@ -372,19 +372,19 @@ test('真实关注后两阶段动画；同作者同步，取关取消不写入�
   open(); await follow();
   assert.ok(f.page.data.authorMenu);
   assert.equal(f.page.data.authorMenuExpanded, false);
-  f.runTimer(200); assert.equal(f.page.data.authorMenu, null);
+  f.runTimer(320); assert.equal(f.page.data.authorMenu, null);
   assert.equal(f.page.data.followPreviews[id].phase, 'following');
   assert.equal(f.page.data.followPreviews[second].followed, true);
   f.runTimer(1250); assert.equal(f.page.data.followPreviews[id].phase, 'followed');
   open(); assert.equal(f.page.data.authorMenu.following, true); await follow();
   await follow(); assert.equal(f.page.data.unfollowTarget, null);
-  f.runTimer(200);
+  f.runTimer(320);
   assert.equal(f.page.data.unfollowTarget.nickname, '同学'); assert.equal(f.bar.authBlocked, true);
-  f.page.cancelUnfollow(); assert.equal(f.page.data.unfollowClosing, true); f.runTimer(200);
+  f.page.cancelUnfollow(); assert.equal(f.page.data.unfollowClosing, true); f.runTimer(404);
   assert.equal(f.page.data.followPreviews[id].followed, true); assert.equal(f.page.data.unfollowTarget, null);
-  open(); await follow(); f.runTimer(200); await f.page.confirmUnfollow();
+  open(); await follow(); f.runTimer(320); await f.page.confirmUnfollow();
   assert.equal(f.page.data.followPreviews[id].followed, false); assert.equal(f.page.data.followPreviews[second].followed, false);
-  f.runTimer(200); assert.equal(f.page.data.unfollowTarget, null); assert.equal(f.bar.authBlocked, false);
+  f.runTimer(404); assert.equal(f.page.data.unfollowTarget, null); assert.equal(f.bar.authBlocked, false);
   assert.equal(f.page.data.posts, posts); assert.equal(f.requests.length, 0); assert.equal(f.feedRequests.length, 0); assert.equal(f.routes.length, 0);
 });
 
@@ -395,7 +395,7 @@ test('隐藏时结束关注动画并关闭确认，换账号清空显示，旧�
   f.page.onHide(); assert.equal(f.page.data.followPreviews[id].phase, 'followed');
   assert.equal([...f.delays.values()].includes(1250), false);
   f.page._visible = true; f.page.selectComponent = () => ({ getAvatarRect: callback => callback({ left: 8, bottom: 200 }) });
-  f.page.openAuthorMenu({ detail: { id } }); await f.page.selectAuthorAction({ currentTarget: { dataset: { action: 'follow' } } }); f.runTimer(200);
+  f.page.openAuthorMenu({ detail: { id } }); await f.page.selectAuthorAction({ currentTarget: { dataset: { action: 'follow' } } }); f.runTimer(320);
   assert.ok(f.page.data.unfollowTarget);
   options.cachedUser = { ...user, _id: 'bob' }; options.sessionVersion = 1; f.page.applyUser(options.cachedUser);
   assert.equal(f.page.data.unfollowTarget, null); assert.equal(f.page.data.followPreviews[id].followed, false);
@@ -510,7 +510,7 @@ test('首页引用按钮打开使用底栏玻璃参数的转发选项，关闭�
   assert.equal(f.feedRequests.length, 0);
 
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/templates/quote-options.wxml'), 'utf8');
-  assert.match(markup, /template is="dock-glass-surface" data="{{rim: true}}"/);
+  assert.match(markup, /template is="dock-glass-surface" data="{{sheet: true}}"/);
   assert.match(markup, /catchtap="selectQuoteOption"[^>]*><text>引用<\/text>/);
   assert.match(markup, /catchtap="selectRepostOption"[^>]*><text>仅转发<\/text>/);
   assert.match(markup, /disabled="{{quoteOptions.closing \|\| !quoteOptions.canUseMedia}}" catchtap="selectMediaOption"[^>]*><text>使用影音内容<\/text>/);
@@ -798,7 +798,10 @@ test('首页顶部标签栏采用液态玻璃胶囊组件，支持组件事件�
   assert.doesNotMatch(wxml, /label-indicator|home-tab-icon-slot/);
   assert.match(tabWxml, /id="home-tabs-webgl"[^>]*type="webgl"/);
   assert.match(tabWxss, /\.hgt-root\s*\{[^}]*border-radius:\s*999rpx;/);
-  assert.match(tabWxss, /\.hgt-pill-fallback\s*\{[^}]*background:\s*#fff;/);
+  assert.match(tabWxss, /\.has-glass-track \.hgt-pill-fallback::before\s*\{[^}]*background:\s*rgba\(118,118,128,\.14\)/);
+  assert.match(tabWxss, /\.hgt-pill-fallback\.is-held::before\s*\{[^}]*inset:\s*-8px -10px;/);
+  assert.match(tabWxml, /change:prop="{{drag\.sync}}"[\s\S]*catchtouchmove="{{drag\.move}}"/);
+  assert.match(tabWxml, /bindtouchmove="onTabTouchMove"/);
   const f = fixture(); f.page.onLoad();
   f.page.selectTab({ detail: { key: 'following', index: 2, source: 'drag' } });
   assert.equal(f.page.data.activeTab, 'following');

@@ -25,25 +25,27 @@
       <view class="comment-meta">
         <text class="comment-time">{{row.timeText || '刚刚'}}</text><text wx:if="{{!row.pending && !closed}}" class="comment-reply-label" data-id="{{row._id}}" catchtap="selectReply">回复</text>
         <view wx:if="{{!row.pending && !row.hiddenByAncestor}}" class="comment-actions" mark:commentReaction="{{true}}">
-          <button class="comment-action {{row.liked ? 'is-liked' : ''}}" data-id="{{row._id}}" data-kind="like" catchtap="reactComment" aria-label="{{row.liked ? '取消点赞' : '点赞评论'}}"><view class="comment-like-stage"><image class="comment-like-glyph comment-like-outline" src="/images/interface/heart-muted.svg" /><image class="comment-like-glyph comment-like-solid" src="/images/interface/heart-solid.svg" /></view><text>{{row.likeCount || 0}}</text></button>
-          <button class="comment-action comment-dislike" data-id="{{row._id}}" data-kind="fold" catchtap="reactComment" aria-label="{{row.folded ? '恢复此评论及回复' : '仅为我折叠此评论及回复'}}"><view class="comment-break-stage"><image class="comment-break-glyph comment-break-outline" src="/images/interface/heart-broken-muted.svg" /><image class="comment-break-glyph comment-break-solid" src="/images/interface/heart-broken-active.svg" /><view wx:if="{{row.motionFoldClass}}" class="comment-break-float" aria-hidden="true"><image class="comment-break-half comment-break-left" src="/images/comment-actions/break-left.svg" /><image class="comment-break-half comment-break-right" src="/images/comment-actions/break-right.svg" /><view class="comment-break-shard shard-1"></view><view class="comment-break-shard shard-2"></view><view class="comment-break-shard shard-3"></view><view class="comment-break-shard shard-4"></view><view class="comment-break-shard shard-5"></view></view></view></button>
+          <button class="comment-action {{row.liked ? 'is-liked' : ''}}" data-id="{{row._id}}" data-kind="like" catchtap="reactComment" aria-label="{{row.liked ? '取消点赞' : '点赞评论'}}" hover-start-time="0" hover-stay-time="70"><view class="comment-like-stage"><image class="comment-like-glyph comment-like-outline" src="/images/interface/heart-muted.svg" /><image class="comment-like-glyph comment-like-solid" src="/images/interface/heart-solid.svg" /></view><text>{{row.likeCount || 0}}</text></button>
+          <button class="comment-action comment-dislike" data-id="{{row._id}}" data-kind="fold" catchtap="reactComment" aria-label="{{row.folded ? '恢复此评论及回复' : '仅为我折叠此评论及回复'}}" hover-start-time="0" hover-stay-time="70"><view class="comment-break-stage"><image class="comment-break-glyph comment-break-outline" src="/images/interface/heart-broken-muted.svg" /><image class="comment-break-glyph comment-break-solid" src="/images/interface/heart-broken-active.svg" /><view wx:if="{{row.motionFoldClass}}" class="comment-break-float" aria-hidden="true"><image class="comment-break-half comment-break-left" src="/images/comment-actions/break-left.svg" /><image class="comment-break-half comment-break-right" src="/images/comment-actions/break-right.svg" /><view class="comment-break-shard shard-1"></view><view class="comment-break-shard shard-2"></view><view class="comment-break-shard shard-3"></view><view class="comment-break-shard shard-4"></view><view class="comment-break-shard shard-5"></view></view></view></button>
         </view>
       </view>
       <view class="comment-content-grid comment-ai-status-grid {{row.folded ? 'is-folded' : ''}}" aria-hidden="{{row.folded}}"><view class="comment-content-inner"><view wx:if="{{(row.aiStatus === 'queued' || row.aiStatus === 'processing' || row.aiStatus === 'failed' || row.aiStatus === 'unavailable') && !row.pending}}" class="comment-ai-status" catchtap="stopEvent">
         <view wx:if="{{row.aiStatus === 'queued' || row.aiStatus === 'processing'}}" class="comment-loading-row"><loading-spinner tone="primary" size="{{24}}" /><text>小萃正在思考</text></view>
-        <block wx:elif="{{row.aiStatus === 'failed' || row.aiStatus === 'unavailable'}}"><text>{{row.aiMessage || '小萃暂时无法回复'}}</text><button wx:if="{{row.aiCanRetry}}" data-id="{{row._id}}" catchtap="retryAI">重试</button></block>
+        <block wx:elif="{{row.aiStatus === 'failed' || row.aiStatus === 'unavailable'}}"><text>{{row.aiMessage || '小萃暂时无法回复'}}</text><button wx:if="{{row.aiCanRetry}}" data-id="{{row._id}}" catchtap="retryAI" hover-start-time="0" hover-stay-time="70">重试</button></block>
       </view></view></view>
     </view>
   </view>
 </template>
-<view class="comments-layer {{embedded ? 'is-embedded' : ''}} {{nativeTextareaMetrics ? 'has-native-textarea-metrics' : ''}} {{closing ? 'is-closing' : ''}}"
+<wxs module="sheetDrag" src="./drag.wxs" />
+<view class="comments-layer {{embedded ? 'is-embedded' : ''}} {{nativeTextareaMetrics ? 'has-native-textarea-metrics' : ''}} {{closing ? 'is-closing' : ''}} {{embedded || sheetReady ? '' : 'sheet-preparing'}}"
   style="top: {{embedded ? topOffset : 0}}px; height: {{embedded ? 'auto' : viewportHeight + 'px'}}; --keyboard-motion-duration: {{keyboardMotionMs}}ms;">
   <view wx:if="{{!embedded}}" class="comments-mask" bindtap="close" catchtouchmove="stopEvent"></view>
   <view class="comments-panel {{dragging ? 'is-dragging' : ''}} {{embedded ? 'is-embedded' : ''}} {{largeTopCorners && !embedded ? 'sheet-large-top-corners' : ''}}"
     style="top: {{embedded ? 0 : (keyboardHeight ? keyboardTop : sheetTop) + dismissOffset}}px; bottom: {{-dismissOffset}}px; --comments-exit-distance: {{viewportHeight - (keyboardHeight ? keyboardTop : sheetTop) - dismissOffset}}px;"
-    bindanimationend="finishSheetClose" aria-role="{{embedded ? 'region' : 'dialog'}}" aria-label="动态评论" aria-hidden="{{closing}}">
-    <view wx:if="{{!embedded}}" class="comments-grabber" catchtouchstart="dragStart" catchtouchmove="dragMove" catchtouchend="dragEnd" catchtouchcancel="dragCancel" aria-label="{{swipeDismiss ? '上下拖动可切换评论区高度，下拉可收起评论区' : '上下拖动可切换评论区高度'}}"><view class="bottom-sheet-handle" aria-hidden="true"></view></view>
-    <view wx:if="{{!embedded}}" class="comments-header"><text>回复</text><view wx:if="{{!swipeDismiss}}" class="comments-header-actions"><button bindtap="toggleExpanded" aria-label="{{expanded ? '缩小回复面板' : '展开回复面板'}}" aria-expanded="{{expanded}}"><image src="/images/interface/{{expanded ? 'minimize' : 'maximize'}}.svg" mode="aspectFit" /></button><button bindtap="close" disabled="{{sending || choosingImages}}" aria-label="关闭回复面板"><image src="/images/interface/x.svg" mode="aspectFit" /></button></view></view>
+    id="comment-motion" bindtransitionend="finishSheetClose" aria-role="{{embedded ? 'region' : 'dialog'}}" aria-label="动态评论" aria-hidden="{{closing}}">
+    <view wx:if="{{!embedded}}" class="comments-grabber" prop="{{ {height: viewportHeight, rest: sheetTop, top: keyboardHeight ? keyboardTop : sheetTop, offset: dismissOffset, expanded: expandedStop, closing: closing, dragging: dragging, dismiss: swipeDismiss && !sending && !choosingImages} }}" change:prop="{{sheetDrag.sync}}"
+      catchtouchstart="{{sheetDrag.start}}" catchtouchmove="{{sheetDrag.move}}" catchtouchend="{{sheetDrag.end}}" catchtouchcancel="{{sheetDrag.cancel}}" aria-label="{{swipeDismiss ? '上下拖动可切换评论区高度，下拉可收起评论区' : '上下拖动可切换评论区高度'}}"><view class="bottom-sheet-handle" aria-hidden="true"></view></view>
+    <view wx:if="{{!embedded}}" class="comments-header"><text>回复</text><view wx:if="{{!swipeDismiss}}" class="comments-header-actions"><button bindtap="toggleExpanded" aria-label="{{expanded ? '缩小回复面板' : '展开回复面板'}}" aria-expanded="{{expanded}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/{{expanded ? 'minimize' : 'maximize'}}.svg" mode="aspectFit" /></button><button bindtap="close" disabled="{{sending || choosingImages}}" aria-label="关闭回复面板" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/x.svg" mode="aspectFit" /></button></view></view>
     <view class="comments-body">
       <scroll-view class="comments-list" scroll-y scroll-into-view="{{scrollIntoView}}" scroll-with-animation bindscrolltolower="loadMore" lower-threshold="100">
         <block wx:if="{{embedded}}">
@@ -55,8 +57,8 @@
             </button>
           </view>
         </block>
-        <view wx:if="{{error}}" class="comments-error">{{error}}<button bindtap="retry">重试</button></view>
-        <view wx:if="{{locateError}}" class="comments-error">{{locateError}}<button bindtap="retryLocate">重新定位</button></view>
+        <view wx:if="{{error}}" class="comments-error">{{error}}<button bindtap="retry" hover-start-time="0" hover-stay-time="70">重试</button></view>
+        <view wx:if="{{locateError}}" class="comments-error">{{locateError}}<button bindtap="retryLocate" hover-start-time="0" hover-stay-time="70">重新定位</button></view>
         <view wx:if="{{pendingReplySort}}" class="comments-status is-loading"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取{{pendingReplySort === 'hot' ? '最热' : '最新'}}回复</text></view>
         <view wx:elif="{{loading}}" class="comments-status is-loading"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取评论</text></view>
         <view wx:elif="{{!items.length && !error && !newsComments && !commentsDisabled && !commentsClosed}}" class="comments-status">还没有评论，说说你的想法吧</view>
@@ -64,31 +66,31 @@
           <template is="comment" data="{{row: item, child: false, pressedCommentId: pressedCommentId, closed: newsComments || commentsDisabled || commentsClosed}}" />
           <view class="comment-thread-grid {{item.folded ? 'is-folded' : ''}} {{item.motionFoldClass}}" aria-hidden="{{item.folded}}"><view class="comment-thread-clip"><view class="comment-thread">
             <block wx:if="{{!item.threadOpen}}"><view wx:for="{{item.motionFreshChildren}}" wx:for-item="fresh" wx:key="_id" class="comment-nested-grid {{fresh.motionAncestorFolded ? 'is-hidden' : ''}} {{fresh.motionAncestorClass}}" aria-hidden="{{fresh.motionAncestorFolded}}"><view class="comment-nested-clip"><template is="comment" data="{{row: fresh, child: true, pressedCommentId: pressedCommentId, closed: newsComments || commentsDisabled || commentsClosed}}" /></view></view></block>
-            <button wx:if="{{item.motionShowExpand}}" class="thread-toggle" data-id="{{item._id}}" bindtap="toggleThread"><view class="thread-line"></view><text>展开 {{item.remainingCount}} 条回复</text><image src="/images/interface/chevron-down.svg" /></button>
+            <button wx:if="{{item.motionShowExpand}}" class="thread-toggle" data-id="{{item._id}}" bindtap="toggleThread" hover-start-time="0" hover-stay-time="70"><view class="thread-line"></view><text>展开 {{item.remainingCount}} 条回复</text><image src="/images/interface/chevron-down.svg" /></button>
             <block wx:if="{{item.threadOpen}}">
-              <button wx:if="{{item.threadEarlier}}" class="thread-toggle" data-id="{{item._id}}" bindtap="earlierChildren" disabled="{{item.threadLoading}}"><view class="thread-line"></view><text>查看更早的回复</text></button>
+              <button wx:if="{{item.threadEarlier}}" class="thread-toggle" data-id="{{item._id}}" bindtap="earlierChildren" disabled="{{item.threadLoading}}" hover-start-time="0" hover-stay-time="70"><view class="thread-line"></view><text>查看更早的回复</text></button>
               <view wx:for="{{item.motionVisibleChildren}}" wx:for-item="child" wx:key="_id" class="comment-nested-grid {{child.motionAncestorFolded ? 'is-hidden' : ''}} {{child.motionAncestorClass}}" aria-hidden="{{child.motionAncestorFolded}}"><view class="comment-nested-clip"><template is="comment" data="{{row: child, child: true, pressedCommentId: pressedCommentId, closed: newsComments || commentsDisabled || commentsClosed}}" /></view></view>
               <view wx:if="{{item.threadLoading}}" class="thread-status is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在读取回复</text></view>
-              <view wx:elif="{{item.threadError}}" class="thread-error">{{item.threadError}}<button data-id="{{item._id}}" bindtap="retryChildren">重试</button></view>
-              <button wx:elif="{{item.threadHasMore}}" class="thread-toggle" data-id="{{item._id}}" bindtap="moreChildren"><view class="thread-line"></view><text>展开更多回复</text><image src="/images/interface/chevron-down.svg" /></button>
+              <view wx:elif="{{item.threadError}}" class="thread-error">{{item.threadError}}<button data-id="{{item._id}}" bindtap="retryChildren" hover-start-time="0" hover-stay-time="70">重试</button></view>
+              <button wx:elif="{{item.threadHasMore}}" class="thread-toggle" data-id="{{item._id}}" bindtap="moreChildren" hover-start-time="0" hover-stay-time="70"><view class="thread-line"></view><text>展开更多回复</text><image src="/images/interface/chevron-down.svg" /></button>
             </block>
-            <button wx:if="{{item.motionShowCollapse}}" class="thread-toggle" data-id="{{item._id}}" bindtap="collapseThread"><view class="thread-line"></view><text>收起</text><image class="chevron-up" src="/images/interface/chevron-down.svg" /></button>
+            <button wx:if="{{item.motionShowCollapse}}" class="thread-toggle" data-id="{{item._id}}" bindtap="collapseThread" hover-start-time="0" hover-stay-time="70"><view class="thread-line"></view><text>收起</text><image class="chevron-up" src="/images/interface/chevron-down.svg" /></button>
           </view></view></view>
         </view>
         <view wx:if="{{loadingMore}}" class="comments-status is-loading"><loading-spinner tone="muted" size="{{26}}" /><text>正在加载</text></view>
-        <button wx:elif="{{hasMore}}" class="comments-more" bindtap="loadMore">查看更多评论</button>
+        <button wx:elif="{{hasMore}}" class="comments-more" bindtap="loadMore" hover-start-time="0" hover-stay-time="70">查看更多评论</button>
       </scroll-view>
     </view>
     <view wx:if="{{newsComments || commentsDisabled || commentsClosed}}" class="comments-footer comments-closed">{{newsComments ? '全球动态暂不支持评论' : '该账号已关闭评论'}}</view>
     <view wx:else class="comments-footer" style="padding-bottom: {{keyboardHeight}}px;">
       <view wx:if="{{sendError}}" class="comments-send-error">{{sendError}}</view>
-      <view wx:if="{{replyTarget}}" class="comment-target"><text>回复 {{replyTarget.nickname}}</text><button bindtap="cancelReply" disabled="{{sending}}" aria-label="取消回复，改为评论动态"><image src="/images/interface/x.svg" /></button></view>
+      <view wx:if="{{replyTarget}}" class="comment-target"><text>回复 {{replyTarget.nickname}}</text><button bindtap="cancelReply" disabled="{{sending}}" aria-label="取消回复，改为评论动态" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/x.svg" /></button></view>
       <view wx:if="{{selectedImages.length}}" class="comment-selected-images">
         <view class="comment-image-grid">
           <view wx:for="{{selectedImages}}" wx:key="key" class="comment-image-cell" data-selected="{{true}}" data-index="{{index}}" catchtap="previewCommentImages">
             <image class="comment-image-preview" src="{{item.path || item.fileID}}" mode="aspectFill" />
             <view wx:if="{{choosingImages && !item.fileID}}" class="comment-image-uploading"><loading-spinner tone="light" size="{{24}}" /><text>上传中</text></view>
-            <button class="comment-image-remove" data-index="{{index}}" catchtap="removeCommentImage" disabled="{{sending || choosingImages}}" aria-label="移除第{{index + 1}}张图片"><image src="/images/interface/x.svg" /></button>
+            <button class="comment-image-remove" data-index="{{index}}" catchtap="removeCommentImage" disabled="{{sending || choosingImages}}" aria-label="移除第{{index + 1}}张图片" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/x.svg" /></button>
           </view>
         </view>
       </view>
@@ -97,14 +99,14 @@
           <view class="comment-composer-toolbar {{inputFocused ? 'is-visible' : ''}}" aria-hidden="{{!inputFocused}}">
             <view class="composer-tools">
               <view class="composer-tool-group">
-                <button wx:if="{{!newsComments}}" class="composer-ai-chip composer-ask-ai" catchtap="askXiaocui" disabled="{{sending}}" aria-label="问问小萃"><template is="xiaocui-icon" /><text>问问小萃</text></button>
-                <button class="composer-tool composer-image-trigger" aria-label="从相册或拍照添加图片，最多3张" catchtap="chooseCommentImages" disabled="{{sending || choosingImages}}"><image src="/images/interface/comment-image.svg" mode="aspectFit" /></button>
+                <button wx:if="{{!newsComments}}" class="composer-ai-chip composer-ask-ai" catchtap="askXiaocui" disabled="{{sending}}" aria-label="问问小萃" hover-start-time="0" hover-stay-time="70"><template is="xiaocui-icon" /><text>问问小萃</text></button>
+                <button class="composer-tool composer-image-trigger" aria-label="从相册或拍照添加图片，最多3张" catchtap="chooseCommentImages" disabled="{{sending || choosingImages}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-image.svg" mode="aspectFit" /></button>
               </view>
-              <button class="composer-tool composer-emoji {{emojiOpen ? 'is-active' : ''}}" catchtap="toggleEmoji" disabled="{{sending || choosingImages}}" aria-label="表情" aria-expanded="{{emojiOpen}}"><image src="/images/interface/comment-sticker.svg" mode="aspectFit" /></button>
+              <button class="composer-tool composer-emoji {{emojiOpen ? 'is-active' : ''}}" catchtap="toggleEmoji" disabled="{{sending || choosingImages}}" aria-label="表情" aria-expanded="{{emojiOpen}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-sticker.svg" mode="aspectFit" /></button>
               <view class="composer-tool composer-gif" aria-label="GIF，暂未开放" catchtap="stopEvent"><image src="/images/interface/comment-gif.svg" mode="aspectFit" /></view>
               <view class="comment-counter-slot"><view class="comment-counter-divider"></view><view class="comment-progress-anchor"><view wx:if="{{limitHintVisible}}" class="comment-limit-hint" aria-role="alert">已达到输入上限</view><view class="comment-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#4775fa'}} 0deg, {{countWarning ? '#e44646' : '#4775fa'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，上限' + commentLimit + '字'}}"><view><text>{{countWarning ? remainingCount : ''}}</text></view></view></view></view>
             </view>
-            <button class="composer-tool composer-keyboard-dismiss" catchtap="dismissKeyboard" disabled="{{!inputFocused}}" aria-label="收起键盘"><image src="/images/interface/comment-keyboard-dismiss.svg" mode="aspectFit" /></button>
+            <button class="composer-tool composer-keyboard-dismiss" catchtap="dismissKeyboard" disabled="{{!inputFocused}}" aria-label="收起键盘" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-keyboard-dismiss.svg" mode="aspectFit" /></button>
           </view>
           <view class="comment-composer-input-row">
             <view class="comment-input-pill">
@@ -113,10 +115,10 @@
               </view>
               <view class="comment-entry"><view class="comment-input-content"><textarea class="comment-textarea" fixed hold-keyboard disable-default-padding="{{true}}" auto-height bindlinechange="traceInputLines" show-confirm-bar="{{false}}" value="{{nativeInputValue}}" cursor="{{inputCursor}}" focus="{{inputFocusRequested}}" bindtouchstart="prepareKeyboardFocus" bindfocus="focusInput" bindblur="blurInput" bindinput="input" bindkeyboardheightchange="keyboard" maxlength="-1" disabled="{{sending || !!commentSheet}}" placeholder="{{askAI ? '' : '添加回复...'}}" placeholder-class="composer-placeholder" aria-label="评论输入框" confirm-type="return" confirm-hold="{{true}}" adjust-position="{{false}}" /><view wx:if="{{askAI}}" class="composer-ai-chip composer-ai-mention" aria-label="已选择小萃，退格可删除"><text class="composer-ai-mention-label">@小萃</text></view></view></view>
             </view>
-            <view class="composer-send-slot" aria-hidden="{{!count && !selectedImages.length && !sending}}"><button class="comment-send" bindtap="send" disabled="{{sending || choosingImages || !canSend}}" aria-label="{{sending ? '正在发送评论' : '发送评论'}}"><loading-spinner wx:if="{{sending}}" tone="light" size="{{28}}" /><image wx:else src="/images/interface/arrow-up-white.svg" mode="aspectFit" /></button></view>
+            <view class="composer-send-slot" aria-hidden="{{!count && !selectedImages.length && !sending}}"><button class="comment-send" bindtap="send" disabled="{{sending || choosingImages || !canSend}}" aria-label="{{sending ? '正在发送评论' : '发送评论'}}" hover-start-time="0" hover-stay-time="70"><loading-spinner wx:if="{{sending}}" tone="light" size="{{28}}" /><image wx:else src="/images/interface/arrow-up-white.svg" mode="aspectFit" /></button></view>
           </view>
         </block>
-        <button wx:else class="comment-login" bindtap="login">登录后发表评论</button>
+        <button wx:else class="comment-login" bindtap="login" hover-start-time="0" hover-stay-time="70">登录后发表评论</button>
       </view>
       <view wx:if="{{viewer && emojiOpen}}" class="comment-emoji-panel" style="padding-bottom: {{keyboardHeight ? '0' : 'env(safe-area-inset-bottom)'}};">
         <template is="emoji-picker" data="{{choices: emojiChoices}}" />
@@ -124,25 +126,25 @@
     </view>
   </view>
 </view>
-<view wx:if="{{commentSheet}}" class="quote-options-layer comment-sheet-layer {{commentSheet.closing ? 'is-closing' : ''}}">
+<view wx:if="{{commentSheet}}" class="quote-options-layer comment-sheet-layer {{commentSheet.closing ? 'is-closing' : ''}} {{commentSheet.entered ? '' : 'sheet-preparing'}}">
   <view class="quote-options-backdrop" catchtap="closeCommentSheet" catchtouchmove="stopEvent" aria-hidden="true"></view>
   <view class="quote-options-sheet" style="{{commentSheet.glassStyle}}" role="dialog" aria-modal="true" aria-label="{{commentSheet.title}}" catchtap="stopEvent">
-    <template is="dock-glass-surface" data="{{rim: true}}" />
+    <template is="dock-glass-surface" data="{{sheet: true}}" />
     <view class="quote-options-body">
       <button class="quote-options-grip" catchtap="closeCommentSheet" aria-label="关闭{{commentSheet.title}}" hover-class="none"><view class="bottom-sheet-handle" aria-hidden="true"></view></button>
       <view class="quote-options-title">{{commentSheet.title}}</view>
       <block wx:if="{{commentSheet.mode === 'actions'}}">
         <view class="quote-options-group">
-          <button class="quote-option" disabled="{{commentSheet.closing}}" data-key="copy" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>复制</text><image src="/images/interface/copy.svg" mode="aspectFit" aria-hidden="true" /></button>
-          <button class="quote-option" disabled="{{commentSheet.closing}}" data-key="share" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>分享</text><image src="/images/interface/share.svg" mode="aspectFit" aria-hidden="true" /></button>
-          <button wx:if="{{!commentSheet.own}}" class="quote-option" disabled="{{commentSheet.closing}}" data-key="report" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>举报</text><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /></button>
+          <button class="quote-option" disabled="{{commentSheet.closing}}" data-key="copy" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><text>复制</text><image src="/images/interface/copy.svg" mode="aspectFit" aria-hidden="true" /></button>
+          <button class="quote-option" disabled="{{commentSheet.closing}}" data-key="share" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><text>分享</text><image src="/images/interface/share.svg" mode="aspectFit" aria-hidden="true" /></button>
+          <button wx:if="{{!commentSheet.own}}" class="quote-option" disabled="{{commentSheet.closing}}" data-key="report" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><text>举报</text><image src="/images/interface/alert-circle.svg" mode="aspectFit" aria-hidden="true" /></button>
         </view>
         <view wx:if="{{commentSheet.canDelete}}" class="quote-options-group is-single">
-          <button class="quote-option is-danger" disabled="{{commentSheet.closing}}" data-key="delete" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>删除</text><image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" /></button>
+          <button class="quote-option is-danger" disabled="{{commentSheet.closing}}" data-key="delete" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><text>删除</text><image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" /></button>
         </view>
       </block>
       <view wx:else class="quote-options-group">
-        <button wx:for="{{commentSheet.reasons}}" wx:key="key" class="quote-option" disabled="{{commentSheet.closing}}" data-key="{{item.key}}" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed"><text>{{item.label}}</text><image class="comment-sheet-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" /></button>
+        <button wx:for="{{commentSheet.reasons}}" wx:key="key" class="quote-option" disabled="{{commentSheet.closing}}" data-key="{{item.key}}" catchtap="selectCommentSheetOption" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><text>{{item.label}}</text><image class="comment-sheet-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" /></button>
       </view>
     </view>
   </view>

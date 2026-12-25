@@ -1,11 +1,15 @@
 const images = require('../../services/image-cache');
 Component({
-  properties: { src: String, mode: { type: String, value: 'aspectFill' }, lazyLoad: Boolean, news: Boolean },
+  properties: { src: String, mode: { type: String, value: 'aspectFill' }, lazyLoad: Boolean, news: Boolean, managed: Boolean, active: Boolean },
   data: { layers: [] },
-  observers: { src() { if (this._attached) this.prepare(); } },
+  observers: {
+    src() { if (this._attached) this.prepare(); },
+    active(value) { if (value && this.data.managed && this._attached) this.start(); },
+  },
   lifetimes: {
     attached() { this._attached = true; this.prepare(); },
     ready() {
+      if (this.data.managed) return;
       if (!this.data.lazyLoad || !this.createIntersectionObserver) { this._visible = true; return this.start(); }
       try {
         this._observer = this.createIntersectionObserver();
@@ -28,15 +32,14 @@ Component({
       }
       this._folder = folder;
       if (!src) return;
+      const visible = !this.data.lazyLoad || (this.data.managed ? this.data.active : this._visible);
       const campus = src.includes('/campus-media/') && require('../../utils/campus').campusMediaPath(src);
       if (campus || /^cloud:\/\/[^/]+\/square-uploads\//.test(src)) {
         ticket.privateMedia = true;
-        if (!this.data.lazyLoad || this._visible) this.start();
+        if (visible) this.start();
         return;
       }
-      const path = images.cached(src, this.data.news);
-      if (path || !images.eligible(src, this.data.news)) this.stage(ticket, path || src);
-      else if (!this.data.lazyLoad || this._visible) this.start();
+      if (visible || !this.data.managed && !images.eligible(src, this.data.news)) this.start();
     },
     start() {
       const ticket = this._ticket;
@@ -48,6 +51,7 @@ Component({
         });
         return;
       }
+      if (!images.eligible(ticket.src, this.data.news)) return this.stage(ticket, ticket.src);
       images.resolve(ticket.src, this.data.news).then(path => this.stage(ticket, path), error => {
         if (error?.code !== 'SESSION_CHANGED') this.stage(ticket, ticket.src);
       });

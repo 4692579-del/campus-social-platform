@@ -13,6 +13,7 @@ const {
   DEFAULT_AVATAR,
 } = require('./onboarding-profile');
 const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('./onboarding-service');
+const { isDeveloperToolsEnabled } = require('../../utils/developer-tools');
 const { nav } = require('../../utils/post-view');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
@@ -143,7 +144,16 @@ Page({
       });
       return;
     }
-    this._adapter = createOnboardingAdapter();
+    if (options.mode === 'test') {
+      const pages = getCurrentPages();
+      this._preview = isDeveloperToolsEnabled() && pages[pages.length - 2]?.route === 'pages/onboarding/lab'
+        && require('./preview').createPreviewAdapter(options.step);
+      if (!this._preview) {
+        getApp().showGlassToast({ title: '登录引导预览不可用' });
+        return this.leavePreview();
+      }
+    }
+    this._adapter = this._preview || createOnboardingAdapter();
 
     let initial;
     try {
@@ -163,6 +173,8 @@ Page({
     this.prefetchRecommendations();
 
     this.setData({
+      preview: !!this._preview,
+      step: initial.step ?? WELCOME_STEP_INDEX,
       avatar: initial.profile.avatar,
       profileFixed: initial.profile.fixed === true,
       nickname,
@@ -184,7 +196,7 @@ Page({
       interestRevealPhase: 'a',
       followRevealActive: false,
       followRevealPhase: 'a',
-      celebrationActive: false,
+      celebrationActive: initial.step === 3,
       celebrationPhase: 'a',
       completeCanvasVisible: false,
       completeMorphActive: false,
@@ -369,8 +381,9 @@ Page({
 
   onUnload() {
     this._unloaded = true;
+    if (this._preview && this.data.ready) this._preview.save(this.data);
     this._adapter?.cancel();
-    this.getOpenerEventChannel?.()?.emit('onboardingExit');
+    if (this._preview === undefined) this.getOpenerEventChannel?.()?.emit('onboardingExit');
     this.onCompleteTouchCancel();
     clearTimeout(this._readyTimer);
     clearTimeout(this._pageReadyTimer);
@@ -817,7 +830,12 @@ Page({
     return this.returnToLogin();
   },
 
+  leavePreview() {
+    wx.navigateBack({ fail: () => wx.redirectTo({ url: '/pages/settings/index' }) });
+  },
+
   returnToLogin() {
+    if (this._preview) return this.leavePreview();
     if (this._returningToLogin || this._unloaded) return;
     this._returningToLogin = true;
     this.dismissKeyboard();
@@ -1116,6 +1134,7 @@ Page({
   },
 
   async completeLogin() {
+    if (this._preview) return this.goToStep(3);
     const attempt = this._completionAttempt = {};
     this.setData({ submitting: true });
     const active = () => this._completionAttempt === attempt && this.data.step === 2
@@ -1184,6 +1203,7 @@ Page({
     if (this._unloaded || this._completeHidden || !this._completeNavigationPending) return;
     clearTimeout(this._finishTimer);
     this._completeNavigationPending = false;
+    if (this._preview) return this.leavePreview();
     openTab({
       url: '/pages/home/index',
       fail: () => {

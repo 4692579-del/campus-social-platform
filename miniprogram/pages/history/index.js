@@ -545,7 +545,7 @@ Page({
       if (!active || !chosen || !this.canManageVisits()) return;
       if (chosen === 'delete') this.removeVisits([menu.id]);
       else if (chosen === 'manage') this.startVisitManagement();
-    }, 210);
+    }, 404);
   },
   chooseVisitManage() {
     this.closeVisitActionDialog('manage');
@@ -980,7 +980,7 @@ Page({
         this._folderDialogTimer = null;
         if (!this._unloaded && this.data.folderDialog?.closing) this.setData({ folderDialog: null });
         resolve();
-      }, 210);
+      }, 404);
     });
   },
   playFolderEnter(folderId, result) {

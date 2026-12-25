@@ -123,6 +123,7 @@ Page({
   clearDeniedCampusContent(kind, scope, error) {
     if (scope !== 'campus' || !['CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) return;
     this.stopProfileVideo();
+    this._profilePostViews = {};
     const patch = { profileCampusDenied: true, 'profileScopeViews.campus': {} };
     for (const type of Object.keys(profileScopedRows)) {
       if (type !== kind) this._profileScopeReads?.delete(`${type}:campus`);
@@ -155,6 +156,7 @@ Page({
   },
   resetScopedContent() {
     this.cancelScopedReads();
+    this._profilePostViews = {};
     this._profileScopeReady = new Set();
     this._profileScopeStats = {};
     this._campusStatsReady = false;
@@ -345,7 +347,7 @@ Page({
     this._profileViewportHeight = info.windowHeight;
     const layout = navigationLayout(info, capsule);
     this._navGeometry = defaultGeometry(layout, info.windowWidth || info.screenWidth || 375);
-    this.setData(layout);
+    this.setData({ ...layout, navMeasuredHeight: layout.coverHeight });
     this.updateNavigationScroll();
   },
   measureProfileNavigation() {
@@ -370,6 +372,7 @@ Page({
         if (Number.isFinite(end?.height)) this._profilePanelEndInset = end.height;
         const overlap = (cover.height - this.data.navHeight) * 32 / 260;
         const offset = white ? white.top + top - (cover.height - overlap) : 0;
+        if (this.data.navMeasuredHeight !== cover.height) this.setData({ navMeasuredHeight: cover.height });
         this._navGeometry = { coverHeight: cover.height, headingTop: heading.top + top - offset, headingBottom: heading.bottom + top - offset };
         this.updateNavigationScroll();
       });
@@ -381,6 +384,7 @@ Page({
     if (this._unloaded || this._visible === false) return;
     this._profileScrollRevision = (this._profileScrollRevision || 0) + 1;
     this._scrollStableReads = 0;
+    this._navScrollSerial = event.detail.serial;
     this.setProfileScrollPosition(event.detail.scrollTop);
     this.scheduleProfileScrollSync();
   },
@@ -431,9 +435,12 @@ Page({
       const top = visualTop === null ? offset && offset.scrollTop : visualTop;
       if (!Number.isFinite(top)) return;
       this._scrollStableReads = Math.abs(Math.max(0, top) - (this._profileScrollTop || 0)) <= .5 ? (this._scrollStableReads || 0) + 1 : 0;
+      if (this._navScrollSerial && !this._scrollStableReads) {
+        this.setData({ navSample: { id: (this.data.navSample?.id || 0) + 1, serial: this._navScrollSerial, top } });
+      }
       this.setProfileScrollPosition(top);
       // 若原生惯性仍在继续但没有派发新事件，继续核对，直到顶部或位置稳定。
-      if (top > 1 && this._scrollStableReads < 2) this.scheduleProfileScrollSync();
+      if (top > 1 && this._scrollStableReads < (this._navScrollSerial ? 1 : 2)) this.scheduleProfileScrollSync();
       else this.trimProfilePanelScrollFloor();
     });
   },
@@ -450,7 +457,9 @@ Page({
   updateNavigationScroll() {
     if (!this._navGeometry || this._unloaded || this._visible === false) return;
     const now = this._navFrameAt = Date.now();
-    const { visibilityTarget, ...state } = navigationState(this._profileScrollTop, this.data.navHeight, this._navGeometry);
+    const { visibilityTarget, ...background } = navigationState(this._profileScrollTop, this.data.navHeight, this._navGeometry);
+    const state = this._navScrollSerial ? {} : background;
+    if (this._navScrollSerial && this._navVisibility === visibilityTarget && this._navVisibilityAt == null) return;
     const current = this._navVisibility ?? visibilityTarget;
     const elapsed = Math.min(PROFILE_NAV_FRAME_MS * 2, Math.max(0, now - (this._navVisibilityAt ?? now - PROFILE_NAV_FRAME_MS)));
     // 快速跨过两个区间时，先交接到两者都透明的一帧。
@@ -492,7 +501,6 @@ Page({
       }
       gesture.active = true;
       this.clearProfileReturn();
-      this.setData({ pullDragging: true });
     }
     this._pullDistance = dy;
     const elapsed = Date.now() - (this._pullFrameAt || 0);
@@ -509,7 +517,9 @@ Page({
     const state = pullState(this._pullDistance, this.data.pullMax);
     const changed = Object.fromEntries(Object.entries(state).filter(([key, value]) => this.data[key] !== value));
     if (this.data.profileRefreshPhase !== 'pulling') changed.profileRefreshPhase = 'pulling';
-    if (Object.keys(changed).length) this.setData(changed);
+    if (!this.data.pullDragging) changed.pullDragging = true;
+    if (!Object.keys(changed).length) return;
+    this.setData(changed);
     this.paintProfileCui({ phase: 'pulling', progress: clamp(state.profilePullOffset / this.data.pullThreshold), clipBottom: state.profilePullOffset });
   },
   finishProfilePull() {
@@ -1142,8 +1152,14 @@ Page({
       this._postRemoval.feedUpdated = true;
       return;
     }
-    this.patchScopeContent(postType, scope, { [PROFILE_POST_ROWS[postType]]: result.items.filter(post =>
-      (post.repostPostId ? 'reposts' : post.quotePostId ? 'quotes' : 'posts') === postType).map(postPreview),
+    const field = PROFILE_POST_ROWS[postType], current = this.scopeContentData(postType, scope)[field] || [];
+    const views = this._profilePostViews ||= {}, key = scope + ':' + postType, prior = views[key];
+    const minute = Math.floor(Date.now() / 60000);
+    const rows = result.items.filter(post => (post.repostPostId ? 'reposts' : post.quotePostId ? 'quotes' : 'posts') === postType);
+    const items = rows.map((post, i) => prior?.minute === minute && prior.rows[i] === post && current[i]?._id === post._id
+      ? current[i] : postPreview(post));
+    views[key] = { minute, rows };
+    this.patchScopeContent(postType, scope, { [field]: items,
       ...(postType === 'posts' ? { pinnedPostId: result.pinnedPostId || '' } : {}), [postType + 'HasMore']: result.hasMore, [postType + 'Offset']: result.nextOffset });
     if (scope === this.contentScope(postType)) this.updatePostCount(result);
   },
@@ -1198,7 +1214,7 @@ Page({
         }
         if (current() && result) {
           if (scope === 'campus' && this.data.profileCampusDenied) this.setData({ profileCampusDenied: false });
-          show(result);
+          if (result !== cached || append || force) show(result);
           ready.add(key);
         }
       } catch (error) {
@@ -1347,7 +1363,7 @@ Page({
         { key: 'report', label: '举报用户', icon: 'alert-circle' },
         { key: 'block', label, icon: 'user-block', danger: !blocked },
       ];
-      const choice = await this.openPostPopover(anchor, options, '更多用户操作');
+      const choice = await this.openPostPopover(anchor, options, '更多用户操作', { origin: 'circle' });
       if (!active() || !choice) return;
       if (choice === 'block') {
         const confirm = await showGlassModal(this, {
@@ -1373,7 +1389,7 @@ Page({
         return;
       }
       if (choice !== 'report') return;
-      const selectedReason = await this.openPostPopover(anchor, userReportReasons, '举报原因');
+      const selectedReason = await this.openPostPopover(anchor, userReportReasons, '举报原因', { origin: 'circle' });
       const reason = userReportReasons.find(item => item.key === selectedReason);
       if (!reason || !active()) return;
       const confirm = await showGlassModal(this, {

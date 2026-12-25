@@ -1,6 +1,7 @@
 // Stretch motion from Liquid Glass UI (MIT), glass-popup.tsx and engine.ts.
 // See LICENSE.txt. Match the Default tempo of the Select demo.
 const { mix } = require('../../../../utils/liquid-glass-lens');
+const { stepSpring: advanceSpring } = require('../../../../utils/motion/spring');
 
 const TUNE = {
   weight: 6, openSpeed: 11, openDamping: 1, closeSpeed: 26, detachAt: 0.1,
@@ -28,29 +29,7 @@ const smooth = (start, end, value) => {
 const spring = () => ({ x: 0, v: 0 });
 
 function stepSpring(state, target, { omega, zeta }, dt) {
-  const d = state.x - target;
-  if (zeta > 0.9995) {
-    const b = state.v + omega * d;
-    const e = Math.exp(-omega * dt);
-    state.x = target + (d + b * dt) * e;
-    state.v = (state.v - omega * b * dt) * e;
-  } else {
-    const wd = omega * Math.sqrt(1 - zeta * zeta);
-    const b = (state.v + zeta * omega * d) / wd;
-    const e = Math.exp(-zeta * omega * dt);
-    const cos = Math.cos(wd * dt);
-    const sin = Math.sin(wd * dt);
-    const x = (d * cos + b * sin) * e;
-    state.x = target + x;
-    state.v = e * wd * (b * cos - d * sin) - zeta * omega * x;
-  }
-  const scale = Math.max(1, Math.abs(target));
-  const settled = Math.abs(state.x - target) < 5e-4 * scale && Math.abs(state.v) < 0.005 * scale;
-  if (settled) {
-    state.x = target;
-    state.v = 0;
-  }
-  return !settled;
+  return advanceSpring(state, target, omega, zeta, dt, 0.005 * Math.max(1, Math.abs(target)));
 }
 
 class PopupMotion {
@@ -240,6 +219,7 @@ class PopupMotion {
     const card = (1 - smooth(0, 0.35, clamp(bridge))) * smooth(0.35, 0.8, t);
     return {
       body, sway, blob, parted: card > 0 && !this.joined,
+      cardWeight: this.joined ? 0 : card,
       outside: smooth(0, 48, direction * (far - edge)),
       light: this.lightShape(body, blob, triggerHeight, sag, t),
     };

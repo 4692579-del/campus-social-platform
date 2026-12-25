@@ -23,25 +23,6 @@
   position: relative;
   border-radius: 999rpx;
   pointer-events: auto;
-  background-color: rgba(255, 255, 255, var(--dock-material-fallback-opacity, .95));
-}
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .pub-bar-card {
-    background-color: rgba(255, 255, 255, var(--dock-material-opacity, .72));
-    -webkit-backdrop-filter: blur(var(--dock-material-blur, 10px)) saturate(110%);
-    backdrop-filter: blur(var(--dock-material-blur, 10px)) saturate(110%);
-  }
-}
-.pub-bar-card > .dock-glass-surface {
-  background-color: transparent !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border: 0.5px solid rgba(0, 0, 0, .08);
-  box-shadow:
-    inset 0 0.85px 0.85px rgba(255, 255, 255, .94),
-    inset 0 -0.85px 0.85px rgba(255, 255, 255, .86),
-    0 2px 8px rgba(0, 0, 0, .026),
-    0 8px 24px rgba(0, 0, 0, .038);
 }
 .pub-bar-body {
   position: relative;

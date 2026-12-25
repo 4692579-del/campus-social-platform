@@ -1,0 +1,49 @@
+// 封面与原生滚动同步，标题和按钮仍由逻辑层完成互斥淡入及点击状态交接。
+function paint(owner) {
+  var state = owner.getState();
+  if (!state.config) return;
+  var travel = Math.max(1, state.config.cover - state.config.nav);
+  var top = Math.max(0, state.top || 0);
+  var t = Math.min(1, top / travel);
+  var blur = t * t * (3 - 2 * t);
+  var alpha = Math.round(blur * 100) / 100;
+  var shade = Math.round(blur * 68) / 100;
+  var offset = Math.round(Math.min(top, Math.max(0, travel - 20)));
+  if (state.alpha === alpha && state.shade === shade && state.offset === offset) return;
+  if (!state.scene) {
+    state.background = owner.selectComponent('.profile-nav-background');
+    state.blur = owner.selectComponent('.profile-nav-blur');
+    state.tint = owner.selectComponent('.profile-nav-tint');
+    state.scene = owner.selectComponent('.profile-nav-scene');
+  }
+  if (!state.scene || !state.background || !state.blur || !state.tint) return;
+  if (state.alpha !== alpha) {
+    if (!state.alpha || !alpha) state.background.setStyle({ visibility: alpha ? 'visible' : 'hidden' });
+    state.blur.setStyle({ opacity: '' + alpha });
+    state.alpha = alpha;
+  }
+  if (state.shade !== shade) {
+    state.tint.setStyle({ opacity: '' + shade });
+    state.shade = shade;
+  }
+  if (state.offset !== offset) {
+    state.scene.setStyle({ transform: 'translateY(-' + offset + 'px)' });
+    state.offset = offset;
+  }
+}
+function sync(value, old, owner) {
+  var state = owner.getState();
+  state.config = value;
+  if (value.sample && (!old || !old.sample || value.sample.id !== old.sample.id) && value.sample.serial === state.serial) {
+    state.top = value.sample.top;
+  }
+  paint(owner);
+}
+function scroll(event, owner) {
+  var state = owner.getState();
+  state.top = event.detail.scrollTop || 0;
+  paint(owner);
+  state.serial = (state.serial || 0) + 1;
+  owner.callMethod('onProfileScroll', { detail: { scrollTop: state.top, serial: state.serial } });
+}
+module.exports = { sync: sync, scroll: scroll };

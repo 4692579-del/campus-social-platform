@@ -1,0 +1,135 @@
+@import "../../styles/alert-opacity.wxss";
+:host, .glass, .face, .edge, .optics {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:host, .glass, .face, .edge { border-radius: inherit; }
+.face {
+  background: rgba(250, 250, 255, var(--dock-material-fallback-opacity, .95));
+}
+.bleed { display: none; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .face {
+    background: transparent;
+    -webkit-backdrop-filter: var(--transfer, blur(8px) contrast(.31) brightness(1.52) saturate(2));
+    backdrop-filter: var(--transfer, blur(8px) contrast(.31) brightness(1.52) saturate(2));
+  }
+  .bleed {
+    display: block;
+    opacity: var(--weight, 0);
+    -webkit-backdrop-filter: var(--bleed);
+    backdrop-filter: var(--bleed);
+  }
+}
+/* The temporary edge follows the pivot while it is too round for the
+   expanded SDF. It is also the fallback if offscreen export is unavailable. */
+.edge, .optics { display: var(--glass-edge-display, block); }
+.edge {
+  opacity: calc(1 - var(--edge-ready, 0));
+  box-shadow: 0 8px var(--shadow, 20px) rgba(0,0,0,var(--alpha,.08));
+}
+.edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 1px rgba(255,255,255,.68),
+    inset 0 -1px 1px rgba(255,255,255,.68),
+    inset 0 3px 5px rgba(255,255,255,.18),
+    inset 0 -3px 5px rgba(255,255,255,.18),
+    inset 0 10px 10px -3px rgba(0,0,0,.035),
+    0 0 0 var(--rim,.5px) rgba(0,0,0,var(--rim-alpha,.3));
+}
+@supports ((clip-path: polygon(0 0,100% 0,0 100%)) or (-webkit-clip-path: polygon(0 0,100% 0,0 100%))) {
+  .face {
+    -webkit-clip-path: var(--contour);
+    clip-path: var(--contour);
+  }
+}
+.optics {
+  inset: var(--edge-pad);
+  background-image: var(--edge-background, var(--edge-image, none));
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+/* Both layers exist on entry. The radius spring reaches the menu contour
+   around 300ms, well before the 500ms position spring finishes. */
+.edge { animation: pivot-edge 500ms linear backwards; }
+.optics { animation: menu-edge 500ms linear backwards; }
+.returning .edge { animation: pivot-return 60ms linear both; }
+.returning .optics { animation: edge-return 60ms linear both; }
+.interrupted .edge { animation: none; opacity: 1; }
+.interrupted .face, .interrupted .edge, .interrupted .edge::after {
+  border-radius: var(--motion-radius, inherit);
+}
+.interrupted .optics { animation: none; opacity: 0; }
+@keyframes pivot-return {
+  from { opacity: calc(1 - var(--edge-ready, 0)); }
+  to { opacity: 1; }
+}
+@keyframes edge-return {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge, .optics, .returning .edge, .returning .optics { animation: none; }
+}
+@keyframes pivot-edge {
+  0%, 48% { opacity: 1; }
+  62%, 100% { opacity: calc(1 - var(--edge-ready, 0)); }
+}
+@keyframes menu-edge {
+  0%, 48% { opacity: 0; }
+  62%, 100% { opacity: 1; }
+}
+.fixed .edge, .fixed .optics { animation: none; }
+.fixed .face, .fixed .edge { border-radius: var(--radius, inherit); }
+.fixed.alert .bleed { --alert-peak: var(--weight, 0); }
+.fixed.alert .edge { --alert-peak: calc(1 - var(--edge-ready, 0)); }
+.fixed.alert .face, .fixed.alert .edge, .fixed.alert .optics {
+  animation: alert-appear 404ms linear backwards;
+}
+.fixed.alert.returning .face, .fixed.alert.returning .edge, .fixed.alert.returning .optics {
+  animation: alert-disappear 404ms linear both;
+}
+/* Use the same background painter as compact menus. A WebView may accept
+   border-image syntax without painting a data URL on a transformed view. */
+.tile {
+  display: var(--tile-display, none);
+  position: absolute;
+  pointer-events: none;
+  width: var(--cut);
+  height: var(--cut);
+  background-image: var(--edge-image, none);
+  background-size: var(--atlas-w) var(--atlas-h);
+  background-repeat: no-repeat;
+}
+.tile-tl { top: 0; left: 0; background-position: left top; }
+.tile-tr { top: 0; right: 0; background-position: right top; }
+.tile-br { bottom: 0; right: 0; background-position: right bottom; }
+.tile-bl { bottom: 0; left: 0; background-position: left bottom; }
+.tile-top, .tile-bottom {
+  left: var(--cut);
+  right: var(--cut);
+  width: auto;
+  background-size: var(--span-x) var(--atlas-h);
+}
+.tile-top { top: 0; background-position: center top; }
+.tile-bottom { bottom: 0; background-position: center bottom; }
+.tile-left, .tile-right {
+  top: var(--cut);
+  bottom: var(--cut);
+  height: auto;
+  background-size: var(--atlas-w) var(--span-y);
+}
+.tile-left { left: 0; background-position: left center; }
+.tile-right { right: 0; background-position: right center; }
+.flexible .face { -webkit-clip-path: none; clip-path: none; }
+.dark .face {
+  background: rgba(35,38,43,.65);
+  -webkit-backdrop-filter: blur(var(--dock-material-blur, 8px)) saturate(120%);
+  backdrop-filter: blur(var(--dock-material-blur, 8px)) saturate(120%);
+}
+.dark .bleed { display: none; }

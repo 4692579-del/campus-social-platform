@@ -23,7 +23,8 @@ function postView(post, { detail = false } = {}) {
 function token() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`; }
 function postPreview(post) {
   const content = post.fullContent || post.content || '';
-  return postView({ ...post, content: Array.from(content).slice(0, 280).join(''), fullContent: content, truncated: Array.from(content).length > 280 });
+  const points = Array.from(content);
+  return postView({ ...post, content: points.length > 280 ? points.slice(0, 280).join('') : content, fullContent: content, truncated: points.length > 280 });
 }
 function nav(page) {
   try {

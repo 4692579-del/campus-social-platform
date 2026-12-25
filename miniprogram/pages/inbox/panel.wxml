@@ -9,23 +9,23 @@
     <view class="head {{searching?'is-searching':''}}" style="top:{{navTop}}px;height:{{navButtonHeight}}px">
       <view class="head-normal" aria-hidden="{{searching}}">
         <text class="head-title">消息</text>
-        <button class="action" aria-label="搜索会话" bindtap="startSearch" hover-class="action-tap" hover-stay-time="70"><image src="/images/tab-bar/search-active.svg" mode="aspectFit"/></button>
+        <button class="action" aria-label="搜索会话" bindtap="startSearch" hover-class="action-tap" hover-stay-time="70" hover-start-time="0"><image src="/images/tab-bar/search-active.svg" mode="aspectFit"/></button>
       </view>
       <view class="head-search" style="left:calc(44rpx + {{navButtonHeight}}px)" aria-hidden="{{!searching}}">
         <view class="query-box">
           <input wx:if="{{searching || searchClosing}}" class="query" focus="{{searching}}" disabled="{{!searching}}" confirm-type="search" placeholder="昵称、ID 或消息" value="{{query}}" bindinput="search"/>
-          <view class="query-clear {{searching && query?'is-visible':''}}" catchtap="clearSearch" hover-class="action-tap" hover-stay-time="70" aria-role="button" aria-label="清空搜索" aria-hidden="{{!(searching && query)}}">×</view>
+          <view class="query-clear {{searching && query?'is-visible':''}}" catchtap="clearSearch" hover-class="action-tap" hover-stay-time="70" aria-role="button" aria-label="清空搜索" aria-hidden="{{!(searching && query)}}" hover-start-time="0">×</view>
         </view>
-        <button class="action cancel-action" bindtap="cancelSearch" hover-class="action-tap" hover-stay-time="70">取消</button>
+        <button class="action cancel-action" bindtap="cancelSearch" hover-class="action-tap" hover-stay-time="70" hover-start-time="0">取消</button>
       </view>
     </view>
   </view>
   <view class="tabs">
-    <home-glass-tabs tabs="{{tabs}}" active-key="{{key}}" active-index="{{index}}" active="{{shellActive}}" blocked="{{menuOpen || membershipOpen}}" bind:change="select"/>
+    <home-glass-tabs id="inbox-tabs" tabs="{{tabs}}" active-key="{{key}}" active-index="{{index}}" active="{{shellActive}}" blocked="{{menuOpen || membershipOpen}}" bind:change="select"/>
     <view class="counts"><view wx:for="{{tabs}}" wx:key="key"><text class="pill" wx:if="{{counts[item.key]}}">{{counts[item.key]>99?'99+':counts[item.key]}}</text></view></view>
   </view>
-  <view class="empty clickable" wx:if="{{!logged}}" bindtap="login" hover-class="empty-pressed" hover-stay-time="70">登录后查看消息</view>
-  <view wx:else class="channel-viewport">
+  <view class="empty clickable" wx:if="{{logged === false}}" bindtap="login" hover-class="empty-pressed" hover-stay-time="70" hover-start-time="0">登录后查看消息</view>
+  <view wx:elif="{{logged}}" class="channel-viewport">
     <view class="channel-track" style="transform:translate3d({{-index * 100 / 3}}%,0,0)">
       <view class="channel-pane">
         <scroll-view class="list" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-triggered="{{refreshing}}" bindrefresherrefresh="pull" bindscrolltolower="more" bindscroll="{{sw.close}}">
@@ -33,9 +33,9 @@
           <view class="wrap-clip">
           <view class="wrap">
             <view class="actions">
-              <view class="swipe-btn swipe-pin" data-i="{{index}}" data-field="pinned" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70">{{item.pinned?'取消置顶':'置顶'}}</view>
-              <view class="swipe-btn swipe-mute" data-i="{{index}}" data-field="muted" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70">{{item.muted?'取消静音':'免打扰'}}</view>
-              <view class="swipe-btn swipe-del" data-i="{{index}}" data-field="clear" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70">删除</view>
+              <view class="swipe-btn swipe-pin" data-i="{{index}}" data-field="pinned" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70" hover-start-time="40">{{item.pinned?'取消置顶':'置顶'}}</view>
+              <view class="swipe-btn swipe-mute" data-i="{{index}}" data-field="muted" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70" hover-start-time="40">{{item.muted?'取消静音':'免打扰'}}</view>
+              <view class="swipe-btn swipe-del" data-i="{{index}}" data-field="clear" bindtap="update" hover-class="swipe-btn-pressed" hover-stay-time="70" hover-start-time="40">删除</view>
             </view>
             <view id="dm{{item.peer.accountId}}" class="row {{item.pinned?'pin':''}}" data-id="{{item.peer.accountId}}" hover-class="row-pressed" hover-start-time="60" hover-stay-time="90" bindtouchstart="{{sw.start}}" bindtouchmove="{{sw.move}}" bindtouchend="{{sw.end}}" bindtouchcancel="{{sw.close}}" catchtap="{{sw.tap}}">
               <cached-photo class="avatar-outline face" src="{{item.peer.avatarFileID || '/images/avatar.png'}}" mode="aspectFill"/>
@@ -51,8 +51,8 @@
             </view>
           </view>
           </view></view>
-          <view class="empty clickable" wx:if="{{error}}" bindtap="refresh" hover-class="empty-pressed" hover-stay-time="70">{{error}}</view>
-          <view class="skeleton-list" wx:elif="{{busy && !rows.length}}">
+          <view class="empty clickable" wx:if="{{error}}" bindtap="refresh" hover-class="empty-pressed" hover-stay-time="70" hover-start-time="0">{{error}}</view>
+          <view class="skeleton-list {{!shellActive || index !== 0 ? 'is-paused' : ''}}" wx:elif="{{busy && !rows.length}}">
             <view class="skeleton-row" wx:for="{{skeletons}}" wx:key="*this">
               <view class="skeleton-face"/>
               <view class="skeleton-body">
@@ -67,11 +67,11 @@
       </view>
       <view class="channel-pane">
         <view class="empty" wx:if="{{verified}}">集市聊天即将开放</view>
-        <view class="empty clickable" wx:else bindtap="certify" hover-class="empty-pressed" hover-stay-time="70">完成学校认证后可使用集市沟通 ›</view>
+        <view class="empty clickable" wx:else bindtap="certify" hover-class="empty-pressed" hover-stay-time="70" hover-start-time="0">完成学校认证后可使用集市沟通 ›</view>
       </view>
       <view class="channel-pane">
         <view class="empty" wx:if="{{verified}}">跑腿聊天即将开放</view>
-        <view class="empty clickable" wx:else bindtap="certify" hover-class="empty-pressed" hover-stay-time="70">完成学校认证后可使用跑腿沟通 ›</view>
+        <view class="empty clickable" wx:else bindtap="certify" hover-class="empty-pressed" hover-stay-time="70" hover-start-time="0">完成学校认证后可使用跑腿沟通 ›</view>
       </view>
     </view>
   </view>

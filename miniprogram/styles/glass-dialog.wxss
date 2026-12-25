@@ -1,166 +1,142 @@
 @import "./glass-dialog-motion.wxss";
-/* Shared Liquid Glass Dialog Surface (Matches Bottom Nav Bar Glass & Shadow) */
+/* UiUi AlertView / AlertActionView (MIT, see utils/regular-glass/NOTICE.txt).
+   One logical point is one CSS px. The dimming view is part of the backdrop. */
 .glass-dialog-layer {
+  --glass-input: brightness(1);
   position: fixed;
   z-index: 3200;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 32rpx 0 calc(32rpx + env(safe-area-inset-bottom));
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   box-sizing: border-box;
 }
-.glass-dialog-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, .28);
-  animation: glass-dialog-fade-in 200ms ease-out backwards;
-}
+.glass-dialog-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.2); }
 .glass-dialog-card {
   position: relative;
-  z-index: 2;
-  width: 550rpx;
-  max-width: calc(100% - 96rpx);
-  border-radius: 62rpx;
-  background-color: rgba(255, 255, 255, var(--dock-material-fallback-opacity, .95));
+  width: 320px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  min-height: 44px;
+  border-radius: 34px;
   box-sizing: border-box;
-
-}
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .glass-dialog-card {
-    background-color: rgba(255, 255, 255, var(--dock-material-opacity, .60));
-    -webkit-backdrop-filter: blur(var(--dock-material-blur, 8px)) saturate(100%);
-    backdrop-filter: blur(var(--dock-material-blur, 8px)) saturate(100%);
-  }
-}
-.glass-dialog-card > .dock-glass-surface {
-  background-color: transparent !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border: 0.5px solid rgba(0, 0, 0, .08);
-  box-shadow:
-    inset 0 0.85px 0.85px rgba(255, 255, 255, .94),
-    inset 0 -0.85px 0.85px rgba(255, 255, 255, .88),
-    inset 0 8px 12px -4px rgba(18, 28, 48, .034),
-    inset 0 -3px 6px -2px rgba(18, 28, 48, .016),
-    inset 6px 0 10px -4px rgba(18, 28, 48, .024),
-    inset -6px 0 10px -4px rgba(18, 28, 48, .024),
-    0 2px 8px rgba(0, 0, 0, .026),
-    0 8px 24px rgba(0, 0, 0, .038);
-}
-@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
-  .glass-dialog-card > .dock-glass-surface { border: 0; }
-  .glass-dialog-card > .dock-glass-surface::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    padding: 0.65px;
-    border-radius: inherit;
-    box-sizing: border-box;
-    pointer-events: none;
-    background:
-      linear-gradient(
-        90deg,
-        rgba(0, 0, 0, .155) 0rpx,
-        rgba(0, 0, 0, .125) 10rpx,
-        rgba(0, 0, 0, .078) 24rpx,
-        rgba(0, 0, 0, .028) 42rpx,
-        rgba(0, 0, 0, 0) 62rpx,
-        rgba(0, 0, 0, 0) calc(100% - 62rpx),
-        rgba(0, 0, 0, .028) calc(100% - 42rpx),
-        rgba(0, 0, 0, .078) calc(100% - 24rpx),
-        rgba(0, 0, 0, .125) calc(100% - 10rpx),
-        rgba(0, 0, 0, .155) 100%
-      ),
-      linear-gradient(
-        180deg,
-        rgba(0, 0, 0, .042) 0%,
-        rgba(0, 0, 0, .050) 50%,
-        rgba(0, 0, 0, .068) 100%
-      );
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-  }
+  color: #000;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 .glass-dialog-body {
   position: relative;
   z-index: 1;
-  padding: 26rpx;
+  overflow-y: auto;
+  max-height: calc(100vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  border-radius: inherit;
   box-sizing: border-box;
 }
-.glass-dialog-layer.is-closing {
-  pointer-events: none;
-}
-.glass-dialog-layer.is-closing .glass-dialog-backdrop {
-  animation: glass-dialog-fade-out 200ms ease both;
-}
-
-.glass-dialog-title {
-  padding: 8rpx 12rpx 16rpx;
+.glass-dialog-layer.is-closing .glass-dialog-card { pointer-events: none; }
+/* Baselines at 18 + 21.25 and +8 + 18.75. Single-line header is 74px. */
+.glass-dialog-header {
+  padding: 22px 30px 3.25px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 400;
   text-align: center;
-  font-size: 31rpx;
-  font-weight: 700;
-  color: #171b20;
-  line-height: 1.35;
-}
-.glass-dialog-desc {
-  padding: 0 14rpx 22rpx;
-  text-align: center;
-  font-size: 25rpx;
-  color: #545e6b;
-  line-height: 1.55;
   white-space: pre-line;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
-.glass-dialog-body .glass-dialog-btn {
+.glass-dialog-header.has-both { padding-bottom: 4px; }
+.glass-dialog-header.is-multiline { text-align: left; }
+.has-both .glass-dialog-title { font-weight: 600; }
+.has-both .glass-dialog-desc {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 20px;
+  color: rgba(60,60,67,.6);
+}
+.glass-dialog-actions {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 8px;
+}
+.glass-dialog-actions.is-row { flex-direction: row; }
+.glass-dialog-actions.is-row .is-cancel { order: -1; }
+.glass-dialog-actions .glass-dialog-btn,
+.glass-dialog-actions .glass-dialog-btn[disabled] {
+  position: relative;
+  z-index: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10rpx;
+  flex: none;
+  gap: 5px;
   width: 100%;
   min-width: 0;
-  height: 82rpx;
-  margin: 0 0 14rpx;
-  padding: 0 24rpx;
+  height: 48px;
+  padding: 0 12px;
+  margin: 0;
   box-sizing: border-box;
   border: 0;
-  border-radius: 48rpx;
-  font-size: 30rpx;
-  font-weight: 600;
-  line-height: 1;
-  transition: transform 120ms ease, opacity 120ms ease;
+  border-radius: 24px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  background: transparent;
+  color: #000;
+  opacity: 1;
 }
-.glass-dialog-body .glass-dialog-btn:last-child {
-  margin-bottom: 0;
+.glass-dialog-actions.is-row .glass-dialog-btn { flex: 1 1 0%; width: 0; }
+.glass-dialog-btn::after { border: 0; }
+.glass-dialog-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(118,118,128,.12);
+  transition: opacity 100ms ease-in-out;
 }
-.glass-dialog-btn::after {
-  border: 0;
+.glass-dialog-actions .glass-dialog-btn.is-primary { color: #fff; font-weight: 600; }
+.glass-dialog-btn.is-primary:not([disabled])::before { background: #0088ff; }
+.glass-dialog-actions .glass-dialog-btn.is-danger { color: #ff383c; }
+.glass-dialog-actions .glass-dialog-btn[disabled] { color: rgba(60,60,67,.298); }
+.glass-dialog-btn.glass-dialog-btn-pressed::before { opacity: .4; }
+.glass-dialog-flex {
+  position: relative;
+  border-radius: inherit;
+  transition: transform 360ms cubic-bezier(.2,.9,.27,1.12);
 }
-.glass-dialog-body .glass-dialog-btn.is-primary,
-.glass-dialog-body .glass-dialog-btn.is-primary[disabled] {
-  background: #4775fa;
-  color: #fff;
+/* FlexInteraction::springForVariant for a card wider than 160pt. */
+@supports (transition-timing-function: linear(0, 1)) {
+  .glass-dialog-flex { transition: transform 660ms linear(0,0.03683,0.12996,0.25648,0.3978,0.53977,0.6723,0.78893,0.88618,0.96294,1.01986,1.05876,1.0822,1.09307,1.09428,1.08857,1.07837,1.06568,1.05213,1.03891,1.02684,1.01643,1.00792,1.00134,0.99659,0.99347,0.99171,0.99105,0.9912,0.99192,0.99299,0.99424,0.99552,0.99674,0.99783,0.99876,0.9995,1.00006,1.00045,1.00069,1); }
+  .glass-dialog-flex.is-tracking { transition: transform 560ms linear(0,0.03481,0.12283,0.24254,0.37671,0.51225,0.63982,0.7534,0.84965,0.92735,0.98687,1.02967,1.05788,1.07394,1.0804,1.07966,1.07389,1.06497,1.05442,1.0434,1.03278,1.02314,1.01483,1.008,1.00266,0.99872,0.99603,0.9944,0.99361,0.99348,0.99382,0.99446,0.99528,0.99617,0.99704,0.99786,0.99857,0.99917,0.99964,1,1); }
 }
-.glass-dialog-body .glass-dialog-btn.is-danger,
-.glass-dialog-body .glass-dialog-btn.is-danger[disabled] {
-  background: rgba(23, 27, 32, .115);
-  box-shadow: inset 0 0 0 1rpx rgba(23, 27, 32, .05);
-  color: #dc3535;
+.alert-glow {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
 }
-.glass-dialog-body .glass-dialog-btn.is-cancel,
-.glass-dialog-body .glass-dialog-btn.is-cancel[disabled],
-.glass-dialog-body .glass-dialog-btn.is-default,
-.glass-dialog-body .glass-dialog-btn.is-default[disabled] {
-  background: rgba(23, 27, 32, .115);
-  box-shadow: inset 0 0 0 1rpx rgba(23, 27, 32, .05);
-  color: #171b20;
+.alert-glow-spot {
+  position: absolute;
+  width: 160px;
+  height: 160px;
+  background: radial-gradient(circle, rgba(255,255,255,.2), rgba(255,255,255,.075) 45%, transparent 72%);
+  transform: translate(-50%,-50%) scale(4);
+  opacity: 0;
+  transition: opacity 500ms ease-out, transform 500ms ease-out;
 }
-.glass-dialog-body .glass-dialog-btn[disabled] {
-  opacity: .52;
+.alert-glow-spot.is-lit {
+  transform: translate(-50%,-50%);
+  opacity: 1;
+  transition-duration: 100ms;
 }
-.glass-dialog-btn-pressed {
-  transform: scale(0.97);
-  opacity: .82;
+@media (prefers-reduced-motion: reduce) {
+  .glass-dialog-flex { transform: none !important; transition: none; }
+  .alert-glow { display: none; }
 }

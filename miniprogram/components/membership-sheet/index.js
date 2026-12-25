@@ -57,9 +57,13 @@ Component({
       query.select('.membership-benefits-page.is-free .membership-benefit-details').boundingClientRect();
       query.select('.membership-benefits-page.is-free .membership-benefit-detail-list').boundingClientRect();
       query.exec(([viewport, footer, freeContent, visibleDetails, fullDetails]) => {
-        if (this._layoutQuery !== query || this.data.closing || !viewport || !footer?.height || !freeContent?.height || !visibleDetails || !fullDetails) return;
+        if (this._layoutQuery !== query || this.data.closing) return;
+        if (!viewport || !footer?.height || !freeContent?.height || !visibleDetails || !fullDetails) {
+          if (!this.data.sheetReady) this.setData({ sheetReady: true });
+          return;
+        }
         this.setData({
-          layout: {
+          sheetReady: true, layout: {
             paidHeight: Math.max(0, viewport.height - (this.data.layout ? footer.height : 0)),
             freeHeight: freeContent.height - visibleDetails.height,
             freeDetailsHeight: fullDetails.height,

@@ -48,8 +48,6 @@ function createPill(closed, open, expanded) {
     closed, open, expanded,
     width: tween(size.width),
     height: tween(size.height),
-    canvasWidth: Math.ceil(Math.max(closed.width, open.width)),
-    canvasHeight: Math.ceil(Math.max(closed.height, open.height)),
     moving: false,
     lit: false,
     glow: { x: 0, v: 0 },

@@ -35,7 +35,7 @@
             />
           </view>
           <view wx:if="{{item.caption && !chromeHidden}}" class="sv-caption-wrap">
-            <text class="sv-caption">{{item.caption}}</text>
+            <view class="sv-caption"><regular-glass fixed dark radius="{{12}}" aria-hidden="true" /><text>{{item.caption}}</text></view>
           </view>
         </view>
       </view>
@@ -57,7 +57,7 @@
         </view>
 
         <view class="sv-header">
-          <view class="sv-author" catchtap="onAuthorTap">
+          <view class="sv-author" catchtap="onAuthorTap" hover-class="cui-press" hover-start-time="0" hover-stay-time="70">
             <cached-photo class="sv-avatar" src="{{currentGroup.author.avatarFileID || '/images/avatar.png'}}" mode="aspectFill" />
             <text class="sv-nickname">{{currentGroup.isOwn ? '你的时刻' : currentGroup.author.nickname}}</text>
             <image
@@ -76,9 +76,9 @@
               catchtap="onDeleteStory"
               hover-class="sv-btn-pressed"
               aria-role="button"
-              aria-label="删除时刻"
+              aria-label="删除时刻" hover-start-time="0" hover-stay-time="70"
             >
-              <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+              <regular-glass fixed pill aria-hidden="true" />
               <image class="sv-icon-img" src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true" />
             </view>
             <view
@@ -86,9 +86,9 @@
               catchtap="close"
               hover-class="sv-btn-pressed"
               aria-role="button"
-              aria-label="关闭时刻"
+              aria-label="关闭时刻" hover-start-time="0" hover-stay-time="70"
             >
-              <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+              <regular-glass fixed pill aria-hidden="true" />
               <view class="sv-close-x"></view>
             </view>
           </view>
@@ -97,14 +97,14 @@
 
       <view class="sv-footer {{chromeHidden ? 'is-hidden' : ''}}" style="{{glassStyle}}">
         <block wx:if="{{currentItem.isOwn}}">
-          <view class="sv-viewers-btn sv-glass-btn" catchtap="openViewers" hover-class="sv-btn-pressed" aria-role="button">
-            <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+          <view class="sv-viewers-btn sv-glass-btn" catchtap="openViewers" hover-class="sv-btn-pressed" aria-role="button" hover-start-time="0" hover-stay-time="70">
+            <regular-glass fixed pill aria-hidden="true" />
             <loading-spinner wx:if="{{currentItem.pending}}" tone="dark" size="{{24}}" />
             <text class="sv-glass-text sv-viewers-count">{{currentItem.pending ? '发布中' : currentItem.viewCount + ' 人看过'}}</text>
             <text wx:if="{{!currentItem.pending && currentItem.likeCount > 0}}" class="sv-glass-text sv-viewers-likes"> · {{currentItem.likeCount}} 赞</text>
           </view>
           <view class="sv-footer-spacer"></view>
-          <view class="sv-add-more-btn" catchtap="onAddMore" hover-class="sv-btn-pressed" aria-role="button">
+          <view class="sv-add-more-btn" catchtap="onAddMore" hover-class="sv-btn-pressed" aria-role="button" hover-start-time="0" hover-stay-time="70">
             <image src="/images/interface/plus-white.svg" mode="aspectFit" aria-hidden="true" />
             <text>再拍一条</text>
           </view>
@@ -116,9 +116,9 @@
             catchtap="onToggleLike"
             hover-class="sv-btn-pressed"
             aria-role="button"
-            aria-label="{{currentItem.liked ? '取消点赞' : '点赞时刻'}}"
+            aria-label="{{currentItem.liked ? '取消点赞' : '点赞时刻'}}" hover-start-time="0" hover-stay-time="70"
           >
-            <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+            <regular-glass fixed pill resize-key="{{currentItem.likeCount}}" aria-hidden="true" />
             <image class="sv-like-img" src="/images/interface/{{currentItem.liked ? 'heart-solid' : 'heart'}}.svg" mode="aspectFit" aria-hidden="true" />
             <text wx:if="{{currentItem.likeCount > 0}}" class="sv-glass-text">{{currentItem.likeCount}}</text>
           </view>
@@ -126,12 +126,12 @@
       </view>
     </view>
 
-    <view wx:if="{{viewersOpen}}" class="sv-viewers-sheet-layer" catchtap="closeViewers">
-      <view class="sv-viewers-sheet" catchtap="noop">
+    <view wx:if="{{viewersOpen}}" class="sv-viewers-sheet-layer {{viewersClosing ? 'is-closing' : ''}} {{viewersReady ? '' : 'sheet-preparing'}}" catchtap="closeViewers">
+      <view class="sv-viewers-sheet" id="viewer-motion" bindtransitionend="finishViewers" catchtap="noop">
         <view class="sv-viewers-header">
           <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
           <text class="sv-viewers-title">看过的人（{{viewers.length}}）</text>
-          <view class="sv-viewers-close" bindtap="closeViewers">完成</view>
+          <view class="sv-viewers-close" bindtap="closeViewers" hover-class="cui-press" hover-start-time="0" hover-stay-time="70">完成</view>
         </view>
         <scroll-view class="sv-viewers-list" scroll-y enhanced show-scrollbar="{{false}}">
           <view wx:if="{{viewersLoading}}" class="sv-viewers-empty is-loading"><loading-spinner tone="muted" size="{{26}}" /><text>正在读取</text></view>
@@ -162,12 +162,12 @@
       <view class="sv-bottom-scrim" aria-hidden="true"></view>
 
       <view class="sv-compose-top {{flyClosing ? 'is-hidden' : ''}}" style="padding-top: {{headerTop}}px; {{glassStyle}}">
-        <view class="sv-pill-btn" bindtap="close" hover-class="sv-btn-pressed" aria-role="button">
-          <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+        <view class="sv-pill-btn" bindtap="close" hover-class="sv-btn-pressed" aria-role="button" hover-start-time="0" hover-stay-time="70">
+          <regular-glass fixed pill aria-hidden="true" />
           <text class="sv-pill-text">取消</text>
         </view>
-        <view class="sv-pill-btn" bindtap="onRepickImage" hover-class="sv-btn-pressed" aria-role="button">
-          <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+        <view class="sv-pill-btn" bindtap="onRepickImage" hover-class="sv-btn-pressed" aria-role="button" hover-start-time="0" hover-stay-time="70">
+          <regular-glass fixed pill aria-hidden="true" />
           <text class="sv-pill-text">重新选择</text>
         </view>
       </view>
@@ -177,7 +177,7 @@
         style="transform: translate3d(0, -{{keyboardHeight}}px, 0); {{glassStyle}}"
       >
         <view class="sv-compose-input-shell">
-          <view class="nav-glass-surface dock-glass-surface" aria-hidden="true"></view>
+          <regular-glass fixed pill aria-hidden="true" />
           <input
             class="sv-compose-input"
             value="{{composeCaption}}"
@@ -196,7 +196,7 @@
           bindtap="onPublishStory"
           hover-class="sv-btn-pressed"
           aria-role="button"
-          aria-label="发布时刻"
+          aria-label="发布时刻" hover-start-time="0" hover-stay-time="70"
         >
           <view wx:if="{{publishing}}" class="sv-publish-spinner" aria-hidden="true"></view>
           <view wx:else class="sv-arrow-up" aria-hidden="true"></view>

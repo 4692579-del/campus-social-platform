@@ -6,7 +6,6 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 
 const tabPageLayout = require('../miniprogram/utils/tab-page-layout');
-const tabsSettings = require('../miniprogram/components/home-glass-tabs/tabs-settings');
 const sliderSettings = require('../miniprogram/packages/liquid-glass-lab/components/liquid-glass-slider/slider-settings');
 const sliderMotion = require('../miniprogram/packages/liquid-glass-lab/components/liquid-glass-slider/slider-motion');
 const sliderRenderer = require('../miniprogram/packages/liquid-glass-lab/components/liquid-glass-slider/slider-renderer');
@@ -266,33 +265,23 @@ function createSliderComponentFixture(options = {}) {
   };
 }
 
-test('滑杆液态玻璃 Shader 复用同源核心光学参数，无残留占位符且零纹理依赖', () => {
-  const { SLIDER_FRAG } = sliderRenderer;
-  const { SLIDER_GLASS_DEFAULTS } = sliderSettings;
-  const { TABS_GLASS_DEFAULTS } = tabsSettings;
-
-  for (const legacyToken of ['uBg', 'uSoft', 'uSoftRect', 'uPremult', 'uEnvProj']) {
-    assert.equal(SLIDER_FRAG.includes(legacyToken), false, `不应残留 ${legacyToken}`);
-  }
-  assert.match(SLIDER_FRAG, /^#version 300 es/);
-  assert.match(SLIDER_FRAG, /float domeSnellShift\(/);
-  assert.match(SLIDER_FRAG, /vec3 sampleRefractedTrack\(/);
-  assert.match(SLIDER_FRAG, /vec4 sampleTrackForeground\(/);
-  assert.match(SLIDER_FRAG, /vec3 samplePillOptical\(/);
-  assert.match(SLIDER_FRAG, /vec4 composeOutsideWithShadow\(/);
-
-  // 核心光学参数与首页顶部标签栏严格同源（抬起中心 1×、折射率 1.56、0.85px 上下高光）
-  assert.equal(SLIDER_GLASS_DEFAULTS.domeZoom, TABS_GLASS_DEFAULTS.textZoom);
-  assert.equal(SLIDER_GLASS_DEFAULTS.domeIor, TABS_GLASS_DEFAULTS.textIor);
-  assert.equal(SLIDER_GLASS_DEFAULTS.domeCurve, TABS_GLASS_DEFAULTS.textCurve);
-  assert.equal(SLIDER_GLASS_DEFAULTS.domeDispersion, TABS_GLASS_DEFAULTS.textDispersion);
-  assert.equal(SLIDER_GLASS_DEFAULTS.edgeRefraction, TABS_GLASS_DEFAULTS.edgeRefraction);
-  assert.equal(SLIDER_GLASS_DEFAULTS.reflectionBlur, TABS_GLASS_DEFAULTS.reflectionBlur);
-  assert.equal(SLIDER_GLASS_DEFAULTS.topHighlightOffset, TABS_GLASS_DEFAULTS.topHighlightOffset);
-  assert.equal(SLIDER_GLASS_DEFAULTS.bottomHighlightOffset, TABS_GLASS_DEFAULTS.bottomHighlightOffset);
+test('滑杆使用无色散的小透镜，轨道、中心点和玻璃共用一次绘制，不上传纹理', () => {
+  const shader = sliderRenderer.SLIDER_FRAG;
+  assert.match(shader, /uTrack/);
+  assert.match(shader, /uSnapped/);
+  assert.match(shader, /float shift = max\(-\.30/);
+  assert.doesNotMatch(shader, /dispersionAxis|sampler2D|\$\{|undefined/);
 });
 
-test('静止态为无折射纯白滑块，按压与拖拽实时激活斯涅尔凸面折射、色散与蓝条联动', () => {
+function drainSlider(f) {
+  for (let i = 0; i < 240 && f.canvas.rafQueue.size; i++) {
+    f.advance(16);
+    f.canvas.flushFrame();
+  }
+  assert.equal(f.canvas.rafQueue.size, 0);
+}
+
+test('滑杆使用 37×24 白色滑块，抬起 1.55 倍，拖动和蓝条同步，中心吸附标记独立', () => {
   const f = createSliderComponentFixture({ position: 50 });
   f.attach();
   f.ready();
@@ -305,160 +294,81 @@ test('静止态为无折射纯白滑块，按压与拖拽实时激活斯涅尔�
 
   // 静止首帧：零折射厚度、中心 1×、零玻璃混合与零反光
   const restU = { ...f.canvas.uniformValues };
-  assert.equal(restU.uGlassMix, 0);
-  assert.equal(restU.uRim, 0);
-  assert.equal(restU.uLensPower, 0);
-  assert.equal(restU.uDomeGeo[1], 0);
-  assert.equal(restU.uDomeGeo[2], 0);
-  assert.equal(restU.uDomeGeo[3], 1);
-  assert.equal(restU.uPillMetrics[3], 0);
-
-  // 按住滑块后推进 180ms：平滑进入清透液态玻璃态并启用双折射与色散
-  f.comp.onPressStart({ position: 50, targetPosition: 50, grabbedThumb: true });
-  f.advance(180);
-  assert.equal(f.canvas.flushFrame(), true);
-  const liftedU = { ...f.canvas.uniformValues };
-  assert.ok(liftedU.uGlassMix > 0.9, '按压后应充分进入清透玻璃态');
-  assert.ok(liftedU.uRim > 0.9, '按压后应启用 360° 与上下高光');
-  assert.ok(liftedU.uLensPower > 0.5, '抬起后应激活边缘 S-曲线折射');
-  assert.ok(liftedU.uDomeGeo[1] > 10, '抬起后应激活轨道凸面斯涅尔折射厚度');
-  assert.ok(liftedU.uDomeGeo[2] > 15, '抬起后应激活轨道凸面高度');
-  assert.equal(liftedU.uDomeGeo[3], 1, '抬起中心放大倍率保持 1×');
-  assert.ok(liftedU.uDomePrism[2] > 0.15, '抬起后应启用 RGB 光谱色散');
-  assert.ok(liftedU.uShapeScale[0] > 1.25 && liftedU.uShapeScale[1] > 1.25);
-
-  // 触发吸附圆点高亮同步
+  assert.deepEqual(restU.uLens, [125.5, 23, 37, 24]);
+  assert.deepEqual(restU.uTrack, [0,250,6,125]);
+  assert.equal(restU.uFlex[3], 0);
+  f.comp.onPressStart({ position: 50, grabbedThumb: true });
+  drainSlider(f);
+  assert.deepEqual(f.canvas.uniformValues.uLens, [125, 23, 37*1.55, 24*1.55]);
+  assert.equal(f.canvas.uniformValues.uFlex[3], 1);
+  f.comp.onDragMove({ position: 76, rawPosition: 76 });
+  f.advance(100);
+  f.canvas.flushFrame();
+  const u = f.canvas.uniformValues;
+  assert.ok(u.uLens[0] > 125 && u.uLens[0] < 190);
+  assert.equal(u.uTrack[3], u.uLens[0]);
   f.comp.setData({ snapped: true });
   f.advance(16);
   f.canvas.flushFrame();
-  assert.equal(f.canvas.uniformValues.uPillMetrics[3], 1);
+  assert.equal(f.canvas.uniformValues.uSnapped, 1);
   f.detach();
 });
 
-test('拖拽具备速度弹性拉伸、两端橡皮筋过冲挤压，释放后阻尼回弹归位', () => {
-  let now = 1000;
-  const session = sliderMotion.createSliderSession(() => now);
-  const layout = {
-    buffer: [924, 237],
-    layoutWidth: 250,
-    layoutHeight: 46,
-    rpx: 390 / 750,
-    canvasWidth: 308,
-    canvasHeight: 79,
-    padX: 29,
-    padY: 16.5,
-  };
-
-  session.engageDrag({ position: 50, layout });
-  now += 240;
-  assert.equal(session.lift.read(now).value, 1);
-
-  // 快速向右拖拽：水平拉伸、垂直微压扁
-  now += 16;
-  session.drag.move({ position: 62, rawPosition: 62 }, now);
-  now += 16;
-  session.drag.move({ position: 76, rawPosition: 76 }, now);
-  now += 16;
-  const fastFrame = session.readFrame(76, layout, session.lift.read(now), now);
-  assert.ok(fastFrame.scaleX > 1.08, `快速滑动应出现水平拉伸，实际 ${fastFrame.scaleX}`);
-  assert.ok(fastFrame.scaleY < 0.96, `快速滑动应伴随面积守恒纵向微压扁，实际 ${fastFrame.scaleY}`);
-
-  // 拖过右端上限（94%）：出现柔和橡皮筋过冲且水平挤压、纵向拱起
-  now += 20;
-  session.drag.move({ position: 94, rawPosition: 120 }, now);
-  now += 120;
-  const edgeFrame = session.readFrame(94, layout, session.lift.read(now), now);
-  assert.ok(edgeFrame.position > 94.5 && edgeFrame.position <= 94 + sliderMotion.MAX_OVERTRAVEL);
-  assert.ok(edgeFrame.scaleX < 0.98, `触边挤压时 scaleX 应小于 1，实际 ${edgeFrame.scaleX}`);
-  assert.ok(edgeFrame.scaleY > 1.01, `触边挤压时 scaleY 应大于 1，实际 ${edgeFrame.scaleY}`);
-
-  // 松手后回弹至精确提交位置 94% 并回归静止白滑块
-  session.settleDrag({ target: 94, restPosition: 94, layout, releaseLens: true });
-  now += 120;
-  const settling = session.readFrame(94, layout, session.lift.read(now), now);
-  assert.equal(settling.gesture, 'snap');
-  assert.ok(settling.position > 94 && settling.position < edgeFrame.position);
-
-  now += 400;
-  const settled = session.readFrame(94, layout, session.lift.read(now), now);
-  assert.equal(settled.position, 94);
-  assert.equal(settled.scaleX, 1);
-  assert.equal(settled.scaleY, 1);
-  assert.equal(session.lift.read(now).value, 0);
-  assert.equal(session.reflection.read(now).value, 0);
+test('滑杆越界同时拉长、偏移、压扁轨道，填色在端点 2% 内加速补齐', () => {
+  const sample = t => sliderMotion.sliderGeometry(t, 250, true);
+  const right = sample(1.2), left = sample(-.2);
+  const overflow = 12 * (1 - 1/(1+.55*50/12));
+  const near = (x,y) => assert.ok(Math.abs(x-y) < 1e-9);
+  near(right.track.w, 250 + .73*overflow);
+  near(right.track.h, 6 - overflow/3);
+  near(right.track.x, (.77-.365)*overflow);
+  near(right.center + left.center, 250);
+  near(right.track.fill, right.track.w);
+  near(left.track.fill, 0);
+  near(sample(.01).track.fill, 9.25 + .01*(250-18.5));
+  near(sample(.5).center,125);
 });
 
-test('端点点击与远端点击轨道触发三次 Hermite 飞行、过冲回弹及中途打断承接', () => {
-  let now = 2000;
-  const session = sliderMotion.createSliderSession(() => now);
-  const layout = {
-    buffer: [924, 237],
-    layoutWidth: 250,
-    layoutHeight: 46,
-    rpx: 390 / 750,
-    canvasWidth: 308,
-    canvasHeight: 79,
-    padX: 29,
-    padY: 16.5,
-  };
-
-  session.beginTapFlight({ from: 6, to: 94, layout });
-  now += 120;
-  const mid = session.readFrame(94, layout, session.lift.read(now), now);
-  assert.equal(mid.gesture, 'tap');
-  assert.ok(mid.position > 40 && mid.position < 85);
-  assert.ok(mid.scaleX > 1.4, '起飞加速段应明显拉长');
-  assert.ok(mid.glassMix > 0.9, '飞行中应处于清透玻璃折射态');
-
-  now += 200; // elapsed = 320ms 过冲挤压回弹段
-  const rebound = session.readFrame(94, layout, session.lift.read(now), now);
-  assert.ok(rebound.position > 94.5, '到达终点应有轻微液态过冲');
-  assert.ok(rebound.scaleX < 0.98 && rebound.scaleY > 1.2, '过冲制动应出现水平挤压与纵向拱起');
-
-  // 中途反向点击回到 6%：无缝承接当前位置与玻璃态，不瞬移
-  const interruptedAt = rebound.position;
-  session.beginTapFlight({ from: 94, to: 6, layout, displayed: rebound });
-  now += 16;
-  const reversed = session.readFrame(6, layout, session.lift.read(now), now);
-  assert.ok(Math.abs(reversed.position - interruptedAt) < 8, '反向打断应从当前可见位置平滑折返');
-  assert.ok(reversed.glassMix > 0.5, '反向打断应承接当前玻璃清透度');
-
-  now += sliderMotion.TAP_DURATION;
-  const landed = session.readFrame(6, layout, session.lift.read(now), now);
-  assert.equal(landed.position, 6);
-  assert.equal(landed.scaleX, 1);
-  assert.equal(landed.scaleY, 1);
-  assert.equal(landed.glassMix, 0);
-});
-
-test('轻按滑块自动补全抬起后柔顺落回；按住远端轨道不放自动承接为抬起玻璃态', () => {
+test('端点点击以 0.4/0.8 弹簧过冲，连点保留位置速度，远端轨道长按保持抬起', () => {
   const f = createSliderComponentFixture({ position: 50 });
   f.attach();
   f.ready();
+  f.comp.onTapJump({ from: 50, to: 94 });
+  f.advance(340);
+  f.canvas.flushFrame();
+  const value = f.comp.presentedValue();
+  assert.ok(value > 1 && value < 1.02);
+  assert.equal(f.comp.hitsThumb(231), true);
+  assert.equal(f.comp.hitsThumb(125), false);
+  assert.equal(f.canvas.uniformValues.uFlex[3], 0);
+  f.comp.onTapJump({ from: 94, to: 6 });
+  assert.equal(f.comp.presentedValue(), value);
+  drainSlider(f);
+  assert.equal(f.comp.presentedValue(), 0);
+  f.comp.onPressStart({ position: 6, targetPosition: 94, grabbedThumb: false });
+  drainSlider(f);
+  assert.equal(f.canvas.uniformValues.uFlex[3], 1);
+  assert.equal(f.comp.presentedValue(), 1);
+  f.comp.onPressCancel({ position: 50, immediate: true });
+  assert.equal(f.canvas.uniformValues.uFlex[3], 0);
+  assert.equal(f.comp.presentedValue(), .5);
+  f.detach();
+});
 
-  // 1) 轻按滑块 60ms 立刻松手：按 PRESS_RISE_MS 补全抬起后再释放
-  f.comp.onPressStart({ position: 50, targetPosition: 50, grabbedThumb: true });
-  f.advance(60);
+test('快速轻点补全 220ms 悬停，松手收回白色滑块', () => {
+  const f = createSliderComponentFixture({ position: 50 });
+  f.attach();
+  f.ready();
+  f.comp.onPressStart({ position: 50, grabbedThumb: true });
   f.comp.onPressEnd({ position: 50, dragged: false, grabbedThumb: true });
-  f.advance(100);
+  f.advance(175);
   f.canvas.flushFrame();
-  assert.ok(f.canvas.uniformValues.uGlassMix > 0.8, '轻按未满抬起时长时应继续展开玻璃态');
-  f.advance(120); // 到达 holdRise 结束点，开始释放
-  f.advance(450);
-  for (let i = 0; i < 60 && f.canvas.flushFrame(); i++) f.advance(16);
-  assert.equal(f.canvas.uniformValues.uGlassMix, 0, '抬起补全后应平滑回落至纯白静止态');
-
-  // 2) 点击远端轨道并持续按住超过 210ms：飞行到位后无缝转为按住抬起态而非提前变白
-  f.comp.setData({ position: 88 });
-  f.comp.onPressStart({ position: 50, targetPosition: 88, grabbedThumb: false });
-  f.advance(230);
+  assert.equal(f.canvas.uniformValues.uFlex[3], 1);
+  f.advance(145);
   f.canvas.flushFrame();
-  assert.equal(f.comp.session().drag.isDragging(), true, '远端按住不动到位后应承接为按住态');
-  assert.ok(f.canvas.uniformValues.uGlassMix > 0.9, '持续按住期间应保持清透液态玻璃态');
-  f.comp.onPressEnd({ position: 88, dragged: false, grabbedThumb: false });
-  f.advance(500);
-  for (let i = 0; i < 60 && f.canvas.flushFrame(); i++) f.advance(16);
-  assert.equal(f.canvas.uniformValues.uGlassMix, 0);
+  assert.ok(f.canvas.uniformValues.uFlex[3] < .6);
+  drainSlider(f);
+  assert.equal(f.canvas.uniformValues.uFlex[3], 0);
   f.detach();
 });
 
@@ -592,4 +502,29 @@ test('液态玻璃设置页集成滑块组件：端点点击飞行、拖拽传�
   page.endSliderDrag({ changedTouches: [{ identifier: 1, clientX: 220 }] });
   assert.equal(calls.at(-1)[0], 'end');
   assert.equal(calls.at(-1)[1].dragged, true);
+  sliderStub.presentedValue = () => .5;
+  sliderStub.hitsThumb = x => Math.abs(x - 100) <= 24;
+  const input = (x, timeStamp) => ({
+    touches: [{ identifier: 1, clientX: x }], changedTouches: [{ identifier: 1, clientX: x }], timeStamp,
+  });
+  page.startSliderDrag(input(100, 0));
+  page.moveSliderDrag(input(120, 50));
+  page.moveSliderDrag(input(130, 100));
+  page.endSliderDrag(input(130, 110));
+  const projected = 8 + 10 * .099 * (.8*400 + .2*200) / 200;
+  assert.ok(Math.abs(storage.get('dockBlur') - projected) < 1e-9);
+  page.startSliderDrag(input(100, 200));
+  page.moveSliderDrag(input(130, 250));
+  page.cancelSliderDrag();
+  assert.ok(Math.abs(page.data.blur - projected) < 1e-9);
+  page.startSliderDrag(input(100, 300));
+  page.moveSliderDrag(input(130, 350));
+  page.moveSliderDrag(input(100, 400));
+  page.endSliderDrag(input(100, 405));
+  assert.equal(storage.get('dockBlur'), 8);
+  page.startSliderDrag(input(100, 500));
+  page.moveSliderDrag(input(130, 550));
+  page.endSliderDrag(input(130, 750));
+  assert.equal(storage.get('dockBlur'), 9.5);
+  assert.equal(page.data.blur, 9.5);
 });

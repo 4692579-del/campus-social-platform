@@ -44,7 +44,11 @@ require('../../shell/panel')(1,{
       menuLikeCount:'—',followerCount:'—',followingCount:'—',membershipOpen:false}:{};
     if(switched || this.data.menuOpen!==nextMenuOpen) patch.menuOpen=nextMenuOpen;
     if(switched || !this.data.menuInstant) patch.menuInstant=true;
-    if(switched || this.data.logged!==nextLogged) patch.logged=nextLogged;
+    if(switched || this.data.logged!==nextLogged) {
+      patch.logged=nextLogged;
+      patch.busy=nextLogged && !chat.cached();
+      patch.error='';
+    }
     if(switched || this.data.verified!==nextVerified) patch.verified=nextVerified;
     const nextUser=u||null;
     if(switched || this.data.user!==nextUser) patch.user=nextUser;
@@ -112,14 +116,19 @@ require('../../shell/panel')(1,{
     if(!this.data.logged || !this._visible || key!==chat.session()) return;
     const start={};
     if(pulling && !this.data.refreshing) start.refreshing=true;
-    if(!pulling && !this.data.rows.length && !this.data.busy) start.busy=true;
+    if(!pulling && !this.data.rows.length && !this.data.busy && !chat.cached()) start.busy=true;
     if(this.data.error) start.error='';
     if(Object.keys(start).length) this.setData(start);
     try {
       const list=await chat.list(offset,force);
       if(list && this._visible && key===chat.session()){
         this.render();
-        if(!offset && this.data.index===0 && !this.data.searching) chat.prefetch(list.items[0]?.peer.accountId);
+        if(!offset){
+          const prefetch=()=>{
+            if(this._visible && key===chat.session() && this.data.index===0 && !this.data.searching) chat.prefetch(chat.cached()?.items[0]?.peer.accountId);
+          };
+          if(!this.deferPanelTask?.('prefetch',prefetch)) prefetch();
+        }
       }
     }
     catch(e){ if(this._visible && key!==chat.session() && key===this.owner) this.onShow();

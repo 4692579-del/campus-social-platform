@@ -21,53 +21,19 @@ page { height: 100%; overflow: hidden; overscroll-behavior: none; background: #f
   z-index: 2; visibility: visible; pointer-events: none; will-change: transform, opacity;
 }
 
-.shell-content.is-enter-forward-a { animation: shell-enter-right-a 290ms cubic-bezier(.22, .86, .36, 1) both; }
-.shell-content.is-enter-forward-b { animation: shell-enter-right-b 290ms cubic-bezier(.22, .86, .36, 1) both; }
-.shell-content.is-enter-backward-a { animation: shell-enter-left-a 290ms cubic-bezier(.22, .86, .36, 1) both; }
-.shell-content.is-enter-backward-b { animation: shell-enter-left-b 290ms cubic-bezier(.22, .86, .36, 1) both; }
-
-.shell-content.is-exit-forward-a { animation: shell-exit-left-a 290ms cubic-bezier(.22, .86, .36, 1) both; }
-.shell-content.is-exit-forward-b { animation: shell-exit-left-b 290ms cubic-bezier(.22, .86, .36, 1) both; }
-.shell-content.is-exit-backward-a { animation: shell-exit-right-a 290ms cubic-bezier(.22, .86, .36, 1) both; }
-.shell-content.is-exit-backward-b { animation: shell-exit-right-b 290ms cubic-bezier(.22, .86, .36, 1) both; }
-
-@keyframes shell-enter-right-a {
-  from { transform: translate3d(25vw, 0, 0); opacity: 0; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
+/* 四个轻量外层常驻，内容仍按需挂载。第一次切入与反向点击均从当前合成位置接续。 */
+.shell-content.is-before { transform: translate3d(-25vw, 0, 0); }
+.shell-content.is-after { transform: translate3d(25vw, 0, 0); }
+.shell-content.is-enter-forward-a, .shell-content.is-enter-forward-b,
+.shell-content.is-enter-backward-a, .shell-content.is-enter-backward-b,
+.shell-content.is-exit-forward-a, .shell-content.is-exit-forward-b,
+.shell-content.is-exit-backward-a, .shell-content.is-exit-backward-b {
+  transition: transform 290ms cubic-bezier(.22, .86, .36, 1), opacity 290ms cubic-bezier(.22, .86, .36, 1);
 }
-@keyframes shell-enter-right-b {
-  from { transform: translate3d(25vw, 0, 0); opacity: 0; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
-}
-@keyframes shell-enter-left-a {
-  from { transform: translate3d(-25vw, 0, 0); opacity: 0; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
-}
-@keyframes shell-enter-left-b {
-  from { transform: translate3d(-25vw, 0, 0); opacity: 0; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
-}
-@keyframes shell-exit-left-a {
-  from { transform: translate3d(0, 0, 0); opacity: 1; }
-  to { transform: translate3d(-25vw, 0, 0); opacity: 0; }
-}
-@keyframes shell-exit-left-b {
-  from { transform: translate3d(0, 0, 0); opacity: 1; }
-  to { transform: translate3d(-25vw, 0, 0); opacity: 0; }
-}
-@keyframes shell-exit-right-a {
-  from { transform: translate3d(0, 0, 0); opacity: 1; }
-  to { transform: translate3d(25vw, 0, 0); opacity: 0; }
-}
-@keyframes shell-exit-right-b {
-  from { transform: translate3d(0, 0, 0); opacity: 1; }
-  to { transform: translate3d(25vw, 0, 0); opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .shell-content,
   .shell-content.is-active,
-  .shell-content.is-hidden { animation: none !important; will-change: auto; }
+  .shell-content.is-hidden { animation: none !important; transition: none !important; will-change: auto; }
   .shell-content.is-hidden.is-exit-forward-a,
   .shell-content.is-hidden.is-exit-forward-b,
   .shell-content.is-hidden.is-exit-backward-a,

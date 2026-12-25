@@ -1,3 +1,8 @@
+/* 快速命中缓存时不闪出骨架。占位高度立即生效，真实内容不等待动画。 */
+@media (prefers-reduced-motion: no-preference) {
+  .feed-skeleton, .hot-skeleton-list { animation: placeholder-in 100ms ease-out 64ms backwards; }
+}
+@keyframes placeholder-in { from { opacity: 0; } to { opacity: 1; } }
 .loading-shimmer { position: relative; overflow: hidden; }
 .loading-shimmer::after {
   content: ''; position: absolute; inset: 0 auto 0 0; width: 55%; pointer-events: none;

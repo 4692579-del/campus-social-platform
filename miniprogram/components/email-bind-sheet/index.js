@@ -71,6 +71,7 @@ Component({
     isRecoveryLogin: false,
   },
   lifetimes: {
+    ready() { if (!this._detached && !this.data.fullScreen && !this.data.closing) this.setData({ sheetReady: true }); },
     attached() {
       this._sessionVersion = users.getSessionVersion();
       this._ownerId = users.getCachedUser()?._id || '';

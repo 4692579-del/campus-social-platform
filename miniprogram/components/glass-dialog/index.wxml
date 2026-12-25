@@ -1,23 +1,25 @@
 <import src="../../custom-tab-bar/nav-glass.wxml" />
-
-<view wx:if="{{visible}}" class="glass-dialog-layer {{closing ? 'is-closing' : ''}}" catchtouchmove="stopEvent">
+<wxs module="alertTouch" src="../../utils/alert-touch.wxs" />
+<view wx:if="{{visible}}" class="glass-dialog-layer {{notice ? 'is-notice' : ''}} {{closing ? 'is-closing' : ''}}" style="--notice-inset: {{keyboardInset}}px;" catchtouchmove="stopEvent">
   <view class="glass-dialog-backdrop" bindtap="onBackdropTap"></view>
   <view class="glass-dialog-card" style="{{glassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{title || '提示'}}" catchtap="stopEvent">
-    <template is="dock-glass-surface" />
-    <view class="glass-dialog-body">
-      <view wx:if="{{title}}" class="glass-dialog-title">{{title}}</view>
-      <view wx:if="{{content}}" class="glass-dialog-desc">{{content}}</view>
-      <button
-        class="glass-dialog-btn is-{{confirmTone}}"
-        bindtap="onConfirm"
-        hover-class="glass-dialog-btn-pressed"
-      >{{confirmText}}</button>
-      <button
-        wx:if="{{showCancel}}"
-        class="glass-dialog-btn is-cancel"
-        bindtap="onCancel"
-        hover-class="glass-dialog-btn-pressed"
-      >{{cancelText}}</button>
+    <view class="glass-dialog-flex" prop="{{bounds}}" change:prop="{{alertTouch.sync}}" bindtouchstart="{{alertTouch.start}}" bindtouchmove="{{alertTouch.move}}" bindtouchend="{{alertTouch.end}}" bindtouchcancel="{{alertTouch.cancel}}">
+      <template is="alert-glass-surface" data="{{closing, resizeKey: title + content + confirmText + cancelText + showCancel}}" />
+      <view class="glass-dialog-body">
+        <view wx:if="{{title || content}}" class="glass-dialog-header {{title && content ? 'has-both' : ''}} {{multiline ? 'is-multiline' : ''}}">
+          <view wx:if="{{title}}" class="glass-dialog-title">{{title}}</view>
+          <view wx:if="{{content}}" class="glass-dialog-desc">{{content}}</view>
+        </view>
+        <view class="glass-dialog-actions {{row ? 'is-row' : ''}}">
+          <button class="glass-dialog-btn is-{{confirmTone}} alert-confirm" data-choice="confirm" aria-label="{{confirmText}}"
+            bindtap="{{alertTouch.tap}}" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0"
+            style="font-size:{{confirmLabel.size}}px">{{confirmLabel.text}}</button>
+          <button wx:if="{{showCancel}}" class="glass-dialog-btn is-cancel alert-cancel" data-choice="cancel" aria-label="{{cancelText}}"
+            bindtap="{{alertTouch.tap}}" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0"
+            style="font-size:{{cancelLabel.size}}px">{{cancelLabel.text}}</button>
+        </view>
+      </view>
+      <view class="alert-glow" aria-hidden="true"><view class="alert-glow-spot"></view></view>
     </view>
   </view>
 </view>

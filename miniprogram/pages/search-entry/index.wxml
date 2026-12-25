@@ -8,7 +8,7 @@
     <view class="search-toolbar-field">
       <search-box value="{{keyword}}" account-id="{{accountId}}" focus-input="{{focused}}" bind:input="onInput" bind:submit="search" bind:removeauthor="removeAuthor" />
     </view>
-    <view class="search-toolbar-action search-entry-cancel" bindtap="cancel" aria-role="button">取消</view>
+    <view class="search-toolbar-action search-entry-cancel" bindtap="cancel" aria-role="button" hover-class="cui-press" hover-start-time="0" hover-stay-time="70">取消</view>
   </view>
   <scroll-view wx:if="{{records.length}}" class="search-entry-history" scroll-y enhanced bounces="{{false}}" show-scrollbar="{{false}}">
     <view class="search-history-heading">搜索记录</view>

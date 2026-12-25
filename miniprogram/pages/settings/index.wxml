@@ -8,7 +8,7 @@
         wx:key="key"
         url="{{item.url}}"
         hover-class="settings-entry-pressed"
-        aria-label="{{item.title}}"
+        aria-label="{{item.title}}" hover-start-time="0" hover-stay-time="70"
       >
         <image class="settings-icon settings-entry-icon" src="/images/settings/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" />
         <view class="settings-entry-main">
@@ -23,7 +23,7 @@
 
   <block wx:else>
     <navigator class="settings-group settings-entry settings-entry-with-icon" url="/pages/settings/section?id=account"
-      hover-class="settings-entry-pressed" aria-label="{{account.title}}">
+      hover-class="settings-entry-pressed" aria-label="{{account.title}}" hover-start-time="0" hover-stay-time="70">
       <image class="settings-icon settings-entry-icon" src="/images/settings/{{account.icon}}.svg" mode="aspectFit" aria-hidden="true" />
       <text class="settings-entry-title">{{account.title}}</text>
       <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />
@@ -31,7 +31,7 @@
 
     <view class="settings-section settings-group" wx:for="{{groups}}" wx:key="id" wx:for-item="group">
       <navigator class="settings-entry settings-entry-with-icon" wx:for="{{group.entries}}" wx:key="id"
-        url="{{item.url}}" hover-class="settings-entry-pressed" aria-label="{{item.title}}">
+        url="{{item.url}}" hover-class="settings-entry-pressed" aria-label="{{item.title}}" hover-start-time="0" hover-stay-time="70">
         <image class="settings-icon settings-entry-icon" src="/images/settings/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" />
         <text class="settings-entry-title">{{item.title}}</text>
         <image class="settings-chevron" src="/images/interface/chevron-right-muted.svg" mode="aspectFit" aria-hidden="true" />

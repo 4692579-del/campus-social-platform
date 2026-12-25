@@ -1,0 +1,43 @@
+Regular Glass / Cui
+UiUi https://github.com/ktiays/UiUi/tree/cc7b613f82dde62bb85c1a22a30fcf6f7c1825db
+Source/Glass/GlassMaterialProvider, GlassLayers and ViewGlass, ContextMenu/Internal/ListView.h
+Source/Controllers/AlertController/AlertController.cpp, Source/Animation/Spring.cpp,
+Source/Interactions/FlexInteraction/FlexInteraction.cpp, Source/Colors/Internal/SystemColors.cpp,
+Source/Text/Font/Internal/TextStyleTable.cpp and KitGallery/Darwin/KitGallery/Components/Alert/AlertDemo.cpp
+adapted in components/glass-dialog, styles/glass-dialog*, styles/alert-opacity.wxss and utils/alert-touch.wxs.
+Source/Menus/ContextMenu/Internal/ContextMenuView.cpp, Source/AnimationKit/
+LiquidMorphAnimation and MorphAnimationSettings adapted for transform keyframes in
+utils/post-menu-motion.js. Spring attribution in utils/motion/LICENSE-UiUi.txt.
+IPR https://github.com/ktiays/IPR/tree/76ece46c9291313af4d88670a339e20ab226c6bd
+Source/Core/Rendering/GlassBackgroundRender.cpp and SDFDraw.cpp
+Source/Platform/WebGL/Shaders/{Glass,SDFElement,SDFEffect}.glsl
+Runtime reference https://uikit.even.how/ KitGalleryWebGL, Navigation / Options
+Adapted for a live native backdrop in components/regular-glass. Menus, floating sheets, controls and dialogs share
+the optical renderer. Menus use the gallery SDF contour and cache the rendered optical layer as a
+transparent PNG before presentation. The pivot uses a native rim while
+morphing. Large panels use eight background crops from one SDF texture, stretching only straight sections.
+Onboarding uses the same GLSL light field over its existing droplet geometry.
+No page displacement.
+
+MIT License
+
+Copyright (c) 2026 ktiays (UiUi)
+Copyright (c) 2025-2026 ktiays (IPR)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

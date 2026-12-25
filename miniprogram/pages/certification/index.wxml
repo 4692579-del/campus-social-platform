@@ -14,7 +14,7 @@
         <view class="method-card">
           <view class="method-heading">个人证件<text class="blue-text">认证</text></view>
           <view class="method-description">上传学生证、校园卡或录取通知书，保留学校、姓名、学号等必要信息，由管理员审核。</view>
-          <button size="mini" class="primary-action" bindtap="beginCertification" disabled="{{!canApply}}">{{application ? '重新认证' : '开始认证'}}</button>
+          <button size="mini" class="primary-action" bindtap="beginCertification" disabled="{{!canApply}}" hover-start-time="0" hover-stay-time="70">{{application ? '重新认证' : '开始认证'}}</button>
           <view wx:if="{{application && application.status === 'rejected'}}" class="rejection">上次未通过：{{application.rejectionReason || '请核对资料后重新提交'}}</view>
         </view>
         <view class="explanation-card">
@@ -28,20 +28,20 @@
 
     <block wx:elif="{{stage === 'school'}}">
       <view class="school-content">
-        <button size="mini" class="school-selector" bindtap="openSchoolSearch"><text class="{{schoolName ? '' : 'placeholder'}}">{{schoolName || '请选择学校'}}</text><view class="row-arrow"></view></button>
-        <button size="mini" class="primary-action school-next" bindtap="continueSchool" disabled="{{!schoolName}}">下一步</button>
+        <button size="mini" class="school-selector" bindtap="openSchoolSearch" hover-start-time="0" hover-stay-time="70"><text class="{{schoolName ? '' : 'placeholder'}}">{{schoolName || '请选择学校'}}</text><view class="row-arrow"></view></button>
+        <button size="mini" class="primary-action school-next" bindtap="continueSchool" disabled="{{!schoolName}}" hover-start-time="0" hover-stay-time="70">下一步</button>
       </view>
     </block>
 
     <block wx:elif="{{stage === 'search'}}">
       <view class="search-content">
         <view class="search-toolbar">
-          <view class="search-input-wrap"><view class="search-icon"></view><input class="search-input" value="{{schoolQuery}}" bindinput="onSchoolSearch" placeholder="搜学校名称或所在地" confirm-type="search" focus="{{true}}" maxlength="60" /><button wx:if="{{schoolQuery}}" size="mini" class="search-clear" bindtap="clearSchoolSearch" aria-label="清空搜索">×</button></view>
-          <button size="mini" class="search-cancel" bindtap="cancelSchoolSearch">取消</button>
+          <view class="search-input-wrap"><view class="search-icon"></view><input class="search-input" value="{{schoolQuery}}" bindinput="onSchoolSearch" placeholder="搜学校名称或所在地" confirm-type="search" focus="{{true}}" maxlength="60" /><button wx:if="{{schoolQuery}}" size="mini" class="search-clear" bindtap="clearSchoolSearch" aria-label="清空搜索" hover-start-time="0" hover-stay-time="70">×</button></view>
+          <button size="mini" class="search-cancel" bindtap="cancelSchoolSearch" hover-start-time="0" hover-stay-time="70">取消</button>
         </view>
         <scroll-view wx:if="{{schoolResults.length}}" class="school-results" scroll-y show-scrollbar="{{false}}" scroll-into-view="{{schoolScrollTarget}}" bindscrolltolower="loadMoreSchools" lower-threshold="160">
           <view id="school-top-a"></view><view id="school-top-b"></view>
-          <button wx:for="{{schoolResults}}" wx:key="name" size="mini" class="school-result" data-name="{{item.name}}" bindtap="selectSchool">
+          <button wx:for="{{schoolResults}}" wx:key="name" size="mini" class="school-result" data-name="{{item.name}}" bindtap="selectSchool" hover-start-time="0" hover-stay-time="70">
             <view class="school-result-copy">
               <text>{{item.before}}<text class="blue-text">{{item.match}}</text>{{item.after}}</text>
               <text class="school-result-detail">{{item.location}} · {{item.level}}</text>
@@ -58,8 +58,8 @@
         <view class="proof-card">
           <view class="upload-instruction">上传学生证 / 校园卡 / 录取通知书</view>
           <image wx:if="{{proofPath}}" class="proof-image" src="{{proofPath}}" mode="aspectFit" bindtap="previewProof" />
-          <button wx:else size="mini" class="upload-area" bindtap="chooseProof" loading="{{choosing}}" disabled="{{saving || choosing}}" aria-label="上传认证图片"><view class="sample-id large-id"><view class="sample-person"></view><view class="sample-lines"><view></view><view></view><view></view></view></view><view class="upload-circle"><view class="camera-body"><view></view></view></view><text class="upload-label">点击上传认证图片</text></button>
-          <button wx:if="{{proofPath}}" size="mini" class="replace-proof" bindtap="chooseProof" loading="{{choosing}}" disabled="{{saving || choosing}}">重新选择图片</button>
+          <button wx:else size="mini" class="upload-area" bindtap="chooseProof" loading="{{choosing}}" disabled="{{saving || choosing}}" aria-label="上传认证图片" hover-start-time="0" hover-stay-time="70"><view class="sample-id large-id"><view class="sample-person"></view><view class="sample-lines"><view></view><view></view><view></view></view></view><view class="upload-circle"><view class="camera-body"><view></view></view></view><text class="upload-label">点击上传认证图片</text></button>
+          <button wx:if="{{proofPath}}" size="mini" class="replace-proof" bindtap="chooseProof" loading="{{choosing}}" disabled="{{saving || choosing}}" hover-start-time="0" hover-stay-time="70">重新选择图片</button>
         </view>
         <view class="proof-fields">
           <view class="field-row"><text class="field-label">学校</text><text class="chosen-school">{{schoolName}}</text></view>
@@ -78,7 +78,7 @@
         <view class="tips-heading">这样拍摄，审核更顺畅</view>
         <view class="photo-tips"><view>1. 使用能证明在读学生身份的材料，身份证、护照不能替代。</view><view>2. 学校、姓名、学号和在读信息需清晰可见。</view><view>3. 拍摄信息页，不要只上传学生证封面。</view><view>4. 保留证件边框，避免模糊、反光和强烈闪光。</view><view>5. 提交前点击图片检查，确认信息与填写内容一致。</view></view>
         <checkbox-group bindchange="onAgreementChange"><label class="agreement"><checkbox value="agree" checked="{{agreed}}" disabled="{{saving}}" color="#4775fa" /><text>我确认所填信息真实，并同意将以上资料仅用于学校身份认证审核。</text></label></checkbox-group>
-        <button size="mini" class="primary-action submit-action cui-loading-center" form-type="submit" disabled="{{saving || choosing || !proofPath || !agreed}}"><loading-spinner wx:if="{{saving}}" tone="light" size="{{28}}" /><text>{{saving ? '正在提交' : '提交认证申请'}}</text></button>
+        <button size="mini" class="primary-action submit-action cui-loading-center" form-type="submit" disabled="{{saving || choosing || !proofPath || !agreed}}" hover-start-time="0" hover-stay-time="70"><loading-spinner wx:if="{{saving}}" tone="light" size="{{28}}" /><text>{{saving ? '正在提交' : '提交认证申请'}}</text></button>
         </view>
       </form>
     </block>
@@ -99,11 +99,11 @@
         <view class="detail-row"><text class="detail-label">学号</text><text class="detail-value">{{maskedStudentNumber}}</text></view>
         <view class="detail-row" wx:if="{{submittedTime}}"><text class="detail-label">提交时间</text><text class="detail-value">{{submittedTime}}</text></view>
       </view>
-      <button wx:if="{{stateText === '审核中' || withdrawalBlocked}}" size="mini" class="primary-action" bindtap="loadApplication" disabled="{{withdrawing || confirmingWithdrawal}}">{{withdrawalBlocked ? '重新确认状态' : '刷新认证状态'}}</button>
-      <view wx:if="{{canWithdraw}}" class="withdraw-section"><button size="mini" class="withdraw-button" bindtap="withdraw" loading="{{withdrawing}}" disabled="{{loading || saving || choosing || withdrawing || confirmingWithdrawal || withdrawalBlocked}}">{{application.status === 'pending' ? '取消认证' : '撤回认证'}}</button><view class="withdraw-hint">{{application.status === 'pending' ? '取消后可修改资料并重新申请。' : '撤回后恢复未认证状态，可重新申请学校认证。'}}</view></view>
+      <button wx:if="{{stateText === '审核中' || withdrawalBlocked}}" size="mini" class="primary-action" bindtap="loadApplication" disabled="{{withdrawing || confirmingWithdrawal}}" hover-start-time="0" hover-stay-time="70">{{withdrawalBlocked ? '重新确认状态' : '刷新认证状态'}}</button>
+      <view wx:if="{{canWithdraw}}" class="withdraw-section"><button size="mini" class="withdraw-button" bindtap="withdraw" loading="{{withdrawing}}" disabled="{{loading || saving || choosing || withdrawing || confirmingWithdrawal || withdrawalBlocked}}" hover-start-time="0" hover-stay-time="70">{{application.status === 'pending' ? '取消认证' : '撤回认证'}}</button><view class="withdraw-hint">{{application.status === 'pending' ? '取消后可修改资料并重新申请。' : '撤回后恢复未认证状态，可重新申请学校认证。'}}</view></view>
     </view>
   </block>
-  <view wx:else class="unauthenticated"><button size="mini" class="primary-action" bindtap="loadApplication">重新读取</button><navigation-back class="cert-return" bind:back="backToProfile" label="返回上一页" /></view>
+  <view wx:else class="unauthenticated"><button size="mini" class="primary-action" bindtap="loadApplication" hover-start-time="0" hover-stay-time="70">重新读取</button><navigation-back class="cert-return" bind:back="backToProfile" label="返回上一页" /></view>
 </view>
 <glass-dialog id="glass-dialog" />
 <glass-toast id="glass-toast" />

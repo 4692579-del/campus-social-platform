@@ -1,25 +1,30 @@
-const { readGlassMaterial } = require('../../utils/dock-transparency');
-
+// Keep the page-level entry point separate from destructive confirmation dialogs.
 Component({
-  data: { visible: false, closing: false, title: '', bottom: 0, glassStyle: '' },
+  data: { bottom: 0 },
   lifetimes: {
     attached() { this.watchKeyboard(); },
     ready() {
       const page = getCurrentPages().slice(-1)[0];
-      if (page?._pendingGlassToast && page.selectComponent('#glass-toast') === this) {
-        const message = page._pendingGlassToast;
-        delete page._pendingGlassToast;
-        this.show(message);
-      }
+      if (page?.selectComponent('#glass-toast') !== this) return;
+      this._page = page;
+      this.present();
     },
-    detached() { this.stopToast(true); },
+    detached() {
+      this.stopKeyboard();
+      if (this._page) delete this._page._pendingGlassAlerts;
+      this._page = null;
+    },
   },
   pageLifetimes: {
-    show() { this.watchKeyboard(); },
-    hide() { this.stopToast(false); },
+    show() { this.watchKeyboard(); this.updatePosition(); this.present(); },
+    hide() { this.stopKeyboard(); },
     resize() { this.updatePosition(); },
   },
   methods: {
+    stopKeyboard() {
+      if (this._keyboardListener) wx.offKeyboardHeightChange(this._keyboardListener);
+      this._keyboardListener = null;
+    },
     watchKeyboard() {
       if (this._keyboardListener) return;
       this._keyboardHeight = 0;
@@ -42,29 +47,23 @@ Component({
     updatePosition() {
       if (!this._keyboardListener) return;
       const bottom = this.bottomInset();
-      if (this.data.visible && this.data.bottom !== bottom) this.setData({ bottom });
+      if (this._presenting && this.data.bottom !== bottom) this.setData({ bottom });
     },
-    show({ title, duration }) {
-      if (!this._keyboardListener) return;
-      clearTimeout(this._timer);
-      const message = this._message = {};
-      this.setData({ visible: true, closing: false, title, bottom: this.bottomInset(), glassStyle: readGlassMaterial(wx) });
-      this._timer = setTimeout(() => {
-        if (this._message !== message) return;
-        this.setData({ closing: true });
-        this._timer = setTimeout(() => {
-          if (this._message !== message) return;
-          this._message = null;
-          this.setData({ visible: false, closing: false, title: '' });
-        }, 210);
-      }, duration);
-    },
-    stopToast(detached) {
-      clearTimeout(this._timer);
-      this._message = null;
-      if (this._keyboardListener) wx.offKeyboardHeightChange(this._keyboardListener);
-      this._keyboardListener = null;
-      if (!detached && this.data.visible) this.setData({ visible: false, closing: false, title: '' });
+    present() {
+      const page = this._page;
+      const queue = page?._pendingGlassAlerts;
+      if (!queue?.length || this._presenting || !this._keyboardListener) return;
+      this._presenting = true;
+      this.updatePosition();
+      this.selectComponent('#notice').open({
+        title: queue[0], confirmText: '好', confirmTone: 'primary',
+        showCancel: false, dismissible: false,
+      }).then(result => {
+        if (this._page !== page || !result.confirm) return;
+        queue.shift();
+        this._presenting = false;
+        this.present();
+      });
     },
   },
 });

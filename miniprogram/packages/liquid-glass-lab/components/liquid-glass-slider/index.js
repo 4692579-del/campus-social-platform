@@ -1,11 +1,6 @@
 const { patchState } = require('../../../../utils/tab-page-layout');
-const { SLIDER_GLASS_DEFAULTS } = require('./slider-settings');
 const { createSliderWebgl } = require('./slider-renderer');
-const {
-  PRESS_RISE_MS,
-  sliderLensGeometry,
-  createSliderSession,
-} = require('./slider-motion');
+const { createSliderSession, frameMethods } = require('./slider-motion');
 
 Component({
   properties: {
@@ -17,14 +12,12 @@ Component({
     canvasMounted: true,
   },
   observers: {
-    position() {
-      if (this._detached || !this._glCanvas?.isReady || !this._lensLayout) return;
-      this.refreshLensFrame();
+    position(next) {
+      if (this._detached || !this._lensLayout) return;
+      this.session().sync(next);
+      this.requestLensFrame();
     },
-    snapped() {
-      if (this._detached || !this._glCanvas?.isReady || !this._lensLayout) return;
-      this.refreshLensFrame();
-    },
+    snapped() { this.requestLensFrame(); },
   },
   lifetimes: {
     attached() {
@@ -40,7 +33,6 @@ Component({
     },
     detached() {
       this._detached = true;
-      this.clearPressTimer();
       this.stopLensFrames();
       this.disposeWebgl(true);
     },
@@ -57,30 +49,19 @@ Component({
     },
     hide() {
       this._pageVisible = false;
-      this._holdingTrackTap = null;
-      this.clearPressTimer();
       this.stopLensFrames();
-      this.session().resetAll();
+      if (this._lensLayout) this.session().reset(this._lensLayout, this.data.position);
     },
     resize() {
-      this._holdingTrackTap = null;
-      this.clearPressTimer();
-      this.session().resetAll();
+      this.stopLensFrames();
       if (!this._detached && this._pageVisible !== false) this.measureCanvas(true);
     },
   },
   methods: {
-    clock() {
-      return this.session().clock();
-    },
+    ...frameMethods,
+    isInteractiveVisible() { return !this._detached && this._pageVisible !== false; },
     session() {
       return (this._session ||= createSliderSession());
-    },
-    clearPressTimer() {
-      if (this._pressTimer != null) {
-        clearTimeout(this._pressTimer);
-        this._pressTimer = null;
-      }
     },
     setWebglActive(active) {
       const next = Boolean(active);
@@ -141,7 +122,7 @@ Component({
       query.select('#dock-slider-webgl').fields({ node: true, rect: true, computedStyle: ['width', 'height'] });
       query.select('.lgs-root').fields({ rect: true, computedStyle: ['width', 'height'] });
       query.exec(rows => {
-        if (this._detached || version !== this._measureVersion || !rows) return;
+        if (!this.isInteractiveVisible() || version !== this._measureVersion || !rows) return;
         const [canvasBox, rootBox] = rows;
         if (!canvasBox?.node || !rootBox) return;
         let dpr = 1, windowWidth = 375;
@@ -172,7 +153,7 @@ Component({
             } catch (_) {}
           }
         }
-        if (!this._glCanvas.isReady) {
+        if (!this._glCanvas.isReady || !this._glCanvas.canAnimate) {
           this.setWebglActive(false);
           return;
         }
@@ -184,7 +165,7 @@ Component({
         if (!(width >= 1 && height >= 1 && layoutWidth > 0 && layoutHeight > 0)) return;
 
         const buffer = [Math.round(width * dpr), Math.round(height * dpr)];
-        if (resize || !this._lensLayout) {
+        if (resize || !this._lensLayout || this._lensLayout.layoutWidth !== layoutWidth) {
           this._lensLayout = {
             buffer,
             layoutWidth,
@@ -195,214 +176,56 @@ Component({
             padX: (width - layoutWidth) / 2,
             padY: (height - layoutHeight) / 2,
           };
+          this.session().reset(this._lensLayout, this.data.position);
         }
         this.refreshLensFrame(true);
       });
     },
-    buildScene(frame, liftState, reflectionState) {
+    drawPose() {
       const layout = this._lensLayout;
-      const glassSettings = SLIDER_GLASS_DEFAULTS;
-      const isTap = frame.gesture === 'tap';
-      const effectiveLift = isTap ? frame.lift : liftState.value;
-      const effectiveGlassMix = isTap ? frame.glassMix : reflectionState.value;
-      const geometry = sliderLensGeometry(layout, frame, isTap ? 0 : liftState.value);
-      return {
-        ...layout,
-        snapped: Boolean(this.data.snapped),
-        glassSettings,
-        lift: effectiveLift,
-        geometry,
-        glassMix: effectiveGlassMix,
-        reflection: effectiveGlassMix * glassSettings.reflection / 100,
-      };
+      const frame = this.session().read();
+      const result = this._glCanvas.draw(...layout.buffer, { ...layout, frame, snapped: this.data.snapped });
+      if (result.ok) this._presented = frame;
+      this.setWebglActive(result.ok);
+      if (result.lost) this.recoverLostContext();
+      return result.ok && frame.active;
     },
-    drawPose(frame, liftState, reflectionState) {
-      if (!this._glCanvas?.isReady || !this._lensLayout) return { drawn: false, ok: false, lost: false };
-      const scene = this.buildScene(frame, liftState, reflectionState);
-      const outcome = this._glCanvas.draw(...this._lensLayout.buffer, scene);
-      if (outcome.ok) {
-        this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
-      }
-      if (outcome.lost) {
-        this.setWebglActive(false);
-        if (this._pageVisible !== false) this.recoverLostContext();
-        return outcome;
-      }
-      if (!outcome.ok) {
-        this.setWebglActive(false);
-        return outcome;
-      }
-      this.setWebglActive(true);
-      return outcome;
+    hitsThumb(x) {
+      const frame = this._presented;
+      return !!frame && Math.abs(x - frame.center) <= Math.max(48, frame.lens.w) / 2;
     },
-    refreshLensFrame(forceImmediate = false) {
-      if (this._detached || !this._glCanvas?.isReady || !this._lensLayout) return;
-      if (this._lensRun && !forceImmediate) return;
-      const session = this.session();
-      const now = this.clock();
-      const liftState = session.lift.read(now);
-      const frame = session.readFrame(this.data.position, this._lensLayout, liftState, now);
-      const reflectionState = session.reflection.read(now);
-      const shouldAnimate = this._pageVisible !== false &&
-        (frame.active || liftState.moving || reflectionState.moving);
-      if (forceImmediate || this._pageVisible === false) {
-        this.stopLensFrames();
-        this.drawPose(frame, liftState, reflectionState);
-      } else if (!shouldAnimate) {
-        this.drawPose(frame, liftState, reflectionState);
-      }
-      if (shouldAnimate) this.startLensFrames();
+    presentedValue() {
+      return this.data.webglActive ? this.session().presented() : undefined;
     },
-    startLensFrames(restart = false) {
-      if (this._detached || this._pageVisible === false || !this._glCanvas?.isReady || !this._lensLayout) return;
-      if (this._lensRun && !restart) return;
-      this.stopLensFrames();
-      const run = (this._lensRun = {});
-      const schedule = () => {
-        if (this._lensRun !== run || this._lensRaf != null) return;
-        if (!this._glCanvas?.canAnimate) {
-          this.stopLensFrames();
-          return;
-        }
-        try {
-          this._lensRaf = this._glCanvas.requestFrame(tick);
-        } catch (_) {
-          this.stopLensFrames();
-        }
-      };
-      const tick = () => {
-        if (this._lensRun !== run) return;
-        this._lensRaf = null;
-        if (this._detached || this._pageVisible === false) {
-          this.stopLensFrames();
-          return;
-        }
-        const layout = this._lensLayout;
-        const revision = this._lensRevision;
-        const now = this.clock();
-        const session = this.session();
-        let liftState = session.lift.read(now);
-        let frame = session.readFrame(this.data.position, layout, liftState, now);
-        let reflectionState = session.reflection.read(now);
-        if (this._holdingTrackTap && frame.gesture === 'tap' && session.tap.isActive() &&
-            now - (this._pressStartedAt ?? now) >= 210) {
-          const target = this._holdingTrackTap.target;
-          this._holdingTrackTap = null;
-          session.engageDrag({ position: target, layout, displayed: this._displayedTap });
-          liftState = session.lift.read(now);
-          frame = session.readFrame(this.data.position, layout, liftState, now);
-          reflectionState = session.reflection.read(now);
-        }
-        const outcome = this.drawPose(frame, liftState, reflectionState);
-        if (this._lensRun !== run || this._pageVisible === false) return;
-        if (outcome.lost) {
-          this.stopLensFrames();
-          return;
-        }
-        if (frame.active || liftState.moving || reflectionState.moving ||
-            layout !== this._lensLayout || revision !== this._lensRevision) {
-          schedule();
-        } else {
-          this.stopLensFrames();
-        }
-      };
-      schedule();
+    onPressStart({ position, targetPosition = position, grabbedThumb }) {
+      if (!this.isInteractiveVisible() || !this.data.webglActive) return;
+      this.session().aim(targetPosition, grabbedThumb, true);
+      this.requestLensFrame();
     },
-    stopLensFrames() {
-      if (this._lensRaf != null && this._glCanvas) {
-        try { this._glCanvas.cancelFrame(this._lensRaf); } catch (_) {}
-      }
-      this._lensRaf = null;
-      this._lensRun = null;
+    onDragMove({ position, rawPosition }) {
+      if (!this.isInteractiveVisible() || !this.data.webglActive) return;
+      this.session().aim(position, true, true, rawPosition);
+      this.requestLensFrame();
     },
-    requestLensFrame() {
-      this._lensRevision = (this._lensRevision || 0) + 1;
-      if (this._pageVisible !== false) this.startLensFrames();
+    onPressEnd({ position, dragged, grabbedThumb }) {
+      if (!this.isInteractiveVisible() || !this.data.webglActive) return;
+      this.session().aim(position, dragged || grabbedThumb, false);
+      this.requestLensFrame();
     },
-    // ── 页面交互桥接方法 ──
-    onPressStart({ position, targetPosition, grabbedThumb } = {}) {
-      if (this._detached) return;
-      this.clearPressTimer();
-      const from = Number.isFinite(position) ? position : this.data.position;
-      const target = Number.isFinite(targetPosition) ? targetPosition : from;
-      this._pressStartedAt = this.clock();
-      this._pressMode = grabbedThumb ? 'thumb' : 'track';
-      const session = this.session();
-      if (!grabbedThumb && Math.abs(target - from) > 0.5) {
-        this._holdingTrackTap = { target };
-        session.beginTapFlight({ from, to: target, layout: this._lensLayout, displayed: this._displayedTap });
+    onPressCancel({ position, immediate }) {
+      if (this._detached || !this._lensLayout) return;
+      if (immediate === true || !this.isInteractiveVisible()) {
+        this.session().reset(this._lensLayout, position);
+        this.refreshLensFrame(true);
       } else {
-        this._holdingTrackTap = null;
-        session.engageDrag({ position: target, layout: this._lensLayout, displayed: this._displayedTap });
+        this.session().aim(position, true, false);
+        this.requestLensFrame();
       }
-      if (this._glCanvas?.isReady && this._lensLayout) this.startLensFrames(true);
     },
-    onDragMove({ position, rawPosition } = {}) {
-      if (this._detached || !Number.isFinite(position)) return;
-      this._holdingTrackTap = null;
-      const session = this.session();
-      if (!session.drag.isDragging()) {
-        session.engageDrag({ position, layout: this._lensLayout, displayed: this._displayedTap });
-      }
-      session.drag.move({ position, rawPosition });
-      if (this._glCanvas?.isReady && this._lensLayout) this.requestLensFrame();
-    },
-    onPressEnd({ position, dragged, grabbedThumb } = {}) {
-      if (this._detached) return;
-      this._holdingTrackTap = null;
-      this.clearPressTimer();
-      const target = Number.isFinite(position) ? position : this.data.position;
-      const session = this.session();
-      // 点按轨道远端且未拖拽时，让三次 Hermite 飞行动画完整走完过冲与回弹。
-      if (!grabbedThumb && !dragged && session.tap.isActive()) {
-        if (this._glCanvas?.isReady && this._lensLayout) this.requestLensFrame();
-        return;
-      }
-      const holdRise = Boolean(this._pressMode === 'thumb' && !dragged && session.drag.isDragging());
-      const elapsed = this._pressStartedAt != null ? this.clock() - this._pressStartedAt : PRESS_RISE_MS;
-      const releaseDelay = holdRise ? Math.max(0, PRESS_RISE_MS - elapsed) : 0;
-      if (releaseDelay > 0) {
-        session.settleDrag({ target, restPosition: target, layout: this._lensLayout, releaseLens: false });
-        this._pressTimer = setTimeout(() => {
-          this._pressTimer = null;
-          if (this._detached) return;
-          session.lift.set(false);
-          session.reflection.release();
-          if (this._glCanvas?.isReady && this._lensLayout) this.requestLensFrame();
-        }, releaseDelay);
-      } else {
-        session.settleDrag({ target, restPosition: target, layout: this._lensLayout, releaseLens: true });
-      }
-      if (this._glCanvas?.isReady && this._lensLayout) this.requestLensFrame();
-    },
-    onPressCancel({ position, immediate = false } = {}) {
-      if (this._detached) return;
-      this._holdingTrackTap = null;
-      this.clearPressTimer();
-      const target = Number.isFinite(position) ? position : this.data.position;
-      const session = this.session();
-      if (immediate || this._pageVisible === false) {
-        this.stopLensFrames();
-        session.resetAll();
-        if (this._glCanvas?.isReady && this._lensLayout) this.refreshLensFrame(true);
-        return;
-      }
-      session.settleDrag({ target, restPosition: target, layout: this._lensLayout, releaseLens: true });
-      if (this._glCanvas?.isReady && this._lensLayout) this.requestLensFrame();
-    },
-    onTapJump({ from, to } = {}) {
-      if (this._detached || !Number.isFinite(to)) return;
-      this._holdingTrackTap = null;
-      this.clearPressTimer();
-      const origin = Number.isFinite(from) ? from : this.data.position;
-      if (Math.abs(to - origin) < 0.05) return;
-      this.session().beginTapFlight({
-        from: origin,
-        to,
-        layout: this._lensLayout,
-        displayed: this._displayedTap,
-      });
-      if (this._glCanvas?.isReady && this._lensLayout) this.startLensFrames(true);
+    onTapJump({ to }) {
+      if (!this.isInteractiveVisible() || !this.data.webglActive) return;
+      this.session().aim(to, false, false);
+      this.requestLensFrame();
     },
   },
 });

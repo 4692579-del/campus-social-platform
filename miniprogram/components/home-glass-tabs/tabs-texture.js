@@ -1,18 +1,7 @@
-const { TABS_STYLE } = require('./tabs-settings');
+const { TABS_STYLE, segments } = require('./tabs-settings');
 
 const MAX_CACHED_TEXTURES = 6; // 2 layers × up to 3 layout sizes
 const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif';
-
-// 放大及移动过程中的液态玻璃轮廓与内阴影常量（静止态不应用）。
-const TRACK_SIDE_STOPS = [[0, .14], [8, .11], [18, .065], [32, .02], [44, 0]];
-const TRACK_EDGE_STOPS = [[0, .048], [.5, .036], [1, .052]];
-const INSET_SHADOW_COLOR = [18, 28, 48];
-const INSET_SHADOWS = [
-  [0, 6, 10, -3, .034],
-  [0, -2.5, 5, -1.5, .016],
-  [5, 0, 8, -3, .024],
-  [-5, 0, 8, -3, .024],
-];
 
 const texturePixelCache = new Map();
 
@@ -35,21 +24,19 @@ function buildTextTexture(texWidth, texHeight, scene, layer, api) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('无法创建顶部标签栏文字离屏画布');
 
-  const { layoutWidth, layoutHeight, rpx, tabs } = scene;
+  const { layoutWidth, layoutHeight, tabs } = scene;
   const active = layer === 'active';
   const sx = texWidth / layoutWidth;
   const sy = texHeight / layoutHeight;
   ctx.clearRect(0, 0, texWidth, texHeight);
   ctx.scale(sx, sy);
 
-  const inset = TABS_STYLE.insetRpx * rpx;
-  const count = Math.max(1, tabs.length);
-  const slotWidth = (layoutWidth - 2 * inset) / count;
-  const fontSize = TABS_STYLE.fontSizeRpx * rpx;
+  const slots = segments(layoutWidth, tabs.length);
+  const fontSize = TABS_STYLE.fontSize;
   const weight = active ? TABS_STYLE.activeFontWeight : TABS_STYLE.idleFontWeight;
 
   ctx.font = `${weight} ${fontSize}px ${FONT_FAMILY}`;
-  ctx.fillStyle = active ? TABS_STYLE.activeTextColor : TABS_STYLE.idleTextColor;
+  ctx.fillStyle = '#000';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -57,7 +44,7 @@ function buildTextTexture(texWidth, texHeight, scene, layer, api) {
   for (let i = 0; i < tabs.length; i++) {
     const label = String(tabs[i]?.label || '');
     if (!label) continue;
-    const centerX = inset + (i + .5) * slotWidth;
+    const centerX = slots[i].center;
     let drawY = centerY;
     try {
       const metrics = ctx.measureText(label);
@@ -117,11 +104,4 @@ function buildTabsTexture(width, height, scene, layer, api) {
   return pixels;
 }
 
-module.exports = {
-  textTextureSize,
-  buildTabsTexture,
-  TRACK_SIDE_STOPS,
-  TRACK_EDGE_STOPS,
-  INSET_SHADOW_COLOR,
-  INSET_SHADOWS,
-};
+module.exports = { textTextureSize, buildTabsTexture };

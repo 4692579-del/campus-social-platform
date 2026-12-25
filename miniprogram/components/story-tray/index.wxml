@@ -22,7 +22,7 @@
             catchtap="onTapAdd"
             hover-class="story-add-pressed"
             aria-role="button"
-            aria-label="发布新时刻"
+            aria-label="发布新时刻" hover-start-time="0" hover-stay-time="70"
           >
             <image src="/images/interface/plus-white.svg" mode="aspectFit" aria-hidden="true" />
           </view>

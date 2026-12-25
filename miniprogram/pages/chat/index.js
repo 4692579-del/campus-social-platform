@@ -2,6 +2,7 @@ const chat = require('../../services/chat');
 const { readTabLayout } = require('../../utils/tab-page-layout');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
+const { circleMenuMotion, menuMaterial, RETURN_MS } = require('../../utils/post-menu-motion');
 const { showGlassModal } = require('../../utils/glass-dialog');
 const messageActions=[
   {key:'copy',label:'复制',icon:'copy'},
@@ -12,6 +13,22 @@ const messageActions=[
 ];
 function canRecall(message){
   return message.mine && Date.now()-message.createdAt<=120000;
+}
+function conversationMenu({navTop,navButtonHeight,navHeight,windowWidth}){
+  const info=wx.getWindowInfo();
+  const screen=windowWidth || info.windowWidth || 375;
+  const unit=screen/750, diameter=70*unit;
+  const x=139*unit+16, y=(navTop ?? navHeight-40)+(navButtonHeight || 32)/2;
+  let right=screen-12;
+  try{right=Math.min(right,(wx.getMenuButtonBoundingClientRect().left || screen)-8);}catch(_){/* Older clients. */}
+  const width=Math.min(250,Math.max(190,right-12),screen-24);
+  const left=Math.max(12,Math.min(x-diameter/2-8,right-width));
+  const top=Math.max(info.statusBarHeight || 0,y-diameter/2);
+  const available=(info.windowHeight || 667)-top-16;
+  // Six 44px rows, a 12px subtitle allowance, two 16px dividers and 8px end insets.
+  const fullHeight=6*44+12+2*16+2*8;
+  const height=Math.min(fullHeight,Math.max(120,available));
+  return {width,height,left,top,originX:x-left,originY:y-top,diameter,dotScale:width/diameter,compact:width<234,scroll:height<fullHeight};
 }
 function messageMenu(rect,foot,navHeight,mine,recallable,type){
   const {windowWidth}=wx.getWindowInfo();
@@ -201,6 +218,7 @@ Page({
     clearTimeout(this.flash);
     clearTimeout(this.replyTimer);
     clearTimeout(this.settingsTimer);
+    this.settingsLayout=null;
     clearTimeout(this.textSelectionTimer);
     clearTimeout(this.keyboardSpaceTimer);
     clearTimeout(this.keyboardRetryTimer);
@@ -413,7 +431,7 @@ Page({
       if(!this.data.ready) Object.assign(patch,this.restoreDraft(meta),{ready:true,reveal:true});
       if(reset && this.version!==meta.version){
         if(!items.some(row=>row.seq===this.data.reply?.seq && !row.recalled)) patch.reply=null;
-        Object.assign(patch,{settings:false,selected:null});
+        Object.assign(patch,{settings:false,settingsClosing:false,selected:null});
       }
       if(this.data.error || JSON.stringify(this.data.meta)!==JSON.stringify(meta)) Object.assign(patch,{meta,error:''});
       const anchor=this.messages[0]?.seq;
@@ -474,7 +492,7 @@ Page({
         if(e.code==='DM_UNAVAILABLE'){
           this.messages=[];
           this.after=undefined;
-          this.setData({rows:[],ready:false,meta:{},native:'',canSend:false,reply:null,selected:null,textSelection:null,settings:false});
+          this.setData({rows:[],ready:false,meta:{},native:'',canSend:false,reply:null,selected:null,textSelection:null,settings:false,settingsClosing:false});
         }
         const message=e.message||'连接失败，点击重试';
         this.setData({error:message,lastBanner:message});
@@ -499,21 +517,45 @@ Page({
     this.loadingTicket=null;
     if(this.current()) this.setData({loadingAction:'',loadingOlder:false});
   },
-  profile(){wx.navigateTo({url:'/pages/profile/index?accountId='+this.id});},
+  profile(){
+    if(this.data.settings && this.data.settingsClosing) return;
+    wx.navigateTo({url:'/pages/profile/index?accountId='+this.id});
+  },
   settings(){
     if(!this.current() || !this.data.ready || this.data.settings || this.data.selected || this.changingConversation) return;
     clearTimeout(this.settingsTimer);
-    this.setData({settings:true,settingsClosing:false,focusRequested:false});
+    const layout=this.settingsLayout=conversationMenu(this.data);
+    const settingsMaterial=menuMaterial(wx,layout);
+    this.settingsStart=Date.now();
+    this.setData({settingsMaterial,settings:true,settingsClosing:false,focusRequested:false,
+      settingsBox:layout,settingsMotion:circleMenuMotion(layout)});
     wx.hideKeyboard({fail:()=>{}});
   },
-  measureSwitches(){
+  settingsAnimation(event){
+    if(event.target.id!=='chat-menu-motion') return;
+    if(event.type==='animationstart'){
+      if(event.detail.animationName==='menu-eject' && !this.data.settingsClosing) this.settingsStart=Date.now();
+      return;
+    }
+    if(event.detail.animationName==='menu-absorb') return this.finishSettings();
+    if(event.detail.animationName!=='menu-eject') return;
     if(!this.data.settings || this.data.settingsClosing) return;
     for(const control of this.selectAllComponents('.chat-switch')) control.measure();
   },
   dismiss(){
     if(!this.data.settings || this.data.settingsClosing) return;
-    this.setData({settingsClosing:true});
-    this.settingsTimer=setTimeout(()=>this.setData({settings:false,settingsClosing:false}),220);
+    const layout=this.settingsLayout;
+    const elapsed=Date.now()-this.settingsStart;
+    this.setData({settingsClosing:true,settingsInterrupted:elapsed<300,settingsMotion:circleMenuMotion(layout,elapsed)});
+    this.settingsTimer=setTimeout(()=>{
+      if(this.settingsLayout===layout) this.finishSettings();
+    },RETURN_MS+80);
+  },
+  finishSettings(){
+    if(!this.data.settingsClosing) return;
+    clearTimeout(this.settingsTimer);
+    this.settingsLayout=null;
+    this.setData({settings:false,settingsClosing:false,settingsMotion:'',settingsMaterial:''});
   },
   noop(){},
   async toggleOption(e){
@@ -928,6 +970,7 @@ Page({
       const selection={seq,index:this.data.rows.findIndex(row=>row.seq===seq),type:m.type};
       wx.vibrateShort({type:'light'});
       this.setData({selected:{...selection,...layout(recallable)},canRecall:recallable});
+      this.menuStartedAt=Date.now();
       if(recallable) this.recallTimer=setTimeout(()=>{
         if(this.current() && this.data.selected?.seq===seq && !this.data.selected.closing){
           this.setData({selected:{...selection,...layout(false)},canRecall:false});
@@ -944,7 +987,7 @@ Page({
     if(this.data.selected?.closing) return;
     this.cancelMenu();
     if(!this.data.selected) return;
-    this.setData({'selected.closing':true});
+    this.setData({'selected.closing':true,'selected.interrupted':Date.now()-this.menuStartedAt<240});
     this.closeTimer=setTimeout(()=>this.setData({selected:null}),CLOSE_DURATION);
   },
   closeTextSelection(instant=false){
@@ -982,7 +1025,9 @@ Page({
       if(m.type!=='text' || !m.content || this.removals?.has(m.seq)) return;
       clearTimeout(this.textSelectionTimer);
       wx.hideKeyboard({fail:()=>{}});
-      return this.setData({textSelection:{seq:m.seq,content:m.content},closingTextSelection:null,focusRequested:false});
+      return this.setData({textSelection:{seq:m.seq,content:m.content},closingTextSelection:null,focusRequested:false,selectionReady:false},()=>{
+        if(this.data.textSelection) this.setData({selectionReady:true});
+      });
     }
     if(action==='copy'){
       if(m.type==='text' && m.content) wx.setClipboardData({data:m.content,fail:()=>{if(this.current()) toast('复制失败');}});

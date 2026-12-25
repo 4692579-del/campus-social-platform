@@ -1,0 +1,90 @@
+// Paint the CSS fallback in the view layer. Commit the selection on release.
+function snap(pill, index) {
+  pill.setStyle({
+    'transition-property': 'transform',
+    transform: 'translate3d(' + index * 100 + '%,0,0)'
+  });
+}
+
+function cancel(event, owner) {
+  var state = owner.getState();
+  var drag = state.drag;
+  state.drag = null;
+  if (!drag) return;
+  drag.pill.removeClass('is-held');
+  if (drag.moved) snap(drag.pill, drag.index);
+}
+
+function sync(value, previous, owner) {
+  var state = owner.getState();
+  if (previous && previous.enabled === value.enabled && previous.index === value.index &&
+      previous.width === value.width && previous.count === value.count && previous.left === value.left) return;
+  cancel(null, owner);
+  state.track = value;
+  if (previous && previous.index !== value.index) {
+    var pill = owner.selectComponent('.hgt-pill-fallback');
+    if (pill) snap(pill, value.index);
+  }
+}
+
+function xOf(point) {
+  return point.clientX == null ? point.pageX : point.clientX;
+}
+
+function start(event, owner) {
+  cancel(null, owner);
+  var state = owner.getState();
+  var track = state.track;
+  if (!track || !track.enabled || !track.width || track.count < 2 || event.touches.length !== 1) return;
+  var point = event.touches[0];
+  var x = xOf(point);
+  var slot = track.width / track.count;
+  var hit = event.target && event.target.dataset && event.target.dataset.index;
+  if (hit == null) hit = Math.floor((x - track.left) / slot);
+  if (hit * 1 !== track.index) return;
+  var pill = owner.selectComponent('.hgt-pill-fallback');
+  if (!pill) return;
+  pill.addClass('is-held');
+  state.drag = { pill: pill, id: point.identifier, start: x, last: x, slot: slot, index: track.index };
+}
+
+function move(event, owner) {
+  var state = owner.getState();
+  var drag = state.drag;
+  if (!drag) return;
+  if (event.touches.length !== 1 || event.touches[0].identifier !== drag.id) {
+    cancel(event, owner);
+    return;
+  }
+  drag.last = xOf(event.touches[0]);
+  var dx = drag.last - drag.start;
+  if (!drag.moved && Math.abs(dx) < 4) return;
+  drag.moved = true;
+  var pos = drag.index * drag.slot + dx;
+  var edge = Math.max(0, Math.min((state.track.count - 1) * drag.slot, pos));
+  // Same 12px rubber band as tabs-motion.js.
+  var extra = (pos - edge) * 0.55;
+  var left = edge + extra / (1 + Math.abs(extra) / 12);
+  drag.pill.setStyle({
+    'transition-property': 'none',
+    transform: 'translate3d(' + left + 'px,0,0)'
+  });
+}
+
+function end(event, owner) {
+  var state = owner.getState();
+  var drag = state.drag;
+  if (!drag) return;
+  var point = event.changedTouches && event.changedTouches[0];
+  if (point && point.identifier !== drag.id) return;
+  state.drag = null;
+  drag.pill.removeClass('is-held');
+  var x = point && xOf(point) != null ? xOf(point) : drag.last;
+  if (!drag.moved && Math.abs(x - drag.start) < 4) return;
+  var track = state.track;
+  var index = Math.max(0, Math.min(track.count - 1, Math.floor((x - track.left) / drag.slot)));
+  snap(drag.pill, index);
+  owner.callMethod('finishFallbackDrag', { index: index, from: drag.index });
+}
+
+module.exports = { sync: sync, start: start, move: move, end: end, cancel: cancel };

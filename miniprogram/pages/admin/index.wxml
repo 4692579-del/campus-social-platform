@@ -3,7 +3,7 @@
   <view class="cs-card" wx:if="{{loading}}"><view class="cs-muted cui-loading-inline"><loading-spinner tone="muted" size="{{24}}" /><text>正在确认管理权限</text></view></view>
   <view wx:elif="{{error}}">
     <view class="cs-error">{{error}}</view>
-    <button class="cs-primary" bindtap="loadDashboard">重新验证</button>
+    <button class="cs-primary" bindtap="loadDashboard" hover-start-time="0" hover-stay-time="70">重新验证</button>
   </view>
   <block wx:elif="{{dashboard}}">
     <view class="cs-card operator-card">
@@ -20,12 +20,12 @@
     <view class="cs-card">
       <view class="module-heading"><view class="cs-title">学校认证审核</view><text class="cs-tag">已开放</text></view>
       <view class="cs-muted permission-note">查看学生申请与材料，处理通过或驳回，并查看最新审核结果。</view>
-      <button class="cs-primary review-entry" bindtap="openCertifications">进入学校认证审核</button>
+      <button class="cs-primary review-entry" bindtap="openCertifications" hover-start-time="0" hover-stay-time="70">进入学校认证审核</button>
     </view>
     <view class="cs-card">
       <view class="cs-title">账号恢复审核</view>
       <view class="cs-muted permission-note">核对已提交的邮箱恢复申请。处理申请需要管理员启用邮箱两步验证。</view>
-      <button class="cs-primary review-entry" bindtap="openRecoveries">进入账号恢复审核</button>
+      <button class="cs-primary review-entry" bindtap="openRecoveries" hover-start-time="0" hover-stay-time="70">进入账号恢复审核</button>
     </view>
     <view class="cs-card">
       <view class="module-heading"><view class="cs-title">内容与用户管理</view><text class="cs-tag">后续开放</text></view>

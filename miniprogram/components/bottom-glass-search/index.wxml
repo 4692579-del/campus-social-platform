@@ -5,7 +5,7 @@
   style="transform: translate3d(0, -{{keyboardHeight}}px, 0); transition-duration: {{motionMs}}ms;"
 >
   <view class="bgs-pill nav-glass" style="{{glassStyle}}">
-    <template is="dock-glass-surface" />
+    <template is="dock-glass-surface" data="{{pill: true}}" />
     <view class="bgs-body">
       <image class="bgs-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true" />
       <input
@@ -29,7 +29,7 @@
         catchtap="onClear"
         hover-class="bgs-clear-pressed"
         aria-role="button"
-        aria-label="清空搜索"
+        aria-label="清空搜索" hover-start-time="0" hover-stay-time="70"
       >
         <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
       </view>

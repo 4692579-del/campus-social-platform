@@ -21,6 +21,14 @@
   pointer-events: none;
 }
 
+.nickname-tint { background: rgba(250,250,255,var(--dock-material-fallback-opacity,.95)); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .nickname-tint {
+    background: transparent;
+    -webkit-backdrop-filter: var(--nickname-filter);
+    backdrop-filter: var(--nickname-filter);
+  }
+}
 .nickname-canvas { opacity: 0; }
 .nickname-canvas.is-painted { opacity: 1; }
 
@@ -39,6 +47,7 @@ button.nickname-clear[disabled] {
   z-index: 2;
   top: 0;
   right: 0;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: center;

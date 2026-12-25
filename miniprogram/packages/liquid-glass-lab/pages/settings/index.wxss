@@ -39,34 +39,32 @@ page { background: #f2f2f6; }
 .dock-slider-icon.is-tinted::after { box-shadow: 0 0 0 2rpx #fdfdfd; }
 .dock-slider-control { position: relative; flex: 1; min-width: 0; height: 100%; touch-action: none; }
 .dock-slider-track {
-  position: absolute; top: 50%; left: 0; right: 0; height: 10rpx; transform: translateY(-50%);
-  border-radius: 999rpx; overflow: hidden; background: #e3e3e5; pointer-events: none;
+  position: absolute; top: 50%; left: 0; right: 0; height: 6px; transform: translateY(-50%);
+  border-radius: 999rpx; overflow: hidden; background: rgba(0,0,0,.1); pointer-events: none;
 }
-.dock-slider-fill { width: var(--dock-slider-position); height: 100%; border-radius: inherit; background: #347ff1; }
+.dock-slider-fill { width: var(--dock-slider-position); height: 100%; border-radius: inherit; background: #0088ff; }
 .dock-slider-mark {
   position: absolute; top: calc(50% + 10rpx); left: 50%; width: 5rpx; height: 5rpx;
   transform: translateX(-50%); border-radius: 50%; background: #c6c6c8; pointer-events: none;
 }
 .dock-slider-mark.is-active { background: #8c99ae; }
 .dock-slider-thumb {
-  position: absolute; z-index: 1; top: 50%; left: var(--dock-slider-position); width: 64rpx; height: 42rpx;
+  position: absolute; z-index: 1; top: 50%; left: var(--thumb-center); width: 37px; height: 24px;
   border-radius: 999rpx; transform: translate(-50%, -50%);
   transition: transform 260ms cubic-bezier(.22, 1.25, .36, 1);
 }
 .dock-slider-thumb-rest {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: #fff; box-shadow: 0 4rpx 18rpx rgba(28, 30, 38, .13);
+  background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .14);
   transition: opacity 150ms ease;
 }
 /* Keep the backdrop filter ready under the white cover throughout the press. */
-.dock-slider-thumb-glass .nav-glass-shine { opacity: 0; transition: opacity 150ms ease; }
 .is-dragging .dock-slider-thumb { transform: translate(-50%, -50%) scale(1.55); transition-duration: 215ms; }
 .is-dragging .dock-slider-thumb-rest { opacity: 0; }
-.is-dragging .dock-slider-thumb-glass .nav-glass-shine { opacity: 1; }
 /* WebGL2 完成首帧绘制后由 GPU 画布接管滑轨、中心吸附点与液态玻璃滑块渲染，保留原 DOM 节点用于触控命中与测量。 */
 .dock-slider-control.is-webgl-active .dock-slider-track,
 .dock-slider-control.is-webgl-active .dock-slider-mark,
 .dock-slider-control.is-webgl-active .dock-slider-thumb { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .dock-slider-thumb, .dock-slider-thumb-rest, .dock-slider-thumb-glass .nav-glass-shine { transition: none; }
+  .dock-slider-thumb, .dock-slider-thumb-rest { transition: none; }
 }

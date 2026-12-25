@@ -8,11 +8,11 @@
 <template name="history-status">
   <view wx:if="{{status.error}}" class="history-state">
     <text>{{status.error}}</text>
-    <button class="history-button" bindtap="retry">重试</button>
+    <button class="history-button" bindtap="retry" hover-start-time="0" hover-stay-time="70">重试</button>
   </view>
   <view wx:elif="{{(status.loading || searching) && empty}}" class="history-state cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>{{query ? '正在搜索' : '正在加载'}}</text></view>
   <view wx:elif="{{status.ready && empty && !status.more}}" class="history-state">{{query ? '没有匹配的记录' : message}}</view>
-  <button wx:elif="{{status.more}}" class="history-button history-more cui-loading-center" data-kind="{{kind}}" bindtap="loadMore" disabled="{{status.loading || searching}}"><loading-spinner wx:if="{{status.loading || searching}}" tone="muted" size="{{24}}" /><text>{{status.loading || searching ? '正在加载' : '加载更多'}}</text></button>
+  <button wx:elif="{{status.more}}" class="history-button history-more cui-loading-center" data-kind="{{kind}}" bindtap="loadMore" disabled="{{status.loading || searching}}" hover-start-time="0" hover-stay-time="70"><loading-spinner wx:if="{{status.loading || searching}}" tone="muted" size="{{24}}" /><text>{{status.loading || searching ? '正在加载' : '加载更多'}}</text></button>
 </template>
 
 <template name="history-reaction-posts">
@@ -36,7 +36,7 @@
     <view class="label-indicator {{labelIndicatorDirection ? 'moving-' + labelIndicatorDirection : ''}}" style="{{labelIndicatorStyle}}" aria-hidden="true"></view>
   </view>
   <view wx:if="{{user}}" class="history-viewport">
-    <view class="history-panels" style="left:{{-tabIndex * 100}}%;">
+    <view class="history-panels" style="--track-x:{{-tabIndex * 100}}%;">
       <view class="history-panel history-feed history-card-feed {{managingVisits ? 'is-managing' : ''}}" style="{{visitMotionStyle}}" aria-hidden="{{tabIndex !== 0}}">
         <view class="history-selection-bar" aria-hidden="{{!managingVisits}}">
           <view class="history-selection-actions">
@@ -102,7 +102,7 @@
                   catchtap="tapPersonBatchManage"
                   hover-class="person-action-pressed"
                   aria-role="button"
-                  aria-label="批量管理"
+                  aria-label="批量管理" hover-start-time="0" hover-stay-time="70"
                 >
                   <image src="/images/interface/list-checks-white.svg" mode="aspectFit" aria-hidden="true" />
                 </view>
@@ -113,7 +113,7 @@
                   catchtap="tapPersonSwipeDelete"
                   hover-class="person-action-pressed"
                   aria-role="button"
-                  aria-label="删除记录"
+                  aria-label="删除记录" hover-start-time="0" hover-stay-time="70"
                 >
                   <image src="/images/interface/trash-white.svg" mode="aspectFit" aria-hidden="true" />
                 </view>
@@ -147,7 +147,7 @@
         <block wx:elif="{{!searchKeyword}}">
           <view wx:if="{{folderError && !bookmarkFolders.length}}" class="history-state">
             <text>{{folderError}}</text>
-            <button class="history-button" bindtap="retryFolders">重试</button>
+            <button class="history-button" bindtap="retryFolders" hover-start-time="0" hover-stay-time="70">重试</button>
           </view>
           <view wx:elif="{{folderLoading && !bookmarkFolders.length}}" class="history-state cui-loading-center"><loading-spinner tone="muted" size="{{26}}" /><text>正在加载收藏夹</text></view>
           <view wx:else class="bookmark-folder-list-wrap">
@@ -197,7 +197,7 @@
                       catchtap="openFolderMenu"
                       hover-class="bookmark-folder-more-pressed"
                       aria-role="button"
-                      aria-label="更多操作"
+                      aria-label="更多操作" hover-start-time="0" hover-stay-time="70"
                     >
                       <image src="/images/interface/menu-two.svg" mode="aspectFit" aria-hidden="true" />
                     </view>
@@ -242,13 +242,15 @@
 <square-composer wx:if="{{composerOpen}}" initial-quote="{{composerQuote}}" quote-owner-id="{{composerQuoteOwnerId}}" initial-edit="{{composerEdit}}" edit-owner-id="{{composerEditOwnerId}}" initial-media="{{composerMedia}}" bind:close="closeComposer" />
 <unfollow-confirm wx:if="{{unfollowTarget}}" target="{{unfollowTarget}}" closing="{{unfollowClosing}}" busy="{{unfollowBusy}}" bind:cancel="cancelUnfollowPrompt" bind:confirm="confirmUnfollowPrompt" />
 <view wx:if="{{folderDialog}}" class="glass-dialog-layer folder-dialog-layer {{folderDialog.closing ? 'is-closing' : ''}}" catchtouchmove="swallowPostPopover">
-  <view class="glass-dialog-backdrop" bindtap="closeFolderDialog"></view>
+  <view class="glass-dialog-backdrop" catchtap="swallowPostPopover"></view>
   <view class="glass-dialog-card" style="{{searchGlassStyle}}" aria-role="dialog" aria-modal="true" catchtap="swallowPostPopover">
-    <template is="dock-glass-surface" />
+    <template is="alert-glass-surface" data="{{closing: folderDialog.closing}}" />
     <view class="glass-dialog-body">
-      <view class="glass-dialog-title">{{folderDialog.mode === 'delete' ? '删除收藏夹' : folderDialog.mode === 'rename' ? '重命名收藏夹' : '新建收藏夹'}}</view>
-      <view wx:if="{{folderDialog.mode === 'delete'}}" class="glass-dialog-desc">确认删除“{{folderDialog.name}}”吗？其中的书签会自动移入默认收藏夹。</view>
-      <view wx:else class="folder-dialog-field">
+      <view class="glass-dialog-header {{folderDialog.mode === 'delete' ? 'has-both is-multiline' : ''}}">
+        <view class="glass-dialog-title">{{folderDialog.mode === 'delete' ? '删除收藏夹' : folderDialog.mode === 'rename' ? '重命名收藏夹' : '新建收藏夹'}}</view>
+        <view wx:if="{{folderDialog.mode === 'delete'}}" class="glass-dialog-desc">确认删除“{{folderDialog.name}}”吗？其中的书签会自动移入默认收藏夹。</view>
+      </view>
+      <view wx:if="{{folderDialog.mode !== 'delete'}}" class="folder-dialog-field">
         <input
           class="folder-dialog-input"
           value="{{folderDialog.name}}"
@@ -262,36 +264,40 @@
         />
         <text class="folder-dialog-count">{{folderDialog.count}}/16</text>
       </view>
-      <button
-        wx:if="{{folderDialog.mode === 'delete'}}"
-        class="glass-dialog-btn is-danger"
-        bindtap="submitFolderDialog"
-        hover-class="glass-dialog-btn-pressed"
-      >删除收藏夹</button>
-      <button
-        wx:else
-        class="glass-dialog-btn is-primary"
-        disabled="{{!folderDialog.canSubmit}}"
-        bindtap="submitFolderDialog"
-        hover-class="glass-dialog-btn-pressed"
-      >{{folderDialog.mode === 'rename' ? '保存修改' : '创建收藏夹'}}</button>
-      <button
-        class="glass-dialog-btn is-cancel"
-        bindtap="closeFolderDialog"
-        hover-class="glass-dialog-btn-pressed"
-      >取消</button>
+      <view class="glass-dialog-actions is-row">
+        <button
+          wx:if="{{folderDialog.mode === 'delete'}}"
+          class="glass-dialog-btn is-danger"
+          bindtap="submitFolderDialog"
+          hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0"
+        >删除收藏夹</button>
+        <button
+          wx:else
+          class="glass-dialog-btn is-primary"
+          disabled="{{!folderDialog.canSubmit}}"
+          bindtap="submitFolderDialog"
+          hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0"
+        >{{folderDialog.mode === 'rename' ? '保存修改' : '创建收藏夹'}}</button>
+        <button
+          class="glass-dialog-btn is-cancel"
+          bindtap="closeFolderDialog"
+          hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0"
+        >取消</button>
+      </view>
     </view>
   </view>
 </view>
 <view wx:if="{{visitActionDialog}}" class="glass-dialog-layer {{visitActionDialog.closing ? 'is-closing' : ''}}" catchtouchmove="swallowPostPopover">
-  <view class="glass-dialog-backdrop" bindtap="closeVisitActionDialog"></view>
+  <view class="glass-dialog-backdrop" catchtap="swallowPostPopover"></view>
   <view class="glass-dialog-card" style="{{searchGlassStyle}}" aria-role="dialog" aria-modal="true" aria-label="浏览记录操作" catchtap="swallowPostPopover">
-    <template is="dock-glass-surface" />
+    <template is="alert-glass-surface" data="{{closing: visitActionDialog.closing}}" />
     <view class="glass-dialog-body">
-      <view class="glass-dialog-title">浏览记录操作</view>
-      <button class="glass-dialog-btn is-primary" bindtap="chooseVisitManage" hover-class="glass-dialog-btn-pressed">批量管理</button>
-      <button class="glass-dialog-btn is-danger" bindtap="chooseVisitDelete" hover-class="glass-dialog-btn-pressed">删除</button>
-      <button class="glass-dialog-btn is-cancel" bindtap="closeVisitActionDialog" hover-class="glass-dialog-btn-pressed">取消</button>
+      <view class="glass-dialog-header">浏览记录操作</view>
+      <view class="glass-dialog-actions">
+        <button class="glass-dialog-btn is-default" bindtap="chooseVisitManage" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0">批量管理</button>
+        <button class="glass-dialog-btn is-danger" bindtap="chooseVisitDelete" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0">删除</button>
+        <button class="glass-dialog-btn is-cancel" bindtap="closeVisitActionDialog" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="0">取消</button>
+      </view>
     </view>
   </view>
 </view>

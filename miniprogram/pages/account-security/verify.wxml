@@ -63,7 +63,7 @@
       <button
         class="security-state-primary"
         bindtap="retryLogin"
-        hover-class="security-state-primary-pressed"
+        hover-class="security-state-primary-pressed" hover-start-time="0" hover-stay-time="70"
       >返回微信登录</button>
     </view>
   </view>

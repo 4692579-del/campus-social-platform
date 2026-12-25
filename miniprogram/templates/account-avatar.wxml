@@ -1,6 +1,6 @@
 <template name="account-avatar">
   <button size="mini" class="account-avatar-button" style="top: {{navTop}}px; width: {{navButtonHeight}}px; height: {{navButtonHeight}}px;"
-    bindtap="openMenu" disabled="{{menuOpen}}" aria-hidden="{{menuOpen}}" aria-label="打开侧面菜单" aria-expanded="{{menuOpen}}">
+    bindtap="openMenu" disabled="{{menuOpen}}" aria-hidden="{{menuOpen}}" aria-label="打开侧面菜单" aria-expanded="{{menuOpen}}" hover-start-time="0" hover-stay-time="70">
     <image src="/images/avatar.png" mode="aspectFill" />
     <cached-photo class="account-avatar-image {{avatarReady ? 'is-ready' : ''}}" src="{{avatarSource}}" data-source="{{avatarSource}}"
       mode="aspectFill" bindload="onHomeAvatarLoad" binderror="onAvatarError" />

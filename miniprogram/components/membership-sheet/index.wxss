@@ -1,15 +1,16 @@
 @import "../../styles/bottom-sheet-corners.wxss";
 @import "../../styles/bottom-sheet-handle.wxss";
+@import "../../styles/press-feedback.wxss";
 :host { display: block; }
 .membership-layer { position: fixed; z-index: 2600; inset: 0; }
-.membership-backdrop { position: absolute; inset: 0; background: rgba(20, 26, 38, .4); animation: membership-fade .24s ease both; }
+.membership-backdrop { position: absolute; inset: 0; background: rgba(20, 26, 38, .4); transition: opacity .24s ease-out; }
 .membership-sheet {
   --membership-accent: #4775fa;
   --membership-heading-size: 42rpx;
   --membership-plan-motion: 320ms cubic-bezier(.22,.75,.3,1);
   position: absolute; inset: auto 0 0; display: flex; flex-direction: column;
   min-height: 0; overflow: hidden;
-  background: #f4f5f7; color: #171b20; animation: membership-rise .32s cubic-bezier(.22,.75,.3,1) both;
+  background: #f4f5f7; color: #171b20; transition: transform .32s cubic-bezier(.32, .04, .24, 1);
 }
 .membership-sheet, .membership-sheet button { font-weight: 400; }
 .membership-header { position: relative; display: flex; align-items: center; flex: 0 0 auto; padding: 28rpx 28rpx 0; }
@@ -83,14 +84,14 @@
   .membership-footer .membership-subscribe[disabled] { height: 64rpx; }
   .membership-subscription-info { gap: 4rpx; margin-top: 10rpx; }
 }
-.is-closing .membership-backdrop { animation: membership-fade-out .24s ease both; }
-.is-closing .membership-sheet { animation: membership-sink .24s ease both; }
-@keyframes membership-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes membership-sink { to { transform: translateY(100%); } }
-@keyframes membership-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes membership-fade-out { to { opacity: 0; } }
+.is-closing .membership-backdrop { opacity: 0; transition: opacity .24s ease-out; }
+.is-closing .membership-sheet { transform: translateY(100%); transition: transform .24s cubic-bezier(.4, 0, .78, .32); }
 @media (prefers-reduced-motion: reduce) {
-  .membership-layer .membership-sheet, .membership-layer .membership-backdrop { animation-duration: 1ms; }
+  .membership-layer .membership-sheet, .membership-layer .membership-backdrop { transition-duration: 1ms; }
   .membership-sheet { --membership-plan-motion: 0ms; }
   .membership-benefit-chevron, .membership-benefit-details { transition: none; }
 }
+
+.sheet-preparing > .membership-sheet { animation: none; transform: translateY(100%); transition: none; visibility: hidden; }
+
+.sheet-preparing > .membership-backdrop { opacity: 0; transition: none; }

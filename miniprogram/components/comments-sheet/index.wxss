@@ -6,14 +6,15 @@
 @import "../../styles/tab-dropdown.wxss";
 @import "../../custom-tab-bar/nav-glass.wxss";
 @import "../../styles/quote-options.wxss";
+@import "../../styles/press-feedback.wxss";
 :host { display: block; }
 .comments-layer { position: fixed; z-index: 2400; top: 0; right: 0; left: 0; color: #0f1419; --keyboard-motion-ease: cubic-bezier(.25, .1, .25, 1); }
-.comments-mask { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 37, .35); animation: comments-fade .18s ease-out; }
-.comments-panel { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; overflow: hidden; animation: comments-rise .22s ease-out; transition: top var(--keyboard-motion-duration) var(--keyboard-motion-ease), bottom var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
+.comments-mask { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 37, .35); transition: opacity .18s ease-out; }
+.comments-panel { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; overflow: hidden; transition: transform .22s cubic-bezier(.32, .04, .24, 1), top var(--keyboard-motion-duration) var(--keyboard-motion-ease), bottom var(--keyboard-motion-duration) var(--keyboard-motion-ease); }
 .comments-panel:not(.sheet-large-top-corners):not(.is-embedded) { border-radius: 28rpx 28rpx 0 0; }
 .comments-panel.is-dragging { transition: none; }
-.comments-layer.is-closing .comments-panel { animation: comments-slide-out 280ms cubic-bezier(.45, .05, .65, 1) both; transition: none; pointer-events: none; }
-.comments-layer.is-closing .comments-mask { animation: comments-fade-out 280ms ease-out both; }
+.comments-layer.is-closing .comments-panel { transform: translateY(var(--comments-exit-distance, 100%)); transition: transform 280ms cubic-bezier(.4, 0, .78, .32); pointer-events: none; }
+.comments-layer.is-closing .comments-mask { opacity: 0; transition: opacity 280ms ease-out; }
 .comments-grabber { display: flex; align-items: center; justify-content: center; flex-shrink: 0; height: 30rpx; padding-top: 6rpx; touch-action: none; }
 .comments-header { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44rpx; padding: 0 156rpx 14rpx; border-bottom: 1rpx solid rgba(15, 20, 25, 0.07); font-size: 31rpx; font-weight: 700; }
 .comments-header-actions { position: absolute; top: 0; bottom: 14rpx; right: 32rpx; display: flex; align-items: center; gap: 12rpx; }
@@ -135,10 +136,6 @@ button::after { border: 0; }
 .comment-send::before { margin-right: 0; }
 .comment-composer.has-content .comment-send[disabled] { opacity: .5; }
 .comment-composer .comment-login { width: 100%; height: 76rpx; border-radius: 48rpx; background: #ededee; color: #687580; }
-@keyframes comments-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes comments-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes comments-slide-out { from { transform: translateY(0); } to { transform: translateY(var(--comments-exit-distance, 100%)); } }
-@keyframes comments-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
 /* 详情页在导航栏下方直接贴住视口底部，键盘偏移由面板自身处理。 */
 .comments-layer.is-embedded { z-index: 1; bottom: 0; }
@@ -271,7 +268,11 @@ button::after { border: 0; }
 @keyframes comment-icon-out-b { 0%, 32% { opacity: 1; } 38%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .comments-panel, .comments-footer, .comment-composer, .comment-composer-toolbar { transition: none; }
-  .comments-layer.is-closing .comments-panel, .comments-layer.is-closing .comments-mask { animation-duration: 1ms; }
   .comment-row .comment-like-stage, .comment-row .comment-break-stage, .comment-row .comment-like-glyph, .comment-row .comment-break-glyph, .comment-row .comment-content-grid, .comment-row .comment-folded-grid, .comment-row .comment-meta, .comment-row .comment-actions, .comment-row .comment-time, .comment-row .comment-reply-label, .comment-thread-grid, .comment-nested-grid { animation: none; transition: none; }
   .comment-break-float { display: none; }
 }
+
+.sheet-preparing > .comments-panel { animation: none; transform: translateY(100%); transition: none; visibility: hidden; }
+
+.sheet-preparing > .comments-mask { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .comments-layer.is-closing .comments-panel, .comments-mask { transition-duration: 1ms !important; } }

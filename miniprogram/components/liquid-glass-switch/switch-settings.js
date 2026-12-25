@@ -1,12 +1,12 @@
-// Liquid Glass UI Switch.tsx and controls/glass/tokens.ts (MIT, see LICENSE-switch.txt).
-const TRACK = { w: 137, h: 60 };
-const KNOB = { w: 81, h: 51 };
-const MARGIN = { x: 60, top: 50, bottom: 130 };
+// UiUi cc7b613f SwitchModernVisualElement, light appearance (MIT, utils/motion/LICENSE-UiUi.txt).
+const TRACK = { w: 63, h: 28 };
+const KNOB = { w: 37, h: 24 };
+const RAISED = { w: 58, h: 115 / 3 };
+const MARGIN = { x: 48, top: 32, bottom: 40 };
 const PAD = (TRACK.h - KNOB.h) / 2;
 const TRAVEL = TRACK.w - KNOB.w - PAD * 2;
-const UNIT = 28 / TRACK.h;
-const CANVAS_WIDTH = (TRACK.w + MARGIN.x * 2) * UNIT;
-const CANVAS_HEIGHT = (TRACK.h + MARGIN.top + MARGIN.bottom) * UNIT;
-const TOKENS = { surface: '#dedfe2', track: '#c6c5c9', accent: '#3291FF' };
+const CANVAS_WIDTH = TRACK.w + MARGIN.x * 2;
+const CANVAS_HEIGHT = TRACK.h + MARGIN.top + MARGIN.bottom;
+const TOKENS = { track: 'rgba(60,60,67,0.2980392157)', accent: '#34C759' };
 
-module.exports = { TRACK, KNOB, MARGIN, PAD, TRAVEL, UNIT, CANVAS_WIDTH, CANVAS_HEIGHT, TOKENS };
+module.exports = { TRACK, KNOB, RAISED, MARGIN, PAD, TRAVEL, CANVAS_WIDTH, CANVAS_HEIGHT, TOKENS };

@@ -333,9 +333,10 @@ test('首页和个人主页评论面板隐藏右上按钮，短下拉复位，�
   assert.equal(c.data.closing, false);
   c.dragStart(touch(300)); c.dragEnd(release(390));
   assert.equal(c.data.closing, true); assert.equal(c.data.dismissOffset, 90);
-  c.close(); c.finishSheetClose({ detail: { animationName: 'comments-rise' } });
+  c.close(); c.finishSheetClose({ target: { id: 'child' }, detail: { propertyName: 'transform' } });
+  c.finishSheetClose({ target: { id: 'comment-motion' }, detail: { propertyName: 'top' } });
   assert.equal(f.events.length, 0);
-  c.finishSheetClose({ detail: { animationName: 'comments-slide-out' } });
+  c.finishSheetClose({ target: { id: 'comment-motion' }, detail: { propertyName: 'transform' } });
   c.finishSheetClose();
   assert.deepEqual(f.events.map(event => event.name), ['close']);
   f.detach();
@@ -1296,7 +1297,7 @@ test('评论玻璃面板复用转发双箭头面板样式，取消和失效来�
   assert.doesNotMatch(js, /showActionSheet/);
   assert.match(wxml, /<import src="\.\.\/\.\.\/custom-tab-bar\/nav-glass\.wxml" \/>/);
   assert.match(wxml, /class="quote-options-layer comment-sheet-layer/);
-  assert.match(wxml, /<template is="dock-glass-surface" data="\{\{rim: true\}\}" \/>/);
+  assert.match(wxml, /<template is="dock-glass-surface" data="\{\{sheet: true\}\}" \/>/);
   assert.match(wxml, /class="quote-options-sheet"/);
   assert.match(wxml, /class="quote-options-group is-single"/);
   assert.match(wxml, /bindtouchstart="{{row\.pending \|\| historyReadOnly \? '' : 'beginCommentPress'}}"/);
@@ -1304,4 +1305,51 @@ test('评论玻璃面板复用转发双箭头面板样式，取消和失效来�
   assert.doesNotMatch(wxml, /comment-more|menu-two\.svg/);
   assert.match(wxss, /@import "\.\.\/\.\.\/custom-tab-bar\/nav-glass\.wxss";/);
   assert.match(wxss, /@import "\.\.\/\.\.\/styles\/quote-options\.wxss";/);
+});
+
+test('拖拽 120 次只提交开始和停靠，取消、切后台和下滑关闭均从正确位置接续', async () => {
+  const f = fixture({ swipeDismiss: true });
+  await f.attach();
+  const c = f.component, writes = [], setData = c.setData;
+  const state = {}, styles = {};
+  const panel = { setStyle: patch => Object.assign(styles, patch), addClass() {}, removeClass() {} };
+  const owner = { getState: () => state, selectComponent: () => panel, callMethod: (key, event) => c[key](event) };
+  const drag = require('./helpers/vm-source').loadWxModule('components/comments-sheet/drag.wxs', {});
+  const sync = () => drag.sync({ height: c.data.viewportHeight, expanded: c.data.expandedStop, rest: c.data.sheetTop,
+    top: c.data.sheetTop, offset: c.data.dismissOffset, dragging: c.data.dragging, dismiss: true }, null, owner);
+  c.setData = function (patch, cb) { writes.push(patch); setData.call(c, patch, cb); sync(); };
+  sync();
+  drag.start(touch(300), owner);
+  for (let i = 1; i <= 120; i++) drag.move(touch(300 - i), owner);
+  assert.equal(styles.top, '140px');
+  drag.end(release(180), owner);
+  assert.equal(writes.length, 2);
+  assert.equal(styles.top, '96px');
+  drag.start(touch(200), owner); drag.move(touch(400), owner);
+  drag.cancel({}, owner);
+  assert.equal(styles.top, '96px');
+  drag.start(touch(200), owner); drag.move(touch(400), owner);
+  f.hide(); drag.end(release(700), owner);
+  assert.equal(c.data.closing, false); assert.equal(styles.top, '96px');
+  f.show(); drag.start(touch(200), owner); drag.move(touch(500), owner);
+  drag.end(release(500), owner);
+  assert.equal(c.data.closing, true); assert.equal(styles.top, '396px');
+  f.detach();
+});
+
+test('单条评论变化只计算命中的组，其他评论不读取正文，最热模式仍可重排', async () => {
+  const items = Array.from({ length: 120 }, (_, i) => ({ ...reply, _id: 'row' + i, sortKey: String(i) }));
+  const f = fixture({ list: async () => ({ items, hasMore: false, nextOffset: 120 }) });
+  await f.attach();
+  const c = f.component;
+  let reads = 0;
+  Object.defineProperty(c._roots.find(r => r._id === 'row1'), 'content', { enumerable: true, get() { reads++; return '正文'; } });
+  c._commentMinute = Math.floor(Date.now() / 60000);
+  c.applyCommentRow({ ...items[2], liked: true, likeCount: 1 });
+  assert.equal(reads, 0);
+  assert.equal(c.data.items.find(row => row._id === 'row2').likeCount, 1);
+  c.setData({ replySort: 'hot' });
+  c.applyCommentRow({ ...items[3], liked: true, likeCount: 4 });
+  assert.equal(c.data.items[0]._id, 'row3');
+  f.detach();
 });

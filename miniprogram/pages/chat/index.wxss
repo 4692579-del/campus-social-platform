@@ -1,3 +1,4 @@
+@import "../../styles/circle-menu.wxss";
 @import "../../styles/post-popover.wxss";
 @import "../../styles/avatar.wxss";
 .page{position:relative;z-index:0;display:flex;flex-direction:column;height:100vh;background:#d5e5fc;color:#15191d;font-size:30rpx}
@@ -154,9 +155,38 @@
 }
 .retry{text-align:center;border-radius:50%;background:#d84a4a;color:white;width:42rpx;height:42rpx;font-size:30rpx;line-height:42rpx;margin:14rpx;transition:transform 120ms ease}
 .chat-options.is-closing .quote-options-sheet{pointer-events:none}
-.chat-options .quote-options-group{background:rgba(255,255,255,.76)}
 .chat-options .quote-option.red{color:#d84a4a}
-.coming-soon{font-size:24rpx}
+.dots.nav-glass.is-glass-pressed .nav-glass-surface{transform:scale(1.22);transition:transform 140ms ease-out}
+.dots.is-source{visibility:hidden}
+.dots.is-glass-pressed .dot{opacity:.2}
+.circle-layer .conversation-group{position:relative;overflow:visible;border-radius:0;background:transparent}
+.circle-layer .conversation-group:first-child{padding-top:8px}
+.circle-layer .conversation-group+.conversation-group{margin-top:16px}
+.conversation-group+.conversation-group::before{
+  content:"";position:absolute;top:-8px;left:22px;right:22px;height:1px;
+  transform:scaleY(.5);background:rgba(60,60,67,.26);
+}
+.conversation-group .quote-option,.conversation-group .quote-option[disabled]{
+  height:44px;min-height:44px;border:0;font-size:16px;padding:0 18px 0 28px;line-height:1.2;
+  justify-content:flex-start;gap:12px;white-space:nowrap;
+}
+.conversation-group .quote-option[disabled]{height:56px;text-align:left}
+.conversation-group .quote-option+.quote-option::before{display:none}
+.conversation-group .quote-option>image{width:20px;height:20px}
+.conversation-group .quote-option>image.conversation-icon{filter:brightness(.21)}
+.conversation-group .chat-switch{margin-left:auto;flex:none}
+.circle-layer .quote-option.red{color:#d84a4a}
+.conversation-search{display:flex;flex-direction:column;gap:2px}
+.coming-soon{font-size:13px}
+.conversation-block{
+  position:relative;width:17px;height:17px;box-sizing:border-box;margin:0 1.5px;
+  border:1.5px solid currentColor;border-radius:50%;flex:none;
+}
+.conversation-block::after{
+  content:"";position:absolute;left:0;top:50%;width:100%;height:1.5px;
+  background:currentColor;transform:translateY(-50%) rotate(45deg);
+}
+.is-compact .conversation-group .quote-option{padding:0 12px;gap:7px;font-size:15px}
 .message-row,.stamp{transition:transform 200ms cubic-bezier(.45,.05,.7,.65),opacity 180ms ease-out}
 .menu-open .message-row,.menu-open .stamp{transition:transform 220ms cubic-bezier(.22,.75,.3,1),opacity 200ms ease-out}
 .menu-open .prior{transform:translateY(var(--prior));opacity:.56}
@@ -165,14 +195,11 @@
 .menu-open .chosen .bubble{transform:scale(1.015);box-shadow:0 10rpx 28rpx rgba(15,23,37,.12)}
 .menu-open .chosen .photo-frame{transform:scale(1.015)}
 .menu-open .chosen .stamp{transform:translateY(calc(var(--prior) - var(--shift)));opacity:.56}
-.message-menu{transition:width 220ms cubic-bezier(.22,.75,.3,1),left 220ms cubic-bezier(.22,.75,.3,1),transform 200ms cubic-bezier(.45,.05,.7,.65),opacity 140ms ease-in 60ms}
-.message-menu .post-popover-surface{animation:message-menu-open 240ms cubic-bezier(.2,1.12,.32,1)}
-.message-menu .post-popover-surface > .dock-glass-backdrop,.message-menu .post-popover-items{animation:none}
-@keyframes message-menu-open{
-  from{opacity:0;transform:scale(.06)}
-  to{opacity:1;transform:scale(1)}
-}
+.message-menu.has-motion{transition:width 220ms cubic-bezier(.22,.75,.3,1),left 220ms cubic-bezier(.22,.75,.3,1)}
 .message-actions{display:flex;color:#30373e}
+/* Reveal the icon row once the seed has enough width for readable icons. */
+.message-menu.has-motion:not(.is-closing) .post-popover-items{animation:message-actions-in 500ms linear backwards}
+@keyframes message-actions-in{0%,24%{opacity:0}36%,100%{opacity:1}}
 .message-action{flex:1;min-width:0;white-space:nowrap;display:flex;flex-direction:column;justify-content:center;align-items:center;height:72rpx;gap:5rpx;font-size:23rpx;line-height:26rpx;border-radius:36rpx;transition:background-color 100ms ease}
 .selection-toolbar{position:relative;display:flex;justify-content:center;align-items:center;height:68rpx;margin-bottom:20rpx;font-size:32rpx;font-weight:600}
 .selection-toolbar button{width:150rpx;margin:0;padding:0;border-radius:36rpx;background:transparent;color:#30373e;line-height:68rpx;font-size:28rpx;font-weight:400}
@@ -189,7 +216,8 @@
 .tap-dim{opacity:.62}
 .tap-scale{transform:scale(.9)}
 @media (prefers-reduced-motion:reduce){
-  .message-menu .post-popover-surface{animation:none}
+  .message-menu.has-motion{transition:none}
+  .message-menu.has-motion:not(.is-closing) .post-popover-items{animation:none}
   .stream .message-row,.stream .stamp{transition:none}
 }
 .red{color:#d84a4a}

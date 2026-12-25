@@ -3,6 +3,7 @@
 @import "../../styles/video-loading.wxss";
 @import "../../styles/post-media-frame.wxss";
 @import "../../styles/campus-business.wxss";
+@import "../../styles/press-feedback.wxss";
 :host { display: block; }
 .post-pin { display: flex; align-items: center; gap: 8rpx; padding: 22rpx 32rpx 0 130rpx; color: #536471; background: #fff; font-size: 23rpx; font-weight: 500; line-height: 30rpx; }
 .post-pin image { display: block; width: 24rpx; height: 24rpx; flex-shrink: 0; }

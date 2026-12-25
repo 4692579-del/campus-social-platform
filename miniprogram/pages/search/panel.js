@@ -98,13 +98,17 @@ require('../../shell/panel')(3, {
     if (!this._searchContentPending || view !== this._hotView || !this.data.searchActive || this._visible === false || this._unloaded) return;
     this._searchContentPending = false;
     patchState(this, { boardsMounted:true });
-    this.measureSearchLayout();
-    this.measureBoardIndicator();
-    this.refreshMenuAvatar();
+    const prepare = () => {
+      if (this._unloaded || view !== this._hotView || !this.data.searchActive) return;
+      if (!this._layoutMeasured) this.measureSearchLayout();
+      if (!this._indicatorLabels?.[this.data.boardIndex]) this.measureBoardIndicator();
+      this.refreshMenuAvatar();
+    };
+    if (!this.deferPanelTask?.('search-layout', prepare)) prepare();
     if (this.data.boardIndex === HOT_BOARD_INDEX) this.activateHotboard();
     else if (this.data.boardIndex === 0) this.activateCuiBoard();
   },
-  onResize() { this.cancelPlatformMenu(); base.onResize?.call(this); this.measureSearchLayout(); this._indicatorLabels = null; this.measureBoardIndicator(); },
+  onResize() { this.cancelPlatformMenu(); base.onResize?.call(this); this._layoutMeasured = false; this.measureSearchLayout(); this._indicatorLabels = null; this.measureBoardIndicator(); },
   onHide() {
     this.cancelPlatformMenu();
     this._indicatorMeasure = (this._indicatorMeasure || 0) + 1;
@@ -236,6 +240,7 @@ require('../../shell/panel')(3, {
   playCuiPromo() {
     if (this._unloaded || this._visible === false || this.data.boardIndex !== 0 || this.data.menuOpen || this.interactionBlocked()) return;
     if (!this.data.cuiPromoSrc) return this.loadCuiPromo();
+    if (this.deferPanelTask?.('promo', () => this.playCuiPromo())) return;
     const seq = this._cuiPromoSeq = (this._cuiPromoSeq || 0) + 1;
     if (!this.data.cuiPromoMounted) {
       this.setData({ cuiPromoMounted:true, cuiPromoReady:false }, () => {
@@ -256,7 +261,8 @@ require('../../shell/panel')(3, {
       const file = result.fileList?.[0];
       if (this._cuiPromoRequest !== request || this._unloaded) return;
       if (file?.status === 0 && file.tempFileURL) {
-        const shouldMount = this._visible !== false && this.data.searchActive && this.data.boardIndex === 0 && !this.data.menuOpen && !this.interactionBlocked();
+        const shouldMount = this._visible !== false && this.data.searchActive && this.data.boardIndex === 0 &&
+          !this.data.menuOpen && !this.interactionBlocked() && !this.deferPanelTask?.('promo', () => this.playCuiPromo());
         this.setData({ cuiPromoSrc:file.tempFileURL, cuiPromoMounted:shouldMount, cuiPromoReady:false });
       } else this.setData({ cuiPromoError:true });
     } catch (_) {
@@ -313,7 +319,10 @@ require('../../shell/panel')(3, {
   },
   activateCuiBoard() {
     this.playCuiPromo();
-    this.loadRecommendations();
+    const recommendations = () => {
+      if (this.data.boardIndex === 0 && this.data.searchActive) this.loadRecommendations();
+    };
+    if (!this.deferPanelTask?.('recommendations', recommendations)) recommendations();
     const cached = hotboard.cached(CUI_HOT_TYPE);
     if (cached) this.showCuiHotboard(cached);
     return this.loadCuiHotboard();
@@ -512,7 +521,8 @@ require('../../shell/panel')(3, {
       query.exec(rows => {
         if (this._unloaded || this._visible === false || version !== this._searchMeasure) return;
         let width = 375; try { width = wx.getWindowInfo().windowWidth || width; } catch (_) {}
-        this.setData({ boardMinHeight:Math.max(0, (rows[0]?.height || 400) - 84 * width / 750) });
+        this._layoutMeasured = Boolean(rows[0]?.height);
+        patchState(this, { boardMinHeight:Math.max(0, (rows[0]?.height || 400) - 84 * width / 750) });
       });
     };
     if (typeof wx.nextTick === 'function') wx.nextTick(measure); else measure();

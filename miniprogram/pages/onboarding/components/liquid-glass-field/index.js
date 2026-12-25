@@ -52,7 +52,7 @@ Component({
       this._visible = false;
       this._request = null;
     },
-    resize() { this.draw(); },
+    resize() { this.refresh(); },
   },
 
   methods: {
@@ -62,10 +62,7 @@ Component({
 
     refresh() {
       if (!this._visible || !this.data.active) return;
-      if (!this.data.frameDriven) {
-        this.draw();
-        return;
-      }
+      if (!this.data.frameDriven) return;
       const request = this._request = {};
       this.createSelectorQuery().select('#glass-field-canvas').fields({ node: true }).exec(rows => {
         if (request !== this._request || !this._visible || !this.data.active) return;
@@ -79,23 +76,6 @@ Component({
       this._material = settingsForBlur(blur);
       const glassStyle = `${glassMaterialStyle(blur)} --glass-field-opacity:${this._material.backdropOpacity / 100};`;
       if (glassStyle !== this.data.glassStyle) this.setData({ glassStyle });
-    },
-
-    draw() {
-      if (!this._visible || !this.data.active || this.data.frameDriven) return;
-      const request = this._request = {};
-      this.createSelectorQuery().select('#glass-field-canvas').fields({ node: true, size: true }).exec(rows => {
-        if (request !== this._request || !this._visible || !this.data.active) return;
-        const { node, width, height } = rows?.[0] || {};
-        if (!width || !height) return;
-        this.attachRenderer(node);
-        const { expandedCard, cardRadius } = this.data;
-        this.paint({
-          width, height, canvasWidth: width, canvasHeight: height,
-          radius: expandedCard ? cardRadius : Math.min(width, height) / 2,
-          sideEdgeStrength: expandedCard ? EXPANDED_SIDE_EDGE_STRENGTH : 1,
-        });
-      });
     },
 
     drawFrame(frame) {

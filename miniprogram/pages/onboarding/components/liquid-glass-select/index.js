@@ -23,8 +23,8 @@ Component({
 
   data: {
     selectedLabel: '', glassStyle: '', expanded: false, mounted: false, interactive: false,
-    webgl: false, canvasVisible: false, canvasStyle: '', panelGapStyle: `--glass-select-panel-gap:${PANEL_GAP}px;`, swayStyle: '', optionStyles: [],
-    restingStyle: '', rimReady: false,
+    triggerGlassStyle: '', panelGlassStyle: '', glassWeight: 1,
+    webgl: false, panelDrawn: false, canvasVisible: false, canvasStyle: '', panelGapStyle: `--glass-select-panel-gap:${PANEL_GAP}px;`, swayStyle: '', optionStyles: [],
   },
 
   observers: {
@@ -40,8 +40,6 @@ Component({
   lifetimes: {
     attached() {
       this._motion = new PopupMotion(REFERENCE_OPTION_COUNT);
-      // Keep the painted fallback visible until every piece of the shader rim is decoded.
-      this._rimParts = new Set();
       this._pageVisible = true;
       this.syncMaterial();
     },
@@ -78,20 +76,7 @@ Component({
       const blur = readBlur(wx);
       this._material = settingsForBlur(blur);
       const glassStyle = glassMaterialStyle(blur);
-      const restingStyle = `background-color:rgba(255,255,255,${this._material.backdropOpacity / 100});`;
-      if (glassStyle !== this.data.glassStyle || restingStyle !== this.data.restingStyle) this.setData({ glassStyle, restingStyle });
-    },
-
-    onRimLoad(event) {
-      if (this._detached) return;
-      this._rimParts.add(event.currentTarget.dataset.part);
-      if (this._rimParts.size === 3 && !this.data.rimReady) this.setData({ rimReady: true });
-    },
-
-    onRimError(event) {
-      if (this._detached) return;
-      this._rimParts.delete(event.currentTarget.dataset.part);
-      if (this.data.rimReady) this.setData({ rimReady: false });
+      if (glassStyle !== this.data.glassStyle) this.setData({ glassStyle });
     },
 
     prepare() {
@@ -251,16 +236,35 @@ Component({
       if (!this._layout || !this._renderer?.isReady) return false;
       const layout = this._layout;
       const shape = this._motion.shape(layout, panelPresent);
-      const result = this._renderer.draw(layout.bufferWidth, layout.bufferHeight, { layout, shape, material: this._material });
-      if (!result.ok) {
+      // Only the joined contour needs the melt shader. The recoil spring
+      // continues long after separation, including during reverse playback.
+      const { body, blob, parted } = shape;
+      const glassWeight = blob ? Math.round(shape.cardWeight * 255) / 255 : 1;
+      canvasVisible = Boolean(canvasVisible && (glassWeight < 1 || shape.light));
+      shape.glassWeight = glassWeight;
+      if (canvasVisible && !this._renderer.draw(layout.bufferWidth, layout.bufferHeight, {
+        layout, shape, material: this._material,
+      }).ok) {
         this._rendererNeedsRebuild = true;
         return false;
       }
       const { y, sx, sy } = shape.sway;
       const patch = {};
+      if (glassWeight !== this.data.glassWeight) patch.glassWeight = glassWeight;
+      const transform = (box, top, height) => {
+        const dy = box.y - top - height / 2;
+        const sx = 2 * box.hx / layout.width, sy = 2 * box.hy / height;
+        if (Math.abs(dy) < .001 && Math.abs(sx - 1) < .00001 && Math.abs(sy - 1) < .00001) return '';
+        return `transform:translateY(${dy.toFixed(3)}px) scale(${sx.toFixed(5)},${sy.toFixed(5)});`;
+      };
+      const triggerGlassStyle = glassWeight ? transform(body, layout.triggerY, layout.triggerHeight) : '';
+      const panelGlassStyle = parted ? transform(blob, layout.panelY, layout.panelHeight) : '';
+      if (triggerGlassStyle !== this.data.triggerGlassStyle) patch.triggerGlassStyle = triggerGlassStyle;
+      if (panelGlassStyle !== this.data.panelGlassStyle) patch.panelGlassStyle = panelGlassStyle;
       if (canvasVisible !== this.data.canvasVisible) patch.canvasVisible = canvasVisible;
       const swayStyle = `transform:translateY(${y.toFixed(2)}px) scale(${sx.toFixed(4)},${sy.toFixed(4)});`;
       if (swayStyle !== this.data.swayStyle) patch.swayStyle = swayStyle;
+      if (panelPresent !== this.data.panelDrawn) patch.panelDrawn = panelPresent;
       if (panelPresent) {
         const options = this.data.options;
         const optionStyles = options.map((_, index) => {
@@ -282,7 +286,7 @@ Component({
         return;
       }
       if (this._goal && !this.data.mounted) {
-        this.setData({ mounted: true, optionStyles: this.data.options.map(() => 'opacity:0;') });
+        this.setData({ mounted: true, panelDrawn: false, optionStyles: this.data.options.map(() => 'opacity:0;') });
       }
       if (this._frame != null) return;
       this._renderer.invalidate();
@@ -295,7 +299,7 @@ Component({
         const goal = Boolean(this._goal && this.data.mounted);
         const moving = this._motion.step(dt, goal, this._pressed, this.data.options.length, this._layout.width, this.data.mounted);
         const panelPresent = Boolean(goal || this._motion.open.x >= 0.004);
-        if (!this.draw(panelPresent, panelPresent || moving)) {
+        if (!this.draw(panelPresent, moving || this._pressed)) {
           this.fallback();
           return;
         }
@@ -317,7 +321,8 @@ Component({
       this._placementReady = this._placing = false;
       this._motion.reset();
       const open = Boolean(this._goal);
-      this.setData({ webgl: false, canvasVisible: false, expanded: open, interactive: open, mounted: open, swayStyle: '', optionStyles: [] });
+      this.setData({ webgl: false, canvasVisible: false, expanded: open, interactive: open, mounted: open,
+        glassWeight: 1, triggerGlassStyle: '', panelGlassStyle: '', swayStyle: '', optionStyles: [] });
     },
 
     reset() {
@@ -326,7 +331,8 @@ Component({
       this._placementReady = this._placing = false;
       this.stop();
       this._motion.reset();
-      this.setData({ canvasVisible: false, expanded: false, interactive: false, mounted: false, swayStyle: '', optionStyles: [] });
+      this.setData({ canvasVisible: false, expanded: false, interactive: false, mounted: false,
+        glassWeight: 1, triggerGlassStyle: '', panelGlassStyle: '', swayStyle: '', optionStyles: [] });
     },
   },
 });

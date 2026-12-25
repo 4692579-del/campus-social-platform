@@ -47,7 +47,7 @@ require('../../shell/panel')(0, {
     authorMenuExpanded: false, postRemoval: null, enteringPostId: '', quoteOptions: null,
     storyGroups: [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null,
     storyPublishPulse: 0, storyTargetRect: null,
-    posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: false, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
+    posts: [], cuiWelcomePostId: CUI_WELCOME_POST_ID, feedLoading: true, feedError: '', feedHasMore: false, feedOffset: 0, feedMoreLoading: false, pullRefreshing: false, skeletons: [1, 2, 3],
     followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false,
     campusSchoolId: '', campusCategory: '', campusStrip: null, campusPosts: [], campusLoading: false, campusError: '', campusHasMore: false,
     campusCursor: '', campusMoreLoading: false, campusCategories: [{ key: '', label: '全部' }, ...campusSections],
@@ -92,14 +92,14 @@ require('../../shell/panel')(0, {
     this.resetHomeChrome(this._visible === false);
     this._openingPost = false;
     this._visible = true;
-    this.startPostUpdates();
+    this.startPostUpdates(false);
     this._viewVersion = (this._viewVersion || 0) + 1;
-    const menuOpen = this.canRestoreMenu(userService.getCachedUser());
+    const viewer = userService.getCachedUser();
+    const menuOpen = this.canRestoreMenu(viewer);
     this._menuNavigating = null;
-    patchState(this, { menuInstant: true, homeActive: true });
+    patchState(this, { menuInstant: true, homeActive: true, menuOpen });
     // 返回前同步当前账号，侧栏延续离开时的画面。
-    const account = this.refreshUser(false);
-    patchState(this, { menuOpen });
+    const account = this.refreshUser(false, viewer);
     if (square.consumePublication()) this.setHomeTab('square');
     this.showCampusPublication();
     this.syncNavigation();
@@ -112,7 +112,11 @@ require('../../shell/panel')(0, {
         }
       });
     }
-    this.loadStories(false);
+    const storiesVersion = this._viewVersion;
+    const loadStories = () => {
+      if (this.currentView(storiesVersion)) this.loadStories(false);
+    };
+    if (!this.deferPanelTask?.('stories', loadStories)) loadStories();
     return account;
   },
   onHide() {
@@ -248,17 +252,16 @@ require('../../shell/panel')(0, {
   currentView(version) {
     return !this._unloaded && this._visible !== false && version === (this._viewVersion || 0);
   },
-  async refreshUser(force = true) {
+  async refreshUser(force = true, cached = userService.getCachedUser()) {
     if (this._refreshing || this.data.loading) return;
     this._refreshing = true;
     const version = this._viewVersion || 0;
-    const cached = userService.getCachedUser();
     if (cached) this.applyUser(cached);
     else if (this.data.user) this.applyUser(null);
     patchState(this, { loading: !cached, error: '', accountHint: cached ? '' : '正在读取账号' });
     try {
       const user = await userService.restore({ force: force !== false });
-      if (this.currentView(version)) this.applyUser(user);
+      if (this.currentView(version) && (!cached || user !== cached || this._feedOwner !== this.followSessionKey())) this.applyUser(user);
     } catch (error) {
       if (this.currentView(version) && (!cached || !userService.getCachedUser())) this.applyUser(null, error.message || '账号信息读取失败');
     } finally {
@@ -276,7 +279,7 @@ require('../../shell/panel')(0, {
     this._feedOwner = followOwner;
     if (this._followPreviewOwner && this._followPreviewOwner !== followOwner) this.resetFollowAnimations();
     this._followPreviewOwner = followOwner;
-    if (feedOwnerChanged) { this.finishPostRemoval(); this.closeAuthorMenu(); this.closePostPopover(true); this.clearQuoteOptions(); }
+    if (feedOwnerChanged) { this._feedViews = null; this.finishPostRemoval(); this.closeAuthorMenu(); this.closePostPopover(true); this.clearQuoteOptions(); }
     const accountChanged = Boolean(previousId && previousId !== (user && user._id));
     const schoolId = campusSchool(user), campusChanged = schoolId !== this.data.campusSchoolId || feedOwnerChanged;
     if (campusChanged) {
@@ -290,7 +293,9 @@ require('../../shell/panel')(0, {
     const avatarSource = user && user.avatarFileID || DEFAULT_AVATAR;
     if (previousId !== (user && user._id)) this.stopHomeRefresh();
     if (accountChanged) { this.closeComments(); this._followAction = null; }
-    patchState(this, { user, identity: describeUser(user), error,
+    const profile = user && square.cachedFollowProfile?.(user.accountId);
+    const identity = describeUser(user);
+    patchState(this, { user, ...(Object.keys(identity).some(key => this.data.identity?.[key] !== identity[key]) ? { identity } : {}), error,
       ...(avatarChanged ? { homeAvatarSource: avatarSource, homeAvatarReady: avatarSource === DEFAULT_AVATAR, avatarFailed: false } : {}),
       ...(accountChanged ? { menuOpen: false, composerOpen: false, composerMedia: null } : {}),
       ...(campusChanged ? { campusSchoolId: schoolId, campusCategory: '', campusStrip: null, campusPosts: [], campusLoading: false,
@@ -299,15 +304,17 @@ require('../../shell/panel')(0, {
       ...(feedOwnerChanged ? { storyGroups: user ? stories.cached() || [] : [], storyViewerMode: '', storyInitialAuthorId: '', storyComposeImage: null } : {}),
       ...(feedOwnerChanged ? { followingPosts: [], followingLoading: false, followingError: '', followingHasMore: false, followingCursor: '', followingMoreLoading: false } : {}),
       authChecking: false,
-      accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—', followerCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followerCount ?? '—' : '—', followingCount: user && square.cachedFollowProfile ? square.cachedFollowProfile(user.accountId)?.followingCount ?? '—' : '—', ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
+      accountHint: error ? '账号信息暂不可用' : '未登录', menuLikeCount: user ? (square.cachedOwnStats() || {}).receivedLikes ?? '—' : '—',
+      followerCount: profile?.followerCount ?? '—', followingCount: profile?.followingCount ?? '—',
+      ...(accountChanged ? { followByAccount: {}, unfollowBusy: false } : {}) });
     if (campusChanged && schoolId && this.data.activeTab === 'campus') this.measureCampusCategories(false);
     this.refreshFollowPresentation();
     if (accountChanged) this.setMenuTabBarOpen(false);
     this.setAuthBlocked(this.interactionBlocked());
     if (feedOwnerChanged && this._visible === true) {
       this._feedRequests = {};
-      patchState(this, { feedLoading: false, feedMoreLoading: false });
       const feed = square.cachedFeed();
+      patchState(this, { feedLoading: !feed && this.data.activeTab === 'square', feedMoreLoading: false });
       if (feed) this.showFeed(feed, 'square');
       else if (this.data.posts.length) this.setData({ posts: [] });
       if (this.isPostFeed()) this.loadFeed(false);
@@ -416,7 +423,7 @@ require('../../shell/panel')(0, {
     const ticket = ++this._authorMenuTicket;
     this._authorMenuSession = null;
     clearTimeout(this._authorMenuTimer);
-    this.setData({ authorMenuExpanded: false }, () => {
+    this.setData({ authorMenuExpanded: false, 'authorMenu.interrupted': Date.now() - session.startedAt < 240 }, () => {
       if (ticket !== this._authorMenuTicket) return;
       this._authorMenuTimer = setTimeout(() => {
         if (ticket !== this._authorMenuTicket) return;
@@ -448,7 +455,7 @@ require('../../shell/panel')(0, {
       const isOwn = Boolean(currentUser && (currentUser.accountId && post.author && post.author.accountId ? currentUser.accountId === post.author.accountId : post.isOwn));
       if (isOwn) return;
       const layout = popoverLayout(wx, rect, 2, { windowWidth: this._homeWidth, safeTop: this.data.chromeSafeTop, origin: 'avatar' });
-      this._authorMenuSession = { version, account };
+      this._authorMenuSession = { version, account, startedAt: Date.now() };
       const state = square.cachedFollowState?.(post.author.accountId);
       this.setData({ authorMenu: { ...layout, id, isOwn, following: state ? state.following : tab === 'following' }, authorMenuExpanded: true });
       this.hydrateFollowAuthors([post]);
@@ -488,18 +495,20 @@ require('../../shell/panel')(0, {
     if (cached) this.showFeed(cached, tab);
   },
   followAuthorKey(post) { return post.author && post.author.accountId ? 'account:' + post.author.accountId : 'post:' + post._id; },
-  refreshFollowPreviews() {
+  refreshFollowPreviews(states, rows, changes) {
     if (this._unloaded) return;
-    const patch = {};
-    for (const post of [...this.data.posts, ...this.data.followingPosts, ...this.data.campusPosts]) {
+    const patch = changes || {};
+    const list = rows || [...this.data.posts, ...this.data.followingPosts, ...this.data.campusPosts];
+    if (!states) states = square.followSnapshot?.(list.map(post => post.author?.accountId)).states;
+    for (const post of list) {
       const record = this._followPreviewState && this._followPreviewState.get(this.followAuthorKey(post));
-      const state = square.cachedFollowState && square.cachedFollowState(post.author && post.author.accountId);
+      const state = states ? states.get(post.author?.accountId) : square.cachedFollowState?.(post.author?.accountId);
       if (record && state && !state.following) { if (record.timer) clearTimeout(record.timer); this._followPreviewState.delete(this.followAuthorKey(post)); }
       const next = { followed: Boolean(state && state.following), phase: state && state.following ? record ? record.phase : 'followed' : 'idle' };
       const old = this.data.followPreviews[post._id];
       if ((!old && state) || old && (old.followed !== next.followed || old.phase !== next.phase)) patch[`followPreviews.${post._id}`] = next;
     }
-    if (Object.keys(patch).length) this.setData(patch);
+    if (!changes && Object.keys(patch).length) this.setData(patch);
   },
   playFollowAnimation(post) {
     const owner = this.followSessionKey();
@@ -539,7 +548,7 @@ require('../../shell/panel')(0, {
       this.setData({ unfollowTarget: null, unfollowClosing: false }); this.syncNavigation();
     };
     if (immediate) { finish(); return; }
-    this.setData({ unfollowClosing: true }); this._unfollowCloseTimer = setTimeout(finish, 200);
+    this.setData({ unfollowClosing: true }); this._unfollowCloseTimer = setTimeout(finish, 404);
   },
   cancelUnfollow() { if (!this.data.unfollowClosing) this.closeUnfollow(); },
   confirmUnfollow() {
@@ -559,14 +568,24 @@ require('../../shell/panel')(0, {
       return;
     }
     const fields = FEED_FIELDS[tab];
-    const visible = square.visiblePosts?.(result.items) || result.items;
     const current = this.data[fields.posts];
+    const views = this._feedViews ||= {};
+    const prior = views[tab];
+    const minute = Math.floor(Date.now() / 60000);
+    const position = tab === 'square' ? result.nextOffset : result.nextCursor;
+    if (!this.data[fields.loading] && prior && prior.minute === minute && prior.source === result.items && current.length === prior.rows.length &&
+        this.data[fields.more] === result.hasMore && this.data[fields.position] === position) {
+      this.hydrateFollowAuthors(prior.rows);
+      return;
+    }
+    const visible = square.visiblePosts?.(result.items) || result.items;
     const values = {};
     if (visible.length < current.length || current.some((post, index) => post._id !== visible[index]._id)) {
       // 刷新、删除或重新排序时重新对齐列表。
       values[fields.posts] = visible.map(postPreview);
     } else {
       visible.forEach((row, index) => {
+        if (prior && prior.minute === minute && prior.rows[index] === row && current[index]?._id === row._id) return;
         const next = postPreview(row), previous = current[index], path = `${fields.posts}[${index}]`;
         if (!previous || Object.keys(previous).some(key => !Object.prototype.hasOwnProperty.call(next, key))) {
           values[path] = next;
@@ -580,11 +599,12 @@ require('../../shell/panel')(0, {
         }
       });
     }
-    const position = tab === 'square' ? result.nextOffset : result.nextCursor;
+    views[tab] = { minute, source: result.items, rows: visible };
+    // 首批列表和占位状态同次提交，空结果也能直接进入正确的空态。
+    if (this.data[fields.loading]) values[fields.loading] = false;
     if (this.data[fields.more] !== result.hasMore) values[fields.more] = result.hasMore;
     if (this.data[fields.position] !== position) values[fields.position] = position;
     if (Object.keys(values).length) this.setData(values);
-    this.refreshFollowPreviews();
     this.hydrateFollowAuthors(visible);
   },
   loadFeed(force = false, append = false, switchingCategory = false) {
@@ -612,27 +632,29 @@ require('../../shell/panel')(0, {
     const ownsRequest = () => this.currentView(version) && this._feedRequests?.[tab] === request;
     const current = () => ownsRequest() && session === this.followSessionKey() && (!campus || schoolId === campusSchool(userService.getCachedUser()) && category === this.data.campusCategory);
     const cached = campus ? square.cachedCampus(category) : following ? square.cachedFollowingFeed() : square.cachedFeed();
-    if (cached) this.showFeed(cached, tab);
+    if (cached && (!append || !this.data[fields.posts].length)) this.showFeed(cached, tab);
     const reset = campus && switchingCategory && !cached;
     patchState(this, { ...(reset ? { campusPosts: [], campusHasMore: false, campusCursor: '' } : {}),
       [fields.loading]: !cached && (reset || !this.data[fields.posts].length), [fields.appending]: append, [fields.error]: '' });
-    if (campus && !force && !append && cached && square.isCampusFresh?.(category)) {
+    if (!force && !append && cached && (campus ? square.isCampusFresh?.(category) : square.isFeedFresh?.(tab))) {
       delete requests[tab];
       return Promise.resolve();
     }
     request.promise = (async () => {
       try {
         const position = this.data[fields.position];
-        const result = campus ? await square.listCampus({ category, force, cursor: append ? position : '' }) :
-          following ? await square.listFollowing({ force, cursor: append ? position : '' }) : await square.list({ force, offset: append ? position : 0 });
-        if (current()) this.showFeed(result, tab);
+        const options = { force, ...(!force && !append && this._chromePositions?.[tab] > 1 ? { reading: true } : {}) };
+        const result = campus ? await square.listCampus({ category, ...options, cursor: append ? position : '' }) :
+          following ? await square.listFollowing({ ...options, cursor: append ? position : '' }) :
+            await square.list({ ...options, offset: append ? position : 0 });
+        if (current() && (result !== cached || force || append)) this.showFeed(result, tab);
       } catch (error) {
         if (current() && campus && ['CAMPUS_SCHOOL_REQUIRED', 'CAMPUS_SCHOOL_CHANGED'].includes(error.code)) {
           this.setData({ campusPosts: [], campusHasMore: false, campusCursor: '' });
           this.closeComments();
           this.refreshUser(true);
         }
-        if (current() && (force || append || !this.data[fields.posts].length) && !['SESSION_CHANGED', 'BLOCK_CHANGED'].includes(error.code)) this.setData({ [fields.error]: error.message || '动态读取失败，请稍后重试' });
+        if (current() && (force || append || !this.data[fields.posts].length) && !['SESSION_CHANGED', 'BLOCK_CHANGED'].includes(error.code)) patchState(this, { [fields.loading]: false, [fields.appending]: false, [fields.error]: error.message || '动态读取失败，请稍后重试' });
       } finally {
         if (current()) patchState(this, { [fields.loading]: false, [fields.appending]: false });
         else if (ownsRequest()) this.applyUser(userService.getCachedUser());

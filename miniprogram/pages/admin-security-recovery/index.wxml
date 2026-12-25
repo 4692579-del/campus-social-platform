@@ -8,11 +8,11 @@
     <text class="security-note" user-select="{{true}}">申请编号 {{item.caseId}}</text>
     <text class="security-note">{{item.maskedNewEmail}} · {{item.schoolVerified ? '学校认证已通过' : '无已通过的学校认证'}}</text>
     <view class="security-case-actions" wx:if="{{!choice}}">
-      <button class="security-link" data-target-id="{{item.targetId}}" data-decision="approve" bindtap="choose">通过申请</button>
-      <button class="security-link" data-target-id="{{item.targetId}}" data-decision="reject" bindtap="choose">驳回申请</button>
+      <button class="security-link" data-target-id="{{item.targetId}}" data-decision="approve" bindtap="choose" hover-start-time="0" hover-stay-time="70">通过申请</button>
+      <button class="security-link" data-target-id="{{item.targetId}}" data-decision="reject" bindtap="choose" hover-start-time="0" hover-stay-time="70">驳回申请</button>
     </view>
   </view>
-  <button wx:if="{{nextOffset !== null && !choice}}" class="security-link" bindtap="loadMore" disabled="{{loading}}">加载更多</button>
+  <button wx:if="{{nextOffset !== null && !choice}}" class="security-link" bindtap="loadMore" disabled="{{loading}}" hover-start-time="0" hover-stay-time="70">加载更多</button>
   <block wx:if="{{choice}}">
     <text class="security-note security-intro" user-select="{{true}}">{{choice.decision === 'approve' ? '通过申请' : '驳回申请'}} {{choice.caseId}}</text>
     <view wx:if="{{choice.decision === 'approve'}}" class="settings-group security-email-row">
@@ -22,9 +22,9 @@
       <input class="security-email-input" placeholder="内部工单编号" aria-label="内部工单编号" maxlength="40" value="{{evidenceRef}}" bindinput="editEvidence" disabled="{{busy}}"/>
     </view>
     <security-verification flows="{{flows}}" context="{{choice}}" busy="{{busy}}" bind:verify="verify" submit-label="确认审核结果"/>
-    <button class="security-link" bindtap="cancel" disabled="{{busy}}">取消审核</button>
+    <button class="security-link" bindtap="cancel" disabled="{{busy}}" hover-start-time="0" hover-stay-time="70">取消审核</button>
   </block>
   <text wx:if="{{error}}" class="security-error" aria-role="alert">{{error}}</text>
-  <button wx:if="{{error && !choice}}" class="security-link" bindtap="load">重新读取</button>
+  <button wx:if="{{error && !choice}}" class="security-link" bindtap="load" hover-start-time="0" hover-stay-time="70">重新读取</button>
 </view>
 <glass-toast id="glass-toast" />

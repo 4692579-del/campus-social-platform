@@ -1,19 +1,24 @@
-<view class="hgt-root {{webglActive ? 'is-webgl-active' : ''}}" role="tablist" aria-label="首页板块">
+<wxs module="drag" src="./drag.wxs" />
+<view class="hgt-root {{glassTrack ? 'has-glass-track' : ''}} {{webglActive ? 'is-webgl-active' : ''}}" role="tablist" aria-label="首页板块">
+  <regular-glass wx:if="{{glassTrack}}" class="hgt-material" fixed pill resize-key="{{trackWidth}}" aria-hidden="true" />
   <canvas wx:if="{{canvasMounted}}" id="home-tabs-webgl" type="webgl" aria-hidden="true"
     class="hgt-gl-canvas {{webglActive ? 'is-gl-visible' : ''}}" />
   <view class="hgt-track">
     <view wx:if="{{!webglActive}}" class="hgt-pill-fallback" style="width: calc(100% / {{tabs.length || 3}}); transform: translate3d({{activeIndex * 100}}%, 0, 0);" aria-hidden="true"></view>
-    <view class="hgt-items">
+    <view class="hgt-items"
+      prop="{{ {enabled: !webglActive && active && !blocked && !pageHidden, index: activeIndex, count: tabs.length, width: trackWidth, left: trackLeft} }}"
+      change:prop="{{drag.sync}}" bindtouchstart="{{drag.start}}" catchtouchmove="{{drag.move}}"
+      bindtouchend="{{drag.end}}" bindtouchcancel="{{drag.cancel}}">
       <view wx:for="{{tabs}}" wx:key="key" class="hgt-group">
         <button size="mini" class="hgt-tab {{activeKey === item.key ? 'selected' : ''}}"
           data-key="{{item.key}}" data-index="{{index}}"
           bindtap="onTabTap"
           bindtouchstart="onTabTouchStart"
-          catchtouchmove="onTabTouchMove"
+          bindtouchmove="onTabTouchMove"
           bindtouchend="onTabTouchEnd"
           bindtouchcancel="onTabTouchCancel"
           aria-role="tab" aria-selected="{{activeKey === item.key}}" hover-class="none">
-          <text class="hgt-text">{{item.label}}</text>
+          <text class="hgt-text" data-index="{{index}}">{{item.label}}</text>
         </button>
       </view>
     </view>

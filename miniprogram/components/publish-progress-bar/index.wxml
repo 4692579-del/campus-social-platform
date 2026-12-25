@@ -6,7 +6,7 @@
   style="top: {{top}}px;"
 >
   <view class="pub-bar-card is-{{task.status}}" style="{{glassStyle}}">
-    <template is="dock-glass-surface" />
+    <template is="dock-glass-surface" data="{{pill: true}}" />
     <view class="pub-bar-body">
       <view class="pub-bar-cui" aria-hidden="true">
         <cui-refresh wx:if="{{!task.closing && !suspended}}" id="pub-cui" bind:ready="onCuiReady" />
@@ -24,8 +24,8 @@
       </view>
 
       <view wx:if="{{task.status === 'error'}}" class="pub-bar-actions">
-        <button wx:if="{{task.canRetry}}" class="pub-bar-retry" bindtap="onRetry" hover-class="pub-bar-btn-pressed">重试</button>
-        <view class="pub-bar-close" bindtap="onDismiss" hover-class="pub-bar-btn-pressed" aria-role="button" aria-label="关闭">
+        <button wx:if="{{task.canRetry}}" class="pub-bar-retry" bindtap="onRetry" hover-class="pub-bar-btn-pressed" hover-start-time="0" hover-stay-time="70">重试</button>
+        <view class="pub-bar-close" bindtap="onDismiss" hover-class="pub-bar-btn-pressed" aria-role="button" aria-label="关闭" hover-start-time="0" hover-stay-time="70">
           <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
         </view>
       </view>

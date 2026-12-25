@@ -1,0 +1,95 @@
+.circle-frame{position:absolute;pointer-events:none}
+.circle-menu{
+  position:absolute;inset:0;border-radius:32px;color:#15191d;pointer-events:auto;
+  animation:menu-eject 500ms linear backwards;
+}
+.circle-clip{position:absolute;inset:0;border-radius:inherit}
+/* Keep the live backdrop outside the transformed content. The fixed endpoint
+   polygon would cut into the moving corners, so use the current radius. */
+.circle-glass{
+  position:absolute;inset:0;border-radius:32px;pointer-events:none;
+  animation:circle-grow 500ms linear backwards;
+}
+.circle-glass .post-regular-glass{--contour:none}
+.is-closing .circle-glass{animation:circle-shrink 320ms linear both}
+@keyframes circle-grow{
+  0%{inset:var(--box0);border-radius:var(--curve0)}
+  5%{inset:var(--box1);border-radius:var(--curve1)}
+  10%{inset:var(--box2);border-radius:var(--curve2)}
+  15%{inset:var(--box3);border-radius:var(--curve3)}
+  20%{inset:var(--box4);border-radius:var(--curve4)}
+  25%{inset:var(--box5);border-radius:var(--curve5)}
+  30%{inset:var(--box6);border-radius:var(--curve6)}
+  35%{inset:var(--box7);border-radius:var(--curve7)}
+  40%{inset:var(--box8);border-radius:var(--curve8)}
+  45%{inset:var(--box9);border-radius:var(--curve9)}
+  50%{inset:var(--box10);border-radius:var(--curve10)}
+  55%{inset:var(--box11);border-radius:var(--curve11)}
+  60%{inset:var(--box12);border-radius:var(--curve12)}
+  65%{inset:var(--box13);border-radius:var(--curve13)}
+  70%{inset:var(--box14);border-radius:var(--curve14)}
+  75%{inset:var(--box15);border-radius:var(--curve15)}
+  80%{inset:var(--box16);border-radius:var(--curve16)}
+  85%{inset:var(--box17);border-radius:var(--curve17)}
+  90%{inset:var(--box18);border-radius:var(--curve18)}
+  95%{inset:var(--box19);border-radius:var(--curve19)}
+  100%{inset:var(--box20);border-radius:var(--curve20)}
+}
+@keyframes circle-shrink{
+  0%{inset:var(--box0);border-radius:var(--curve0)}
+  5%{inset:var(--box1);border-radius:var(--curve1)}
+  10%{inset:var(--box2);border-radius:var(--curve2)}
+  15%{inset:var(--box3);border-radius:var(--curve3)}
+  20%{inset:var(--box4);border-radius:var(--curve4)}
+  25%{inset:var(--box5);border-radius:var(--curve5)}
+  30%{inset:var(--box6);border-radius:var(--curve6)}
+  35%{inset:var(--box7);border-radius:var(--curve7)}
+  40%{inset:var(--box8);border-radius:var(--curve8)}
+  45%{inset:var(--box9);border-radius:var(--curve9)}
+  50%{inset:var(--box10);border-radius:var(--curve10)}
+  55%{inset:var(--box11);border-radius:var(--curve11)}
+  60%{inset:var(--box12);border-radius:var(--curve12)}
+  65%{inset:var(--box13);border-radius:var(--curve13)}
+  70%{inset:var(--box14);border-radius:var(--curve14)}
+  75%{inset:var(--box15);border-radius:var(--curve15)}
+  80%{inset:var(--box16);border-radius:var(--curve16)}
+  85%{inset:var(--box17);border-radius:var(--curve17)}
+  90%{inset:var(--box18);border-radius:var(--curve18)}
+  95%{inset:var(--box19);border-radius:var(--curve19)}
+  100%{inset:var(--box20);border-radius:var(--curve20)}
+}
+.circle-clip{overflow:hidden}
+.circle-items{display:block;height:100%;animation:circle-focus 300ms linear backwards}
+.circle-dot{
+  position:absolute;top:50%;left:50%;pointer-events:none;opacity:0;
+  animation:circle-dots 90ms ease-out backwards;
+}
+.circle-layer.is-closing .circle-menu{
+  pointer-events:none;border-radius:var(--out0r);
+  animation:menu-absorb 320ms linear both,menu-round-out 320ms linear both;
+}
+.is-closing .circle-clip{animation:circle-blur 125ms ease-in both}
+.is-closing .circle-items{animation-play-state:paused}
+.is-closing .circle-dot{animation:circle-reappear 320ms linear both}
+@keyframes circle-focus{
+  0%,25%{opacity:0;filter:blur(4px);transform:scale(1.22)}
+  50%{opacity:.48;filter:blur(2px);transform:scale(.94)}
+  75%{opacity:1;filter:blur(.45px);transform:scale(.99)}
+  100%{opacity:1;filter:blur(0);transform:none}
+}
+@keyframes circle-blur{to{opacity:0;filter:blur(4px)}}
+@keyframes circle-dots{
+  from{opacity:1;transform:translate(-50%,-50%) scale(var(--dot-scale))}
+  to{opacity:0;transform:translate(-50%,-50%) scale(1)}
+}
+@keyframes circle-reappear{
+  0%,45%{opacity:0;transform:translate(-50%,-50%) scale(1)}
+  75%{opacity:.8;transform:translate(-50%,-50%) scale(4)}
+  100%{opacity:1;transform:translate(-50%,-50%) scale(var(--dot-scale))}
+}
+@media (prefers-reduced-motion:reduce){
+  .circle-layer .circle-menu,
+  .circle-layer .circle-glass,.circle-layer .circle-items,
+  .circle-layer .circle-dot,.circle-layer .circle-clip{animation:none!important}
+  .circle-layer.is-closing .circle-menu{animation:menu-absorb 1ms both!important}
+}

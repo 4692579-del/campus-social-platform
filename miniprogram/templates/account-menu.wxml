@@ -10,10 +10,10 @@
       </view>
       <scroll-view class="menu-scroll" scroll-y="{{menuOpen}}">
         <view class="menu-items">
-          <button size="mini" wx:for="{{menuItems}}" wx:key="key" class="menu-item" data-key="{{item.key}}" bindtap="selectMenuItem"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" /><text>{{item.label}}</text></button>
+          <button size="mini" wx:for="{{menuItems}}" wx:key="key" class="menu-item" data-key="{{item.key}}" bindtap="selectMenuItem" hover-start-time="0" hover-stay-time="70"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" /><text>{{item.label}}</text></button>
         </view>
         <view class="menu-utilities">
-          <view wx:for="{{utilityMenuItems}}" wx:key="key" class="menu-utility-section"><button size="mini" class="menu-item menu-utility-item" data-key="{{item.key}}" bindtap="selectMenuItem"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" /><text>{{item.label}}</text></button></view>
+          <view wx:for="{{utilityMenuItems}}" wx:key="key" class="menu-utility-section"><button size="mini" class="menu-item menu-utility-item" data-key="{{item.key}}" bindtap="selectMenuItem" hover-start-time="0" hover-stay-time="70"><image class="menu-item-icon" src="/images/interface/{{item.icon}}.svg" mode="aspectFit" aria-hidden="true" /><text>{{item.label}}</text></button></view>
         </view>
       </scroll-view>
     </view>

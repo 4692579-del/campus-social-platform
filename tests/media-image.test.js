@@ -78,8 +78,14 @@ test('离开视口和页面隐藏暂停扫光，隐藏期完成解码返回不�
   f.visible(true); f.hide(); assert.equal(f.c.data.active, false);
   f.load(); assert.equal(f.c.data.ready, true); assert.equal(f.c.data.known, true);
   const nodes = f.c.data.nodes;
-  f.show(); assert.equal(f.c.data.active, true); assert.equal(f.c.data.nodes, nodes);
+  const complete = f.patches.length;
+  f.show(); assert.equal(f.c.data.ready, true); assert.equal(f.c.data.nodes, nodes);
+  assert.equal(f.disconnected, 1, '真实加载完成后不再监听滚动或重新激活扫光');
   f.visible(false); assert.equal(f.c.data.active, false);
+  assert.equal(f.patches.length, complete);
+  f.source('next-photo'); f.visible(true);
+  assert.equal(f.c.data.active, true);
+  f.load(); assert.equal(f.c.data.ready, true); assert.equal(f.disconnected, 2);
 });
 
 test('真实失败停止扫光并保留占位，不假装成功、不重设图片源或自动重试', () => {

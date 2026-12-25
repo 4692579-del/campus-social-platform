@@ -167,7 +167,7 @@ const commentGone = row => deletedComments.has(row._id) || row.rootId && deleted
 function subscribeAI(listener) { aiListeners.add(listener); return () => aiListeners.delete(listener); }
 function session() {
   const current = users.getCachedUser();
-  const key = [current?._id || 'guest', users.getSessionVersion(), campusBookmarkSchool()].join(':');
+  const key = [current?._id || 'guest', users.getSessionVersion(), campusSchool(current)].join(':');
   if (key === owner) return key;
 
   bookmarkWrites.clear();
@@ -246,9 +246,26 @@ function session() {
 }
 function subscribeFollow(listener) { followListeners.add(listener); return () => followListeners.delete(listener); }
 function cachedFollowState(accountId) {
-  session(); const confirmed = followStates.get(accountId)?.value || null, write = followWrites.get(accountId);
+  session();
+  return projectedFollowState(accountId);
+}
+// 仅在同一次同步读取中复用会话。跨 await 后重新校验，不能复用旧账号的 Map。
+function projectedFollowState(accountId) {
+  const confirmed = followStates.get(accountId)?.value || null, write = followWrites.get(accountId);
   if (blockedAccounts.has(accountId)) return { ...(confirmed || { accountId, version: 0 }), following: false };
   return write ? { ...(confirmed || { accountId, version: 0 }), following: write.desired, pending: true } : confirmed;
+}
+function followSnapshot(ids) {
+  session();
+  const states = new Map(), now = Date.now();
+  let stale = false;
+  for (const id of new Set(ids)) {
+    if (!/^[1-9][0-9]{7}$/.test(id || '')) continue;
+    const state = projectedFollowState(id);
+    if (state) states.set(id, state);
+    if (!followWrites.has(id) && (!state || now - (followStates.get(id)?.time || 0) >= TTL)) stale = true;
+  }
+  return { states, stale };
 }
 function cachedFollowProfile(accountId) {
   session(); const cached = restoreEntry(followProfiles, accountId, 'relation:' + accountId);
@@ -280,7 +297,7 @@ function saveFollowProfile(value) {
   const old = followProfiles.get(value.accountId);
   if (!old || value.version >= old.value.version) {
     followProfiles.set(value.accountId, { value, time: Date.now() });
-    display.write(displayOwner(), 'square', 'relation:' + value.accountId, value, 6 * 3600000);
+    display.writeLater(displayOwner(), 'square', 'relation:' + value.accountId, value, 6 * 3600000);
   }
   if (typeof value.following === 'boolean') saveFollowState({ accountId: value.accountId, following: value.following, version: value.relationVersion });
 }
@@ -304,7 +321,7 @@ function getFollowProfile(accountId, { force = false } = {}) {
 function getFollowStates(ids, { force = false } = {}) {
   session(); if (!users.getCachedUser()) return Promise.resolve([]);
   const unique = [...new Set(ids)].filter(id => /^[1-9][0-9]{7}$/.test(id || ''));
-  const missing = unique.filter(id => !followWrites.has(id) && (force || !followStates.has(id) || Date.now() - followStates.get(id).time >= TTL)), revision = followRevision;
+  const missing = unique.filter(id => !followWrites.has(id) && (force || !followStates.has(id) || Date.now() - followStates.get(id).time >= TTL)), revision = followRevision, version = generation;
   return Promise.all(Array.from({ length: Math.ceil(missing.length / 50) }, (_, n) => {
     const batch = missing.slice(n * 50, n * 50 + 50).sort();
     return merged(`follow-states:${batch.join(',')}:${revision}`, async () => {
@@ -312,7 +329,11 @@ function getFollowStates(ids, { force = false } = {}) {
       if (!Array.isArray(result.items) || result.items.length !== batch.length || new Set(result.items.map(item => item.accountId)).size !== batch.length || result.items.some(item => !batch.includes(item.accountId))) throw new Error('关注状态暂不可用');
       if (revision === followRevision) result.items.forEach(item => { if (!followWrites.has(item.accountId)) saveFollowState(item); });
     });
-  })).then(() => unique.map(id => cachedFollowState(id)).filter(Boolean));
+  })).then(() => {
+    session();
+    if (version !== generation) throw Object.assign(new Error('登录状态已变更，请重试'), { code: 'SESSION_CHANGED' });
+    return unique.map(projectedFollowState).filter(Boolean);
+  });
 }
 function setFollow(accountId, following) {
   session(); const viewer = users.getCachedUser();
@@ -370,7 +391,7 @@ function projectFollowing(cached) {
   }) };
 }
 function cachedFollowingFeed() { session(); if (!followingFeed) { followingFeed = savedEntry('following'); if (followingFeed) followingFeed.revision = followRevision; } return projectFollowing(followingFeed); }
-function listFollowing({ force = false, cursor = '' } = {}) {
+function listFollowing({ force = false, cursor = '', reading = false } = {}) {
   session(); const revision = followRevision, before = new Map(revisions), removed = removals;
   if (!force && !cursor && followingFeed && Date.now() - followingFeed.time < TTL) return Promise.resolve(projectFollowing(followingFeed));
   return readDisplay('following', `following-feed:${cursor}:${revision}`, async () => {
@@ -379,7 +400,9 @@ function listFollowing({ force = false, cursor = '' } = {}) {
     if (!Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || typeof result.nextCursor !== 'string' || result.hasMore && (!result.nextCursor || result.nextCursor === cursor)) throw new Error('关注动态暂不可用');
     const rows = result.items.filter(post => !deleted.has(post._id)).map(post => pendingReactions(before.get(post._id) !== revisions.get(post._id) && posts.has(post._id) ? previewPost(posts.get(post._id)) : post));
     const items = [...new Map([...(cursor && followingFeed ? followingFeed.value.items : []), ...rows].map(post => [post._id, post])).values()];
-    followingFeed = { time: Date.now(), revision, value: { ...result, items } };
+    const saved = { time: Date.now(), revision, value: { ...result, items } };
+    if (!force && !cursor && followingFeed?.time && followingFeed.revision === revision) resumeFeed(followingFeed, saved, reading);
+    followingFeed = saved;
     for (const post of rows) cacheCompletePost(post);
     return projectFollowing(followingFeed);
   });
@@ -416,6 +439,12 @@ function getOwnStats({ force = false } = {}) {
   });
 }
 function cachedFeed() { session(); feed ||= savedEntry('feed'); return feed && feed.value; }
+function isFeedFresh(tab) {
+  session();
+  const entry = tab === 'following' ? followingFeed : feed;
+  return Boolean(entry && entry.time && Date.now() - entry.time < TTL &&
+    (tab !== 'following' || entry.revision === followRevision));
+}
 function cachedAlbum() { session(); albumFeed ||= savedEntry('album'); return albumFeed && albumFeed.value; }
 function ownCache(postType) { return postType === 'all' ? ownFeed : profileFeeds.get(postType); }
 function ownMatches(post, postType) { return postType === 'all' || postType === (post.repostPostId ? 'reposts' : post.quotePostId ? 'quotes' : 'posts'); }
@@ -815,7 +844,8 @@ function readDisplay(diskKey, mergeKey, request) {
     const value = await request();
     if (diskKey && value && !writing && revision === display.revision() && account === displayOwner() &&
         !likeWrites.size && !bookmarkWrites.size && !commentWrites.size && !followWrites.size) {
-      display.write(account, 'square', diskKey, value, 6 * 3600000);
+      const save = diskKey === 'stats' || (diskKey === 'feed' && value.items.length > 20) ? display.writeLater : display.write;
+      save(account, 'square', diskKey, value, 6 * 3600000);
     }
     return value;
   });
@@ -989,7 +1019,35 @@ function listNews({ language = 'en', offset = 0, anchor = 0, force = false } = {
     return cachedNews(language);
   });
 }
-function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}) {
+// 后台只取得第一页，不能把它当作整条时间线。用新旧页共同的最后一行对齐后续分页。
+function resumeFeed(latest, saved, reading) {
+  const previous = latest.value, head = saved.value;
+  if (!head.hasMore || !previous.items.length) return;
+  const index = new Map(previous.items.map((row, i) => [row._id, i]));
+  const boundary = head.items.slice().reverse().find(row => index.has(row._id));
+  if (!boundary) {
+    // 完全没有交集时不猜测位移。浏览中保留原窗口，下次显式刷新从最新一页重新开始。
+    if (reading) {
+      saved.value = previous;
+      saved.skipped = latest.skipped;
+    }
+    return;
+  }
+  const end = index.get(boundary._id) + 1;
+  const tail = previous.items.slice(end);
+  const rows = reading ? head.items.filter(row => index.has(row._id)) : head.items;
+  if (typeof head.nextCursor === 'string') {
+    saved.value = { ...head, items: [...rows, ...tail],
+      ...(tail.length ? { hasMore: previous.hasMore, nextCursor: previous.nextCursor } : {}) };
+    return;
+  }
+  // 上一次已暂缓展示的头部不能在本次再计入分页偏移。
+  saved.skipped = head.nextOffset - rows.length;
+  saved.value = { ...head, items: [...rows, ...tail],
+    nextOffset: Math.max(head.nextOffset, previous.nextOffset + head.nextOffset - end - (latest.skipped || 0)),
+    hasMore: tail.length ? previous.hasMore : head.hasMore };
+}
+function list({ force = false, offset = 0, mine = false, postType = 'all', reading = false } = {}) {
   session();
   const blockVersion = blockRevision;
   const cached = mine ? ownCache(postType) : feed;
@@ -1019,13 +1077,18 @@ function list({ force = false, offset = 0, mine = false, postType = 'all' } = {}
     const total = mine && latest && (requestOffset || revision !== mutation) && Number.isSafeInteger(latest.value.total) ? latest.value.total : result.total;
     const allTotal = mine && latest && (requestOffset || revision !== mutation) ? latest.value.allTotal : result.allTotal;
     const saved = { value: { ...result, ...(mine && Number.isSafeInteger(total) ? { total } : {}), ...(Number.isSafeInteger(allTotal) ? { allTotal } : {}), items }, time: Date.now() };
+    if (!mine && !force && !offset && revision === mutation && latest?.time &&
+        (reading || latest.value.nextOffset > result.nextOffset)) {
+      resumeFeed(latest, saved, reading);
+    }
+    if (!mine && requestOffset && latest) saved.skipped = latest.skipped;
     if (mine && postType === 'all') ownFeed = saved;
     else if (mine) {
       if (postType === 'posts' && profilePin) Object.assign(saved.value, profilePin, { items: orderProfileItems(items, profilePin.pinnedPostId) });
       profileFeeds.set(postType, saved);
     }
     else feed = saved;
-    for (const post of items) if (!post.truncated || typeof post.fullContent === 'string') {
+    for (const post of currentItems) if (!post.truncated || typeof post.fullContent === 'string') {
       cacheCompletePost(post);
     }
     return saved.value;
@@ -1131,7 +1194,7 @@ function cachedCampus(category = '') {
   const entry = campusFeeds.get(category);
   return entry ? { ...entry.value, items: visiblePosts(entry.value.items) } : null;
 }
-function listCampus({ category = '', cursor = '', force = false } = {}) {
+function listCampus({ category = '', cursor = '', force = false, reading = false } = {}) {
   session();
   const schoolId = campusBookmarkSchool();
   if (!schoolId) return Promise.reject(Object.assign(new Error('校园圈仅对已认证学生开放'), { code: 'CAMPUS_SCHOOL_REQUIRED' }));
@@ -1146,9 +1209,12 @@ function listCampus({ category = '', cursor = '', force = false } = {}) {
       return pendingReactions(saved && before.get(post._id) !== revisions.get(post._id) ? saved : post);
     }).filter(post => !deleted.has(post._id));
     for (const post of page) cacheCompletePost(post);
-    const previous = cursor ? campusFeeds.get(category)?.value.items || [] : [];
-    const items = [...new Map([...previous, ...page].map(post => [post._id, previewPost(post)])).values()];
-    campusFeeds.set(category, { time: Date.now(), value: { ...result, items } });
+    const cached = campusFeeds.get(category);
+    const previous = cursor ? cached?.value.items || [] : [];
+    const items = [...new Map([...previous, ...page.map(previewPost)].map(post => [post._id, post])).values()];
+    const saved = { time: Date.now(), value: { ...result, items } };
+    if (!force && !cursor && cached?.time) resumeFeed(cached, saved, reading);
+    campusFeeds.set(category, saved);
     return cachedCampus(category);
   });
 }
@@ -1959,4 +2025,4 @@ async function markPollNotificationsRead(postIds = []) {
   return result;
 }
 
-module.exports = { setCampusBusinessStatus, votePoll, cachedPollNotifications, listPollNotifications, markPollNotificationsRead, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, isCampusFresh, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };
+module.exports = { followSnapshot, isFeedFresh, setCampusBusinessStatus, votePoll, cachedPollNotifications, listPollNotifications, markPollNotificationsRead, getCampusProfileStats, renewCampusMedia, isCampusPost, consumeCampusPublication, isCampusFresh, cachedCampus, listCampus, isNewsFresh, cachedHistoryPosts, prepareVideos, cachedNews, listNews, cachedNewsTranslation, translateNews, cachedSearch, searchContent, setBlock, cachedBlockedUsers, getBlockedUsers, isBlocked, rememberBlock, visiblePosts, subscribeFollow, cachedFollowState, cachedFollowProfile, getFollowProfile, getFollowStates, setFollow, cachedFollowingFeed, listFollowing, clearPublicAccount, cachedPublicContent, listPublicContent, cachedProfileReplies, cachedProfilePin, setProfilePin, cachedOwnReplies, listOwnReplies, subscribeHistory, replyContext, replyWindow, cachedOwnStats, getOwnStats, subscribeOwnStats, cachedFeed, cachedOwnFeed, cachedAlbum, album, cachedProfileVideos, listProfileVideos, cachedPost, cachedReplies, cachedChildren, cachedComment, subscribePost, subscribeComment, subscribeAI, processAIReply, warmReplyChildren, consumePublication, list, listLikedPosts, listBookmarkedPosts, cachedBookmarkedPosts, cachedBookmarkFolders, invalidateBookmarkFolders, listBookmarkFolders, createBookmarkFolder, renameBookmarkFolder, setDefaultBookmarkFolder, deleteBookmarkFolder, detail, listReplies, listChildren, commentState, publish, editPost, react, reply, deletePost, reportPost, reportUser, deleteReply, reportReply, optimizeContent };

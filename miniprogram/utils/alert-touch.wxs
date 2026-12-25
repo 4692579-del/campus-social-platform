@@ -1,0 +1,88 @@
+// UiUi AlertView::handleActionSelectionGestureRecognizer and Automatic Flex.
+// Button highlighting and tracking stay in the view layer.
+function reset(state) {
+  if (state.selected) state.selected.removeClass('glass-dialog-btn-pressed');
+  if (state.card) {
+    state.card.removeClass('is-tracking');
+    state.card.setStyle({ transform: 'none' });
+  }
+  if (state.spot) state.spot.removeClass('is-lit');
+  state.selected = null;
+  state.card = null;
+  state.tracking = false;
+}
+function sync(value, old, owner) {
+  var state = owner.getState();
+  reset(state);
+  state.bounds = value;
+  state.consumed = false;
+}
+function hit(box, point) {
+  return box && point.clientX >= box.left && point.clientX < box.left + box.width &&
+    point.clientY >= box.top && point.clientY < box.top + box.height;
+}
+function choice(state, point) {
+  if (hit(state.bounds.confirm, point)) return state.confirm;
+  if (hit(state.bounds.cancel, point)) return state.cancel;
+  return null;
+}
+function update(state, p) {
+  var rect = state.rect;
+  var t = Math.max(0, Math.min(1, (Math.min(rect.width, rect.height) - 44) / 116));
+  var lift = 1 + (16 - 12 * t) / Math.max(rect.width, rect.height);
+  var dx = p.clientX - state.x, dy = p.clientY - state.y;
+  var x = dx * 0.25 / (6000 + 18000 * t), y = dy * 0.25 / (6000 + 18000 * t);
+  var flex = Math.abs(x) - Math.abs(y);
+  state.card.setStyle({ transform: 'translate(' + rect.width * x + 'px,' + rect.height * y + 'px) scale(' + (lift + flex) + ',' + (lift - flex) + ')' });
+  if (state.spot) state.spot.setStyle({ left: (p.clientX - rect.left) + 'px', top: (p.clientY - rect.top) + 'px' });
+  if (!state.tracking) return;
+  var next = choice(state, p);
+  if (next === state.selected) return;
+  if (state.selected) state.selected.removeClass('glass-dialog-btn-pressed');
+  state.selected = next;
+  if (next) next.addClass('glass-dialog-btn-pressed');
+}
+function start(event, owner) {
+  var s = owner.getState();
+  reset(s);
+  s.consumed = false;
+  if (!s.bounds || event.touches.length !== 1) return;
+  var p = event.touches[0], card = owner.selectComponent('.glass-dialog-flex');
+  if (!card) return;
+  var rect = s.bounds.card;
+  if (!rect || !rect.width || !rect.height) return;
+  card.addClass('is-tracking');
+  s.card = card;
+  s.rect = rect;
+  s.x = p.clientX;
+  s.y = p.clientY;
+  s.confirm = owner.selectComponent('.alert-confirm');
+  s.cancel = owner.selectComponent('.alert-cancel');
+  if (!s.confirm || (s.bounds.cancel && !s.cancel)) { reset(s); return; }
+  s.spot = owner.selectComponent('.alert-glow-spot');
+  if (s.spot) s.spot.addClass('is-lit');
+  s.tracking = hit(s.bounds.actions, p);
+  s.consumed = s.tracking;
+  update(s, p);
+}
+function move(event, owner) {
+  var s = owner.getState();
+  if (!s.card) return;
+  if (event.touches.length !== 1) { reset(s); return; }
+  update(s, event.touches[0]);
+}
+function end(event, owner) {
+  var s = owner.getState();
+  var selected = s.selected;
+  var active = s.tracking && selected && event.changedTouches.length && choice(s, event.changedTouches[0]) === selected;
+  reset(s);
+  if (active) owner.callMethod('selectAction', { id: s.bounds.id, confirm: selected === s.confirm });
+}
+function tap(event, owner) {
+  var s = owner.getState();
+  if (s.consumed) { s.consumed = false; return; }
+  // Native or accessible activation before/without a touch sequence.
+  owner.callMethod(event.currentTarget.dataset.choice === 'confirm' ? 'onConfirm' : 'onCancel', {});
+}
+function cancel(event, owner) { reset(owner.getState()); }
+module.exports = { sync: sync, tap: tap, start: start, move: move, end: end, cancel: cancel };
