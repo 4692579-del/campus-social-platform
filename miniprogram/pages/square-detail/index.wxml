@@ -10,12 +10,12 @@
   </view>
   <view class="detail-body" style="top: {{navHeight}}px;">
     <block wx:if="{{posts.length}}">
-      <comments-sheet bind:author="viewAuthorProfile" wx:for="{{commentMounts}}" wx:key="key" id="detail-comments" post-id="{{postId}}" viewer="{{user}}" comments-disabled="{{posts[0].author.commentsDisabled}}" news-comments="{{isNews}}" embedded top-offset="{{navHeight}}" focus-reply-id="{{focusReplyId}}" bind:login="commentLogin" bind:close="onCommentsClose" bind:changed="commentChanged" reply-sort-expanded="{{postPopover.kind === 'reply-sort' && !postPopover.closing}}" bind:replysortmenu="openReplySortMenu">
+      <comments-sheet bind:author="viewAuthorProfile" wx:for="{{commentMounts}}" wx:key="key" id="detail-comments" post-id="{{postId}}" viewer="{{user}}" comments-disabled="{{posts[0].author.commentsDisabled}}" news-comments="{{isNews}}" embedded top-offset="{{navHeight}}" focus-reply-id="{{focusReplyId}}" bind:login="commentLogin" bind:close="onCommentsClose" bind:changed="commentChanged" reply-sort-expanded="{{postPopover.kind === 'reply-sort' && !postPopover.closing}}" reply-sort-closing="{{postPopover.kind === 'reply-sort' && postPopover.closing}}" bind:replysortmenu="openReplySortMenu">
         <view slot="post">
           <view wx:if="{{error}}" class="inline-error">{{error}}<button class="retry-link" bindtap="retry" hover-start-time="0" hover-stay-time="70">重试</button></view>
           <square-post id="detail-post" post="{{posts[0]}}" viewer="{{user}}" news-translation="{{newsTranslation}}" bind:author="viewAuthorProfile" like-motion="{{true}}" detail
             feed-video-enabled="{{(!postPopover || postPopover.kind === 'post-actions' || postPopover.kind === 'reply-sort') && !quoteOptions && !composerOpen && !unfollowTarget}}"
-            bind:react="reactPost" bind:reply="focusComments" bind:more="managePost" bind:quote="quotePost">
+            bind:react="reactPost" bind:reply="focusComments" bind:more="managePost" menu-source="{{postPopover.sourceId === posts[0]._id ? (postPopover.closing ? 'more-back' : 'more') : ''}}" bind:quote="quotePost">
             <view slot="header-actions" wx:if="{{!isNews && (!user || (user.accountId && posts[0].author.accountId ? posts[0].author.accountId !== user.accountId : !posts[0].isOwn))}}" class="detail-follow-slot">
               <follow-button class="detail-follow"
                 followed="{{!!followByAccount[posts[0].author.accountId].following}}"

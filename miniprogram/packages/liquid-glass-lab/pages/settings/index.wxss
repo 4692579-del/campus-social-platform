@@ -42,7 +42,7 @@ page { background: #f2f2f6; }
   position: absolute; top: 50%; left: 0; right: 0; height: 6px; transform: translateY(-50%);
   border-radius: 999rpx; overflow: hidden; background: rgba(0,0,0,.1); pointer-events: none;
 }
-.dock-slider-fill { width: var(--dock-slider-position); height: 100%; border-radius: inherit; background: #0088ff; }
+.dock-slider-fill { width: var(--dock-slider-position); height: 100%; border-radius: inherit; background: var(--theme-blue, #0088FF); }
 .dock-slider-mark {
   position: absolute; top: calc(50% + 10rpx); left: 50%; width: 5rpx; height: 5rpx;
   transform: translateX(-50%); border-radius: 50%; background: #c6c6c8; pointer-events: none;

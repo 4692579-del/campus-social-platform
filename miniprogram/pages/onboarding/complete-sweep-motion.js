@@ -10,7 +10,9 @@ const MIN_LIGHT_ALPHA = 1 / 255;
 const TAU = 2 * Math.PI;
 const DOT_COUNT = 89;
 const LUMP_COUNT = 7;
-const BLUE = [[11, 63, 184], [10, 108, 255], [90, 169, 255], [214, 233, 255]];
+const themeBlue = [0, 136, 255];
+const tint = opacity => themeBlue.map(channel => Math.round(255 + (channel - 255) * opacity));
+const BLUE = [themeBlue, tint(.88), tint(.65), tint(.16)];
 
 const clamp = x => Math.max(0, Math.min(1, x));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -145,4 +147,4 @@ function createSweepMotion(width, height, source) {
   return { x, y, w, h, span, scale, startRadius, reach, lumps, dots, sample };
 }
 
-module.exports = { BLUE, PALETTE_LAB, PALE_LAB: oklab(pale), DEEP_LAB: oklab(deep), createSweepMotion };
+module.exports = { BLUE, PALETTE, PALETTE_LAB, PALE_LAB: oklab(pale), DEEP_LAB: oklab(deep), createSweepMotion };

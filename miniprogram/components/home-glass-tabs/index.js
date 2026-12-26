@@ -12,6 +12,8 @@ const DEFAULT_TABS = [
 
 Component({
   properties: {
+    compact: { type: Boolean, value: false },
+    leftRpx: { type: Number, value: -1 },
     glassTrack: { type: Boolean, value: false },
     tabs: { type: Array, value: DEFAULT_TABS },
     activeKey: { type: String, value: 'square' },
@@ -57,6 +59,12 @@ Component({
       if (this._detached) return;
       if (!isActive) {
         this.onDeactivated();
+        // 个人主页只为当前板块保留画布，离场的板块用原生胶囊完成横移。
+        if (this.data.compact) {
+          this.disposeWebgl(true);
+          this._lensLayout = null;
+          patchState(this, { webglActive: false });
+        }
       } else {
         this.onActivated();
       }
@@ -202,7 +210,8 @@ Component({
           dpr = info.pixelRatio || 1;
           windowWidth = info.windowWidth || info.screenWidth || 375;
           // 首页和消息页的标签栏都在窗口水平居中。首次测量可能包含切页动画的 25vw 位移。
-          if (info.windowWidth >= layoutWidth) left = (info.windowWidth - layoutWidth) / 2;
+          if (this.data.leftRpx >= 0) left = windowWidth * this.data.leftRpx / 750;
+          else if (info.windowWidth >= layoutWidth) left = (info.windowWidth - layoutWidth) / 2;
         } catch (_) {}
         if (!(layoutWidth > 0 && layoutHeight > 0 && Number.isFinite(left) && Number.isFinite(top))) return;
         this._rootRect = { left, top, width: layoutWidth, height: layoutHeight };
@@ -287,7 +296,7 @@ Component({
       const start = point.clientX ?? point.pageX;
       if (!rect || !this.data.tabs[tab] || !Number.isFinite(start)) return;
       const touch = this._glassTouch = {
-        tab, id: point.identifier, start, target: tab,
+        tab, id: point.identifier, start, startY: point.clientY, target: tab,
         scale: this._lensLayout.layoutWidth / rect.width,
         lifted: tab === this.data.activeIndex, moved: false,
       };
@@ -307,7 +316,9 @@ Component({
       } else {
         const rect = this._rootRect;
         touch.outside = x < -70 || x > this._lensLayout.layoutWidth + 70 ||
-          point.clientY < rect.top - 70 || point.clientY > rect.top + rect.height + 70;
+          // 吸顶后初始测量的 top 已失效，以本次触摸的起点为准。
+          (this.data.compact ? Math.abs(point.clientY - touch.startY) > 70 :
+            point.clientY < rect.top - 70 || point.clientY > rect.top + rect.height + 70);
       }
     },
     onTabTouchMove(event) {

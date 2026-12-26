@@ -13,7 +13,7 @@ function makeStars() {
     const distance = sample();
     return { angle: sample() * TURN, radius: 0.95 + distance * 0.55,
       rise: (sample() - 0.5) * 0.86, speed: 0.065 - distance * 0.027,
-      size: 0.36 + sample() * 0.6, color: sample() < 0.72 ? 'rgba(207,229,255,.54)' : 'rgba(240,248,255,.82)' };
+      size: 0.36 + sample() * 0.6, color: sample() < 0.72 ? 'rgba(207, 233, 255,.54)' : 'rgba(240, 248, 255,.82)' };
   });
 }
 

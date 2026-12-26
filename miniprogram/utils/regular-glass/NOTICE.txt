@@ -11,7 +11,8 @@ utils/post-menu-motion.js. Spring attribution in utils/motion/LICENSE-UiUi.txt.
 IPR https://github.com/ktiays/IPR/tree/76ece46c9291313af4d88670a339e20ab226c6bd
 Source/Core/Rendering/GlassBackgroundRender.cpp and SDFDraw.cpp
 Source/Platform/WebGL/Shaders/{Glass,SDFElement,SDFEffect}.glsl
-Runtime reference https://uikit.even.how/ KitGalleryWebGL, Navigation / Options
+Runtime reference https://uikit.even.how/ KitGalleryWebGL, Navigation / Options and Tab Bar
+Tab Bar build 0697734ad85c, adapted in custom-tab-bar (track, icon sampling, native clip).
 Adapted for a live native backdrop in components/regular-glass. Menus, floating sheets, controls and dialogs share
 the optical renderer. Menus use the gallery SDF contour and cache the rendered optical layer as a
 transparent PNG before presentation. The pivot uses a native rim while

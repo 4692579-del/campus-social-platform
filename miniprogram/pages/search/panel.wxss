@@ -68,7 +68,7 @@ page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; 
 .cui-promo-sound { position:absolute; z-index:3; top:16rpx; right:16rpx; width:51.2rpx; height:51.2rpx; border-radius:25.6rpx; background:rgba(0,0,0,.44); transform:translateZ(0); }
 .cui-promo-sound-icon { position:absolute; top:12rpx; left:12rpx; width:27.2rpx; height:27.2rpx; }
 .cui-promo-status, .cui-promo-retry { font-size:26rpx; color:#737d8b; }
-.cui-promo-retry { width:auto; margin:0; padding:0 24rpx; border-radius:100rpx; color:#4775fa; background:#fff; }
+.cui-promo-retry { width:auto; margin:0; padding:0 24rpx; border-radius:100rpx; color:var(--theme-blue, #0088FF); background:#fff; }
 .cui-promo-retry::after { border:0; }
 .cui-recommendations { padding:28rpx 0 16rpx; }
 .cui-recommendations-title { padding:0 28rpx 20rpx; color:#687580; font-size:27rpx; font-weight:650; line-height:1.4; }
@@ -89,7 +89,7 @@ page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; 
 .global-trends-earth, .global-trends-glow, .global-trends-stars { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
 .global-trends-glow::before, .global-trends-glow::after { content:""; position:absolute; top:0; right:0; bottom:0; left:0; }
 .global-trends-glow::before { background:radial-gradient(ellipse 19% 26% at 42% 55%,rgba(3,17,49,.72),transparent 100%); opacity:.28; }
-.global-trends-glow::after { background:radial-gradient(ellipse 21% 20% at 42% 55%,rgba(196,235,255,.38),rgba(72,157,255,.18) 42%,transparent 100%); opacity:.22; }
+.global-trends-glow::after { background:radial-gradient(ellipse 21% 20% at 42% 55%,rgba(196, 227, 255,.38),rgba(0, 136, 255,.18) 42%,transparent 100%); opacity:.22; }
 .global-trends-banner::after { content:""; position:absolute; top:0; right:0; bottom:0; left:0; background:linear-gradient(90deg,#040915 12%,rgba(4,9,21,.88) 26%,rgba(4,9,21,.15) 59%,transparent 78%); pointer-events:none; }
 .global-trends-content { position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start; padding:30rpx 28rpx; color:#fff; }
 .global-trends-title { font-size:34rpx; font-weight:700; line-height:1.2; }
@@ -107,9 +107,9 @@ page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; 
 .hot-item { display:flex; align-items:center; min-height:94rpx; padding:22rpx 0; box-sizing:border-box; border-bottom:1rpx solid #f0f1f3; }
 .hot-rank { flex:0 0 52rpx; width:52rpx; margin-right:10rpx; color:#9ca5b1; font-size:27rpx; line-height:40rpx; font-weight:600; font-variant-numeric:tabular-nums; }
 .hot-rank.is-top { font-weight:700; transform:skewX(-8deg); transform-origin:0 50%; }
-.hot-rank.rank-1 { color:#254cce; font-size:34rpx; }
-.hot-rank.rank-2 { color:#3d65db; font-size:32rpx; }
-.hot-rank.rank-3 { color:#5678dd; font-size:30rpx; }
+.hot-rank.rank-1 { color:var(--theme-blue, #0088FF); font-size:34rpx; }
+.hot-rank.rank-2 { color:var(--theme-blue, #0088FF); font-size:32rpx; }
+.hot-rank.rank-3 { color:var(--theme-blue, #0088FF); font-size:30rpx; }
 .hot-title { flex:1; min-width:0; color:#282e36; font-size:28rpx; line-height:42rpx; overflow-wrap:break-word; }
 .hot-skeleton-list { width:100%; }
 .hot-skeleton-item { pointer-events:none; }
@@ -118,8 +118,8 @@ page { height:100%; overflow:hidden; overscroll-behavior:none; background:#fff; 
 .hot-empty { padding:72rpx 12rpx; text-align:center; color:#949da8; font-size:26rpx; }
 .hot-warning { margin-top:20rpx; color:#8b949e; font-size:23rpx; line-height:1.6; }
 .hot-error { display:flex; align-items:center; margin-top:28rpx; color:#8b949e; font-size:24rpx; line-height:1.6; }
-.hot-error-text { flex:1; }.hot-retry { flex-shrink:0; padding:12rpx 4rpx 12rpx 24rpx; color:#4775fa; }
-.hot-more { display:flex; align-items:center; justify-content:center; min-height:90rpx; color:#4775fa; font-size:26rpx; }
+.hot-error-text { flex:1; }.hot-retry { flex-shrink:0; padding:12rpx 4rpx 12rpx 24rpx; color:var(--theme-blue, #0088FF); }
+.hot-more { display:flex; align-items:center; justify-content:center; min-height:90rpx; color:var(--theme-blue, #0088FF); font-size:26rpx; }
 .hot-more-icon { width:25rpx; height:25rpx; margin-left:10rpx; }
 .hot-end { display:flex; align-items:center; justify-content:center; min-height:90rpx; color:#a0a7b2; font-size:23rpx; }
 .is-animated .global-trends-glow::before { animation:global-hotspot-dim 9s ease-in-out infinite; }

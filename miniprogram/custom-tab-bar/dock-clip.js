@@ -1,66 +1,40 @@
-const { lensOptics } = require('./dock-optics');
+const { WARP_AMOUNT, WARP_HEIGHT } = require('./dock-optics');
 
-function roundedDistance(x, y, halfW, halfH, radius) {
-  const qx = Math.abs(x) - halfW + radius, qy = Math.abs(y) - halfH + radius;
-  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - radius;
+function bevel(d, height) {
+  const t = Math.max(0, Math.min(1, d / Math.max(height, .0001)));
+  return 1 - Math.sqrt(t * (2 - t));
 }
 
-function roundedNormal(x, y, halfW, halfH, radius) {
-  const e = .6;
-  const qx = Math.abs(x) - halfW + radius, qy = Math.abs(y) - halfH + radius;
-  let nx, ny;
-  if (qy < -e && qx > qy + 2 * e && Math.abs(x) > e) {
-    nx = Math.sign(x); ny = 0;
-  } else if (qx < -e && qy > qx + 2 * e && Math.abs(y) > e) {
-    nx = 0; ny = Math.sign(y);
-  } else if (Math.min(qx, qy) > e && qx * qx + qy * qy > 64 && Math.min(Math.abs(x), Math.abs(y)) > e) {
-    const length = Math.hypot(qx, qy);
-    nx = qx * Math.sign(x) / length;
-    ny = qy * Math.sign(y) / length;
-  } else {
-    nx = (roundedDistance(x + e, y, halfW, halfH, radius) - roundedDistance(x - e, y, halfW, halfH, radius)) / (2 * e);
-    ny = (roundedDistance(x, y + e, halfW, halfH, radius) - roundedDistance(x, y - e, halfW, halfH, radius)) / (2 * e);
-  }
-  return [nx + 1e-6 / (2 * e), ny + 1e-6 / (2 * e)];
-}
+function createCutField(scene) {
+  const { x: cx, w, h, scaleX, scaleY, lift, expansion } = scene.frame.lens;
+  const halfLine = Math.max(0, (w - h) / 2);
+  const mid = scene.layoutWidth / 2, cy = scene.layoutHeight / 2;
+  const m = Math.min(w, h);
+  const amount = Math.min(.15 * m, 60) * lift, height = Math.min(.1 * m, 20) * lift;
+  const reach = WARP_AMOUNT * expansion * lift;
 
-// The CPU traces the same center-ray mapping as the fragment shader. It only
-// evaluates the dock's geometric coverage, so it never needs backdrop pixels.
-function createCutField(width, height, scene) {
-  const { sx, sy, shapeX, shapeY, shaderRectPx, power, edge, p } = lensOptics(width, height, scene);
-  const [cx, cy, halfW, halfH] = shaderRectPx;
-  const baseW = halfW / shapeX, baseH = halfH / shapeY;
-  const radius = Math.min(p.radius, Math.min(baseW, baseH) - 1);
-  const directionRadius = Math.min(radius + edge.bevel, Math.min(baseW, baseH) - .5);
-  const dockW = scene.layoutWidth / 2, dockH = scene.layoutHeight / 2;
-  const maxShift = edge.dist * Math.max(1, edge.sideRatio) * power;
+  // Signed distance to the *sampled* track. Inside the lens, positive
+  // values punch both the fill and the native blur out of the same view.
   function field(x, y) {
-    const px = (x + scene.padX) * sx, py = height - (y + scene.padY) * sy;
-    const lx = (px - cx) / shapeX, ly = (py - cy) / shapeY;
-    const distance = roundedDistance(lx, ly, baseW, baseH, radius);
-    if (distance >= 0) return -distance * Math.min(shapeX, shapeY) / Math.max(sx, sy);
-    const original = roundedDistance(x - dockW, y - dockH, dockW, dockH, dockH);
-    if (original < -maxShift / Math.min(sx, sy)) return original;
-
-    const [edgeX, edgeY] = roundedNormal(lx, ly, baseW, baseH, radius);
-    const depth = -distance * Math.hypot(edgeX, edgeY) / Math.hypot(edgeX / shapeX, edgeY / shapeY);
-    const t = Math.min(1, Math.max(0, depth / edge.bevel));
-    const w = Math.max(0, 1 - t);
-    const softened = w * w / (w + .004);
-    const [nx, ny] = roundedNormal(lx, ly, baseW, baseH, directionRadius);
-    const norm = Math.hypot(nx / shapeX, ny / shapeY);
-    const normalX = nx / shapeX / norm, normalY = ny / shapeY / norm;
-    const aniso = 1 + (edge.sideRatio - 1) * normalX * normalX;
-    const profile = t > 0 && w > 0 ? (t ** edge.rise) * (softened ** edge.fall) : 0;
-    const normalShift = -edge.scale * aniso * profile * power;
-    const sourceX = x - normalX * normalShift / sx;
-    const sourceY = y + normalY * normalShift / sy;
-    const source = roundedDistance(sourceX - dockW, sourceY - dockH, dockW, dockH, dockH);
-    // Extend the hole past the original edge. The glass element supplies the
-    // original rounded boundary, so the cut can reach it without a white lip.
-    return Math.min(depth / Math.max(sx, sy), source);
+    const qx = (x - cx) / scaleX, qy = (y - cy) / scaleY;
+    const nx = Math.sign(qx) * Math.max(0, Math.abs(qx) - halfLine);
+    const len = Math.sqrt(nx * nx + qy * qy);
+    const depth = h * .5 - len;
+    if (depth <= 0) return depth;
+    const shift = amount * bevel(depth, height) / Math.max(len, 1e-5);
+    const bx = qx - nx * shift, by = qy * (1 - shift);
+    const ax = Math.sign(bx) * Math.max(0, Math.abs(bx) - halfLine);
+    const alen = Math.sqrt(ax * ax + by * by);
+    const ry = by * w / h;
+    const radial = 1 / Math.max(Math.sqrt(bx * bx + ry * ry), 1e-5);
+    const vx = bx * radial + ax / Math.max(alen, 1e-5);
+    const vy = ry * radial + by / Math.max(alen, 1e-5);
+    const warp = reach * bevel(h * .5 - alen, WARP_HEIGHT) / Math.max(Math.sqrt(vx * vx + vy * vy), 1e-5);
+    const dx = Math.max(0, Math.abs(cx + (bx + warp * vx) * scaleX - mid) - mid + cy);
+    const dy = (by + warp * vy) * scaleY;
+    return Math.min(depth, Math.sqrt(dx * dx + dy * dy) - cy);
   }
-  return { field, maxShiftCss: maxShift / Math.min(sx, sy) };
+  return { field, maxShiftCss: reach * Math.max(scaleX, scaleY) };
 }
 
 // Marching squares traces cut interiors, including disconnected optical images.
@@ -142,30 +116,48 @@ function traceCuts(field, bounds, dockW, dockH, maxShiftCss) {
   return loops;
 }
 
-function backdropClip(width, height, scene) {
-  const rect = scene.geometry, step = .8;
+// Simplify each closed contour within .09 logical pixels before sending it
+// across the view bridge. Splitting a closed loop first preserves both ends.
+function simplify(points) {
+  const vertices = [];
+  const visit = (start, end) => {
+    const a = points[start], b = points[end % points.length];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    let pivot = -1, worst = .09 * .09;
+    for (let i = start + 1; i < end; i++) {
+      const x = points[i].x - a.x, y = points[i].y - a.y;
+      const t = len2 ? Math.min(1, Math.max(0, (x * dx + y * dy) / len2)) : 0;
+      const distance = (x - dx * t) ** 2 + (y - dy * t) ** 2;
+      if (distance > worst) { worst = distance; pivot = i; }
+    }
+    if (pivot < 0) vertices.push(a);
+    else { visit(start, pivot); visit(pivot, end); }
+  };
+  visit(0, points.length);
+  return vertices.length > 2 ? vertices : points;
+}
+
+function backdropClip(scene) {
+  const { x, w, h, scaleX, scaleY, lift, expansion } = scene.frame.lens;
+  if (lift < 1 / 512 || expansion <= 0) return '';
+  const mid = scene.layoutHeight / 2, rx = w * scaleX / 2, ry = h * scaleY / 2;
+  const { field, maxShiftCss } = createCutField(scene);
+  const marginX = Math.min(x, scene.layoutWidth - x) - rx;
+  if (Math.min(marginX, mid - ry) > maxShiftCss && marginX > mid) return '';
+  const step = .75;
   const snap = value => Math.floor(value / step) * step;
-  const { field, maxShiftCss } = createCutField(width, height, scene);
   const loops = traceCuts(field, {
-    left: snap(rect.x - rect.width / 2) - step, top: snap(rect.y - rect.height / 2) - step,
-    right: rect.x + rect.width / 2 + step, bottom: rect.y + rect.height / 2 + step, step,
-  }, scene.layoutWidth / 2, scene.layoutHeight / 2, maxShiftCss);
+    left: snap(x - rx) - step, top: snap(mid - ry) - step,
+    right: x + rx + step, bottom: mid + ry + step, step,
+  }, scene.layoutWidth / 2, mid, maxShiftCss);
   if (!loops.length) return '';
   const point = ({ x, y }) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-  // Leave room for the CSS shadow outside the dock.
+  // Close the even-odd mask outside the view so edge-touching cuts stay open.
   const margin = scene.layoutHeight * 2;
   const outer = `M${-margin} ${-margin}H${scene.layoutWidth + margin}V${scene.layoutHeight + margin}H${-margin}Z`;
-  const holes = loops.map(points => {
-    const vertices = points.filter((current, i) => {
-      const previous = points[(i + points.length - 1) % points.length];
-      const next = points[(i + 1) % points.length];
-      const area = (current.x - previous.x) * (next.y - current.y) -
-        (current.y - previous.y) * (next.x - current.x);
-      return Math.abs(area) > 1e-5;
-    });
-    return `M${(vertices.length > 2 ? vertices : points).map(point).join('L')}Z`;
-  }).join('');
+  const holes = loops.map(points => 'M' + simplify(points).map(point).join('L') + 'Z').join('');
   return `path(evenodd, '${outer}${holes}')`;
 }
 
-module.exports = { backdropClip };
+module.exports = { backdropClip, createCutField };

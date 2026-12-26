@@ -1,5 +1,5 @@
 <view class="email-bind-layer {{fullScreen ? 'is-fullscreen' : ''}} {{closing ? 'is-closing' : ''}} {{fullScreen || sheetReady ? '' : 'sheet-preparing'}}">
-  <view wx:if="{{!fullScreen}}" class="email-bind-backdrop" catchtap="onBackdropTap" catchtouchmove="stopMove" aria-hidden="true"></view>
+  <view wx:if="{{!fullScreen}}" class="email-bind-backdrop" catchtap="onBackdropTap" catchtouchmove="stopMove" aria-role="button" aria-label="关闭面板"></view>
   <view
     class="email-bind-sheet {{fullScreen ? 'is-fullscreen' : 'sheet-large-top-corners'}}"
     style="{{fullScreen ? '' : 'top: ' + sheetTop + 'px;'}}"
@@ -17,15 +17,6 @@
         aria-hidden="{{step <= 0 || step >= doneStep}}" hover-start-time="0" hover-stay-time="70"
       >
         <image class="email-bind-nav-icon is-back" src="/images/interface/chevron-left.svg" mode="aspectFit" aria-hidden="true" />
-      </button>
-      <button
-        class="email-bind-nav-btn email-bind-close-btn"
-        bindtap="close"
-        disabled="{{verifying || checkingCurrentEmail}}"
-        hover-class="email-bind-nav-btn-pressed"
-        aria-label="关闭面板" hover-start-time="0" hover-stay-time="70"
-      >
-        <image class="email-bind-nav-icon is-close" src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
       </button>
     </view>
 

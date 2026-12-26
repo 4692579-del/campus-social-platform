@@ -818,13 +818,13 @@ test('账号安全使用的主题蓝 SVG 图标规格统一，双层点阵圆环
   for (const name of ['mail-blue.svg', 'shield-check-blue.svg', 'check-circle-blue.svg', 'alert-circle-blue.svg']) {
     const svg = fs.readFileSync(path.join(__dirname, '../miniprogram/images/interface', name), 'utf8');
     assert.match(svg, /viewBox="0 0 24 24"/, name);
-    assert.match(svg, /stroke="#4775FA"/, name);
+    assert.match(svg, /stroke="#0088FF"/, name);
     assert.match(svg, /stroke-width="2"/, name);
   }
   for (const name of ['mail-ring.svg', 'shield-ring.svg', 'shield-alert-ring.svg', 'shield-check-ring.svg', 'check-circle-ring.svg', 'alert-circle-ring.svg']) {
     const svg = fs.readFileSync(path.join(__dirname, '../miniprogram/images/interface', name), 'utf8');
     assert.match(svg, /viewBox="0 0 24 24"/, name);
-    assert.match(svg, /stroke="#8BB0FC"/, name);
+    assert.match(svg, /stroke="#0088FF" stroke-opacity=".55"/, name);
     assert.match(svg, /stroke-width="2"/, name);
   }
 });

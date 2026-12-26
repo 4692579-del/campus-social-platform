@@ -351,8 +351,8 @@ page {
   width: 12rpx;
   height: 7rpx;
   margin-top: -2rpx;
-  border-left: 3rpx solid #4775fa;
-  border-bottom: 3rpx solid #4775fa;
+  border-left: 3rpx solid var(--theme-blue, #0088FF);
+  border-bottom: 3rpx solid var(--theme-blue, #0088FF);
   transform: rotate(-45deg);
 }
 

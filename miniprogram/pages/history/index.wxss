@@ -21,7 +21,7 @@ page .post-popover-layer { z-index: 310; }
 .is-managing .history-selection-bar { height: 64rpx; opacity: 1; }
 .history-selection-actions { display: flex; align-items: center; justify-content: space-between; height: 64rpx; padding: 0 16rpx; }
 .history-selection-actions .history-selection-action {
-  margin: 0; padding: 0 14rpx; border: 0; background: transparent; color: #4775fa;
+  margin: 0; padding: 0 14rpx; border: 0; background: transparent; color: var(--theme-blue, #0088FF);
   font-size: 28rpx; font-weight: 600; line-height: 56rpx;
 }
 .history-selection-action::after { border: 0; }
@@ -52,7 +52,7 @@ page .post-popover-layer { z-index: 310; }
   opacity: 0; transform: scale(.76); pointer-events: none; transition: opacity 180ms ease, transform 210ms cubic-bezier(.22,.67,.35,1), background-color 180ms ease;
 }
 .is-managing .history-selection-circle { opacity: 1; transform: scale(1); }
-.is-visit-selected .history-selection-circle { background-color: #4775fa; }
+.is-visit-selected .history-selection-circle { background-color: var(--theme-blue, #0088FF); }
 .is-visit-selected .history-selection-circle::after {
   position: absolute; top: 7rpx; left: 11rpx; width: 8rpx; height: 13rpx;
   content: ''; border: solid #fff; border-width: 0 3rpx 3rpx 0; transform: rotate(45deg);
@@ -113,8 +113,8 @@ page .post-popover-layer { z-index: 310; }
   height: 36rpx;
 }
 .person-action-manage {
-  background: #4775fa;
-  box-shadow: 0 6rpx 18rpx rgba(71, 117, 250, .26);
+  background: var(--theme-blue, #0088FF);
+  box-shadow: 0 6rpx 18rpx rgba(0, 136, 255, .26);
 }
 .person-action-delete {
   background: #ff3b30;
@@ -157,8 +157,8 @@ page .post-popover-layer { z-index: 310; }
   transform: scale(1);
 }
 .person-swipe-content.is-person-selected .person-selection-circle {
-  border-color: #4775fa;
-  background: #4775fa;
+  border-color: var(--theme-blue, #0088FF);
+  background: var(--theme-blue, #0088FF);
 }
 .person-swipe-content.is-person-selected .person-selection-circle::after {
   position: absolute;
@@ -172,7 +172,7 @@ page .post-popover-layer { z-index: 310; }
   transform: rotate(45deg);
 }
 .history-state { padding: 72rpx 28rpx 48rpx; color: #747b86; font-size: 27rpx; text-align: center; }
-.history-button { width: fit-content; padding: 10rpx 22rpx; border: 0; background: transparent; color: #4775fa; font-size: 26rpx; line-height: 1.5; }
+.history-button { width: fit-content; padding: 10rpx 22rpx; border: 0; background: transparent; color: var(--theme-blue, #0088FF); font-size: 26rpx; line-height: 1.5; }
 .history-button::after { border: 0; }
 .history-state .history-button { margin-top: 12rpx; }
 .history-more { display: block; margin: 24rpx auto 4rpx; }
@@ -196,7 +196,7 @@ page .post-popover-layer { z-index: 310; }
   padding: 0 22rpx;
   border-radius: 12rpx;
   background: #f3f4f6;
-  color: #4775fa;
+  color: var(--theme-blue, #0088FF);
   transition: opacity 140ms ease, transform 140ms ease;
 }
 .bookmark-create-btn-pressed {
@@ -252,7 +252,7 @@ page .post-popover-layer { z-index: 310; }
 }
 .bookmark-folder-slot.is-promoting .bookmark-folder-card {
   box-shadow: 0 18rpx 44rpx rgba(18, 28, 48, 0.12);
-  border-color: rgba(71, 117, 250, 0.24);
+  border-color: rgba(0, 136, 255, 0.24);
 }
 .bookmark-folder-slot.is-entering {
   overflow: hidden;

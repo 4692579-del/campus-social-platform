@@ -1,4 +1,4 @@
-const BLUE = '#4775FA', GRAY = '#AAB0BC';
+const BLUE = '#0088FF', GRAY = '#AAB0BC';
 const CYCLE = 900, REFILL = 600, THRESHOLD = 72;
 const clamp = n => Math.max(0, Math.min(1, Number(n) || 0));
 const splitProgress = p => [0, 1, 2].map(i => clamp(clamp(p) * 3 - i));

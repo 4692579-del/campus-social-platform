@@ -13,55 +13,8 @@ const dockTexture = require('../miniprogram/custom-tab-bar/dock-texture');
 const dockClip = require('../miniprogram/custom-tab-bar/dock-clip');
 const dockOptics = require('../miniprogram/custom-tab-bar/dock-optics');
 const dockMotion = require('../miniprogram/custom-tab-bar/dock-motion');
-const dockDrag = require('../miniprogram/custom-tab-bar/dock-drag');
-const dockTapFlight = require('../miniprogram/custom-tab-bar/dock-tap-flight');
 const { createDockSession } = require('../miniprogram/custom-tab-bar/dock-session');
 const renderer = require('../miniprogram/custom-tab-bar/liquid-glass-renderer');
-
-const EXPECTED_USER_PARAMS = {
-  iconZoom: 1,
-  iconBevel: 29,
-  iconThickness: 21,
-  iconDomeHeight: 30,
-  iconIor: 1.55,
-  iconCurve: 3,
-  iconDispersion: 0.2,
-  iconRimBlur: 1.8,
-  liftedBevel: 43,
-  edgeRefraction: 8.2,
-  edgeRise: 0.92,
-  edgeCurve: 2,
-  sideEdgeRatio: 0.65,
-  edgeDispersion: 1.2,
-  edgeFeather: 3.6,
-  edgeOutlineKeep: 58,
-  reflection: 100,
-  bevelGlow: 100,
-  domeClarity: 80,
-  reflectionBlur: 1.4,
-  topHighlight: 94,
-  bottomHighlight: 88,
-  topHighlightOffset: 1.4,
-  bottomHighlightOffset: 1.4,
-  straightHighlight: 42,
-  dropShadow: 100,
-  edgeWidth: 0.65,
-  edgeStrength: 100,
-  sideEdgeStrength: 100,
-  shadowStrength: 65,
-  shadowBlur: 1,
-  shadowOffset: 1,
-  shadowSpread: 1,
-  idleOpacity: 16,
-  transitionOpacity: 7.5,
-  glassOpacity: 0,
-  tintRed: 104,
-  tintGreen: 112,
-  tintBlue: 126,
-  backdropBlur: 8,
-  backdropOpacity: 60,
-  backdropSaturation: 100,
-};
 
 function createMockWebgl2Canvas(options = {}) {
   let lost = false;
@@ -312,7 +265,6 @@ function createDockHarness(options = {}) {
       if (name === './liquid-glass-renderer') return renderer;
       if (name === './dock-clip') return dockClip;
       if (name === './dock-motion') return dockMotion;
-      if (name === './dock-drag') return dockDrag;
       if (name === './dock-session') return { createDockSession: () => createDockSession(clock), sharedDockSession: session };
       throw new Error('Unexpected require: ' + name);
     },
@@ -368,6 +320,7 @@ function createDockHarness(options = {}) {
               }
               if (op.selector === '.tab-bar') {
                 const rect = {
+                  animationDuration: options.reduced ? '0.001s' : '0s',
                   width: op.type === 'fields' ? '335px' : barWidth,
                   height: op.type === 'fields' ? '52px' : barHeight,
                   left: 20,
@@ -433,11 +386,44 @@ function createDockHarness(options = {}) {
   };
 }
 
-test('正式底栏保留全部 41 项验收光学与材质参数', () => {
-  assert.deepEqual({ ...glassSettings.GLASS_DEFAULTS }, EXPECTED_USER_PARAMS);
-  assert.equal(glassSettings.GLASS_DEFAULTS.iconZoom, 1);
-  assert.equal(glassSettings.GLASS_DEFAULTS.iconDomeHeight, 30);
-  assert.equal(glassSettings.GLASS_DEFAULTS.iconCurve, 3);
+const layout = { layoutWidth: 335, layoutHeight: 52, items: Array(4), rpx: .5, publishSlot: 2 };
+
+test('Gallery 274×62 三格参考尺寸、抬升和触点弹簧适配五格底栏', () => {
+  const ref = dockMotion.dockMetrics({ ...layout, layoutWidth: 274, layoutHeight: 62, items: Array(2), rpx: .8 });
+  assert.deepEqual(ref.rest, { w: 94, h: 54 });
+  assert.deepEqual(ref.raised, { w: 110, h: 70 });
+  const motion = dockMotion.createDockMotion(ref, 0);
+  motion.press(1);
+  const at = .1, f = motion.advance(at);
+  const w = 2 * Math.PI / .4;
+  const wd = w * Math.sqrt(1 - .85 ** 2);
+  const step = 1 - Math.exp(-.85 * w * at) * (Math.cos(wd * at) + .85 * w / wd * Math.sin(wd * at));
+  assert.ok(Math.abs(f.center - (51 + step * 86)) < 1e-8);
+  const k = 2 * Math.PI * at / .25;
+  const lift = 1 - (1 + k) * Math.exp(-k);
+  assert.ok(Math.abs(f.lens.lift - lift) < 1e-8);
+  assert.deepEqual(dockMotion.dockMetrics(layout).raised, { w: 83, h: 60 });
+  assert.match(glassSettings.backdropStyle(), /contrast.*brightness.*saturate/);
+  assert.match(dockOptics.DOCK_FRAG, /17.5\*lift/);
+  assert.match(dockOptics.DOCK_FRAG, /m\/19\./);
+});
+
+test('轨道凹口穿透真实背景，顶底对称，左右端、静止和缩放都使用相同坐标', () => {
+  for (const index of [0, 1, 2, 3]) {
+    const motion = dockMotion.createDockMotion(dockMotion.dockMetrics(layout), index);
+    const scene = { ...layout, frame: motion.advance(0) };
+    assert.equal(dockClip.backdropClip(scene), '');
+    motion.press(index);
+    scene.frame = motion.advance(2);
+    const { field } = dockClip.createCutField(scene);
+    const x = scene.frame.center;
+    assert.ok(field(x, 1) > 0 && field(x, 51) > 0);
+    assert.ok(field(x, 6) < 0 && field(x, 26) < 0);
+    if (index === 0) assert.ok(field(1, 26) > 0);
+    if (index === 3) assert.ok(field(334, 26) > 0);
+    assert.match(dockClip.backdropClip(scene), /^path\(evenodd/);
+    assert.doesNotMatch(dockClip.backdropClip(scene), /NaN|Infinity/);
+  }
 });
 
 test('主包正式图标纹理图集存在且尺寸精确匹配 9×192 格', () => {
@@ -727,13 +713,12 @@ test('四个入口快速切换共用画布和纹理，中断从实际绘制位�
   const canvas = home.bar._canvasNode;
   const renderer = home.bar._glCanvas;
   for (const index of [3, 0, 2, 1, 0, 3]) {
-    const displayed = home.bar._displayedTap;
+    const displayed = home.bar._displayedFrame;
     h.advance(24); // Logic clock advances ahead of the next GL frame.
     home.bar.switchTab({ currentTarget: { dataset: { index } } });
-    const pose = home.bar.session().tap.read(index, PUBLISH_SLOT, h.now);
-    assert.equal(pose.position, displayed.position);
-    assert.equal(pose.scaleX, displayed.scaleX);
-    assert.equal(pose.glassMix, displayed.glassMix);
+    const pose = home.bar.session().current();
+    assert.deepEqual(pose.lens, displayed.lens);
+    assert.equal(pose.center, displayed.center);
     h.advance(80);
     home.glMock.flushFrame();
     assert.equal(home.bar._canvasNode, canvas);
@@ -744,4 +729,103 @@ test('四个入口快速切换共用画布和纹理，中断从实际绘制位�
   }
   home.detach();
   dockTexture.clearDockTextureCache();
+});
+
+test('按住未选中格立即抬升，松手才选中，合成 tap 不会重复触发', async () => {
+  const h = createDockHarness(), inst = h.mountBar();
+  const events = [];
+  inst.bar.triggerEvent = (name, detail) => {
+    events.push([name, detail.index]);
+    inst.bar.selectTab(detail.index, inst.bar.data.selected);
+  };
+  h.pages.push({ route: 'pages/home/index' });
+  inst.attach(); inst.ready();
+  await Promise.resolve(); await Promise.resolve();
+  const touch = { identifier: 1, clientX: 317.5, clientY: 742 };
+  const currentTarget = { dataset: { glass: 'tabs', index: 3 } };
+  inst.bar.pressGlass({ currentTarget, touches: [touch] });
+  h.advance(100);
+  inst.glMock.flushFrame();
+  const shown = inst.bar._displayedFrame;
+  assert.equal(inst.bar.data.selected, 0);
+  assert.ok(shown.center > 100 && shown.center < 297.5);
+  assert.ok(shown.lens.lift > .5 && shown.glow[0] > .8);
+  inst.bar.releaseGlass({ touches: [], changedTouches: [touch] });
+  inst.bar.switchTab({ currentTarget });
+  assert.deepEqual(events, [['tabselect', 3]]);
+  h.advance(45); inst.glMock.flushFrame();
+  assert.ok(inst.bar._displayedFrame.lens.lift > shown.lens.lift);
+  for (let i = 0; i < 180 && inst.glMock.rafQueue.size; i++) {
+    h.advance(16); inst.glMock.flushFrame();
+  }
+  assert.equal(inst.glMock.rafQueue.size, 0);
+  assert.equal(inst.bar._displayedFrame.lens.lift, 0);
+  assert.equal(inst.bar._displayedFrame.center, 297.5);
+  assert.equal(inst.bar.data.dockTransform, 'none');
+  assert.equal(inst.glMock.pixelReads, 0);
+  assert.equal(inst.glMock.texUploadCount, 3);
+  inst.detach();
+});
+
+test('快速点击至少抬升 220ms，长按后释放及稀疏帧均能完整回落', () => {
+  const metrics = dockMotion.dockMetrics(layout);
+  const quick = dockMotion.createDockMotion(metrics, 0);
+  quick.press(0); quick.settle(0);
+  const before = quick.advance(.18).lens;
+  const after = quick.advance(.04).lens;
+  assert.ok(after.lift > before.lift);
+  assert.ok(quick.advance(.08).lens.lift < after.lift);
+  const held = dockMotion.createDockMotion(metrics, 0);
+  held.press(1);
+  held.advance(2);
+  held.move(metrics.center(3));
+  held.settle(3);
+  assert.equal(held.advance(2).active, true);
+  assert.equal(held.advance(2).lens.lift, 0);
+});
+
+test('取消、隐藏和上下文丢失都不会执行过期的裁剪回调', async () => {
+  for (const mode of ['hide', 'lost', 'cover', 'cancel']) {
+    const h = createDockHarness(), inst = h.mountBar({ deferSetDataCallback: true });
+    h.pages.push({ route: 'pages/home/index' });
+    inst.attach(); inst.ready();
+    await Promise.resolve(); await Promise.resolve();
+    const touch = { identifier: 5, clientX: 122.5, clientY: 742 };
+    inst.bar.pressGlass({ currentTarget: { dataset: { glass: 'tabs', index: 1 } }, touches: [touch] });
+    h.advance(300); inst.glMock.flushFrame();
+    assert.ok(inst.pendingCommits.length);
+    if (mode === 'hide') inst.hide();
+    if (mode === 'lost') inst.glMock.triggerContextLost();
+    if (mode === 'cover') inst.bar.setData({ commentsOpen: true });
+    if (mode === 'cancel') inst.bar.cancelGlassPress();
+    const draws = inst.glMock.drawCount;
+    while (inst.pendingCommits.length) inst.pendingCommits.shift()();
+    if (mode === 'cancel') {
+      for (let i = 0; i < 180 && inst.glMock.rafQueue.size; i++) {
+        h.advance(16); inst.glMock.flushFrame();
+        while (inst.pendingCommits.length) inst.pendingCommits.shift()();
+      }
+    } else assert.equal(inst.glMock.drawCount, draws);
+    assert.equal(inst.glMock.rafQueue.size, 0);
+    assert.equal(inst.bar.data.selected, 0);
+    assert.equal(inst.bar.data.dockTransform, 'none');
+    assert.equal(inst.bar.data.backdropClipStyle, '');
+    inst.detach();
+  }
+});
+
+test('减少动效时仍可拖动选择，直接显示最终图标且不产生动画帧', async () => {
+  const h = createDockHarness({ reduced: true }), inst = h.mountBar();
+  h.pages.push({ route: 'pages/home/index' });
+  inst.attach(); inst.ready();
+  await Promise.resolve(); await Promise.resolve();
+  const touch = { identifier: 4, clientX: 57.5, clientY: 742 };
+  inst.bar.pressGlass({ currentTarget: { dataset: { glass: 'tabs', index: 0 } }, touches: [touch] });
+  inst.bar.moveGlassPress({ touches: [{ ...touch, clientX: 248 }] });
+  inst.bar.releaseGlass({ touches: [] });
+  assert.equal(inst.bar.data.selected, 2);
+  assert.equal(inst.bar._displayedFrame.center, 232.5);
+  assert.equal(inst.bar.data.backdropClipStyle, '');
+  assert.equal(inst.glMock.rafQueue.size, 0);
+  inst.detach();
 });

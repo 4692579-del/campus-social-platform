@@ -190,11 +190,12 @@ test('历史页按板块展示浏览和喜欢记录，切换板块时隔离收�
   });
   page.createSelectorQuery = () => ({
     select() { return this; }, boundingClientRect() { return this; },
-    exec(done) { done([{ left: 30, width: 60, top: 45, bottom: 80 }, { left: 0, width: 375, bottom: 96 }]); },
+    exec(done) { done([{ left: 30, width: 60, top: 45, bottom: 80 }, { left: 44, width: 34, top: 52.5, bottom: 72.5 }]); },
   });
   let choose;
   page.openPostPopover = (_, options, __, menu) => {
     assert.equal(options.map(option => option.key).join(','), 'square,campus');
+    assert.equal(menu.placement.labelTop, 52.5);
     assert.equal(menu.selectedKey, page.data.historyScopes[page.data.tabs[page.data.tabIndex].key]);
     return new Promise(resolve => { choose = resolve; });
   };

@@ -6,8 +6,7 @@ const { GLASS_DEFAULTS, settingsForBlur, backdropStyle } = require('./glass-sett
 const { loadDockTexture, getCachedDockAtlas } = require('./dock-texture');
 const { createDockWebgl } = require('./liquid-glass-renderer');
 const { backdropClip } = require('./dock-clip');
-const { DOCK_PRESS_RISE_MS, DOCK_PRESS_RELEASE_MS, lensGeometry, containsLensPoint } = require('./dock-motion');
-const { nearestTab } = require('./dock-drag');
+const { dockMetrics } = require('./dock-motion');
 const { createDockSession } = require('./dock-session');
 
 const TAP_SUPPRESSION_MS = 450;
@@ -36,10 +35,8 @@ Component({
     canvasMounted: true,
     dockPressExpanded: false,
     dockTracksLens: false,
-    dockLiftScale: 1,
+    dockTransform: 'none',
     dockLensExpanded: false,
-    dockPressRiseMs: DOCK_PRESS_RISE_MS,
-    dockPressReleaseMs: DOCK_PRESS_RELEASE_MS,
     glassPressedIndex: -1,
     dockSlotCount: tabSelection.DOCK_SLOT_COUNT,
     publishSlot: tabSelection.PUBLISH_SLOT,
@@ -60,9 +57,12 @@ Component({
     ],
   },
   observers: {
+    sheetCoversDock(covered) {
+      if (covered && (this._glassTouch || this._lensRun || this._clipCommit)) this.resetDockMotion();
+    },
     'authBlocked, commentsOpen, composerOpen, menuOpen'() {
       if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen || this.data.menuOpen) {
-        this.cancelGlassPress();
+        this.resetDockMotion();
         this.stopIndicator();
       } else if (this._indicatorVisible !== false) {
         if (this._indicatorFlight === null) this.paintSelection(this.data.selected);
@@ -101,7 +101,6 @@ Component({
       this._indicatorDetached = true;
       this._clipCommit = null;
       this._glassTouch = null;
-      if (this._dockPressTimer) { clearTimeout(this._dockPressTimer); this._dockPressTimer = null; }
       this.stopLensFrames();
       this.disposeWebgl(true);
       if (this.data.previewBlur >= 0) return;
@@ -117,13 +116,11 @@ Component({
     },
     hide() {
       this._indicatorVisible = false;
-      this._clipCommit = null;
-      this.stopLensFrames();
-      this.clearGlassPress();
+      this.resetDockMotion();
       this.stopIndicator(false);
     },
     resize() {
-      if (this._glassTouch) this.cancelGlassPress();
+      this.resetDockMotion();
       this.measureCanvas(true);
     },
   },
@@ -174,11 +171,17 @@ Component({
       else patchState(this, { webglActive: false, backdropClipStyle: '' });
       return false;
     },
+    abandonLens() {
+      this._clipCommit = null;
+      this.stopLensFrames();
+      this.clearGlassPress();
+      this.session().reset(this._lensLayout, this.data.selected);
+      patchState(this, { webglActive: false, backdropClipStyle: '', dockTracksLens: false, dockTransform: 'none' });
+    },
     recoverLostContext() {
       if (this._recoveringContext || this._indicatorDetached) return;
       this._recoveringContext = true;
-      this._clipCommit = null;
-      this.stopLensFrames();
+      this.abandonLens();
       this.disposeWebgl(false);
       this._lensLayout = null;
       patchState(this, { webglActive: false, backdropClipStyle: '', canvasMounted: false });
@@ -213,7 +216,7 @@ Component({
       const query = this.createSelectorQuery();
       if (!query) return;
       query.select('#dock-webgl').fields({ node: true, rect: true, computedStyle: ['width', 'height'] });
-      query.select('.tab-bar').fields({ computedStyle: ['width', 'height'] });
+      query.select('.tab-bar').fields({ computedStyle: ['width', 'height', 'animationDuration'] });
       query.exec(rows => {
         if (this._indicatorDetached || version !== this._measureVersion || !rows) return;
         const [canvasBox, barBox] = rows;
@@ -232,8 +235,7 @@ Component({
             this._onContextLost = event => {
               event?.preventDefault?.();
               if (this._indicatorDetached) return;
-              this.stopLensFrames();
-              patchState(this, { webglActive: false, backdropClipStyle: '' });
+              this.abandonLens();
             };
             this._onContextRestored = () => {
               if (this._indicatorDetached) return;
@@ -259,6 +261,7 @@ Component({
           this._lensLayout = {
             atlas: this._dockAtlas,
             buffer,
+            reduced: ['0.001s', '1ms'].includes(barBox.animationDuration) || !this._glCanvas.canAnimate,
             layoutWidth,
             layoutHeight,
             rpx: windowWidth / 750,
@@ -270,184 +273,65 @@ Component({
             publishSlot: this.data.publishSlot,
           };
         }
+        patchState(this, { labBackdropStyle: backdropStyle(this._glassSettings, this._lensLayout) });
         if (this._dockAtlas) {
           this._lensLayout.atlas = this._dockAtlas;
           this.refreshLensFrame(true);
         }
       });
     },
-    readLensFrame(liftState, time) {
-      return this.session().readFrame(
-        this.data.selected,
-        this.data.publishSlot,
-        this._lensLayout,
-        liftState,
-        time
-      );
+    resetDockMotion() {
+      this._clipCommit = null;
+      this.stopLensFrames();
+      this.clearGlassPress();
+      this.session().reset(this._lensLayout, this.data.selected);
+      if (this._indicatorVisible !== false && this._glCanvas?.isReady && this._lensLayout?.atlas) {
+        this.refreshLensFrame(true);
+      } else patchState(this, { backdropClipStyle: '', dockTracksLens: false, dockTransform: 'none' });
     },
-    buildScene(frame, liftState, reflectionState) {
-      const layout = this._lensLayout;
-      const glassSettings = this._glassSettings || GLASS_DEFAULTS;
-      const hasSelection = this.data.selected >= 0;
-      const mode = hasSelection ? 'lens' : 'reference';
-      const isTap = frame.gesture === 'tap';
-      const effectiveLift = isTap ? frame.lift : liftState.value;
-      const effectiveGlassMix = isTap ? frame.glassMix : reflectionState.value;
-      const geometry = lensGeometry(layout, frame, isTap ? 0 : liftState.value);
-      const scene = {
-        ...layout,
-        glassSettings,
-        dispersion: 0,
-        lift: effectiveLift,
-        geometry,
-        glassMix: effectiveGlassMix,
-        reflection: effectiveGlassMix * glassSettings.reflection / 100,
-      };
-      const path = mode === 'lens' ? backdropClip(...layout.buffer, scene) : '';
-      return { mode, scene, style: path ? `--lab-glass-clip:${path};` : '' };
-    },
-    renderPoseImmediate(frame, liftState, reflectionState) {
-      if (!this.canDrawLens()) return false;
-      const { mode, scene, style } = this.buildScene(frame, liftState, reflectionState);
-      const outcome = this._glCanvas.draw(...this._lensLayout.buffer, mode, scene);
-      if (outcome.ok) this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
-      if (outcome.lost) {
-        patchState(this, { webglActive: false, backdropClipStyle: '' });
-        return false;
-      }
-      if (!outcome.ok) {
-        patchState(this, { webglActive: false, backdropClipStyle: '' });
-        return false;
-      }
-      const trackingLift = Boolean(this._glassTouch?.lifted || liftState.moving || liftState.waiting || liftState.value > 0);
-      const dockScale = trackingLift ? 1 + .035 * liftState.value : 1;
-      const changes = {};
-      if (!this.data.webglActive) changes.webglActive = true;
-      if (this.data.backdropClipStyle !== style) changes.backdropClipStyle = style;
-      if (this.data.dockTracksLens !== trackingLift) changes.dockTracksLens = trackingLift;
-      if (this.data.dockLiftScale !== dockScale) changes.dockLiftScale = dockScale;
-      if (Object.keys(changes).length) this.setData(changes);
-      return outcome.drawn;
-    },
-    drawLensFrame(frame, liftState, reflectionState, onDraw = () => {}) {
-      if (!this.canDrawLens()) return;
-      const { mode, scene, style } = this.buildScene(frame, liftState, reflectionState);
-      const draw = () => {
-        if (!this.canDrawLens()) return;
-        const outcome = this._glCanvas.draw(...this._lensLayout.buffer, mode, scene);
-        if (outcome.ok) this._displayedTap = frame.gesture === 'tap' || (frame.gesture === 'idle' && !liftState.value) ? frame : null;
-        if (outcome.lost) {
-          patchState(this, { webglActive: false, backdropClipStyle: '' });
-          if (this._indicatorVisible !== false) this.recoverLostContext();
-          onDraw(false, true);
-          return;
-        }
-        if (!outcome.ok) {
-          patchState(this, { webglActive: false, backdropClipStyle: '' });
-        } else if (!this.data.webglActive) {
-          this.setData({ webglActive: true });
-        }
-        onDraw(outcome.drawn, false);
-      };
-      const trackingLift = Boolean(this._glassTouch?.lifted || liftState.moving || liftState.waiting || liftState.value > 0);
-      const dockScale = trackingLift ? 1 + .035 * liftState.value : 1;
-      const changes = {};
-      if (style !== this.data.backdropClipStyle) changes.backdropClipStyle = style;
-      // Commit the dock scale with the cutout for this exact canvas pose.
-      if (this.data.dockTracksLens !== trackingLift) changes.dockTracksLens = trackingLift;
-      if (this.data.dockLiftScale !== dockScale) changes.dockLiftScale = dockScale;
-      if (!Object.keys(changes).length) {
-        draw();
-        return;
-      }
-      const commit = this._clipCommit = {};
-      this.setData(changes, () => {
-        if (this._clipCommit !== commit || this._indicatorDetached) return;
-        this._clipCommit = null;
-        draw();
-        commit.resume?.();
-      });
-    },
-    refreshLensFrame(forceImmediate = false) {
-      if (this._indicatorDetached || !this.canDrawLens()) return;
-      if (this._lensRun && !forceImmediate) return;
-      if (this._clipCommit && !forceImmediate) {
-        this._clipCommit.resume = () => this.refreshLensFrame();
-        return;
-      }
-      const session = this.session();
-      const now = this.clock();
-      const liftState = session.lift.read(now);
-      const frame = this.readLensFrame(liftState, now);
-      const reflectionState = session.reflection.read(now);
-      const shouldAnimate = this._indicatorVisible !== false && this.data.previewBlur < 0 &&
-        (frame.active || liftState.moving || reflectionState.moving);
-      if (forceImmediate || this._indicatorVisible === false) {
-        // Prevent an older clip callback from repainting over the handoff pose.
+    refreshLensFrame(immediate = false) {
+      if (this._indicatorDetached || this._indicatorVisible === false || !this.canDrawLens()) return;
+      if (immediate) {
         this._clipCommit = null;
         this.stopLensFrames();
-        this.renderPoseImmediate(frame, liftState, reflectionState);
-      } else if (!shouldAnimate) {
-        this.drawLensFrame(frame, liftState, reflectionState);
-      }
-      if (shouldAnimate) this.startLensFrames();
-    },
-    startLensFrames(restart = false) {
-      if (this._indicatorDetached || this._indicatorVisible === false || this.data.previewBlur >= 0) return;
-      if (!this.canDrawLens()) return;
-      if (this._lensRun && !restart) return;
-      this.stopLensFrames();
-      const run = this._lensRun = {};
-      let frameDue = false;
-      const schedule = () => {
-        if (this._lensRun !== run || this._lensRaf != null) return;
-        if (this._clipCommit) {
-          this._clipCommit.resume = schedule;
+      } else if (this._lensRun || this._clipCommit) return;
+      const layout = this._lensLayout;
+      const frame = this.session().read(layout, this.data.selected);
+      const selected = this.data.selected >= 0;
+      const scene = { ...layout, selected, frame };
+      const path = selected ? backdropClip(scene) : '';
+      const style = path ? `--lab-glass-clip:${path};` : '';
+      const sx = frame.scale.toFixed(4), sy = frame.scaleY.toFixed(4);
+      const tx = frame.tx.toFixed(2), ty = frame.ty.toFixed(2);
+      const transformed = Number(sx) !== 1 || Number(sy) !== 1 || Number(tx) !== 0 || Number(ty) !== 0;
+      const transform = transformed ? `translate(${tx}px,${ty}px) scale(${sx},${sy})` : 'none';
+      const changes = {};
+      if (style !== this.data.backdropClipStyle) changes.backdropClipStyle = style;
+      if (transform !== this.data.dockTransform) changes.dockTransform = transform;
+      if (transformed !== this.data.dockTracksLens) changes.dockTracksLens = transformed;
+      const draw = () => {
+        if (!this.canDrawLens()) return;
+        const result = this._glCanvas.draw(...layout.buffer, selected ? 'lens' : 'reference', scene);
+        if (!result.ok) {
+          if (result.lost) this.recoverLostContext();
+          else this.abandonLens();
           return;
         }
-        if (!this._glCanvas?.canAnimate) {
-          this.stopLensFrames();
-          return;
-        }
-        try { this._lensRaf = this._glCanvas.requestFrame(tick); }
-        catch (_) { this.stopLensFrames(); }
+        this._displayedFrame = frame;
+        if (!this.data.webglActive) changes.webglActive = true;
+        if (immediate || !this.data.webglActive) patchState(this, changes);
+        if (frame.active && !layout.reduced) this.requestLensFrame();
       };
-      const tick = () => {
-        if (this._lensRun !== run) return;
-        this._lensRaf = null;
-        if (this._indicatorDetached || this._indicatorVisible === false) {
-          this.stopLensFrames();
-          return;
-        }
-        if (this._clipCommit) {
-          frameDue = true;
-          return;
-        }
-        frameDue = false;
-        const layout = this._lensLayout;
-        const revision = this._lensRevision;
-        const start = this.clock();
-        const session = this.session();
-        const liftState = session.lift.read(start);
-        const frame = this.readLensFrame(liftState, start);
-        const reflectionState = session.reflection.read(start);
-        if (this.data.dockTracksLens && liftState.moving) schedule();
-        this.drawLensFrame(frame, liftState, reflectionState, (_, lost) => {
-          if (this._lensRun !== run || this._indicatorDetached || this._indicatorVisible === false) return;
-          if (lost) {
-            this.stopLensFrames();
-            return;
-          }
-          if (frame.active || liftState.moving || reflectionState.moving ||
-              layout !== this._lensLayout || revision !== this._lensRevision) {
-            if (frameDue) tick();
-            else schedule();
-          } else {
-            this.stopLensFrames();
-          }
-        });
-      };
-      schedule();
+      if (immediate || !Object.keys(changes).length) return draw();
+      // One native commit at most. The mask must have landed before painting
+      // its matching GL pose. Keep an intervening retarget on the same spring.
+      const commit = this._clipCommit = {};
+      this.setData(changes, () => {
+        if (this._clipCommit !== commit || this._indicatorDetached || this._indicatorVisible === false) return;
+        this._clipCommit = null;
+        draw();
+        if (commit.resume) this.requestLensFrame();
+      });
     },
     stopLensFrames() {
       if (this._lensRaf != null && this._glCanvas) {
@@ -457,8 +341,19 @@ Component({
       this._lensRun = null;
     },
     requestLensFrame() {
-      this._lensRevision = (this._lensRevision || 0) + 1;
-      if (this._indicatorVisible !== false) this.startLensFrames();
+      if (this._indicatorDetached || this._indicatorVisible === false || this._lensRun || !this.canDrawLens()) return;
+      if (this._clipCommit) { this._clipCommit.resume = true; return; }
+      if (this._lensLayout.reduced || !this._glCanvas.canAnimate) return this.refreshLensFrame(true);
+      const run = this._lensRun = {};
+      try {
+        this._lensRaf = this._glCanvas.requestFrame(() => {
+          if (this._lensRun !== run) return;
+          this._lensRun = this._lensRaf = null;
+          this.refreshLensFrame();
+        });
+      } catch (_) {
+        this.abandonLens();
+      }
     },
     updatePreviewBlur(value) {
       if (value >= 0) this.updateGlassStyle(value);
@@ -466,7 +361,7 @@ Component({
     updateGlassStyle(value) {
       const dockGlassStyle = glassMaterialStyle(value);
       const nextSettings = settingsForBlur(value);
-      const nextBackdropStyle = backdropStyle(nextSettings);
+      const nextBackdropStyle = backdropStyle(nextSettings, this._lensLayout);
       this._glassSettings = nextSettings;
       patchState(this, { dockGlassStyle, labBackdropStyle: nextBackdropStyle });
       if (this._glCanvas?.isReady && this._lensLayout?.atlas) {
@@ -475,7 +370,7 @@ Component({
     },
     setDockScrollCompact(compact) {
       if (this._indicatorDetached || this._indicatorVisible === false ||
-          (compact && (this._glassTouch || this.session().drag.isSnapping())) ||
+          (compact && (this._glassTouch || this.session().isMoving())) ||
           compact === this.data.compact) return;
       this.setData({ compact, dockScrollMotion: true, dockHandoff: false });
     },
@@ -487,7 +382,7 @@ Component({
       return Boolean(this._glassTouch?.lifted) || this.clock() < (this._ignoreDockTapUntil || 0);
     },
     pressGlass(event) {
-      if (this.data.previewBlur >= 0 || this._indicatorDetached || this._indicatorVisible === false ||
+      if (this.data.sheetCoversDock || this.data.previewBlur >= 0 || this._indicatorDetached || this._indicatorVisible === false ||
           this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen || this.data.menuOpen) return;
       if (!event.touches || event.touches.length !== 1) {
         this.cancelGlassPress();
@@ -499,167 +394,81 @@ Component({
       if (glass !== 'tabs' && glass !== 'compose') return;
       const { identifier, clientX, clientY } = event.touches[0];
       const tab = glass === 'tabs' ? Number(index) : -1;
-      const awaitingHit = Boolean(
-        this.data.webglActive && this.canDrawLens() && tab >= 0 && tab === this.data.selected &&
-        typeof this.createSelectorQuery === 'function'
-      );
-      const touch = this._glassTouch = {
-        identifier, x: clientX, y: clientY, clientX, clientY,
-        tab, at: this.clock(), lifted: false, awaitingHit,
-      };
-      if (this._dockPressTimer) { clearTimeout(this._dockPressTimer); this._dockPressTimer = null; }
-      if (!awaitingHit) this.setLensHeld(false);
+      const layout = this._lensLayout;
+      const lifted = !!(this.data.items[tab] && this.data.selected >= 0 && this.data.webglActive && this.canDrawLens());
+      const touch = this._glassTouch = { identifier, clientX, clientY, tab, lifted };
       patchState(this, {
-        glassPress: glass,
-        glassPressedIndex: tab,
-        dockPressExpanded: tab >= 0 && !awaitingHit,
-        dockTracksLens: awaitingHit && this.data.dockTracksLens,
-        dockLensExpanded: tab >= 0 && tab === this.data.selected,
+        glassPress: glass, glassPressedIndex: tab,
+        dockPressExpanded: tab >= 0 && !lifted,
+        dockLensExpanded: !lifted && tab >= 0 && tab === this.data.selected,
       });
-      if (awaitingHit) this.liftSelectedCapsule(touch);
-    },
-    liftSelectedCapsule(touch) {
-      if (this._indicatorDetached || this._indicatorVisible === false || this._glassTouch !== touch ||
-          !this.data.webglActive || !this._lensLayout || touch.tab !== this.data.selected) return;
+      if (!lifted) return;
+      this.session().start(layout, this.data.selected, tab);
+      this.requestLensFrame();
+      touch.layoutPixelsPerScreenPixel = this.data.compact ? 1.25 : 1;
+      touch.anchor = dockMetrics(layout).center(tab);
+      touch.anchorY = layout.layoutHeight / 2;
       const query = this.createSelectorQuery();
       if (!query) return;
       query.select('.tab-bar').boundingClientRect(box => {
-        if (this._indicatorDetached || this._indicatorVisible === false || this._glassTouch !== touch ||
-            !this.data.webglActive || !this._lensLayout || touch.tab !== this.data.selected) return;
-        touch.awaitingHit = false;
-        const session = this.session();
-        const liftState = session.lift.read();
-        const frame = this.readLensFrame(liftState);
-        const rect = lensGeometry(this._lensLayout, frame, frame.gesture === 'tap' ? 0 : liftState.value);
-        if (!containsLensPoint(rect, box, this._lensLayout, touch)) {
-          this.setLensHeld(false);
-          patchState(this, { dockTracksLens: false, dockPressExpanded: true });
-          if (Math.abs((touch.latest?.clientX ?? touch.clientX) - touch.clientX) > 12) this.cancelGlassPress();
-          return;
-        }
-        session.tap.reset();
-        touch.lifted = true;
-        touch.at = this.clock();
-        patchState(this, { dockTracksLens: true, dockLiftScale: 1 + .035 * liftState.value, dockPressExpanded: true });
-        touch.layoutPixelsPerScreenPixel = this._lensLayout.layoutWidth / box.width;
-        this.setLensHeld(true);
-        if (touch.latest) this.moveLens(touch, touch.latest.clientX);
-      }).exec();
+        if (this._glassTouch !== touch || !box?.width || this._indicatorDetached) return;
+        touch.layoutPixelsPerScreenPixel = layout.layoutWidth / box.width;
+        touch.anchor = (clientX - box.left) * touch.layoutPixelsPerScreenPixel;
+        if (box.height) touch.anchorY = (clientY - box.top) * layout.layoutHeight / box.height;
+        this.moveLens(touch, touch.latest || touch);
+      });
+      query.exec();
     },
-    setLensHeld(held) {
-      const session = this.session();
-      if (!session.lift.set(held)) return;
-      if (held) session.reflection.activate();
-      else session.reflection.release();
-      if (this._glCanvas?.isReady && this._lensLayout?.atlas) this.requestLensFrame();
-    },
-    moveLens(start, clientX) {
-      if (!Number.isFinite(clientX) || !this._lensLayout) return;
-      const session = this.session();
-      const frame = this.readLensFrame(session.lift.read());
-      if (!session.drag.move(start, clientX, frame, this._lensLayout)) return;
-      start.dragged = true;
+    moveLens(start, point) {
+      const x = point.clientX;
+      if (!Number.isFinite(x) || !this._lensLayout) return;
+      const dx = (x - start.clientX) * start.layoutPixelsPerScreenPixel;
+      const dy = ((point.clientY ?? start.clientY) - start.clientY) * start.layoutPixelsPerScreenPixel;
+      if (start !== point) start.latest = point;
+      this.session().contactPoint(start.anchor + dx, start.anchorY + dy, dx, dy);
+      if (start.dragged || Math.abs(dx) >= 4) {
+        start.dragged = true;
+        this.session().drag(dx, start.anchor + dx);
+      }
       this.requestLensFrame();
     },
     moveGlassPress(event) {
       const start = this._glassTouch;
       if (!start) return;
       const touch = event.touches && event.touches.length === 1 && event.touches[0];
-      if (!touch || touch.identifier !== start.identifier) {
+      if (!touch || touch.identifier !== start.identifier) return this.cancelGlassPress();
+      if (start.lifted) return this.moveLens(start, touch);
+      if (Math.abs(touch.clientY - start.clientY) > 12 || Math.abs(touch.clientX - start.clientX) > 12) {
         this.cancelGlassPress();
-        return;
       }
-      if (start.lifted) {
-        this.moveLens(start, touch.clientX);
-        return;
-      }
-      start.latest = touch;
-      const dx = Math.abs(touch.clientX - start.clientX), dy = Math.abs(touch.clientY - start.clientY);
-      if (dy > 12 || (dx > 12 && !start.awaitingHit)) this.cancelGlassPress();
     },
     releaseGlass(event) {
       const start = this._glassTouch;
       if (!start || (event.touches || []).some(touch => touch.identifier === start.identifier)) return;
-      let navigatedByDrag = false;
-      if (start.dragged) {
-        const last = event.changedTouches?.find(touch => touch.identifier === start.identifier);
-        if (last) this.moveLens(start, last.clientX);
-        navigatedByDrag = this.finishLensDrag(false);
-      }
-      if (!navigatedByDrag && this.data.compact && (start.dragged || (start.lifted && start.tab === this.data.selected))) {
-        this.expandCompactDockFromTouch();
-      }
-      const holdRise = Boolean(this.data.webglActive && start.tab >= 0 && !start.dragged);
-      const releaseDelay = holdRise ? Math.max(0, DOCK_PRESS_RISE_MS - (this.clock() - start.at)) : 0;
-      this.clearGlassPress(releaseDelay, !navigatedByDrag);
+      if (!start.lifted) return this.clearGlassPress();
+      const last = event.changedTouches?.find(touch => touch.identifier === start.identifier);
+      if (last) this.moveLens(start, last);
+      const blocked = this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen ||
+        this.data.menuOpen || this.data.sheetCoversDock || this._indicatorVisible === false;
+      const index = this.session().finish(blocked);
+      this.clearGlassPress();
+      if (!blocked && this.data.items[index] && index !== this.data.selected) {
+        this.triggerEvent('tabselect', { index });
+      } else if (!blocked && this.data.compact) this.expandCompactDockFromTouch();
+      this.requestLensFrame();
     },
     cancelGlassPress() {
       if (this._glassTouch) this._ignoreDockTapUntil = this.clock() + TAP_SUPPRESSION_MS;
-      if (this._glassTouch?.dragged) this.finishLensDrag(true);
-      this.clearGlassPress(0, true);
+      if (this._glassTouch?.lifted) {
+        this.session().finish(true);
+        this.requestLensFrame();
+      }
+      this.clearGlassPress();
     },
-    finishLensDrag(cancelled) {
-      const session = this.session();
-      const from = this.readLensFrame(session.lift.read());
-      const current = this.data.selected;
-      if (cancelled || current < 0 || this.data.previewBlur >= 0) {
-        this.settleDragOnCurrent(current, from);
-        return false;
-      }
-      if (this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen) {
-        this.settleDragOnCurrent(current, from);
-        return false;
-      }
-      if (this.data.menuOpen) {
-        this.closeProfileMenu();
-        this.settleDragOnCurrent(current, from);
-        return false;
-      }
-      const index = nearestTab(from.position, this.data.items, this.data.publishSlot, current);
-      if (!Number.isInteger(index) || !this.data.items[index] || index === current) {
-        this.settleDragOnCurrent(current, from);
-        return false;
-      }
-      this.triggerEvent('tabselect', { index });
-      return true;
-    },
-    settleDragOnCurrent(index, from) {
-      if (index < 0) {
-        this.session().drag.reset();
-        return;
-      }
-      this.stopIndicator(false);
-      this.session().settleCurrentDrag(index, this.data.publishSlot, from);
-      const { position } = this._selection.read(index);
-      patchState(this, {
-        selected: index,
-        indicatorAnimating: false,
-        indicatorPosition: position,
-        indicatorTo: position,
-        indicatorMotionStyle: '',
-      });
-      if (this._glCanvas?.isReady && this._lensLayout?.atlas) this.requestLensFrame();
-    },
-    clearGlassPress(releaseDelay = 0, releaseLens = true) {
+    clearGlassPress() {
       if (this._glassTouch?.lifted) this._ignoreDockTapUntil = this.clock() + TAP_SUPPRESSION_MS;
       this._glassTouch = null;
-      if (this._dockPressTimer) { clearTimeout(this._dockPressTimer); this._dockPressTimer = null; }
-      patchState(this, {
-        glassPress: '',
-        glassPressedIndex: -1,
-        dockLensExpanded: releaseDelay > 0 && this.data.dockLensExpanded,
-        dockPressExpanded: releaseDelay > 0,
-      });
-      if (releaseDelay > 0) {
-        this._dockPressTimer = setTimeout(() => {
-          this._dockPressTimer = null;
-          if (this._indicatorDetached) return;
-          if (releaseLens) this.setLensHeld(false);
-          patchState(this, { dockPressExpanded: false, dockLensExpanded: false });
-        }, releaseDelay);
-      } else if (releaseLens) {
-        this.setLensHeld(false);
-      }
+      patchState(this, { glassPress: '', glassPressedIndex: -1, dockLensExpanded: false, dockPressExpanded: false });
     },
     stopIndicator(resetView = true) {
       this._indicatorEpoch = (this._indicatorEpoch || 0) + 1;
@@ -708,7 +517,7 @@ Component({
         indicatorAnimating: true, indicatorPosition: state.position, indicatorScale: 'scale(1,1)', indicatorMotionStyle: state.motionStyle,
         indicatorTo: state.to, indicatorDuration: state.duration, indicatorDelay: -state.elapsed || 0, indicatorVariant: !this.data.indicatorVariant,
       }, onPaint);
-      if (this._glCanvas?.isReady && this._lensLayout?.atlas) this.startLensFrames(true);
+      if (this._glCanvas?.isReady && this._lensLayout?.atlas) this.requestLensFrame();
     },
     initializeTab(index) {
       if (this.data.selected < 0) this.paintSelection(index);
@@ -726,20 +535,8 @@ Component({
         const id = this._selection.begin(previous, index, wasCompact);
         this._selection.start(index, id);
       }
-      const session = this.session();
-      const lift = session.lift.read();
-      const from = this.readLensFrame(lift);
-      if (from.gesture === 'drag' || session.drag.isSnapping()) {
-        session.beginDragSnapSwitch({ target: index, publishSlot: this.data.publishSlot, from });
-      } else {
-        session.beginTapSwitch({
-          previous, target: index, publishSlot: this.data.publishSlot,
-          itemCount: this.data.items.length, layout: this._lensLayout,
-          displayed: this.data.webglActive ? this._displayedTap : null,
-        });
-      }
-      this._clipCommit = null;
-      this.stopLensFrames();
+      if (optical) this.session().select(this._lensLayout, previous, index);
+      else this.session().reset(this._lensLayout, index);
       const values = {
         compact: false, dockScrollMotion: wasCompact, authBlocked: false, commentsOpen: false,
         composerOpen: false, sheetCoversDock: false, menuOpen: false, menuInstant: true,
@@ -748,19 +545,19 @@ Component({
         this.stopIndicator(false);
         this.setData({ ...values, selected: index, dockHandoff: false, indicatorAnimating: false,
           indicatorPosition: (index < this.data.publishSlot ? index : index + 1) * 100 });
-        this.startLensFrames();
+        this.requestLensFrame();
       } else this.paintSelection(index, values);
     },
     stopMenuTouch() {},
     closeProfileMenu() { this.triggerEvent('closemenu'); },
     openComposer() {
-      if (this._indicatorVisible === false || this.data.previewBlur >= 0 || this.suppressDockTap() || this.data.authBlocked ||
+      if (this._indicatorDetached || this.data.sheetCoversDock || this._indicatorVisible === false || this.data.previewBlur >= 0 || this.suppressDockTap() || this.data.authBlocked ||
           this.data.commentsOpen || this.data.composerOpen) return;
       if (this.data.menuOpen) return this.closeProfileMenu();
       this.triggerEvent('compose');
     },
     switchTab(event) {
-      if (this._indicatorVisible === false || this.data.previewBlur >= 0 || this.suppressDockTap() || this.data.authBlocked ||
+      if (this._indicatorDetached || this.data.sheetCoversDock || this._indicatorVisible === false || this.data.previewBlur >= 0 || this.suppressDockTap() || this.data.authBlocked ||
           this.data.commentsOpen || this.data.composerOpen) return;
       if (this.data.menuOpen) return this.closeProfileMenu();
       const index = Number(event.currentTarget.dataset.index);

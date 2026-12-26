@@ -1,3 +1,4 @@
+@import "./menu-source.wxss";
 @import "../custom-tab-bar/nav-glass.wxss";
 .post-popover-layer { position: fixed; z-index: 190; inset: 0; }
 .post-popover-backdrop { position: absolute; inset: 0; background: transparent; }
@@ -177,7 +178,7 @@
 }
 .post-popover .post-popover-option.is-danger { color: #d84a4a; }
 .post-popover.has-centered-options .post-popover-option { justify-content: center; }
-.post-popover .post-popover-option.is-selected { color: #4775fa; font-weight: 600; }
+.post-popover .post-popover-option.is-selected { color: var(--theme-blue, #0088FF); font-weight: 600; }
 .post-popover-option::after { border: 0; }
 .post-popover-option image { width: 30rpx; height: 30rpx; flex-shrink: 0; }
 .post-popover-option.is-platform-option text { flex: 0 0 2em; text-align: left; }

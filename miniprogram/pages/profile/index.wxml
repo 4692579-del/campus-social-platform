@@ -5,11 +5,10 @@
 <import src="../../templates/history-card-content.wxml" />
 <wxs src="../../components/square-post/action-count.wxs" module="profileCount" />
 <template name="profile-scope-tabs">
-  <view class="profile-scope-tabs" role="tablist" aria-label="内容板块">
-    <view class="profile-scope-selection {{scope === 'campus' ? 'is-campus' : ''}}" aria-hidden="true" />
-    <button wx:for="{{options}}" wx:key="key" class="profile-scope-tab {{scope === item.key ? 'selected' : ''}}"
-      data-tab="{{tab}}" data-scope="{{item.key}}" bindtap="selectProfileScope"
-      aria-role="tab" aria-selected="{{scope === item.key}}" hover-class="profile-scope-pressed" hover-start-time="0" hover-stay-time="70"><text class="profile-scope-label">{{item.label}}</text></button>
+  <view class="profile-scope-tabs">
+    <home-glass-tabs compact="{{true}}" left-rpx="{{32}}" tabs="{{options}}"
+      active-key="{{scope}}" active-index="{{scope === 'campus' ? 1 : 0}}"
+      active="{{active}}" blocked="{{blocked}}" data-tab="{{tab}}" bind:change="selectProfileScope" />
   </view>
 </template>
 <template name="profile-posts-scope-content">
@@ -24,7 +23,7 @@
           <square-post id="{{'profile-posts-post-' + item._id}}" post="{{item}}" viewer="{{user}}" bind:author="viewAuthorProfile" profile-posts="{{!isVisitor && active}}"
             seven-line-preview="{{profileUser.officialVerified || item.author.officialVerified}}"
             feed-video-enabled="{{(profileUser.officialVerified || item.author.officialVerified) && active && !profileUnavailable && !menuOpen && !authChecking && !commentPostId && (!postPopover || postPopover.kind === 'post-actions') && !quoteOptions && !composerOpen && !unfollowTarget && (postRemoval.id !== item._id || postRemoval.target !== 'profile-posts' || postRemoval.phase === 'prepare')}}"
-            pinned="{{item._id === pinnedPostId}}" show-pin="{{isVisitor}}" like-motion="{{true}}" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+            pinned="{{item._id === pinnedPostId}}" show-pin="{{isVisitor}}" like-motion="{{true}}" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" menu-source="{{menuPostId === item._id ? (menuReturning ? 'more-back' : 'more') : ''}}" />
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-posts' ? postRemoval : null, id: item._id}}" />
       </view>
@@ -47,7 +46,7 @@
         aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-quotes'}}">
         <view class="post-removal-card">
           <square-post id="{{'profile-quotes-post-' + item._id}}" post="{{item}}" viewer="{{user}}"
-            bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+            bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" menu-source="{{menuPostId === item._id ? (menuReturning ? 'more-back' : 'more') : ''}}" />
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-quotes' ? postRemoval : null, id: item._id}}" />
       </view>
@@ -64,7 +63,7 @@
         aria-hidden="{{postRemoval.id === item._id && postRemoval.target === 'profile-reposts'}}">
         <view class="post-removal-card">
           <square-post id="{{'profile-reposts-post-' + item._id}}" post="{{item}}" viewer="{{user}}"
-            bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+            bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" menu-source="{{menuPostId === item._id ? (menuReturning ? 'more-back' : 'more') : ''}}" />
         </view>
         <template is="post-removal-canvas" data="{{removal: postRemoval.target === 'profile-reposts' ? postRemoval : null, id: item._id}}" />
       </view>
@@ -224,7 +223,7 @@
   <view wx:if="{{!profileUnavailable}}" class="profile-timeline" style="min-height: calc(100vh - {{navHeight}}px); --profile-panel-offset: {{-contentIndex * 100}}%;">
   <view class="profile-content-header" style="top: {{navHeight}}px;">
   <view class="content-tabs {{contentTabs.length > 4 ? 'has-draft-tab' : ''}}" role="tablist">
-    <button wx:for="{{contentTabs}}" wx:key="key" class="content-tab content-tab-{{item.key}} {{item.menuKind && !profileBlocked ? 'with-dropdown-trigger' : ''}} {{selectedContent === item.key ? 'selected' : ''}}" bindtap="selectContent" data-key="{{item.key}}" aria-label="{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.key === 'reposts' && repostTab === 'reposts' ? '转发' : item.label}}" aria-role="tab" aria-selected="{{selectedContent === item.key}}" hover-start-time="0" hover-stay-time="70">
+    <button wx:for="{{contentTabs}}" wx:key="key" class="content-tab content-tab-{{item.key}} {{item.menuKind && !profileBlocked ? 'with-dropdown-trigger' : ''}} {{selectedContent === item.key ? 'selected' : ''}} {{item.menuKind && selectedContent === item.key && postPopover.kind === item.menuKind ? (postPopover.closing ? 'menu-source-back' : 'menu-source-away') : ''}}" bindtap="selectContent" data-key="{{item.key}}" aria-label="{{item.key === 'album' && mediaTab === 'videos' ? '视频' : item.key === 'reposts' && repostTab === 'reposts' ? '转发' : item.label}}" aria-role="tab" aria-selected="{{selectedContent === item.key}}" hover-start-time="0" hover-stay-time="70">
       <image class="content-tab-icon {{item.key === 'reposts' && repostTab === 'quotes' ? 'content-tab-quote-icon' : ''}}" src="{{item.key === 'album' && mediaTab === 'videos' ? '/images/profile-tabs/videos' : item.key === 'reposts' && repostTab === 'reposts' ? '/images/interface/repeat' : item.iconSource || '/images/tab-bar/' + item.icon}}{{selectedContent === item.key ? '-active' : ''}}.{{item.iconExtension || 'png'}}" mode="aspectFit" />
       <view class="content-tab-reveal tab-reveal" aria-hidden="{{selectedContent !== item.key}}">
         <view class="content-tab-caption tab-reveal-content">
@@ -243,6 +242,8 @@
     <view class="profile-scope-track">
       <view wx:for="{{contentTabs}}" wx:key="key" wx:for-item="tab" class="profile-scope-slot {{selectedContent === tab.key ? 'is-active' : ''}}" aria-hidden="{{selectedContent !== tab.key}}">
         <template is="profile-scope-tabs" data="{{tab: tab.key, options: profileScopeOptions,
+          active: selectedContent === tab.key,
+          blocked: !user || profileUnavailable || authChecking || composerOpen || unfollowTarget || quoteOptions || menuOpen || commentPostId || postPopover,
           scope: tab.key === 'posts' ? postScope : tab.key === 'replies' ? replyScope : tab.key === 'reposts' ? repostScope : tab.key === 'album' ? mediaScope : draftScope}}" />
       </view>
     </view>
@@ -258,7 +259,7 @@
     <view class="profile-scope-panels" style="--scope-x: {{postScope === 'campus' ? '-100%' : '0%'}};">
       <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
         class="profile-scope-panel {{postScope === area.key ? 'is-active' : ''}}" aria-hidden="{{postScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
-        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-posts-scope-content" data="{{...(postScope === area.key ? {ownPosts, postsError, postsLoading, postsMoreLoading, postsHasMore, pinnedPostId} : profileScopeViews[area.key]),
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-posts-scope-content" data="{{menuPostId: postPopover.sourceId, menuReturning: postPopover.closing, ...(postScope === area.key ? {ownPosts, postsError, postsLoading, postsMoreLoading, postsHasMore, pinnedPostId} : profileScopeViews[area.key]),
           scope: area.key, enteringPostId, postRemoval, user, isVisitor, profileUser, profileUnavailable, menuOpen, authChecking, commentPostId, postPopover, quoteOptions, composerOpen, unfollowTarget, active: selectedContent === 'posts' && postScope === area.key}}" />
         <view wx:else class="content-empty"><view class="empty-title">校园圈动态暂不可用</view></view>
       </view>
@@ -277,7 +278,7 @@
     <view class="profile-scope-panels" style="--scope-x: {{repostScope === 'campus' ? '-100%' : '0%'}};">
       <view wx:for="{{profileScopeOptions}}" wx:for-item="area" wx:key="key"
         class="profile-scope-panel {{repostScope === area.key ? 'is-active' : ''}}" aria-hidden="{{repostScope !== area.key}}" style="left: {{area.key === 'campus' ? '100%' : '0%'}};">
-        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-reposts-scope-content" data="{{...(repostScope === area.key ? {quotePosts, quotesError, quotesLoading, quotesMoreLoading, quotesHasMore, repostPosts, repostsError, repostsLoading, repostsMoreLoading, repostsHasMore} : profileScopeViews[area.key]),
+        <template wx:if="{{area.key === 'square' || (identity.isStudent && !profileCampusDenied)}}" is="profile-reposts-scope-content" data="{{menuPostId: postPopover.sourceId, menuReturning: postPopover.closing, ...(repostScope === area.key ? {quotePosts, quotesError, quotesLoading, quotesMoreLoading, quotesHasMore, repostPosts, repostsError, repostsLoading, repostsMoreLoading, repostsHasMore} : profileScopeViews[area.key]),
           scope: area.key, repostTab, enteringPostId, postRemoval, user, emptyQuoteText: contentTabs[2].empty}}" />
         <view wx:else class="content-empty"><view class="empty-title">校园圈引用和转发暂不可用</view></view>
       </view>

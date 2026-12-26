@@ -77,7 +77,7 @@
         </view>
         <view class="tips-heading">这样拍摄，审核更顺畅</view>
         <view class="photo-tips"><view>1. 使用能证明在读学生身份的材料，身份证、护照不能替代。</view><view>2. 学校、姓名、学号和在读信息需清晰可见。</view><view>3. 拍摄信息页，不要只上传学生证封面。</view><view>4. 保留证件边框，避免模糊、反光和强烈闪光。</view><view>5. 提交前点击图片检查，确认信息与填写内容一致。</view></view>
-        <checkbox-group bindchange="onAgreementChange"><label class="agreement"><checkbox value="agree" checked="{{agreed}}" disabled="{{saving}}" color="#4775fa" /><text>我确认所填信息真实，并同意将以上资料仅用于学校身份认证审核。</text></label></checkbox-group>
+        <checkbox-group bindchange="onAgreementChange"><label class="agreement"><checkbox value="agree" checked="{{agreed}}" disabled="{{saving}}" color="#0088FF" /><text>我确认所填信息真实，并同意将以上资料仅用于学校身份认证审核。</text></label></checkbox-group>
         <button size="mini" class="primary-action submit-action cui-loading-center" form-type="submit" disabled="{{saving || choosing || !proofPath || !agreed}}" hover-start-time="0" hover-stay-time="70"><loading-spinner wx:if="{{saving}}" tone="light" size="{{28}}" /><text>{{saving ? '正在提交' : '提交认证申请'}}</text></button>
         </view>
       </form>

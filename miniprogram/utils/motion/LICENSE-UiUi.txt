@@ -5,6 +5,7 @@ Source/Interactions/FlexInteraction/FlexInteraction.cpp, FlexAnimation.cpp
 Source/Views/LiquidLens/LiquidLensView.cpp, Internal/MaterialView.cpp
 Source/Views/Switch/Internal/SwitchModernVisualElement.cpp, SwitchMVEGestureTrackingSession
 Resources/BuiltIn/Switch/Track@3x.png (alpha profile)
+Source/Views/TabBar/TabBar.cpp, Internal/ContentView.cpp and ItemView.cpp adapted in custom-tab-bar
 Source/Views/SegmentedControl/SegmentedControl.cpp, Internal/ContentView.cpp
 Source/Views/Slider/Slider.cpp, Internal/SliderGlassVisualElement.cpp
 PanGestureRecognizer.cpp, Source/Glass/GlassMaterialProvider/GlassMaterialProvider.cpp

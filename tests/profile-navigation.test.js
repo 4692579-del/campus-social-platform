@@ -169,6 +169,9 @@ test('板块胶囊和主标签共用吸顶层，横向切换时白底留在视�
   const css = fs.readFileSync('miniprogram/pages/profile/index.wxss', 'utf8');
   const header = markup.slice(markup.indexOf('class="profile-content-header"'), markup.indexOf('class="profile-panels-viewport"'));
   assert.match(header, /style="top: {{navHeight}}px;">\s*<view class="content-tabs/);
+  assert.match(markup, /<home-glass-tabs compact="{{true}}" left-rpx="[{][{]32[}][}]" tabs="{{options}}"[^>]*bind:change="selectProfileScope"/);
+  assert.match(header, /active: selectedContent === tab.key/);
+  assert.doesNotMatch(markup + css, /profile-scope-selection/);
   assert.match(header, /<view wx:if="{{!profileBlocked}}" class="profile-scope-viewport">\s*<view class="profile-scope-track">\s*<view wx:for="{{contentTabs}}"/);
   assert.match(markup, /--profile-panel-offset: {{-contentIndex \* 100}}%/);
   assert.match(css, /\.profile-content-header \{[^}]*position: sticky/);

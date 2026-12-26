@@ -18,14 +18,14 @@
   color: var(--campus-card-ink);
 }
 .campus-card-help { --campus-card-fill: #F9EBE3; --campus-card-ink: #A25338; --campus-card-note: #A25338; }
-.campus-card-lost { --campus-card-fill: #eaf3fa; --campus-card-ink: #23333f; --campus-card-note: #4b6275; }
+.campus-card-lost { --campus-card-fill: rgba(0, 136, 255, 0.08); --campus-card-ink: #23333f; --campus-card-note: #4b6275; }
 .campus-card-events {
   --campus-card-fill: #eeedf6;
   --campus-card-ink: #4d426d;
   --campus-card-note: #6e628a;
   --campus-ticket-dash: #c6bddb;
 }
-.campus-card-partners { --campus-card-fill: #ebeffa; --campus-card-ink: #385080; --campus-card-note: #536a94; }
+.campus-card-partners { --campus-card-fill: rgba(0, 136, 255, 0.08); --campus-card-ink: var(--theme-blue, #0088FF); --campus-card-note: var(--theme-blue, #0088FF); }
 .campus-card-connection { --campus-card-fill: #f8eef2; --campus-card-ink: #854e65; --campus-card-note: #876072; }
 .campus-card.is-completed {
   --campus-card-fill: #f0f0f1;

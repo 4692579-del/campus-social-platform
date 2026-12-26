@@ -179,12 +179,12 @@ Page({
   commentLogin() { this.requestLogin(); },
   async openReplySortMenu(event) {
     if (this._unloaded || this._visible === false || this.interactionBlocked() || this.data.postPopover) return;
-    const { trigger, anchor, sort } = event.detail;
+    const { trigger, anchor, labelTop, sort } = event.detail;
     const version = users.getSessionVersion(), id = this.data.postId;
     const choice = await this.openPostPopover(anchor, replySortOptions, '回复排序', {
       kind: 'reply-sort', centered: true, selectedKey: sort, safeTop: this.data.navHeight,
-      placement: { center: trigger.left + trigger.width / 2, bottom: trigger.bottom,
-        originY: anchor.top + anchor.height / 2, widthScale: 2 / 3, constrainToViewport: true },
+      placement: { center: trigger.left + trigger.width / 2, labelTop: labelTop ?? trigger.top,
+        widthScale: 2 / 3 },
     });
     if (choice && !this._unloaded && this._visible !== false && !this.interactionBlocked() &&
         version === users.getSessionVersion() && this.data.postId === id) {

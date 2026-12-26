@@ -89,15 +89,17 @@ test('first patch includes the entire glass surface and no timer changes it afte
     ...loadPostActions({}, {}, api), data: {},
     setData(patch, done) { writes.push(patch); applyPageData(this.data, patch); done?.(); },
   };
-  const open = () => page.openPostPopover(postMenuAnchor, [{ key: 'x' }, { key: 'y' }], 'Actions', { kind: 'post-actions' });
+  const open = () => page.openPostPopover(postMenuAnchor, [{ key: 'x' }, { key: 'y' }], 'Actions', { kind: 'post-actions', sourceId: 'row-a' });
   const a = open();
   const menu = page.data.postPopover;
+  assert.equal(menu.sourceId, 'row-a');
   assert.equal(menu.material, menuMaterial(api, menu));
   assert.match(menu.material, /--transfer:blur\(.*--rim:/);
   t.mock.timers.tick(100);
   page.closePostPopover(false, 'x');
   t.mock.timers.tick(RETURN_MS - 1);
   assert.equal(page.data.postPopover.closing, true);
+  assert.equal(page.data.postPopover.sourceId, 'row-a');
   assert.equal(page.data.postPopover.interrupted, true);
   assert.equal(page.data.postPopover.opened, undefined);
   t.mock.timers.tick(1);
@@ -112,6 +114,7 @@ test('first patch includes the entire glass surface and no timer changes it afte
   assert.equal(page.data.postPopover.interrupted, undefined);
   page.closePostPopover(true);
   assert.equal(await b, '');
+  assert.equal(page.data.postPopover, null);
   const other = page.openPostPopover(postMenuAnchor, [], 'Other');
   t.mock.timers.tick(1000);
   assert.match(page.data.postPopover.motion, /--in0:.*--out19:/);
@@ -164,4 +167,39 @@ test('all menu hosts inherit animated curvature, wide message bars stay within t
   const glass = read('components/regular-glass/index.js');
   assert.match(glass, /computedStyle: \['width', 'height'\]/);
   assert.doesNotMatch(glass, /fields\(\{ size: true/);
+});
+
+test('菜单入口与原位置同寿命，文字箭头一起退场，收起后半段才恢复', () => {
+  const source = read('styles/menu-source.wxss');
+  assert.match(source, /menu-source-out 64ms linear both/);
+  assert.ok(source.includes('menu-source-in ' + RETURN_MS + 'ms linear both'));
+  assert.match(source, /0%, 55% \{ opacity: 0/);
+  assert.match(source, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(source, /display:|position:|width:|height:|pointer-events:|transform:/);
+  for (const [file, classes] of [
+    ['components/comments-sheet/index', ['reply-sort-trigger']],
+    ['components/square-composer/index', ['compose-scope', 'post-options']],
+    ['components/square-post/index', ['post-more']],
+    ['pages/profile/index', ['content-tab']],
+    ['pages/history/index', ['icon-tab-label', 'bookmark-folder-more']],
+    ['pages/search/panel', ['board-tab-label']],
+  ]) {
+    const tags = read(file + '.wxml').match(/class="[^"]+"/g);
+    for (const cls of classes) {
+      assert.ok(tags.some(tag => tag.startsWith('class="' + cls + ' ') &&
+        tag.includes('menu-source-away') && tag.includes('menu-source-back')), cls);
+    }
+  }
+  for (const file of ['home/panel', 'profile/index', 'history/index', 'bookmark-folder/index',
+    'global-news/index', 'search-results/index', 'square-detail/index']) {
+    const markup = read('pages/' + file + '.wxml');
+    assert.equal(markup.match(/menu-source="/g).length, markup.match(/bind:more="managePost"/g).length, file);
+  }
+});
+
+test('作者头像菜单保留原有头像和关注标记，不参加文字入口退场', () => {
+  const card = read('components/square-post/index.wxml');
+  assert.match(card, /class="post-avatar-anchor" catchtap="avatarMenu"/);
+  assert.match(card, /avatarPulsing/);
+  assert.doesNotMatch(read('pages/home/panel.wxml'), /menuAuthorId|authorReturning|avatar-back/);
 });

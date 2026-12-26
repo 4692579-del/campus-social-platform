@@ -46,7 +46,11 @@ function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alig
   const left = Math.max(12, Math.min(alignedLeft, windowWidth - openWidth - 12));
   const below = (placement?.bottom ?? anchor.bottom) + 6, above = anchorTop - height - 6;
   const preferAbove = below + height > windowHeight - 12 && above >= safeTop;
-  const top = placement && !placement.constrainToViewport ? below : Math.max(safeTop, Math.min(preferAbove ? above : below, windowHeight - height - 12));
+  // Use the unanimated caption's line box, independently of the arrow pivot.
+  const lastTop = windowHeight - height - 12;
+  const top = Number.isFinite(placement?.labelTop)
+    ? Math.max(safeTop, Math.min(placement.labelTop, lastTop))
+    : placement && !placement.constrainToViewport ? below : Math.max(safeTop, Math.min(preferAbove ? above : below, lastTop));
   const originX = (placement?.centerX ?? centerX + edgeOffset) - left;
   const originY = (placement?.originY ?? placement?.bottom ?? centerY + edgeOffset) - top;
   const startScaleX = diameter * .44 / openWidth;

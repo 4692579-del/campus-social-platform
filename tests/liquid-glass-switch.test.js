@@ -123,8 +123,8 @@ test('UiUi 原始尺寸与默认色传入 WebGL2，静态与动画共用几何�
   assert.deepEqual(u.uLens, [42.5, 14, 37, 24]);
   assert.deepEqual(u.uFlex, [1, 1, 0, 0]);
   assert.deepEqual(u.uTrack, [52/255,199/255,89/255,1]);
-  f.setProp('activeColor', '#4775fa');
-  assert.deepEqual(f.gpu.draws.at(-1).uTrack, [71/255,117/255,250/255,1]);
+  f.setProp('activeColor', '#0088FF');
+  assert.deepEqual(f.gpu.draws.at(-1).uTrack, [0,136/255,1,1]);
   assert.equal(f.gpu.uploads(), 0);
   f.detach();
 });

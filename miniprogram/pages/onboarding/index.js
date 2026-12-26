@@ -1,5 +1,6 @@
 const { INTEREST_GROUPS, MAX_INTEREST_COUNT, INTEREST_LIMIT_MESSAGE, normalizeInterestIds,
   profileInterestIds, interestSelectionError } = require('../../utils/interests');
+const { listCardClip } = require('./components/profile-card');
 const { describeRecommendationMatch } = require('./onboarding-recommendations');
 const {
   NICKNAME_MAX_LENGTH,
@@ -15,6 +16,8 @@ const {
 const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('./onboarding-service');
 const { isDeveloperToolsEnabled } = require('../../utils/developer-tools');
 const { nav } = require('../../utils/post-view');
+const { readGlassMaterial } = require('../../utils/dock-transparency');
+const { navMenuLayout, circleMenuMotion, menuMaterial, RETURN_MS } = require('../../utils/post-menu-motion');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const publishQueue = require('../../services/publish-queue');
@@ -54,6 +57,9 @@ Page({
     finishing: false,
     submitting: false,
 
+    settings: false,
+    settingsClosing: false,
+    glassStyle: '',
     navTop: 28,
     navButtonHeight: 32,
     navHeight: 72,
@@ -101,6 +107,7 @@ Page({
     interestLeaving: false,
 
     // Step 3: 推荐关注
+    listCardClip,
     recommendations: [],
     followedIds: [],
     followedCount: 0,
@@ -168,6 +175,7 @@ Page({
     if (this._unloaded) return;
     if (!this._adapter.isCurrent()) return this.returnToLogin();
 
+    this._initialAvatar = this._preview ? DEFAULT_AVATAR : initial.profile.avatar;
     const nickname = initial.profile.nickname || '';
     const interests = normalizeInterestIds(initial.interests);
     this.prefetchRecommendations();
@@ -300,6 +308,7 @@ Page({
   },
 
   onResize(event) {
+    if (event?.size?.windowWidth && event.size.windowWidth !== this._viewportWidth) this.finishPageMenu();
     this.onCompleteTouchCancel();
     this.syncNavLayout(event?.size);
     this.syncViewport({ ...wx.getWindowInfo?.(), ...event?.size });
@@ -326,6 +335,7 @@ Page({
       const navSideWidth = Math.max(
         capsuleClearance + Math.ceil(avatarRadiusPx) + CAPSULE_SEMICIRCLE_GAP,
         MIN_NAV_SIDE_WIDTH,
+        Math.ceil(174 * windowWidth / 750) + 24,
       );
       const completeCanvasHeight = Math.ceil(this.data.navHeight + avatarDiameterPx + 36);
       const patch = {};
@@ -349,6 +359,8 @@ Page({
   },
 
   onShow() {
+    const glassStyle = readGlassMaterial(wx);
+    if (glassStyle !== this.data.glassStyle) this.setData({ glassStyle });
     const wasHidden = this._completeHidden;
     this._completeHidden = false;
     if (this._interestEditor) {
@@ -370,6 +382,7 @@ Page({
   },
 
   onHide() {
+    this.finishPageMenu();
     this._completeHidden = true;
     this.onCompleteTouchCancel();
     this._completeMorphToken = (this._completeMorphToken || 0) + 1;
@@ -380,6 +393,7 @@ Page({
   },
 
   onUnload() {
+    clearTimeout(this._menuTimer);
     this._unloaded = true;
     if (this._preview && this.data.ready) this._preview.save(this.data);
     this._adapter?.cancel();
@@ -811,7 +825,88 @@ Page({
     });
   },
 
+  openPageMenu() {
+    const { ready, settings, step, finishing, submitting, avatarChoosing, welcomeExiting } = this.data;
+    if (!ready || settings || step === 3 || finishing || submitting || avatarChoosing || welcomeExiting ||
+        this._interestEditor || this._transitionLocked || this._returningToLogin || this._unloaded || this._completeHidden) return;
+    this._openingFollow = null;
+    this.closeGenderSelect();
+    this.dismissKeyboard();
+    const box = navMenuLayout(wx, this.data, 2 * 44 + 16 + 2 * 8);
+    const settingsMaterial = menuMaterial(wx, box);
+    this._menuStart = Date.now();
+    this.setData({
+      settings: true, settingsClosing: false, settingsInterrupted: false,
+      settingsBox: box, settingsMaterial, settingsMotion: circleMenuMotion(box),
+    });
+  },
+
+  stopMenuScroll() {},
+
+  pageMenuAnimation(event) {
+    if (event.target.id !== 'ob-menu-motion' || !this.data.settings || this._unloaded) return;
+    if (event.type === 'animationstart') {
+      if (event.detail.animationName === 'menu-eject' && !this.data.settingsClosing) this._menuStart = Date.now();
+    } else if (event.detail.animationName === 'menu-absorb' && this.data.settingsClosing) {
+      this.finishPageMenu();
+    }
+  },
+
+  dismissPageMenu() {
+    if (!this.data.settings || this.data.settingsClosing || this._unloaded) return;
+    const elapsed = Date.now() - this._menuStart;
+    this.setData({
+      settingsClosing: true, settingsInterrupted: elapsed < 300,
+      settingsMotion: circleMenuMotion(this.data.settingsBox, elapsed),
+    });
+    const timer = this._menuTimer = setTimeout(() => {
+      if (this._menuTimer === timer && !this._unloaded) this.finishPageMenu();
+    }, RETURN_MS + 80);
+  },
+
+  finishPageMenu() {
+    clearTimeout(this._menuTimer);
+    this._menuTimer = null;
+    if (this.data.settings) this.setData({ settings: false, settingsClosing: false, settingsMotion: '', settingsMaterial: '' });
+  },
+
+  menuActionAvailable() {
+    return this.data.settings && !this.data.settingsClosing && !this._unloaded && !this._returningToLogin &&
+      !this.data.submitting && !this.data.finishing && !this._completeHidden;
+  },
+
+  clearCurrentStep() {
+    if (!this.menuActionAvailable() || this.data.step < 0) return;
+    this.dismissPageMenu();
+    if (this.data.step === 0) {
+      this._avatarPath = '';
+      this.setData({
+        ...(!this.data.profileFixed && { avatar: this._initialAvatar || DEFAULT_AVATAR,
+          nickname: '', nicknameLength: 0, displayNickname: '新同学' }),
+        nicknameError: '', nicknameErrorText: '', gender: '', genderError: '', fieldErrorPhase: '',
+      });
+    } else if (this.data.step === 1) {
+      this.setData({ selectedInterests: [], selectedInterestMap: {}, selectedInterestCount: 0,
+        interestError: '', interestErrorPhase: '' });
+    } else if (this.data.step === 2) {
+      // Only undo choices made during onboarding. Existing follows are real relationships.
+      const followedIds = this._initialFollowedIds || [];
+      const patch = { followedIds, followedCount: followedIds.length, followError: false, followErrorPhase: '', followMotionTokens: {} };
+      this.data.recommendations.forEach((item, index) => {
+        const followed = followedIds.includes(item.accountId);
+        if (item.followed !== followed) patch[`recommendations[${index}].followed`] = followed;
+      });
+      this.setData(patch);
+    }
+  },
+
+  menuReturnToLogin() {
+    if (!this.menuActionAvailable()) return;
+    this.returnToLogin(true);
+  },
+
   onBackTap() {
+    if (this.data.settings) return this.dismissPageMenu();
     if (this._interestEditor) {
       if (!this.data.submitting) this.leaveInterestEditor();
       return;
@@ -834,8 +929,8 @@ Page({
     wx.navigateBack({ fail: () => wx.redirectTo({ url: '/pages/settings/index' }) });
   },
 
-  returnToLogin() {
-    if (this._preview) return this.leavePreview();
+  returnToLogin(fromMenu = false) {
+    if (this._preview && !fromMenu) return this.leavePreview();
     if (this._returningToLogin || this._unloaded) return;
     this._returningToLogin = true;
     this.dismissKeyboard();
@@ -849,7 +944,7 @@ Page({
   },
 
   onPrimaryAction() {
-    if (!this.data.ready || this._unloaded || this._returningToLogin || this._transitionLocked || this.data.finishing || this.data.submitting || this.data.welcomeExiting) return;
+    if (this.data.settings || !this.data.ready || this._unloaded || this._returningToLogin || this._transitionLocked || this.data.finishing || this.data.submitting || this.data.welcomeExiting) return;
     if (this._interestEditor) return this.saveProfileInterests();
     if (!this._adapter.isCurrent()) return this.returnToLogin();
     if (this.data.step === WELCOME_STEP_INDEX) {
@@ -1092,6 +1187,7 @@ Page({
     const request = this._adapter.loadRecommendations().then(recommendations => {
       if (this._unloaded || this._returningToLogin || !this._adapter.isCurrent()) return null;
       const followedIds = recommendations.filter(item => item.followed).map(item => item.accountId);
+      this._initialFollowedIds = this._preview ? [] : followedIds.slice();
       this.setData({ recommendations, followedIds, followedCount: followedIds.length });
       return recommendations;
     }, () => null).finally(() => {

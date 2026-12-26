@@ -40,5 +40,5 @@ def export(name, color, suffix=''):
 
 
 export('posts', '#777C88')
-export('posts', '#4775FA', '-active')
-export('messages', '#4775FA', '-active')
+export('posts', '#0088FF', '-active')
+export('messages', '#0088FF', '-active')

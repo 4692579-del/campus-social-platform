@@ -486,7 +486,7 @@ module.exports = {
       this.closePostPopover(false, action);
     }
   },
-  openPostPopover(anchor, options, label, { kind = 'post', centered = false, selectedKey = '',
+  openPostPopover(anchor, options, label, { kind = 'post', sourceId = '', centered = false, selectedKey = '',
     secondaryOptions, secondarySelectedKey = '', secondaryOpen = false, onPrimarySelect, ...layoutOptions } = {}) {
     if (this._postPopover) return Promise.resolve('');
     const layout = popoverLayout(wx, anchor, Math.max(options.length, secondaryOptions?.length || 0), {
@@ -494,7 +494,7 @@ module.exports = {
     });
     return new Promise(resolve => {
       const pending = this._postPopover = { resolve, closing: false, onPrimarySelect, anchor };
-      this.setData({ postPopover: { ...layout, options, label, kind, centered, selectedKey, closing: false,
+      this.setData({ postPopover: { ...layout, options, label, kind, sourceId, centered, selectedKey, closing: false,
         ...(secondaryOptions?.length ? { secondaryOptions, secondarySelectedKey, secondaryOpen } : {}),
       } }, () => {
         if (layout.motion && this._postPopover === pending) pending.startedAt = Date.now();
@@ -551,7 +551,11 @@ module.exports = {
         { key: 'report', label: '举报动态', icon: 'alert-circle' },
       ];
       if (canManagePin) choices.push({ key: 'pin', label: pinnedId === id ? '取消置顶' : '置顶', icon: 'pin' });
-      const choice = await this.openPostPopover(anchor, choices, '动态操作', { kind: 'post-actions' });
+      // menu-two.svg: first stroke at y=8/24 with a non-scaling 1.5px stroke.
+      const iconHeight = anchor.height || anchor.bottom - anchor.top;
+      const labelTop = anchor.top + iconHeight * 8 / 24 - 0.75;
+      const menuOptions = { kind: 'post-actions', sourceId: id, placement: { labelTop } };
+      const choice = await this.openPostPopover(anchor, choices, '动态操作', menuOptions);
       if (!current(this, account)) return;
       if (choice === 'campus-status' && canManageBusiness && findListed(this, id)) {
         const business = find(this, id)?.campusBusiness;
@@ -559,7 +563,7 @@ module.exports = {
         if (!options.length) return;
         const currentKey = currentStatus(business).key;
         const selectedKey = options.some(option => option.key === currentKey) ? currentKey : options[1].key;
-        const status = await this.openPostPopover(anchor, options, '更改状态', { kind: 'post-actions', selectedKey });
+        const status = await this.openPostPopover(anchor, options, '更改状态', { ...menuOptions, selectedKey });
         if (!current(this, account) || !findListed(this, id) || status === selectedKey || !options.some(option => option.key === status)) return;
         const saved = await square.setCampusBusinessStatus(id, status, business.version);
         if (current(this, account)) {
@@ -604,10 +608,10 @@ module.exports = {
           if (motion && this._postRemoval === motion && !motion.confirmed) this.finishPostRemoval();
         }
       } else if (choice === 'report' && !own) {
-        const selection = await this.openPostPopover(anchor, reasons, '举报原因', { kind: 'post-actions' });
+        const selection = await this.openPostPopover(anchor, reasons, '举报原因', menuOptions);
         const reason = reasons.find(option => option.key === selection);
         if (!current(this, account) || !reason) return;
-        const confirm = await showGlassModal(this, { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
+        const confirm = await showGlassModal(this, { title: '举报动态', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#0088FF' });
         if (!confirm.confirm || !current(this, account)) return;
         const result = await square.reportPost(id, reason.key);
         if (current(this, account)) getApp().showGlassToast({ title: result?.alreadyReported ? '你已举报过这条动态' : '举报已提交' });

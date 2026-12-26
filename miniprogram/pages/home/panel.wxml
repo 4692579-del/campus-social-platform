@@ -19,7 +19,7 @@
       <square-post id="{{(following ? 'home-following-post-' : 'home-post-') + item._id}}" home-feed="{{true}}" campus-feed="{{!!campus}}"
         seven-line-preview="{{item._id === cuiWelcomePostId}}" feed-video-enabled="{{videoEnabled && (removal.id !== item._id || removal.phase === 'prepare')}}"
         follow-preview="{{followPreviews[item._id] || defaultPreview}}" post="{{item}}" viewer="{{user}}" like-motion="{{true}}"
-        bind:avatar="openAuthorMenu" bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+        bind:avatar="openAuthorMenu" bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" menu-source="{{menuPostId === item._id ? (menuReturning ? 'more-back' : 'more') : ''}}" />
     </view>
     <template is="post-removal-canvas" data="{{removal, id: item._id}}" />
   </view>
@@ -42,7 +42,6 @@
       <home-glass-tabs
         id="home-glass-tabs"
         class="home-tabs"
-        glass-track="{{true}}"
         tabs="{{tabs}}"
         active-key="{{activeTab}}"
         active-index="{{activeTabIndex}}"
@@ -87,11 +86,11 @@
                 </view>
                 <view class="campus-category-fade" aria-hidden="true"></view>
               </view>
-              <template is="home-post-feed" data="{{campus: true, items: campusPosts, loading: campusLoading, error: campusError, shimmerActive: shellActive && activeTab === 'campus', hasMore: campusHasMore, appending: campusMoreLoading, removal: postRemoval, defaultPreview: defaultFollowPreview, followPreviews, user, skeletons, enteringPostId, videoEnabled: homeActive && activeTab === 'campus' && (!postPopover || postPopover.kind === 'post-actions') && !authChecking}}" />
+              <template is="home-post-feed" data="{{menuPostId: postPopover.sourceId, menuReturning: postPopover.closing, campus: true, items: campusPosts, loading: campusLoading, error: campusError, shimmerActive: shellActive && activeTab === 'campus', hasMore: campusHasMore, appending: campusMoreLoading, removal: postRemoval, defaultPreview: defaultFollowPreview, followPreviews, user, skeletons, enteringPostId, videoEnabled: homeActive && activeTab === 'campus' && (!postPopover || postPopover.kind === 'post-actions') && !authChecking}}" />
             </block>
             <view wx:else class="feed-empty"><view class="empty-heading">校园圈暂不可用</view></view>
           </block>
-          <template wx:else is="home-post-feed" data="{{ following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && (!postPopover || postPopover.kind === 'post-actions') && !storyViewerMode && !authChecking }}" />
+          <template wx:else is="home-post-feed" data="{{menuPostId: postPopover.sourceId, menuReturning: postPopover.closing, following: tab.key === 'following', items: tab.key === 'following' ? followingPosts : posts, loading: tab.key === 'following' ? followingLoading : feedLoading, error: tab.key === 'following' ? followingError : feedError, shimmerActive: shellActive && activeTab === tab.key, hasMore: tab.key === 'following' ? followingHasMore : feedHasMore, appending: tab.key === 'following' ? followingMoreLoading : feedMoreLoading, defaultPreview: tab.key === 'following' ? followingPreview : defaultFollowPreview, followPreviews, user, skeletons, cuiWelcomePostId, removal: tab.key === 'square' ? postRemoval : null, enteringPostId: tab.key === 'square' ? enteringPostId : '', videoEnabled: homeActive && activeTab === tab.key && (!postPopover || postPopover.kind === 'post-actions') && !storyViewerMode && !authChecking }}" />
           <view class="home-feed-bottom" aria-hidden="true"></view>
           <view slot="refresher" class="home-refresh-space" aria-hidden="true"></view>
         </scroll-view>

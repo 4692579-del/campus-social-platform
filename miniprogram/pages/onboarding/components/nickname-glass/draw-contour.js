@@ -1,11 +1,11 @@
+const { cardDistance, cornerExtent } = require('../profile-card');
+
 // Trace the same signed distance field as the WebGL shader. The outline is
 // symmetric about its horizontal axis, so trace one half and reflect it.
 function traceContour({ body, droplet }, canvasWidth) {
+  const field = cardDistance(body.hx, body.hy);
   const distance = (x, y) => {
-    const qx = Math.abs(x - body.x) - body.hx + body.radius;
-    const qy = y - body.hy + body.radius;
-    const capsule = Math.hypot(Math.max(0, qx), Math.max(0, qy)) +
-      Math.min(Math.max(qx, qy), 0) - body.radius;
+    const capsule = field(x - body.x, y);
     if (!droplet) return capsule;
     const circle = Math.hypot(x - droplet.x, y) - droplet.radius;
     const softness = droplet.softness;
@@ -22,6 +22,7 @@ function traceContour({ body, droplet }, canvasWidth) {
   };
   const parts = [];
   let top = null;
+  const flat = body.hx - cornerExtent(body.hx, body.hy);
   for (let x = 0; x <= canvasWidth; x++) {
     if (distance(x, 0) >= 0) {
       if (top) top.push([edge(x - 1, x), 0]);
@@ -31,6 +32,13 @@ function traceContour({ body, droplet }, canvasWidth) {
     if (!top) {
       top = [[edge(x, x - 1), 0]];
       parts.push(top);
+    }
+    // Skip the long straight run, leaving the droplet and neck fully sampled.
+    if (Math.abs(x - body.x) < flat && (!droplet || x < droplet.x - droplet.radius - droplet.softness)) {
+      const end = Math.min(body.x + flat, droplet ? droplet.x - droplet.radius - droplet.softness : Infinity);
+      top.push([x, body.hy], [end, body.hy]);
+      x = Math.floor(end);
+      continue;
     }
     let lo = 0;
     let hi = body.hy + (droplet?.softness || 0) / 4;
@@ -59,28 +67,4 @@ function tintClip(parts, center) {
   return 'polygon(' + points.join(',') + ')';
 }
 
-function drawRim(ctx, { canvasWidth, canvasHeight }, body, parts, material) {
-  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-  ctx.beginPath();
-  for (const top of parts) {
-    ctx.moveTo(top[0][0], body.y - top[0][1]);
-    for (const [x, y] of top) ctx.lineTo(x, body.y - y);
-    for (let i = top.length - 1; i >= 0; i--) ctx.lineTo(top[i][0], body.y + top[i][1]);
-    ctx.closePath();
-  }
-  ctx.save();
-  ctx.clip();
-  const rim = ctx.createLinearGradient(0, body.y - body.hy, 0, body.y + body.hy);
-  rim.addColorStop(0, 'rgba(255,255,255,' + material.topHighlight / 120 + ')');
-  rim.addColorStop(0.5, 'rgba(255,255,255,0)');
-  rim.addColorStop(1, 'rgba(255,255,255,' + material.bottomHighlight / 125 + ')');
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(0,0,0,.085)';
-  ctx.lineWidth = material.edgeWidth * 2;
-  ctx.stroke();
-  ctx.restore();
-}
-
-module.exports = { drawRim, tintClip, traceContour };
+module.exports = { tintClip, traceContour };

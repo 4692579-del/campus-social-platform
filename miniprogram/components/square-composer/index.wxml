@@ -19,7 +19,7 @@
           <text class="compose-nickname">{{user.nickname || '未登录'}}</text><image src="/images/interface/chevron-right-muted.svg" mode="aspectFit" />
           <view class="compose-scope-anchor {{panel === 'destination' ? 'is-open' : ''}}">
             <text wx:if="{{destinationLocked}}" class="compose-scope is-locked">{{publishScope === 'campus' ? '校园圈' : '动态广场'}}</text>
-            <button wx:else class="compose-scope" data-panel="destination" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || !user || closing || exitConfirmVisible}}" aria-haspopup="menu" aria-expanded="{{panel === 'destination' && !settingsMenuClosing}}" hover-start-time="0" hover-stay-time="70">{{publishScope === 'campus' ? '校园圈' : '动态广场'}}</button>
+            <button wx:else class="compose-scope {{panel === 'destination' ? (settingsMenuClosing ? 'menu-source-back' : 'menu-source-away') : ''}}" data-panel="destination" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || !user || closing || exitConfirmVisible}}" aria-haspopup="menu" aria-expanded="{{panel === 'destination' && !settingsMenuClosing}}" hover-start-time="0" hover-stay-time="70">{{publishScope === 'campus' ? '校园圈' : '动态广场'}}</button>
             <view wx:if="{{panel === 'destination'}}" class="post-popover compose-destination-menu has-motion {{settingsMenuClosing ? 'is-closing' : ''}}" style="{{menuGlassStyle}}{{menuSurface.motion}}" aria-role="menu" aria-label="发布到" aria-hidden="{{settingsMenuClosing}}" catchtap="stopMenuEvent" catchtouchmove="stopMenuEvent">
               <view class="post-popover-surface {{menuSurface.interrupted ? 'was-interrupted' : ''}}" style="{{menuSurface.material}}">
                 <regular-glass class="post-regular-glass" closing="{{settingsMenuClosing}}" interrupted="{{menuSurface.interrupted}}" aria-hidden="true" />
@@ -110,12 +110,12 @@
           <text wx:else class="compose-campus-label">完成学校认证后，即可加入校园圈</text>
           <view wx:if="{{campusAvailable && (!editingPostId || campusBusinessSetupRequired) && campusSection === 'events'}}">
             <view class="compose-campus-business"><text>活动开始</text>
-              <picker mode="date" value="{{campusBusinessDraft.startDate}}" data-field="startDate" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="开始日期"><view class="compose-campus-option">{{campusBusinessDraft.startDate || '选日期'}}</view></picker>
-              <picker mode="time" value="{{campusBusinessDraft.startTime}}" data-field="startTime" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="开始时间"><view class="compose-campus-option">{{campusBusinessDraft.startTime || '选时间'}}</view></picker>
+              <button class="compose-campus-option" hover-start-time="0" hover-stay-time="70" data-panel="event" data-title="开始日期" data-field="startDate" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="开始日期">{{campusBusinessDraft.startDate || '选日期'}}</button>
+              <button class="compose-campus-option" hover-start-time="0" hover-stay-time="70" data-panel="event" data-title="开始时间" data-field="startTime" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="开始时间">{{campusBusinessDraft.startTime || '选时间'}}</button>
             </view>
             <view class="compose-campus-business"><text>活动结束</text>
-              <picker mode="date" value="{{campusBusinessDraft.endDate}}" data-field="endDate" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="结束日期"><view class="compose-campus-option">{{campusBusinessDraft.endDate || '选日期'}}</view></picker>
-              <picker mode="time" value="{{campusBusinessDraft.endTime}}" data-field="endTime" bindchange="setCampusBusinessField" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="结束时间"><view class="compose-campus-option">{{campusBusinessDraft.endTime || '选时间'}}</view></picker>
+              <button class="compose-campus-option" hover-start-time="0" hover-stay-time="70" data-panel="event" data-title="结束日期" data-field="endDate" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="结束日期">{{campusBusinessDraft.endDate || '选日期'}}</button>
+              <button class="compose-campus-option" hover-start-time="0" hover-stay-time="70" data-panel="event" data-title="结束时间" data-field="endTime" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages || closing || !!panel || exitConfirmVisible}}" aria-label="结束时间">{{campusBusinessDraft.endTime || '选时间'}}</button>
             </view>
           </view>
         </view>
@@ -151,7 +151,7 @@
       <text wx:if="{{optimizeError}}" class="compose-optimize-error" aria-role="alert">{{optimizeError}}</text>
       <view class="compose-tools" catchtouchmove="stopMenuEvent" style="padding-bottom: {{keyboardHeight ? '20rpx' : 'calc(20rpx + env(safe-area-inset-bottom))'}};">
         <view class="compose-settings-anchor {{panel === 'settings' ? 'is-open' : ''}}">
-          <button class="post-options" data-panel="settings" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages}}" aria-haspopup="menu" aria-expanded="{{panel === 'settings' && !settingsMenuClosing}}" hover-start-time="0" hover-stay-time="70"><image src="{{settingsCustomized ? '/images/interface/sliders-filled.svg' : '/images/interface/sliders.svg'}}" mode="aspectFit" aria-hidden="true" /><text>动态设置</text></button>
+          <button class="post-options {{panel === 'settings' ? (settingsMenuClosing ? 'menu-source-back' : 'menu-source-away') : ''}}" data-panel="settings" bindtap="openPanel" disabled="{{publishing || savingDraft || choosingImages}}" aria-haspopup="menu" aria-expanded="{{panel === 'settings' && !settingsMenuClosing}}" hover-start-time="0" hover-stay-time="70"><image src="{{settingsCustomized ? '/images/interface/sliders-filled.svg' : '/images/interface/sliders.svg'}}" mode="aspectFit" aria-hidden="true" /><text>动态设置</text></button>
           <view wx:if="{{panel === 'settings'}}" class="post-popover compose-settings-menu has-motion {{settingsMenuClosing ? 'is-closing' : ''}}" style="{{menuGlassStyle}}{{menuSurface.motion}}" aria-role="menu" aria-label="动态设置" aria-hidden="{{settingsMenuClosing}}">
             <view class="post-popover-surface {{menuSurface.interrupted ? 'was-interrupted' : ''}}" style="{{menuSurface.material}}">
               <regular-glass class="post-regular-glass" closing="{{settingsMenuClosing}}" interrupted="{{menuSurface.interrupted}}" aria-hidden="true" />
@@ -164,25 +164,23 @@
         </view>
         <view class="compose-tools-divider" aria-hidden="true"></view>
         <view class="compose-media"><button class="choose-image-button" bindtap="choosePostImages" disabled="{{publishing || savingDraft || choosingImages || pollActive || editingHasPoll}}" aria-label="从相册选择图片或视频，也可拍照" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-image.svg" mode="aspectFit" /></button><button class="choose-image-button emoji-trigger {{emojiOpen ? 'is-active' : ''}}" catchtap="toggleEmoji" disabled="{{publishing || savingDraft || choosingImages || !editorReady || !user}}" aria-label="表情" aria-expanded="{{emojiOpen}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-sticker.svg" mode="aspectFit" /></button><button wx:if="{{publishScope === 'square' && !editingPostId}}" class="choose-image-button poll-trigger" catchtap="togglePoll" disabled="{{publishing || savingDraft || choosingImages || !editorReady || !user || images.length > 0}}" aria-label="{{pollActive ? '关闭投票' : '添加投票'}}" aria-pressed="{{pollActive}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-poll.svg" mode="aspectFit" /></button></view>
-        <view class="compose-submit"><view class="compose-progress-anchor"><view wx:if="{{limitHintVisible}}" class="compose-limit-hint" aria-role="alert">已达到输入上限</view><view class="compose-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#4775fa'}} 0deg, {{countWarning ? '#e44646' : '#4775fa'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，含空格和标点，上限150字'}}"><view><text class="compose-remaining">{{countWarning ? remainingCount : ''}}</text></view></view></view><button class="publish-button {{editingPostId ? 'is-edit' : ''}}" bindtap="publish" loading="{{publishing}}" disabled="{{!canPublish || publishing || savingDraft || choosingImages || !user}}" hover-start-time="0" hover-stay-time="70">{{publishing ? (uploadDone < uploadTotal ? '上传中' : publishingVideo ? '处理中' : '发布中') : (editingPostId ? '重新发布' : '发布')}}</button></view>
+        <view class="compose-submit"><view class="compose-progress-anchor"><view wx:if="{{limitHintVisible}}" class="compose-limit-hint" aria-role="alert">已达到输入上限</view><view class="compose-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#0088FF'}} 0deg, {{countWarning ? '#e44646' : '#0088FF'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，含空格和标点，上限150字'}}"><view><text class="compose-remaining">{{countWarning ? remainingCount : ''}}</text></view></view></view><button class="publish-button {{editingPostId ? 'is-edit' : ''}}" bindtap="publish" loading="{{publishing}}" disabled="{{!canPublish || publishing || savingDraft || choosingImages || !user}}" hover-start-time="0" hover-stay-time="70">{{publishing ? (uploadDone < uploadTotal ? '上传中' : publishingVideo ? '处理中' : '发布中') : (editingPostId ? '重新发布' : '发布')}}</button></view>
       </view>
       <template wx:if="{{emojiOpen}}" is="emoji-picker" data="{{choices: emojiChoices}}" />
     </view>
     <view wx:if="{{panel === 'settings' || panel === 'destination'}}" class="post-popover-backdrop compose-settings-dismiss" catchtap="closePanel" catchtouchmove="stopMenuEvent"></view>
   </view>
-  <view wx:if="{{panel === 'options' || panel === 'declaration'}}" class="compose-settings-layer {{settingsSheetClosing ? 'is-closing' : ''}} {{settingsReady ? '' : 'sheet-preparing'}}">
+  <view wx:if="{{panel === 'options' || panel === 'declaration' || panel === 'event'}}" class="compose-settings-layer {{settingsSheetClosing ? 'is-closing' : ''}} {{settingsReady ? '' : 'sheet-preparing'}}">
     <view class="settings-backdrop" catchtap="closePanel" catchtouchmove="stopMenuEvent"></view>
-    <view class="compose-settings" style="max-height: {{settingsMaxHeight}}px; --settings-row-height: {{settingsRowHeight}}rpx; {{menuGlassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{panel === 'options' ? '权限设置' : '添加内容声明'}}">
+    <view class="compose-settings" style="max-height: {{settingsMaxHeight}}px; --settings-row-height: {{settingsRowHeight}}rpx; {{menuGlassStyle}}" aria-role="dialog" aria-modal="true" aria-label="{{panel === 'event' ? eventTitle : panel === 'options' ? '权限设置' : '添加内容声明'}}">
       <template is="dock-glass-surface" data="{{sheet: true}}" />
       <view class="settings-heading">
         <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
-        <view class="quote-options-title has-close">{{panel === 'options' ? '权限设置' : '添加内容声明'}}</view>
-        <view class="quote-options-close" bindtap="closePanel" aria-role="button" aria-label="关闭选项" hover-class="quote-options-close-pressed" hover-start-time="0" hover-stay-time="70">
-          <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
-        </view>
+        <view class="quote-options-title">{{panel === 'event' ? eventTitle : panel === 'options' ? '权限设置' : '添加内容声明'}}</view>
       </view>
       <view class="settings-content">
-        <block wx:if="{{panel === 'options'}}">
+        <event-wheel wx:if="{{panel === 'event'}}" id="event-wheel" style="display:block;height:{{eventHeight}}px" date="{{eventDate}}" initial="{{campusBusinessDraft[eventField] || ''}}" />
+        <block wx:elif="{{panel === 'options'}}">
           <view class="settings-caption">谁能回复和引用</view>
           <view class="quote-options-group" aria-role="radiogroup" aria-label="谁能回复和引用">
             <button wx:for="{{audiences}}" wx:key="key" class="quote-option" data-key="{{item.key}}" bindtap="selectAudience"
@@ -219,7 +217,7 @@
           </view>
         </view>
       </view>
-      <view class="settings-actions"><button class="settings-done" bindtap="closePanel" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="70">完成</button></view>
+      <view class="settings-actions"><button class="settings-done" bindtap="completePanel" hover-class="glass-dialog-btn-pressed" hover-start-time="0" hover-stay-time="70">完成</button></view>
     </view>
   </view>
   <view wx:if="{{exitConfirmVisible}}" class="compose-exit-layer glass-dialog-layer {{exitConfirmClosing ? 'is-closing' : ''}}" catchtouchmove="stopMenuEvent">

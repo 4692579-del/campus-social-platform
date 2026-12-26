@@ -173,3 +173,21 @@ test('悬浮面板在短屏及带手势条的设备上留出四边间隙，权�
     f.detach();
   }
 });
+
+test('底部面板移除右上角关闭按钮，保留遮罩关闭、完成及内容操作', () => {
+  const read = file => fs.readFileSync('miniprogram/' + file, 'utf8');
+  for (const [file, close, removed] of [
+    ['components/square-composer/index', 'closePanel', 'quote-options-close'],
+    ['pages/settings/section', 'closeStoryVisibility', 'quote-options-close'],
+    ['pages/help-center/index', 'closeGuide', 'hc-sheet-close'],
+    ['components/email-bind-sheet/index', 'onBackdropTap', 'email-bind-close-btn'],
+    ['components/comments-sheet/index', 'close', 'bindtap="close" disabled='],
+  ]) {
+    const markup = read(file + '.wxml');
+    assert.ok(!markup.includes(removed), file);
+    assert.match(markup, new RegExp('(backdrop|comments-mask)[^>]*tap="' + close + '"'));
+  }
+  assert.match(read('components/square-composer/index.wxml'), /bindtap="completePanel"/);
+  assert.match(read('components/comments-sheet/index.wxml'), /bindtap="toggleExpanded"/);
+  assert.match(read('components/email-bind-sheet/index.wxml'), /bindtap="clearEmail"/);
+});

@@ -128,7 +128,7 @@
   padding: 0 32rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #ffffff;
   font-size: 32rpx;
   font-weight: 600;
@@ -139,6 +139,6 @@
   border: 0;
 }
 
-.security-state-footer .security-state-primary-pressed {
-  background: #3b67e6;
+.security-state-footer .security-state-primary-pressed { opacity: .84;
+  background: var(--theme-blue, #0088FF);
 }

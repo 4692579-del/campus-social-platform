@@ -1,140 +1,111 @@
-// The formal spring expresses x as a percentage of one slot width.
-// Return a dock-local rectangle in CSS pixels, also usable by touch input.
-function dockSlotWidth(layout) {
-  const inset = 10 * layout.rpx;
-  return (layout.layoutWidth - 2 * inset) / (layout.items.length + 1);
+// UiUi TabBar + Automatic Flex. Logical points, seconds. See utils/motion/LICENSE-UiUi.txt.
+const { Spring } = require('../utils/motion/spring');
+const { createLiquidLens } = require('../utils/motion/liquid-lens');
+
+const slide = Spring.fromResponse(.4, .85);
+const follow = Spring.fromResponse(.2, .85);
+const contact = Spring.fromResponse(.314, .625);
+const release = Spring.fromResponse(.36, .6);
+const glowIn = Spring.fromResponse(.1, 1);
+const glowOut = Spring.fromResponse(.5, 1);
+const glowTrack = Spring.fromResponse(.15, 1);
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+function dockMetrics({ layoutWidth: width, layoutHeight: height, items, rpx, publishSlot }) {
+  // Preserve the five equal Cui touch cells and icon centres. The rest inset
+  // is 4pt on every side, just as in TabBar::layoutSubviews.
+  const inset = 10 * rpx;
+  const slot = (width - 2 * inset) / (items.length + 1);
+  const rest = { w: slot + 2 * (inset - 4), h: height - 8 };
+  const raised = { w: rest.w + 16, h: rest.h + 16 };
+  const center = index => inset + slot * (.5 + index + Number(index >= publishSlot));
+  return { width, height, inset, slot, rest, raised, center };
 }
 
-function lensGeometry(layout, frame, lift = 0) {
-  const inset = 10 * layout.rpx;
-  const slot = dockSlotWidth(layout);
-  const scaleX = (frame.scaleX ?? 1) * (1 + .36 * lift);
-  const scaleY = (frame.scaleY ?? 1) * (1 + .38 * lift);
-  return {
-    x: inset + slot * (.5 + frame.position / 100),
-    y: layout.layoutHeight / 2,
-    width: slot * scaleX,
-    height: (layout.layoutHeight - 2 * inset) * scaleY,
-    scaleX,
-    scaleY,
-  };
-}
-
-function containsLensPoint(rect, box, layout, touch) {
-  if (!(box?.width > 0 && box.height > 0)) return false;
-  const x = Math.abs((touch.clientX - box.left) * layout.layoutWidth / box.width - rect.x) / rect.scaleX;
-  const y = Math.abs((touch.clientY - box.top) * layout.layoutHeight / box.height - rect.y) / rect.scaleY;
-  const halfWidth = rect.width / rect.scaleX / 2, halfHeight = rect.height / rect.scaleY / 2;
-  const radius = Math.min(halfWidth, halfHeight);
-  const dx = Math.max(0, x - halfWidth + radius);
-  const dy = Math.max(0, y - halfHeight + radius);
-  return Math.hypot(dx, dy) <= radius;
-}
-
-const DOCK_PRESS_RISE_MS = 300;
-const DOCK_PRESS_RELEASE_MS = 380;
-const REFLECTION_RELEASE_MS = 460;
-const HANDOFF_WAIT_LIMIT_MS = 1000;
-
-function createLensLift(now) {
-  let target = 0, motion = null;
-  function read(time = now()) {
-    if (!motion) return { value: target, velocity: 0, moving: false };
-    if (motion.start === null) {
-      if (time - motion.queuedAt < HANDOFF_WAIT_LIMIT_MS) {
-        return { value: motion.from, velocity: 0, moving: false, waiting: true };
-      }
-      motion = null;
-      return { value: target, velocity: 0, moving: false };
+function createDockMotion(metrics, index) {
+  const { center, rest, raised, width, height } = metrics;
+  const lens = createLiquidLens(rest, raised, false);
+  const position = { x: center(index), v: 0 };
+  const t = clamp((height - 44) / 116, 0, 1);
+  const liftScale = 1 + (16 - 12 * t) / width;
+  const threshold = 6000 + 18000 * t;
+  const axis = x => ({ x, v: 0 });
+  const platter = [axis(1), axis(1), axis(0), axis(0)];
+  const glow = axis(0), spot = axis(0), diameter = axis(1);
+  const lightX = axis(position.x), lightY = axis(height / 2);
+  let target = position.x, held = false, changed = false, pending = false;
+  let fingerX = position.x, fingerY = height / 2, stretchX = 0, stretchY = 0;
+  let samplePress = false, dissipated = false;
+  function press(tab) {
+    target = center(tab);
+    held = samplePress = true;
+    changed = pending = dissipated = false;
+    stretchX = stretchY = 0;
+    lightX.x = fingerX = target;
+    lightY.x = fingerY = height / 2;
+    lightX.v = lightY.v = diameter.v = 0;
+    diameter.x = 1;
+    lens.setLifted(true);
+  }
+  function contactPoint(x, y, dx, dy) {
+    fingerX = clamp(x, 0, width);
+    fingerY = clamp(y, 0, height);
+    // Automatic Flex weights movement inside the platter by one quarter.
+    stretchX = (dx - .75 * (fingerX - (x - dx))) / threshold;
+    stretchY = (dy - .75 * (fingerY - (y - dy))) / threshold;
+    dissipated ||= Math.hypot(dx, dy) > 50;
+  }
+  function move(x) {
+    changed = true;
+    target = clamp(x, rest.w / 2, width - rest.w / 2);
+  }
+  function lowerWhenNear() {
+    if (pending && Math.abs(position.x - target) < 8) {
+      pending = false;
+      lens.setLifted(false);
+      return true;
     }
-    const progress = Math.max(0, (time - motion.start) / motion.duration);
-    if (progress >= 1) {
-      motion = null;
-      return { value: target, velocity: 0, moving: false };
-    }
-    // Invert the time coordinate of the dock's cubic-bezier(.35, 0, .35, 1).
-    let u = progress;
-    for (let i = 0; i < 4; i++) {
-      const x = u * (1.05 + u * (u - 1.05));
-      u -= (x - progress) / (1.05 + u * (3 * u - 2.1));
-    }
-    const delta = target - motion.from;
-    const ease = u * u * (3 - 2 * u);
-    const slope = 6 * u * (1 - u) / (1.05 + u * (3 * u - 2.1));
+  }
+  function settle(tab) {
+    held = changed = false;
+    target = center(tab);
+    pending = true;
+    lowerWhenNear();
+  }
+  function advance(dt) {
+    (changed ? follow : slide).update(position, target, dt);
+    const moving = Math.abs(position.x - target) >= .001 || Math.abs(position.v) >= .001;
+    if (!moving) { position.x = target; position.v = 0; }
+    const changing = lens.step(dt, position.x);
+    const lowering = lowerWhenNear();
+    const up = held || samplePress;
+    const scale = up ? liftScale : 1;
+    const extra = up ? Math.abs(stretchX) - Math.abs(stretchY) : 0;
+    const goals = [scale + extra, scale - extra, up ? width * stretchX : 0, up ? height * stretchY : 0];
+    let scaling = false;
+    platter.forEach((value, i) => {
+      const goal = goals[i];
+      (up ? contact : release).update(value, goal, dt);
+      if (Math.abs(value.x - goal) > .0001 || Math.abs(value.v) > .001) scaling = true;
+      else { value.x = goal; value.v = 0; }
+    });
+    (up ? glowIn : glowOut).update(glow, Number(up), dt);
+    const spotSpring = dissipated || !up ? glowOut : glowIn;
+    spotSpring.update(spot, up ? dissipated ? .5 : 1 : 0, dt);
+    spotSpring.update(diameter, up ? 1 : 4, dt);
+    glowTrack.update(lightX, fingerX, dt);
+    glowTrack.update(lightY, fingerY, dt);
+    const glowing = up ? Math.abs(glow.x - 1) > .001 || Math.abs(spot.x - (dissipated ? .5 : 1)) > .001 ||
+      Math.hypot(lightX.x - fingerX, lightY.x - fingerY) > .01 : glow.x > .001;
+    if (dt > 0) samplePress = false;
     return {
-      value: motion.from + delta * ease,
-      velocity: delta * slope * 1000 / motion.duration,
-      moving: true,
+      lens: lens.frame(position.x), center: position.x, scale: platter[0].x, scaleY: platter[1].x,
+      tx: platter[2].x, ty: platter[3].x,
+      glow: up || glowing ? [(1 - t) * glow.x, (.3 - .1 * t) * spot.x, lightX.x, lightY.x, diameter.x] : null,
+      active: moving || lowering || changing || scaling || glowing || pending || (up && !held) || samplePress,
     };
   }
-  return {
-    read,
-    set(held, waiting = false) {
-      const next = held ? 1 : 0;
-      const start = now(), current = read(start);
-      if (next === target && !(waiting && motion)) return false;
-      target = next;
-      const distance = Math.abs(target - current.value);
-      const duration = (held ? DOCK_PRESS_RISE_MS : DOCK_PRESS_RELEASE_MS) * distance;
-      motion = distance ? { start: waiting ? null : start, queuedAt: start, from: current.value, duration } : null;
-      return true;
-    },
-    resume(time = now()) {
-      if (!motion || motion.start !== null) return false;
-      motion.start = time;
-      return true;
-    },
-    reset() { target = 0; motion = null; },
-  };
+  return { press, contactPoint, move, settle, advance };
 }
 
-function createLensReflection(now) {
-  let motion = null;
-  const ease = t => t * t * (3 - 2 * t);
-
-  function read(time = now()) {
-    if (!motion) return { value: 0, moving: false };
-    if (motion.start === null) {
-      if (time - motion.queuedAt < HANDOFF_WAIT_LIMIT_MS) {
-        return { value: motion.from, moving: false, waiting: true };
-      }
-      motion = null;
-      return { value: 0, moving: false };
-    }
-    const elapsed = Math.max(0, time - motion.start);
-    if (elapsed >= motion.duration) {
-      motion = null;
-      return { value: 0, moving: false };
-    }
-    if (motion.attack === 0) {
-      return { value: motion.from * (1 - ease(elapsed / motion.duration)), moving: true };
-    }
-    const rise = motion.from + (1 - motion.from) * ease(Math.min(1, elapsed / motion.attack));
-    const fall = ease(Math.min(1, (motion.duration - elapsed) / motion.release));
-    return { value: rise * fall, moving: elapsed < motion.attack || Number.isFinite(motion.duration) };
-  }
-
-  return {
-    read,
-    activate(duration = Infinity) {
-      const start = now(), from = read(start).value;
-      motion = { start, queuedAt: start, from, duration, attack: Math.min(105, duration / 3), release: Math.min(220, duration / 2) };
-    },
-    release(waiting = false) {
-      const start = now(), from = read(start).value;
-      motion = from ? { start: waiting ? null : start, queuedAt: start, from, duration: REFLECTION_RELEASE_MS, attack: 0 } : null;
-    },
-    resume(time = now()) {
-      if (!motion || motion.start !== null) return false;
-      motion.start = time;
-      return true;
-    },
-    reset() { motion = null; },
-  };
-}
-
-module.exports = {
-  DOCK_PRESS_RISE_MS, DOCK_PRESS_RELEASE_MS, REFLECTION_RELEASE_MS,
-  dockSlotWidth, lensGeometry, containsLensPoint,
-  createLensLift, createLensReflection,
-};
+module.exports = { dockMetrics, createDockMotion };

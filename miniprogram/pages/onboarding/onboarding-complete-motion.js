@@ -1,4 +1,4 @@
-const ACCENT_COLOR = '#4775fa';
+const ACCENT_COLOR = '#0088FF';
 const TRACK_COLOR = '#dfe3ea';
 const CHECK_COLOR = '#ffffff';
 const TAU = Math.PI * 2;
@@ -271,7 +271,7 @@ function drawCompleteMorphFrame(ctx, layout, elapsedMs, options = {}) {
 
     ctx.save();
     if (fillEase > 0.05) {
-      ctx.shadowColor = `rgba(71, 117, 250, ${(0.24 * fillEase).toFixed(3)})`;
+      ctx.shadowColor = `rgba(0, 136, 255, ${(0.24 * fillEase).toFixed(3)})`;
       ctx.shadowBlur = 14 * fillEase;
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 5 * fillEase;
@@ -294,7 +294,7 @@ function drawCompleteMorphFrame(ctx, layout, elapsedMs, options = {}) {
   const checkProgress = easeOutCubic(checkT);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(71, 117, 250, 0.24)';
+  ctx.shadowColor = 'rgba(0, 136, 255, 0.24)';
   ctx.shadowBlur = 14;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 5;

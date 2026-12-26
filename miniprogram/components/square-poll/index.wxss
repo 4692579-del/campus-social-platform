@@ -12,7 +12,7 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 38rpx;
-  border: 2rpx solid #4775fa;
+  border: 2rpx solid var(--theme-blue, #0088FF);
   background: transparent;
   transition:
     border-radius 320ms cubic-bezier(.22, .8, .32, 1),
@@ -30,7 +30,7 @@
 .is-compact .poll-option.is-result { border-radius: 12rpx; }
 .poll-option-pressed {
   transform: scale(.985);
-  background: rgba(71, 117, 250, .08);
+  background: rgba(0, 136, 255, .08);
 }
 .poll-option.is-submitting {
   opacity: .68;
@@ -50,7 +50,7 @@
   transition: transform 480ms cubic-bezier(.22, .86, .3, 1), background-color 260ms ease;
 }
 .is-compact .poll-bar-fill { border-radius: 12rpx; }
-.poll-bar-fill.is-leader { background: rgba(71, 117, 250, .18); }
+.poll-bar-fill.is-leader { background: rgba(0, 136, 255, .18); }
 .poll-bar-fill.is-zero { opacity: 0; }
 .poll-bar-zero {
   position: absolute;
@@ -104,7 +104,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #4775fa;
+  color: var(--theme-blue, #0088FF);
   font-size: 28rpx;
   font-weight: 600;
   line-height: 1.3;

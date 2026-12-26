@@ -11,7 +11,7 @@ const post = { _id: 'p_' + 'a'.repeat(40), content: '本人的广场动态', aut
 const result = { items: [post], hasMore: false, nextOffset: 1 };
 const event = key => ({ currentTarget: { dataset: { key } } });
 const dropdown = kind => ({ currentTarget: { dataset: { kind } } });
-const scopeTap = (tab, scope) => ({ currentTarget: { dataset: { tab, scope } } });
+const scopeTap = (tab, scope) => ({ currentTarget: { dataset: { tab } }, detail: { key: scope } });
 function measureProfileMenu(page) {
   page.createSelectorQuery = () => ({
     selectors: [],
@@ -25,7 +25,7 @@ function measureProfileMenu(page) {
       const left = this.selectors[0].startsWith('.content-tab-album ') ? 281.25 :
         this.selectors[0].startsWith('.content-tab-reposts ') ? 187.5 : 0;
       callback([{ left: left + 64, top: 183, bottom: 195, width: 12 },
-        { bottom: 212 }, { left: left + 17, width: 20 }, { left: left + 43, width: 16 }]);
+        { left: left + 17, width: 20 }, { left: left + 43, width: 16, top: 180.5 }]);
     },
   });
 }
@@ -352,7 +352,7 @@ test('引用菜单仅切换类型，板块胶囊独立切换，换账号清除�
   const menu = page.toggleProfileDropdown(dropdown('reposts'));
   await Promise.resolve();
   assert.equal(page.data.postPopover.centered, true);
-  assert.equal(page.data.postPopover.top, 218);
+  assert.equal(page.data.postPopover.top, 180.5);
   assert.equal(page.data.postPopover.selectedKey, 'quotes');
   assert.equal(page.data.postPopover.secondaryOptions, undefined);
   assert.deepEqual(Array.from(page.data.postPopover.options, option => option.label), ['引用', '转发']);

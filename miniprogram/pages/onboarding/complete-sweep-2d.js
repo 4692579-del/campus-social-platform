@@ -1,4 +1,4 @@
-const { BLUE } = require('./complete-sweep-motion');
+const { BLUE, PALETTE: palette } = require('./complete-sweep-motion');
 
 const TAU = 2 * Math.PI;
 const clamp = x => Math.min(1, Math.max(0, x));
@@ -22,8 +22,7 @@ function createSweep2D(api, node, scene, motion) {
   const tintCtx = tint.getContext('2d');
   const light = tintCtx.createImageData(width, height);
   const pixels = light.data;
-  const [deep, vivid, blue, pale] = BLUE;
-  const palette = [vivid, blue, deep, pale, vivid, [152, 201, 255], [11, 86, 220]];
+  const [deep, , , pale] = BLUE;
   const lookup = Array.from({ length: 224 }, (_, i) => {
     const a = Math.floor(i / 32);
     const k = smooth(0, 32, i % 32);

@@ -13,10 +13,10 @@
   perspective: 32em;
   perspective-origin: 50% 50%;
   transform: scale(.08);
-  color: rgba(213, 238, 255, .94);
-  --lost-deep: rgba(55, 99, 137, .32);
-  --lost-mid: rgba(83, 127, 163, .26);
-  --lost-light: rgba(151, 198, 228, .22);
+  color: rgba(213, 235, 255, .94);
+  --lost-deep: rgba(0, 136, 255, .32);
+  --lost-mid: rgba(0, 136, 255, .26);
+  --lost-light: rgba(0, 136, 255, .22);
 }
 .lost-triakis-body,
 .lost-triakis-piece,

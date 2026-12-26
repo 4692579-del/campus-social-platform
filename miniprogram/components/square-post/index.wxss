@@ -1,3 +1,4 @@
+@import "../../styles/menu-source.wxss";
 @import "../../styles/avatar.wxss";
 @import "../../styles/post-play-badge.wxss";
 @import "../../styles/video-loading.wxss";
@@ -40,7 +41,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .post-avatar.is-pulsing, .post-more-icon.is-pulsing { animation: post-trigger-pulse-reduced 1ms both; } }
 @keyframes post-trigger-pulse-reduced { to { transform: none; } }
-.post-avatar-follow { position: absolute; right: -7rpx; bottom: -7rpx; display: flex; align-items: center; justify-content: center; width: 36rpx; height: 36rpx; box-sizing: border-box; border: 4rpx solid #fff; border-radius: 50%; background: #4775FA; pointer-events: none; }
+.post-avatar-follow { position: absolute; right: -7rpx; bottom: -7rpx; display: flex; align-items: center; justify-content: center; width: 36rpx; height: 36rpx; box-sizing: border-box; border: 4rpx solid #fff; border-radius: 50%; background: var(--theme-blue, #0088FF); pointer-events: none; }
 .post-avatar-follow image { display: block; width: 21rpx; height: 21rpx; }
 .post-avatar-follow .follow-check { position: absolute; opacity: 0; transform: scale(.4) rotate(-20deg); }
 .post-avatar-follow.is-demo-followed { opacity: 0; transform: translate(5rpx, 6rpx) scale(.18); }
@@ -65,7 +66,7 @@
 .post-more::before { content: ''; position: absolute; top: -18rpx; right: -20rpx; bottom: -18rpx; left: -20rpx; }
 .is-detail .post-more::before { left: -8rpx; }
 .post-more::after { border: 0; }
-.post-more image { display: block; width: 34rpx; height: 34rpx; }
+.post-more-box, .post-more image { display: block; width: 34rpx; height: 34rpx; }
 .post-author-details + .post-text, .post-copy-text { margin-top: 4rpx; }
 .post-text { display: block; font-size: 30rpx; line-height: var(--post-text-line-height); white-space: pre-wrap; word-break: break-word; }
 .post-campus-category {
@@ -82,7 +83,7 @@
   padding: 0 9rpx;
   border: 2rpx solid currentColor;
   border-radius: calc(var(--post-campus-category-height) / 2);
-  color: #75bef4;
+  color: var(--theme-blue, #0088FF);
   font-size: 20rpx;
   line-height: 1;
   vertical-align: top;
@@ -91,9 +92,9 @@
 .post-campus-category-label { text-align: center; }
 .news-post-title { font-weight: 700; }
 .post-news-preview { line-height: var(--post-text-line-height); }
-.news-post-source { margin-top: 12rpx; color: #4775fa; font-size: 26rpx; line-height: 1.6; }
+.news-post-source { margin-top: 12rpx; color: var(--theme-blue, #0088FF); font-size: 26rpx; line-height: 1.6; }
 .post-text-clip { max-height: calc(7 * var(--post-text-line-height) + 2rpx); overflow: hidden; }
-.expand-post { margin-top: 6rpx; color: #4775fa; font-size: 28rpx; line-height: var(--post-text-line-height); }
+.expand-post { margin-top: 6rpx; color: var(--theme-blue, #0088FF); font-size: 28rpx; line-height: var(--post-text-line-height); }
 /* 短正文也要留出头像和关注加号的高度，媒体轨道从它们下方掠过。 */
 .post-copy-above-strip { min-height: 76rpx; }
 .post-image-gallery { position: relative; margin-top: 20rpx; overflow: hidden; }
@@ -151,7 +152,7 @@
 .post-action text { min-width: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .post-actions .post-action-share { flex: 0 0 auto; }
 .post-actions .liked { color: #e34b76; }
-.post-actions .bookmarked { color: #4775fa; }
+.post-actions .bookmarked { color: var(--theme-blue, #0088FF); }
 
 /* 详情头部保留头像列，正文及其后的图片、声明、时间和互动统一铺满内容宽度。 */
 .post-card.is-detail {
@@ -230,7 +231,7 @@
 .bookmark-stage { position: relative; display: block; width: var(--post-action-icon-size); height: var(--post-action-icon-size); flex-shrink: 0; overflow: visible; }
 .bookmark-stage .bookmark-glyph { position: relative; z-index: 2; transform-origin: 50% 25%; will-change: transform; }
 .bookmark-burst { position: absolute; inset: 0; pointer-events: none; }
-.bookmark-burst-ring { position: absolute; inset: 0; box-sizing: border-box; border: 0 solid #4775fa; border-radius: 50%; opacity: 0; }
+.bookmark-burst-ring { position: absolute; inset: 0; box-sizing: border-box; border: 0 solid var(--theme-blue, #0088FF); border-radius: 50%; opacity: 0; }
 .bookmark-spark-ray { position: absolute; inset: 0; transform-origin: center; }
 .bookmark-spark { position: absolute; left: 50%; top: 50%; border-radius: 50%; opacity: 0; }
 .bookmark-spark-main { width: 6rpx; height: 6rpx; }
@@ -262,18 +263,18 @@
   88%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
 }
 @keyframes post-bookmark-ring-a {
-  0% { opacity: 1; transform: scale(0); border-width: 20rpx; border-color: #4775fa; }
-  16% { opacity: 1; transform: scale(1.35); border-width: 19rpx; border-color: #38bdf8; }
-  26% { opacity: 1; transform: scale(1.72); border-width: 15rpx; border-color: #6366f1; }
-  37% { opacity: .9; transform: scale(1.98); border-width: 2rpx; border-color: #818cf8; }
-  46%, 100% { opacity: 0; transform: scale(2.15); border-width: 0; border-color: #818cf8; }
+  0% { opacity: 1; transform: scale(0); border-width: 20rpx; border-color: var(--theme-blue, #0088FF); }
+  16% { opacity: 1; transform: scale(1.35); border-width: 19rpx; border-color: var(--theme-blue, #0088FF); }
+  26% { opacity: 1; transform: scale(1.72); border-width: 15rpx; border-color: var(--theme-blue, #0088FF); }
+  37% { opacity: .9; transform: scale(1.98); border-width: 2rpx; border-color: var(--theme-blue, #0088FF); }
+  46%, 100% { opacity: 0; transform: scale(2.15); border-width: 0; border-color: var(--theme-blue, #0088FF); }
 }
 @keyframes post-bookmark-ring-b {
-  0% { opacity: 1; transform: scale(0); border-width: 20rpx; border-color: #4775fa; }
-  16% { opacity: 1; transform: scale(1.35); border-width: 19rpx; border-color: #38bdf8; }
-  26% { opacity: 1; transform: scale(1.72); border-width: 15rpx; border-color: #6366f1; }
-  37% { opacity: .9; transform: scale(1.98); border-width: 2rpx; border-color: #818cf8; }
-  46%, 100% { opacity: 0; transform: scale(2.15); border-width: 0; border-color: #818cf8; }
+  0% { opacity: 1; transform: scale(0); border-width: 20rpx; border-color: var(--theme-blue, #0088FF); }
+  16% { opacity: 1; transform: scale(1.35); border-width: 19rpx; border-color: var(--theme-blue, #0088FF); }
+  26% { opacity: 1; transform: scale(1.72); border-width: 15rpx; border-color: var(--theme-blue, #0088FF); }
+  37% { opacity: .9; transform: scale(1.98); border-width: 2rpx; border-color: var(--theme-blue, #0088FF); }
+  46%, 100% { opacity: 0; transform: scale(2.15); border-width: 0; border-color: var(--theme-blue, #0088FF); }
 }
 @keyframes post-bookmark-spark-main-a {
   0%, 14% { opacity: 0; transform: translate(-50%, -50%) translateY(-20rpx) scale(.85); }

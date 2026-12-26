@@ -2,7 +2,7 @@
   <defs>
     <linearGradient id="grad_online_support" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#26E6D9"/>
-      <stop offset="100%" stop-color="#0099D8"/>
+      <stop offset="100%" stop-color="#0088FF"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#grad_online_support)"/>

@@ -1,0 +1,26 @@
+@import "./circle-menu.wxss";
+@import "./post-popover.wxss";
+
+.dots{display:flex;align-items:center;justify-content:center;height:70rpx}
+.dots{position:absolute;left:calc(104rpx + 16px);width:70rpx;animation:chat-control-in 220ms cubic-bezier(.22,.75,.3,1)}
+.dot{position:relative;width:6rpx;height:6rpx;border-radius:50%;background:currentColor;box-shadow:-14rpx 0 currentColor,14rpx 0 currentColor}
+.dots.nav-glass.is-glass-pressed .nav-glass-surface{transform:scale(1.22);transition:transform 140ms ease-out}
+.dots.is-source{visibility:hidden}
+.dots.is-glass-pressed .dot{opacity:.2}
+.circle-layer .conversation-group{position:relative;overflow:visible;border-radius:0;background:transparent}
+.circle-layer .conversation-group:first-child{padding-top:8px}
+.circle-layer .conversation-group+.conversation-group{margin-top:16px}
+.conversation-group+.conversation-group::before{
+  content:"";position:absolute;top:-8px;left:22px;right:22px;height:1px;
+  transform:scaleY(.5);background:rgba(60,60,67,.26);
+}
+.conversation-group .quote-option,.conversation-group .quote-option[disabled]{
+  height:44px;min-height:44px;border:0;font-size:16px;padding:0 18px 0 28px;line-height:1.2;
+  justify-content:flex-start;gap:12px;white-space:nowrap;
+}
+@keyframes chat-control-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+.conversation-group .quote-option+.quote-option::before{display:none}
+.conversation-group .quote-option>image{width:20px;height:20px}
+.circle-layer .quote-option.red{color:#d84a4a}
+.is-compact .conversation-group .quote-option{padding:0 12px;gap:7px;font-size:15px}
+@media (prefers-reduced-motion:reduce){.dots{animation:none}}

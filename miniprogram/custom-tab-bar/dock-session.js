@@ -1,78 +1,80 @@
-const { lensGeometry, createLensLift, createLensReflection } = require('./dock-motion');
-const { createDockDrag } = require('./dock-drag');
-const { createTapFlight, slotPosition } = require('./dock-tap-flight');
-
-const defaultClock = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-  ? performance.now()
-  : Date.now());
+// UiUi TabBar::handleSelection / advanceAnimations. The spring persists across
+// retargets. Only displayed frames advance time, never touch or route callbacks.
+const { defaultClock } = require('../utils/liquid-glass-lens');
+const { createDockMotion, dockMetrics } = require('./dock-motion');
 
 function createDockSession(clock = defaultClock) {
-  const lift = createLensLift(clock);
-  const reflection = createLensReflection(clock);
-  const drag = createDockDrag(clock);
-  const tap = createTapFlight(clock);
+  let released, layout, metrics, motion, selected, last, tracking, frame;
 
-  function readFrame(selected, publishSlot, layout, liftState = lift.read(), time = clock()) {
-    return drag.read(layout, liftState.value, time) || tap.read(selected, publishSlot, time);
+  function reset(next, index) {
+    layout = next;
+    selected = index;
+    released = tracking = last = null;
+    if (!layout) { motion = frame = null; return; }
+    metrics = dockMetrics(layout);
+    motion = createDockMotion(metrics, Math.max(0, index));
+    frame = motion.advance(0);
   }
 
-  function beginTapSwitch({ previous, target, publishSlot, itemCount, layout, displayed }) {
-    const now = clock();
-    const liftState = lift.read(now);
-    const reflectionState = reflection.read(now);
-    const carried = layout ? drag.read(layout, liftState.value, now) : null;
-    if (carried && layout) {
-      drag.reset();
-      lift.reset();
-      reflection.reset();
-      const carriedRect = lensGeometry(layout, carried, liftState.value);
-      tap.start(target, publishSlot, itemCount, {
-        position: carried.position,
-        scaleX: carriedRect.scaleX,
-        scaleY: carriedRect.scaleY,
-        lift: liftState.value,
-        glassMix: reflectionState.value,
-      }, now);
-    } else {
-      const origin = previous < 0 ? target : previous;
-      const currentTap = tap.read(origin, publishSlot, now);
-      const fromPose = displayed || (tap.isActive() ? currentTap : {
-        ...currentTap,
-        scaleX: currentTap.scaleX * (1 + .36 * liftState.value),
-        scaleY: currentTap.scaleY * (1 + .38 * liftState.value),
-        lift: liftState.value,
-        glassMix: reflectionState.value,
-      });
-      lift.reset();
-      reflection.reset();
-      tap.start(target, publishSlot, itemCount, fromPose, now);
+  function start(next, current, tab) {
+    if (layout !== next || current !== selected) reset(next, current);
+    released = null;
+    tracking = { tab, highlight: tab };
+    last = clock();
+    if (!layout.reduced) motion.press(tab);
+  }
+
+  function contactPoint(x, y, dx, dy) {
+    if (!tracking) return;
+    if (layout.reduced) return;
+    motion.contactPoint(x, y, dx, dy);
+    if (last == null) last = clock();
+  }
+
+  function drag(dx, finger) {
+    if (!tracking) return;
+    const { center, rest, inset, slot } = metrics;
+    if (!layout.reduced) motion.move(center(tracking.tab) + dx);
+    const hit = Math.floor((finger - inset) / slot);
+    if (hit === layout.publishSlot) tracking.highlight = selected;
+    else if (Math.abs(finger - center(selected)) < rest.w / 2) tracking.highlight = selected;
+    else if (hit >= 0 && hit <= layout.items.length) {
+      tracking.highlight = hit - Number(hit > layout.publishSlot);
     }
+    if (last == null) last = clock();
   }
 
-  function beginDragSnapSwitch({ target, publishSlot, from }) {
-    tap.reset();
-    const targetPos = slotPosition(target, publishSlot);
-    drag.settle(targetPos, from, false);
-    lift.set(false, false);
-    reflection.release(false);
+  function finish(cancelled) {
+    const tab = cancelled || !tracking ? selected : tracking.highlight;
+    tracking = null;
+    if (last == null) last = clock();
+    released = tab;
+    if (!layout.reduced) motion.settle(tab);
+    return tab;
   }
 
-  function settleCurrentDrag(index, publishSlot, from) {
-    tap.reset();
-    return drag.settle(slotPosition(index, publishSlot), from, false);
+  function select(next, previous, index) {
+    if (!next || next.reduced) return reset(next, index);
+    if (layout !== next || previous !== selected) reset(next, previous);
+    if (released !== index) {
+      start(next, previous, index);
+      finish(false);
+    }
+    released = null;
+    selected = index;
   }
 
-  return {
-    clock,
-    lift,
-    reflection,
-    drag,
-    tap,
-    readFrame,
-    beginTapSwitch,
-    beginDragSnapSwitch,
-    settleCurrentDrag,
-  };
+  function read(next, index) {
+    if (layout !== next || index !== selected) reset(next, index);
+    if (last != null) {
+      const now = Math.max(last, clock());
+      frame = motion.advance((now - last) / 1000);
+      last = frame.active ? now : null;
+    }
+    return frame;
+  }
+
+  return { clock, reset, start, contactPoint, drag, finish, select, read, current: () => frame,
+    isMoving: () => !!tracking || !!(frame && frame.lens.lift > .01) };
 }
-
-module.exports = { createDockSession, defaultClock };
+module.exports = { createDockSession };

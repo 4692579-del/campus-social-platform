@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
 <defs>
-<linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#B6D5FA"/><stop offset=".52" stop-color="#D5E5FC"/><stop offset="1" stop-color="#D6F1E9"/></linearGradient>
-<radialGradient id="cyan" cx="100%" cy="5%" r="75%"><stop stop-color="#A9E6F1"/><stop offset="1" stop-color="#A9E6F1" stop-opacity="0"/></radialGradient>
+<linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#B5DCFF"/><stop offset=".52" stop-color="#D6ECFF"/><stop offset="1" stop-color="#D6F1E9"/></linearGradient>
+<radialGradient id="cyan" cx="100%" cy="5%" r="75%"><stop stop-color="#A8D7FF"/><stop offset="1" stop-color="#A8D7FF" stop-opacity="0"/></radialGradient>
 <radialGradient id="lilac" cx="0%" cy="95%" r="85%"><stop stop-color="#D8D1F8"/><stop offset="1" stop-color="#D8D1F8" stop-opacity="0"/></radialGradient>
 </defs>
 <path fill="url(#base)" d="M0 0h390v844H0z"/><path fill="url(#cyan)" d="M0 0h390v844H0z"/><path fill="url(#lilac)" d="M0 0h390v844H0z"/>
 
-<g opacity=".27" fill="none" stroke="#4D83B7" stroke-linecap="round" stroke-linejoin="round">
+<g opacity=".27" fill="none" stroke="#0088FF" stroke-linecap="round" stroke-linejoin="round">
 <g transform="translate(30 38) rotate(-15) scale(1.1915) translate(-24 -24)" stroke-width="1.2421"><path d="M15 14A10 10 0 1 0 15 34M20 20V29a5 5 0 0 0 10 0V20M38 23V35M33 21Q38 17 43 21"/><circle cx="38" cy="13" r="3.5"/></g>
 <g transform="translate(111 37) rotate(13) scale(1.2470) translate(-24 -24)" stroke-width="1.1869"><path d="M24 11C18 6 11 6 5 8V37C12 35 18 36 24 41C30 36 36 35 43 37V8C37 6 30 6 24 11V41M10 15Q15 14 19 17M10 22Q15 21 19 24M29 17Q33 14 38 15M29 24Q33 21 38 22"/></g>
 <g transform="translate(184 23) rotate(-10) scale(0.5130) translate(-24 -24)" stroke-width="2.8848"><path d="M24 5Q26 22 43 24Q26 26 24 43Q22 26 5 24Q22 22 24 5Z"/></g>

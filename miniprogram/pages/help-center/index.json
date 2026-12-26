@@ -2,7 +2,7 @@
   "navigationStyle": "custom",
   "navigationBarTitleText": "帮助中心",
   "backgroundColor": "#F2F2F6",
-  "backgroundColorTop": "#EEF3FF",
+  "backgroundColorTop": "#EDF7FF",
   "backgroundColorBottom": "#F2F2F6",
   "usingComponents": {}
 }

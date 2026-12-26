@@ -193,18 +193,18 @@ Page({
     const current = () => !this._unloaded && this._visible && users.searchSessionKey() === session &&
       this.data.tabIndex === index && !this.interactionBlocked() && !this.data.commentPostId && !this._visitMenu;
     const ticket = this._scopeMenuMeasure = {};
-    const [anchor, bar] = await new Promise(resolve => {
+    const [anchor, caption] = await new Promise(resolve => {
       const query = this.createSelectorQuery();
       query.select('#history-tab-text-' + index).boundingClientRect();
-      query.select('.history-tabs').boundingClientRect();
+      query.select('#history-tab-caption-' + index).boundingClientRect();
       query.exec(result => resolve(result || []));
     });
     if (this._scopeMenuMeasure !== ticket) return;
     this._scopeMenuMeasure = null;
-    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(bar?.bottom)) return;
+    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(caption?.top)) return;
     const scope = await this.openPostPopover(anchor, scopes, tab.label + '来源', {
       kind: 'history-scope', centered: true, selectedKey: this.data.historyScopes[tab.key],
-      placement: { center: anchor.left + anchor.width / 2, bottom: bar.bottom, widthScale: 2 / 3 },
+      placement: { center: anchor.left + anchor.width / 2, labelTop: caption.top, widthScale: 2 / 3 },
     });
     if (!scope || !current() || this.data.historyScopes[tab.key] === scope) return;
     this.cancelHistorySearch();
@@ -1201,7 +1201,7 @@ Page({
       ];
       try {
         const choice = await this.openPostPopover(anchor, options, '收藏夹操作', {
-          kind: 'folder',
+          kind: 'folder', sourceId: id,
           selectedKey: folder.isDefault ? 'default' : '',
         });
         if (!current() || tabs[this.data.tabIndex].key !== 'bookmarks' || !choice) return;

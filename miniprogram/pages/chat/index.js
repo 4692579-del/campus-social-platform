@@ -2,7 +2,7 @@ const chat = require('../../services/chat');
 const { readTabLayout } = require('../../utils/tab-page-layout');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
-const { circleMenuMotion, menuMaterial, RETURN_MS } = require('../../utils/post-menu-motion');
+const { navMenuLayout, circleMenuMotion, menuMaterial, RETURN_MS } = require('../../utils/post-menu-motion');
 const { showGlassModal } = require('../../utils/glass-dialog');
 const messageActions=[
   {key:'copy',label:'复制',icon:'copy'},
@@ -13,22 +13,6 @@ const messageActions=[
 ];
 function canRecall(message){
   return message.mine && Date.now()-message.createdAt<=120000;
-}
-function conversationMenu({navTop,navButtonHeight,navHeight,windowWidth}){
-  const info=wx.getWindowInfo();
-  const screen=windowWidth || info.windowWidth || 375;
-  const unit=screen/750, diameter=70*unit;
-  const x=139*unit+16, y=(navTop ?? navHeight-40)+(navButtonHeight || 32)/2;
-  let right=screen-12;
-  try{right=Math.min(right,(wx.getMenuButtonBoundingClientRect().left || screen)-8);}catch(_){/* Older clients. */}
-  const width=Math.min(250,Math.max(190,right-12),screen-24);
-  const left=Math.max(12,Math.min(x-diameter/2-8,right-width));
-  const top=Math.max(info.statusBarHeight || 0,y-diameter/2);
-  const available=(info.windowHeight || 667)-top-16;
-  // Six 44px rows, a 12px subtitle allowance, two 16px dividers and 8px end insets.
-  const fullHeight=6*44+12+2*16+2*8;
-  const height=Math.min(fullHeight,Math.max(120,available));
-  return {width,height,left,top,originX:x-left,originY:y-top,diameter,dotScale:width/diameter,compact:width<234,scroll:height<fullHeight};
 }
 function messageMenu(rect,foot,navHeight,mine,recallable,type){
   const {windowWidth}=wx.getWindowInfo();
@@ -524,7 +508,7 @@ Page({
   settings(){
     if(!this.current() || !this.data.ready || this.data.settings || this.data.selected || this.changingConversation) return;
     clearTimeout(this.settingsTimer);
-    const layout=this.settingsLayout=conversationMenu(this.data);
+    const layout=this.settingsLayout=navMenuLayout(wx,this.data,6*44+12+2*16+2*8);
     const settingsMaterial=menuMaterial(wx,layout);
     this.settingsStart=Date.now();
     this.setData({settingsMaterial,settings:true,settingsClosing:false,focusRequested:false,

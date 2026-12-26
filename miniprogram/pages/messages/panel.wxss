@@ -22,7 +22,7 @@ page { background: #fff; }
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: #edf3ff;
+  background: rgba(0, 136, 255, 0.07);
 }
 .notif-icon { width: 38rpx; height: 38rpx; }
 .notif-unread-dot {
@@ -32,7 +32,7 @@ page { background: #fff; }
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   border: 3rpx solid #fff;
 }
 .notif-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6rpx; }
@@ -50,5 +50,5 @@ page { background: #fff; }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.notif-summary { color: #4775fa; font-size: 24rpx; font-weight: 500; line-height: 1.4; }
+.notif-summary { color: var(--theme-blue, #0088FF); font-size: 24rpx; font-weight: 500; line-height: 1.4; }
 .notif-bottom-space { height: calc(128rpx + env(safe-area-inset-bottom)); }

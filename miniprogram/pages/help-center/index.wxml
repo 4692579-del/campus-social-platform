@@ -237,9 +237,6 @@
         <view class="bottom-sheet-handle hc-sheet-grip" aria-hidden="true"></view>
         <view class="hc-sheet-head">
           <text class="hc-sheet-title">{{activeGuide.title}}</text>
-          <view class="hc-sheet-close" bindtap="closeGuide" hover-class="hc-tap-fade" aria-role="button" aria-label="关闭指南" hover-start-time="0" hover-stay-time="70">
-            <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
-          </view>
         </view>
         <text class="hc-sheet-summary">{{activeGuide.summary}}</text>
         <view class="hc-sheet-steps" aria-role="list">

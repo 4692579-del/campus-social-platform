@@ -1,0 +1,11 @@
+<view class="wheel">
+  <canvas wx:if="{{!fallback}}" type="2d" id="dial" class="dial" aria-label="{{preview}}" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="end" bindtouchcancel="cancel" />
+  <block wx:else>
+    <view class="preview">{{preview}}</view>
+    <picker-view class="native" indicator-style="height:34px" value="{{indices}}" bindchange="change">
+      <picker-view-column wx:for="{{columns}}" wx:key="index" wx:for-item="column">
+        <view wx:for="{{column}}" wx:key="*this">{{item}}</view>
+      </picker-view-column>
+    </picker-view>
+  </block>
+</view>

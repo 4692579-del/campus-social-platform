@@ -25,7 +25,7 @@
       <view class="search-discovery-content">
         <view class="search-board-tabs {{boardIndex === 0 ? 'is-cui-board' : ''}}" role="tablist">
           <view wx:for="{{boardTabs}}" wx:key="*this" class="board-tab {{boardIndex === index ? 'selected' : ''}}" data-index="{{index}}" catchtap="selectBoardTab" aria-role="tab" aria-selected="{{boardIndex === index}}" hover-class="cui-press" hover-start-time="0" hover-stay-time="70">
-            <view class="board-tab-label">
+            <view class="board-tab-label {{index === hotBoardIndex && boardIndex === index && postPopover ? (postPopover.closing ? 'menu-source-back' : 'menu-source-away') : ''}}">
               <view class="board-tab-icon-slot tab-reveal" aria-hidden="true"><image class="board-tab-icon tab-reveal-content" src="/images/search-tabs/{{index === hotBoardIndex ? 'explore' : index === 0 ? 'hotboard' : 'campus'}}.svg" mode="aspectFit" /></view>
               <view class="board-tab-name">
                 <text class="board-tab-text">{{item}}</text>

@@ -1,5 +1,5 @@
 @import "../../styles/settings.wxss";
 
 .lab-note { display: block; margin: 18rpx 30rpx 44rpx; color: #626873; font-size: 25rpx; line-height: 1.6; }
-.lab-start { color: #4775fa; font-weight: 600; }
+.lab-start { color: var(--theme-blue, #0088FF); font-weight: 600; }
 .lab-reset { color: #d23030; }

@@ -1,3 +1,4 @@
+@import "../../styles/nav-menu.wxss";
 @import "../../styles/xiaocui-icon.wxss";
 
 /* 萃 Cui 新用户入驻引导 */
@@ -17,12 +18,11 @@ page {
   --ob-border: rgba(15, 20, 25, .07);
   --ob-divider: #e4e7ed;
   --ob-track: #dfe3ea;
-  --ob-accent: #4775fa;
-  --ob-accent-pressed: #3664e8;
-  --ob-accent-soft: #edf2ff;
-  --ob-accent-halo: rgba(71, 117, 250, .18);
+  --ob-accent: var(--theme-blue, #0088FF);
+  --ob-accent-pressed: var(--theme-blue, #0088FF);
+  --ob-accent-soft: rgba(0, 136, 255, 0.07);
+  --ob-accent-halo: rgba(0, 136, 255, .18);
   --ob-chip-bg: #eceef1;
-  --ob-chip-selected-bg: #c6cbd2;
   --ob-chip-text: #171b20;
   --ob-error: #e13b3b;
   --ob-field-height: 98rpx;
@@ -118,6 +118,7 @@ page {
 }
 
 .ob-nav-side.is-left {
+  color: #15191d;
   justify-content: flex-start;
   padding-left: 34rpx;
 }
@@ -314,7 +315,7 @@ page {
   inset: 0;
   border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(71, 117, 250, .14) 0%, rgba(71, 117, 250, .04) 48%, transparent 72%);
+  background: radial-gradient(circle, rgba(0, 136, 255, .14) 0%, rgba(0, 136, 255, .04) 48%, transparent 72%);
 }
 
 .ob-welcome-icon {
@@ -651,7 +652,7 @@ page {
   position: relative;
   visibility: hidden;
   /* 下边界与整列的起点重合，卡片滚过边界后才显示。 */
-  clip-path: inset(0 0 calc(100% - var(--follow-travel, 100%)) 0);
+  clip-path: inset(-10px 0 calc(100% - var(--follow-travel, 100%)) 0);
   --follow-duration: 1240ms;
   --follow-ease: cubic-bezier(.34, .23, .39, 1);
 }
@@ -669,8 +670,17 @@ page {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  padding: 26rpx 26rpx 26rpx 28rpx;
+  --rail-width: 128rpx;
+  --rail-gap: 20rpx;
+  min-height: 164rpx;
+  padding: 26rpx calc(var(--rail-width) + var(--rail-gap) + 24rpx) 26rpx 28rpx;
   box-sizing: border-box;
+}
+
+.ob-follow-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .ob-user-avatar,
@@ -852,7 +862,7 @@ page {
   position: absolute;
   inset: 30% 0 0;
   pointer-events: none;
-  background: linear-gradient(0deg, #dce9ff 0%, #e6efff 26%, rgba(230, 239, 255, .58) 55%, rgba(230, 239, 255, 0) 100%);
+  background: linear-gradient(0deg, rgba(0, 136, 255, 0.14) 0%, rgba(0, 136, 255, 0.1) 26%, rgba(230, 243, 255, .58) 55%, rgba(230, 243, 255, 0) 100%);
   animation: ob-complete-glow-in 1000ms ease-out both;
 }
 
@@ -946,6 +956,15 @@ page {
   box-sizing: border-box;
 }
 
+.ob-follow-control {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: var(--rail-width);
+  --follow-host-height: 100%;
+}
+
 .ob-follow-footer {
   padding-left: 44rpx;
   padding-right: 44rpx;
@@ -980,7 +999,7 @@ page {
 }
 
 .ob-page button.ob-primary-btn.ob-primary-btn-pressed {
-  background: var(--ob-accent-pressed);
+  background: var(--ob-accent-pressed); opacity: .84;
   transform: scale(.975);
 }
 

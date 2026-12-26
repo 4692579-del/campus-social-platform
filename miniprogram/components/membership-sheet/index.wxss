@@ -5,7 +5,7 @@
 .membership-layer { position: fixed; z-index: 2600; inset: 0; }
 .membership-backdrop { position: absolute; inset: 0; background: rgba(20, 26, 38, .4); transition: opacity .24s ease-out; }
 .membership-sheet {
-  --membership-accent: #4775fa;
+  --membership-accent: var(--theme-blue, #0088FF);
   --membership-heading-size: 42rpx;
   --membership-plan-motion: 320ms cubic-bezier(.22,.75,.3,1);
   position: absolute; inset: auto 0 0; display: flex; flex-direction: column;
@@ -69,7 +69,7 @@
 .membership-price-value { font-size: 40rpx; letter-spacing: -1rpx; }
 .membership-period, .membership-original { color: #687580; font-size: 20rpx; white-space: nowrap; }
 .membership-original { text-decoration: line-through; }
-.membership-discount { padding: 4rpx 8rpx; border-radius: 8rpx; background: #edf3ff; color: #3669dc; font-size: 20rpx; white-space: nowrap; }
+.membership-discount { padding: 4rpx 8rpx; border-radius: 8rpx; background: rgba(0, 136, 255, 0.07); color: var(--theme-blue, #0088FF); font-size: 20rpx; white-space: nowrap; }
 .membership-footer .membership-subscribe[disabled] { display: flex; align-items: center; justify-content: center; width: 100%; height: 76rpx; margin: var(--membership-payment-gap) 0 0; padding: 0; border-radius: 42rpx; background: var(--membership-accent); color: #fff; font-size: 27rpx; }
 .membership-subscription-info { display: flex; flex-direction: column; gap: 8rpx; margin-top: 16rpx; text-align: center; color: #747981; font-size: 22rpx; line-height: 1.45; }
 .membership-info-emphasis { color: #171b20; }

@@ -6,7 +6,7 @@ page { background: #fff; }
 .edit-toolbar .cancel-button { left: 24rpx; }
 .edit-toolbar .done-button { right: 24rpx; }
 .toolbar-title { position: absolute; left: 136rpx; right: 136rpx; text-align: center; font-size: 33rpx; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.edit-page .edit-toolbar .done-button { color: #4775fa; font-weight: 650; }
+.edit-page .edit-toolbar .done-button { color: var(--theme-blue, #0088FF); font-weight: 650; }
 .edit-page .edit-toolbar .toolbar-button[disabled] { color: #c8cdd3; background: transparent; }
 .edit-cover { position: relative; width: 100%; background: linear-gradient(135deg, #dce5ee, #edf1f5 60%, #d8e1ea); }
 .cover-image { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -14,7 +14,7 @@ page { background: #fff; }
 .cover-change[disabled] { color: #fff; background: rgba(20, 29, 40, 0.56); opacity: 0.7; }
 .avatar-row { position: relative; height: 140rpx; padding: 0 24rpx; box-sizing: border-box; }
 .edit-page .avatar-row .avatar-picker { position: absolute; display: block; left: 24rpx; top: -44rpx; width: 158rpx; min-width: 158rpx; max-width: 158rpx; height: 158rpx; min-height: 158rpx; max-height: 158rpx; padding: 0; margin: 0; border: 7rpx solid #fff; border-radius: 50%; overflow: hidden; box-sizing: border-box; line-height: 1; background: #edf0f3; }
-.edit-page .wechat-avatar-picker { position: absolute; left: 198rpx; top: 8rpx; min-width: 0; margin: 0; padding: 0 12rpx; background: transparent; color: #4775fa; font-size: 25rpx; line-height: 54rpx; }
+.edit-page .wechat-avatar-picker { position: absolute; left: 198rpx; top: 8rpx; min-width: 0; margin: 0; padding: 0 12rpx; background: transparent; color: var(--theme-blue, #0088FF); font-size: 25rpx; line-height: 54rpx; }
 .wechat-avatar-picker[disabled] { color: #a4acb6; }
 .avatar-export-canvas { position: fixed; left: -200px; top: 0; width: 1px; height: 1px; pointer-events: none; }
 .edit-avatar { display: block; width: 100%; height: 100%; }
@@ -25,7 +25,7 @@ page { background: #fff; }
 .camera-plus { position: absolute; top: 22rpx; right: 28rpx; color: #fff; font-size: 38rpx; font-weight: 600; line-height: 1; text-shadow: 0 0 3rpx rgba(0,0,0,0.1); }
 .field-row { display: flex; align-items: center; gap: 22rpx; min-height: 96rpx; padding: 22rpx 24rpx; box-sizing: border-box; border-top: 1rpx solid #e0e4e8; }
 .field-label { width: 138rpx; flex-shrink: 0; font-size: 30rpx; font-weight: 650; text-align: left; }
-.field-input { flex: 1; min-width: 0; font-size: 29rpx; color: #4775fa; height: 56rpx; }
+.field-input { flex: 1; min-width: 0; font-size: 29rpx; color: var(--theme-blue, #0088FF); height: 56rpx; }
 .placeholder { color: #8a949e; }
 .bio-row { align-items: flex-start; }
 .bio-row .field-label { padding-top: 5rpx; }
@@ -38,7 +38,7 @@ page { background: #fff; }
 .row-chevron { width: 13rpx; height: 13rpx; border-right: 3rpx solid #b6c0c9; border-bottom: 3rpx solid #b6c0c9; transform: rotate(45deg); margin-right: 6rpx; flex-shrink: 0; }
 .birthday-row { border-bottom: 1rpx solid #e0e4e8; }
 .date-picker { flex: 1; min-width: 0; }
-.date-value { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; min-height: 52rpx; font-size: 28rpx; color: #4775fa; }
+.date-value { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; min-height: 52rpx; font-size: 28rpx; color: var(--theme-blue, #0088FF); }
 .date-value.placeholder { color: #8a949e; }
 .edit-page .clear-date { flex: 0 0 60rpx; width: 60rpx; min-width: 0; margin: 0; padding: 0 4rpx; background: transparent; font-size: 23rpx; line-height: 52rpx; color: #89939e; }
 .page-notice { padding: 40rpx 28rpx; color: #687580; font-size: 27rpx; text-align: center; }

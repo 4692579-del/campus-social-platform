@@ -6,6 +6,7 @@
   "enablePullDownRefresh": false,
   "disableScroll": true,
   "usingComponents": {
+    "home-glass-tabs": "/components/home-glass-tabs/index",
     "cui-refresh": "/components/cui-refresh/index",
     "profile-replies": "./components/profile-replies/index",
     "profile-nav-button": "./components/profile-nav-button/index",

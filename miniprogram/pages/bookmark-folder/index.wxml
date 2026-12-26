@@ -6,7 +6,7 @@
 
   <scroll-view wx:if="{{user}}" class="folder-scroll" scroll-y="{{!postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget}}" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}">
     <square-post wx:for="{{bookmarks}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion seven-line-preview
-      bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+      bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" menu-source="{{postPopover.sourceId === item._id ? (postPopover.closing ? 'more-back' : 'more') : ''}}" />
     <view wx:if="{{status.error}}" class="folder-state">
       <text>{{status.error}}</text>
       <button class="folder-button" bindtap="retry" hover-start-time="0" hover-stay-time="70">重试</button>

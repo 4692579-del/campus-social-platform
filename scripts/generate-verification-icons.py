@@ -45,7 +45,7 @@ def polygon(commands):
     return [(round(x*SCALE), round(y*SCALE)) for x, y in points]
 
 
-for name, color in [('unverified', '#8B949E'), ('verified', '#4775FA')]:
+for name, color in [('unverified', '#8B949E'), ('verified', '#0088FF')]:
     image = Image.new('RGBA', (SIZE*SCALE, SIZE*SCALE))
     draw = ImageDraw.Draw(image)
     draw.polygon(polygon(outline), fill=color)

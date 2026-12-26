@@ -332,7 +332,7 @@
   height: 68rpx;
   padding: 0 26rpx;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   box-shadow: none;
   color: #fff;
   font-size: 25rpx;
@@ -406,7 +406,7 @@
   color: #171b20;
 }
 .sv-viewers-close {
-  color: #4775fa;
+  color: var(--theme-blue, #0088FF);
   font-size: 28rpx;
   font-weight: 600;
 }
@@ -535,7 +535,7 @@
   width: 84rpx;
   height: 84rpx;
   border-radius: 50%;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   box-shadow: none;
   transition: transform 160ms ease, opacity 160ms ease;
 }

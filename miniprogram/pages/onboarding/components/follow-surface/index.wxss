@@ -1,0 +1,28 @@
+:host, .surface, .card, .rail, .fusion {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.surface { --bleed: 10px; }
+.gap { position: absolute; height: var(--bleed); width: var(--rail-gap); }
+.card, .rail { background: #fff; border-radius: 26px; }
+.card { right: calc(var(--rail-width) + var(--rail-gap)); }
+.rail { left: auto; width: var(--rail-width); }
+.joined .card { right: 0; }
+.joined .rail { visibility: hidden; }
+@supports (clip-path: polygon(min(50%, 1px) 0,100% 0,0 100%)) {
+  .card, .rail { border-radius: 0; clip-path: var(--list-card-clip); }
+}
+.fusion {
+  inset: calc(0px - var(--bleed));
+  width: calc(100% + 2 * var(--bleed));
+  height: calc(100% + 2 * var(--bleed));
+  opacity: 0;
+}
+.drawing .fusion { opacity: 1; }
+.morphing .card, .morphing .rail { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .gap { display: none; }
+  .drawing .fusion { opacity: 0; }
+  .morphing .card, .morphing .rail { opacity: 1; }
+}

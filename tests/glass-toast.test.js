@@ -120,5 +120,5 @@ test('每个正式路由挂载一次提示，主分包均无原生 Toast，统�
   const markup = read('components/glass-toast/index.wxml');
   assert.match(markup, /<root-portal>[\s\S]*<glass-dialog id="notice"/);
   const css = read('styles/glass-dialog.wxss');
-  assert.match(css, /\.glass-dialog-btn\.is-primary:not\(\[disabled\]\)::before \{ background: #0088ff;/);
+  assert.match(css, /\.glass-dialog-btn\.is-primary:not\(\[disabled\]\)::before \{ background: var\(--theme-blue, #0088FF\);/);
 });

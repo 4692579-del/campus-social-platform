@@ -37,7 +37,7 @@ const reportReasons = [{ key: 'spam', label: '垃圾广告' }, { key: 'illegal',
 
 Component({
   options: { multipleSlots: true },
-  properties: { postId: String, viewer: Object, embedded: Boolean, replySortExpanded: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean, largeTopCorners: Boolean },
+  properties: { postId: String, viewer: Object, embedded: Boolean, replySortExpanded: Boolean, replySortClosing: Boolean, swipeDismiss: Boolean, topOffset: Number, focusReplyId: String, focusReplyInput: Boolean, commentsDisabled: Boolean, newsComments: Boolean, largeTopCorners: Boolean },
   observers: { topOffset() { if (this._sheetStops && this.data.embedded) this.measureSheet(); },
     focusReplyId() { if (this._roots) this.locateReply(); },
     'commentsDisabled, commentsClosed, newsComments': function () { if (this.commentsAreClosed()) this.closeEmoji(); },
@@ -542,7 +542,7 @@ Component({
           const reasonKey = await this.openCommentSheet({ mode: 'report', title: '举报原因', reasons: reportReasons });
           const reason = reportReasons.find(item => item.key === reasonKey);
           if (!reason || !valid()) return;
-          const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#4775fa' });
+          const confirm = await this.confirmCommentAction(menu, { title: '举报评论', content: `举报原因：${reason.label}。提交后将交由管理员处理。`, confirmText: '提交举报', confirmColor: '#0088FF' });
           if (!confirm.confirm || !valid()) return;
           const result = await square.reportReply(this.data.postId, id, reason.key);
           if (valid()) getApp().showGlassToast({ title: result?.alreadyReported ? '你已举报过这条评论' : '举报已提交' });
@@ -748,13 +748,14 @@ Component({
       const query = this.createSelectorQuery();
       query.select('.reply-sort-trigger').boundingClientRect();
       query.select('.reply-sort-trigger .tab-dropdown-chevron').boundingClientRect();
+      query.select('.reply-sort-label').boundingClientRect();
       query.exec(result => {
         if (this._replySortMeasure !== ticket) return;
         this._replySortMeasure = null;
-        const [trigger, anchor] = result || [];
+        const [trigger, anchor, label] = result || [];
         if (!trigger?.width || !anchor?.width || this._dead || this._pageHidden ||
             version !== users.getSessionVersion() || postId !== this.data.postId) return;
-        this.triggerEvent('replysortmenu', { trigger, anchor, sort: this.data.replySort });
+        this.triggerEvent('replysortmenu', { trigger, anchor, labelTop: label?.top ?? trigger.top, sort: this.data.replySort });
       });
     },
     selectReplySort(sort) {

@@ -293,3 +293,23 @@ test('无效入口不发云端请求；原生返回只执行一次并提前恢�
   const direct = fixture({ failBack: true }); direct.page.onLoad({ id }); direct.page.back();
   assert.deepEqual(direct.routes, ['back', '/pages/home/index']);
 });
+
+test('回复排序与文字顶边对齐，动画中心仍在箭头，靠近屏幕底部时完整可见', async () => {
+  const f = fixture();
+  await f.start();
+  const { page } = f;
+  for (const top of [172.25, 1500]) {
+    const opening = page.openReplySortMenu({ detail: {
+      trigger: { left: 22, width: 58, top: top - 5, bottom: top + 24 },
+      anchor: { left: 65, width: 12, top: top + 3, bottom: top + 15, height: 12 },
+      labelTop: top, sort: 'hot',
+    } });
+    const menu = page.data.postPopover;
+    assert.equal(menu.kind, 'reply-sort');
+    if (top < 1000) assert.equal(menu.top, top);
+    else assert.ok(menu.top < 1000);
+    assert.equal(menu.top + menu.originY, top + 9);
+    page.closePostPopover(true);
+    await opening;
+  }
+});

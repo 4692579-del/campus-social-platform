@@ -1,11 +1,11 @@
-<view class="glass-select" style="{{glassStyle}} {{panelGapStyle}}">
+<view class="glass-select" style="{{panelGapStyle}}">
   <canvas id="glass-popup-canvas" type="webgl" aria-hidden="true"
     class="glass-select-canvas" style="{{canvasStyle}}opacity:{{canvasVisible ? 1 : 0}};" />
   <button class="glass-select-trigger" hover-class="none" catchtap="toggle"
     bindtouchstart="press" bindtouchend="release" bindtouchcancel="release"
     disabled="{{disabled}}" aria-label="{{label + '，' + (selectedLabel || placeholder)}}"
     aria-haspopup="listbox" aria-expanded="{{expanded}}">
-    <regular-glass fixed pill style="{{triggerGlassStyle}}opacity:{{glassWeight}};" aria-hidden="true" />
+    <view class="profile-card {{triggerClip ? 'has-clip' : ''}}" style="{{triggerClip}} {{triggerGlassStyle}}" aria-hidden="true" />
     <view class="glass-select-label" style="{{swayStyle}}">
       <text class="{{selectedLabel ? '' : 'glass-select-placeholder'}}">{{selectedLabel || placeholder}}</text>
       <image src="/images/interface/chevron-down-muted.svg" mode="aspectFit" aria-hidden="true" />
@@ -14,12 +14,12 @@
   <view class="glass-select-space {{mounted ? '' : 'is-hidden'}}">
     <view class="glass-select-panel {{expanded ? '' : 'is-closing'}}"
       role="listbox" aria-label="{{label}}" aria-hidden="{{!mounted || !expanded}}">
-      <regular-glass fixed radius="{{24}}" style="{{panelGlassStyle}}opacity:{{webgl && !panelDrawn ? 0 : glassWeight}};" aria-hidden="true" />
+      <view class="profile-card {{panelClip ? 'has-clip' : ''}}" style="{{panelClip}} {{panelGlassStyle}}opacity:{{webgl && !panelDrawn ? 0 : glassWeight}};" aria-hidden="true" />
       <view class="glass-select-list">
         <button wx:for="{{options}}" wx:key="key" data-key="{{item.key}}"
           class="glass-select-option {{value === item.key ? 'is-selected' : ''}}"
           style="{{webgl ? optionStyles[index] : ''}}" catchtap="choose" bindtouchstart="pressOption"
-          hover-class="glass-select-option-pressed" disabled="{{!interactive}}" aria-role="option" aria-selected="{{value === item.key}}">
+          hover-class="glass-select-option-pressed" hover-start-time="0" hover-stay-time="70" disabled="{{!interactive}}" aria-role="option" aria-selected="{{value === item.key}}">
           <text>{{item.label}}</text>
         </button>
       </view>

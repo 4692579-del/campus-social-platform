@@ -1,7 +1,7 @@
 <wxs module="drag" src="./drag.wxs" />
-<view class="hgt-root {{glassTrack ? 'has-glass-track' : ''}} {{webglActive ? 'is-webgl-active' : ''}}" role="tablist" aria-label="首页板块">
+<view class="hgt-root {{compact ? 'is-compact' : ''}} {{glassTrack ? 'has-glass-track' : ''}} {{webglActive ? 'is-webgl-active' : ''}}" role="tablist" aria-label="{{compact ? '内容板块' : '首页板块'}}">
   <regular-glass wx:if="{{glassTrack}}" class="hgt-material" fixed pill resize-key="{{trackWidth}}" aria-hidden="true" />
-  <canvas wx:if="{{canvasMounted}}" id="home-tabs-webgl" type="webgl" aria-hidden="true"
+  <canvas wx:if="{{canvasMounted && (!compact || active)}}" id="home-tabs-webgl" type="webgl" aria-hidden="true"
     class="hgt-gl-canvas {{webglActive ? 'is-gl-visible' : ''}}" />
   <view class="hgt-track">
     <view wx:if="{{!webglActive}}" class="hgt-pill-fallback" style="width: calc(100% / {{tabs.length || 3}}); transform: translate3d({{activeIndex * 100}}%, 0, 0);" aria-hidden="true"></view>

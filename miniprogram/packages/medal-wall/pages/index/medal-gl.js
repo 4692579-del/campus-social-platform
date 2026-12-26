@@ -4,24 +4,25 @@
 
 const { buildMedalIconMesh, ARTWORK_SIZE, ICON_FIELD_RADIUS, ENAMEL_Z, ICON_HEIGHT } = require('./medal-icon-mesh');
 
+const THEME_BLUE = [0, 136 / 255, 1];
 const ENAMEL_COLORS = [
-  [0.145, 0.267, 0.686], // 01 初遇萃 - Royal Blue
+  THEME_BLUE, // 01 初遇萃
   [0.376, 0.608, 0.580], // 02 校园之星 - Teal
   [0.494, 0.357, 0.718], // 03 妙语连珠 - Purple
   [0.722, 0.416, 0.447], // 04 万众瞩目 - Rose Pink
   [0.784, 0.533, 0.188], // 05 持之以恒 - Amber Orange
   [0.118, 0.584, 0.412], // 06 乐于助人 - Emerald Green
-  [0.325, 0.365, 0.557], // 07 交易达人 - Slate Indigo
+  THEME_BLUE, // 07 交易达人
   [0.471, 0.376, 0.114], // 08 闪耀之星 - Olive Gold
   [0.376, 0.392, 0.408], // 09 一周年 - Charcoal Silver
-  [0.067, 0.180, 0.596], // 10 初露锋芒 - Deep Royal Blue
+  THEME_BLUE, // 10 初露锋芒
   [0.671, 0.329, 0.690], // 11 人气之星 - Orchid Purple
   [0.322, 0.584, 0.545], // 12 志趣相投 - Jade Teal
   [0.733, 0.518, 0.216], // 13 灵感无限 - Warm Amber
   [0.722, 0.298, 0.212], // 14 火遍校园 - Crimson Terracotta
-  [0.314, 0.349, 0.518], // 15 慧眼识珠 - Slate Indigo
+  THEME_BLUE, // 15 慧眼识珠
   [0.231, 0.482, 0.347], // 16 校园守护者 - Forest Emerald
-  [0.067, 0.086, 0.235], // 17 夜行者 - Midnight Navy
+  THEME_BLUE, // 17 夜行者
   [0.486, 0.380, 0.106], // 18 萃不可挡 - Antique Gold
 ];
 

@@ -1,0 +1,6 @@
+<view class="surface {{joined ? 'joined' : ''}} {{drawing ? 'drawing' : ''}} {{drawing && !settled ? 'morphing' : ''}}">
+  <view class="card"></view>
+  <view class="rail"></view>
+  <view class="gap"></view>
+  <canvas wx:if="{{mounted}}" type="webgl" id="fusion" class="fusion"></canvas>
+</view>

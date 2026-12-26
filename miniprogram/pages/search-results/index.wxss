@@ -15,7 +15,7 @@ page { height:100%; overflow:hidden; background:#fff; }
 .results-empty { padding:100rpx 36rpx; text-align:center; color:#687580; font-size:29rpx; line-height:1.7; }
 .results-empty text { display:block; margin-top:14rpx; color:#98a1ad; font-size:25rpx; }
 .results-error { display:flex; align-items:center; gap:18rpx; margin:22rpx 24rpx; color:#a44130; font-size:25rpx; line-height:1.6; }
-.results-error text { flex:1; }.results-error button { flex-shrink:0; padding:0 12rpx; margin:0; border:0; background:transparent; color:#4775fa; font-size:25rpx; line-height:1.8; }
+.results-error text { flex:1; }.results-error button { flex-shrink:0; padding:0 12rpx; margin:0; border:0; background:transparent; color:var(--theme-blue, #0088FF); font-size:25rpx; line-height:1.8; }
 .results-end,.results-more { padding:28rpx; text-align:center; color:#98a1ad; font-size:24rpx; line-height:1.6; }
 .results-more { margin:0 auto; background:transparent; }.results-bottom { height:calc(32rpx + env(safe-area-inset-bottom)); }
 .result-user { display:flex; align-items:flex-start; gap:20rpx; padding:28rpx; border-bottom:1rpx solid #edf0f3; }

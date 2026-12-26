@@ -570,11 +570,11 @@ require('../../shell/panel')(3, {
     const session = users.searchSessionKey();
     const current = () => !this._unloaded && this._visible !== false && this.data.boardIndex === HOT_BOARD_INDEX &&
       !this.data.menuOpen && !this.interactionBlocked() && users.searchSessionKey() === session;
-    const [anchor, tab, indicator, viewport, panel, card] = await new Promise(resolve => {
+    const [anchor, tab, label, viewport, panel, card] = await new Promise(resolve => {
       const query = this.createSelectorQuery();
       query.select('.board-tab.selected .board-chevron').boundingClientRect();
       query.select('.board-tab.selected').boundingClientRect();
-      query.select('.board-indicator').boundingClientRect();
+      query.select('.board-tab.selected .board-tab-text').boundingClientRect();
       query.select('.board-viewport').boundingClientRect();
       query.select('.global-trends-panel').boundingClientRect();
       query.select('.global-trends-banner').boundingClientRect();
@@ -583,14 +583,14 @@ require('../../shell/panel')(3, {
     if (this._platformMenuMeasure !== ticket) return;
     this._platformMenuMeasure = null;
     if (!current() || !anchor?.width || !tab?.width || !card?.width ||
-        ![anchor.left, tab.left, tab.width, indicator?.bottom, viewport?.right, panel?.right, card.right].every(Number.isFinite)) return;
+        ![anchor.left, tab.left, tab.width, label?.top, viewport?.right, panel?.right, card.right].every(Number.isFinite)) return;
     // Use the settled tab and card positions even when their transitions are still running.
     const centerX = tab.left + tab.width / 2 + EXPLORE_INDICATOR_OFFSET * anchor.width / 23;
     const right = viewport.right - (panel.right - card.right);
     const width = 2 * (right - centerX);
     if (!(width > 0)) return;
     const type = await this.openPostPopover(anchor, this.data.hotPlatforms, '选择热榜平台',
-      { placement:{ right, width, centerX, bottom:indicator.bottom } });
+      { placement:{ right, width, centerX, labelTop:label.top } });
     if (type && current()) return this.selectHotPlatform({ currentTarget:{ dataset:{ type } } });
   },
   closePlatformMenu() { this._platformMenuMeasure = null; this.closePostPopover(); },

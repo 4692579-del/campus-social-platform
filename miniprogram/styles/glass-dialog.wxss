@@ -100,7 +100,7 @@
   transition: opacity 100ms ease-in-out;
 }
 .glass-dialog-actions .glass-dialog-btn.is-primary { color: #fff; font-weight: 600; }
-.glass-dialog-btn.is-primary:not([disabled])::before { background: #0088ff; }
+.glass-dialog-btn.is-primary:not([disabled])::before { background: var(--theme-blue, #0088FF); }
 .glass-dialog-actions .glass-dialog-btn.is-danger { color: #ff383c; }
 .glass-dialog-actions .glass-dialog-btn[disabled] { color: rgba(60,60,67,.298); }
 .glass-dialog-btn.glass-dialog-btn-pressed::before { opacity: .4; }

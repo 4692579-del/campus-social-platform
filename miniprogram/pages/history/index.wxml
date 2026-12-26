@@ -17,7 +17,7 @@
 
 <template name="history-reaction-posts">
   <square-post wx:for="{{items}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion seven-line-preview
-    bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" />
+    bind:author="viewAuthorProfile" bind:open="openPost" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" bind:quote="quotePost" menu-source="{{menuPostId === item._id ? (menuReturning ? 'more-back' : 'more') : ''}}" />
   <template is="history-status" data="{{status, empty:!items.length, kind, message, query, searching}}" />
 </template>
 
@@ -26,7 +26,7 @@
   <view class="history-tabs icon-tabs" role="tablist" aria-label="历史记录">
     <view wx:for="{{tabs}}" wx:key="key" class="icon-tab-group">
       <button size="mini" class="history-tab icon-tab {{tabIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="selectTab" aria-role="tab" aria-selected="{{tabIndex === index}}" hover-class="none">
-        <view id="history-tab-text-{{index}}" class="icon-tab-label">
+        <view id="history-tab-text-{{index}}" class="icon-tab-label {{tabIndex === index && postPopover.kind === 'history-scope' ? (postPopover.closing ? 'menu-source-back' : 'menu-source-away') : ''}}">
           <view class="icon-tab-slot tab-reveal" aria-hidden="true"><image class="icon-tab-image tab-reveal-content" src="{{item.icon}}" mode="aspectFit" /></view>
           <text id="history-tab-caption-{{index}}">{{item.label}}</text>
           <image wx:if="{{item.scoped && tabIndex === index}}" id="history-tab-arrow-{{index}}" class="history-scope-arrow {{postPopover.kind === 'history-scope' && !postPopover.closing ? 'is-open' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" aria-hidden="true" />
@@ -192,7 +192,7 @@
                     </view>
                     <view
                       id="folder-more-{{item.id}}"
-                      class="bookmark-folder-more"
+                      class="bookmark-folder-more {{postPopover.kind === 'folder' && postPopover.sourceId === item.id ? (postPopover.closing ? 'menu-source-back' : 'menu-source-away') : ''}}"
                       data-id="{{item.id}}"
                       catchtap="openFolderMenu"
                       hover-class="bookmark-folder-more-pressed"
@@ -216,13 +216,13 @@
           </view>
         </block>
         <block wx:else>
-          <template is="history-reaction-posts" data="{{items:bookmarks, user, status:state.bookmarks, kind:'bookmarks', message:'还没有添加书签的动态', query:searchKeyword, searching:searchingKind === 'bookmarks'}}" />
+          <template is="history-reaction-posts" data="{{menuPostId: postPopover.sourceId, menuReturning: postPopover.closing, items:bookmarks, user, status:state.bookmarks, kind:'bookmarks', message:'还没有添加书签的动态', query:searchKeyword, searching:searchingKind === 'bookmarks'}}" />
         </block>
       </scroll-view>
       <scroll-view class="history-panel" scroll-y="{{tabIndex === 3 && !postPopover && !quoteOptions && !commentPostId && !composerOpen && !unfollowTarget}}" data-kind="likes" bindscrolltolower="loadMore" lower-threshold="150" enhanced show-scrollbar="{{false}}" aria-hidden="{{tabIndex !== 3}}">
         <view wx:if="{{historyScopes.likes === 'campus' && !campusSchoolId}}" class="history-state">校园圈喜欢记录暂不可用</view>
         <view wx:else>
-          <template is="history-reaction-posts" data="{{items:posts, user, status:state.likes, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
+          <template is="history-reaction-posts" data="{{menuPostId: postPopover.sourceId, menuReturning: postPopover.closing, items:posts, user, status:state.likes, kind:'likes', message:'还没有点赞过动态', query:searchKeyword, searching:searchingKind === 'likes'}}" />
         </view>
       </scroll-view>
     </view>

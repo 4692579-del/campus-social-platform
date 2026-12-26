@@ -3,6 +3,18 @@
   position: relative;
 }
 
+.profile-card {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #fff;
+  border-radius: 26px;
+}
+
+@supports (clip-path: polygon(0 0,100% 0,0 100%)) {
+  .profile-card.has-clip { border-radius: 0; }
+}
+
 .glass-select-canvas {
   position: absolute;
   z-index: 1;

@@ -1,4 +1,4 @@
-<view class="interest-accordion {{resetToClosed ? 'is-reset-to-closed' : ''}}" style="{{glassStyle}}">
+<view class="interest-accordion {{resetToClosed ? 'is-reset-to-closed' : ''}}" style="{{glassStyle}} --list-card-clip:{{listCardClip}};">
   <view class="interest-arrows {{openIndex >= 0 ? 'is-shown' : ''}}" style="{{arrowsStyle}}" aria-hidden="{{openIndex < 0}}">
     <button class="interest-control" data-offset="-1" bindtap="moveGroup" hover-class="none"
       disabled="{{openIndex <= 0}}" aria-label="上一组兴趣">
@@ -16,36 +16,38 @@
     <view wx:for="{{groups}}" wx:key="id" wx:for-item="group" wx:for-index="groupIndex"
       class="capsule-enter-wrap {{enterReady ? 'is-entered is-enter-' + enterPhase : ''}}"
       style="--delay: {{enterDelays[groupIndex] || 171}}ms;" role="listitem">
-      <view class="interest-pill {{openIndex === groupIndex ? 'is-open' : ''}}" style="{{pillStyles[groupIndex]}}">
-        <view class="interest-surface is-capsule" style="{{glassSizes[groupIndex].closed}}" aria-hidden="true">
-          <regular-glass fixed pill resize-key="{{glassSizes[groupIndex].closed}}" />
-        </view>
-        <view class="interest-surface is-card" style="{{glassSizes[groupIndex].open}}" aria-hidden="true">
-          <regular-glass fixed radius="{{28}}" resize-key="{{glassSizes[groupIndex].open}}" />
-        </view>
-        <view class="interest-surface is-morphing" aria-hidden="true">
-          <regular-glass interrupted="{{true}}" />
-        </view>
-        <view class="interest-glow" aria-hidden="true"></view>
-        <view class="interest-clip">
-          <view class="interest-heading">
-            <button class="interest-trigger" data-index="{{groupIndex}}" bindtap="openGroup"
-              hover-class="none" disabled="{{openIndex === groupIndex}}" aria-expanded="{{openIndex === groupIndex}}"
-              aria-hidden="{{openIndex === groupIndex}}">
-              <view class="interest-plus {{groupHasSelection[groupIndex] ? 'is-filled' : ''}}" aria-hidden="true"></view>
-              <text>{{group.title}}</text>
-            </button>
+      <view class="interest-frame {{openIndex === groupIndex ? 'is-open' : ''}}" style="{{pillStyles[groupIndex]}}">
+        <view class="interest-pill">
+          <view class="interest-glow" aria-hidden="true"></view>
+          <view class="interest-clip">
+            <view class="interest-heading">
+              <button class="interest-trigger" data-index="{{groupIndex}}" bindtap="openGroup"
+                hover-class="none" disabled="{{openIndex === groupIndex}}" aria-expanded="{{openIndex === groupIndex}}"
+                aria-label="{{group.title + (groupCounts[groupIndex] ? '，已选' + groupCounts[groupIndex] + '项' : '')}}"
+                aria-hidden="{{openIndex === groupIndex}}">
+                <view class="interest-plus {{groupCounts[groupIndex] ? 'is-filled' : ''}}" aria-hidden="true"></view>
+                <text>{{group.title}}</text>
+              </button>
+            </view>
           </view>
+        </view>
+        <view class="flight-window">
           <view class="interest-panel" aria-hidden="{{openIndex !== groupIndex}}" aria-label="{{group.title}}">
             <view class="interest-panel-content">
               <view class="ob-chip-flow">
                 <view wx:for="{{group.items}}" wx:key="id"
-                  class="ob-chip {{selected[item.id] ? 'is-selected' : ''}}"
-                  data-id="{{item.id}}" data-group-index="{{groupIndex}}" catchtap="pickInterest"
-                  hover-class="ob-chip-pressed" hover-start-time="0" hover-stay-time="60"
-                  aria-role="checkbox" aria-checked="{{!!selected[item.id]}}">
-                  <text class="ob-chip-prefix" aria-hidden="true">#</text>
-                  <text class="ob-chip-label">{{item.label}}</text>
+                  class="chip-slot {{countOwners[groupIndex] === item.id ? 'owns-count' : ''}} {{selected[item.id] ? 'is-selected' : ''}}" style="{{routes[item.id]}}"
+                  data-id="{{item.id}}" data-group-index="{{groupIndex}}"
+                  catchtap="pickInterest"
+                  hover-class="ob-chip-pressed" hover-start-time="0" hover-stay-time="50"
+                  aria-role="checkbox" aria-label="{{item.label}}" aria-checked="{{!!selected[item.id]}}">
+                  <view class="chip-press"><view class="chip-x">
+                    <view class="ob-chip" aria-hidden="true">
+                      <text class="ob-chip-prefix">#</text>
+                      <text class="ob-chip-label">{{item.label}}</text>
+                    </view>
+                    <view wx:if="{{countOwners[groupIndex] === item.id}}" class="interest-count" aria-hidden="true">{{groupCounts[groupIndex]}}</view>
+                  </view></view>
                 </view>
               </view>
             </view>

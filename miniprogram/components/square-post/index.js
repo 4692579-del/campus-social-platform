@@ -30,23 +30,23 @@ function selectFeedVideo(card, file) {
 
 Component({
   options: { multipleSlots: true },
-  properties: { post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, campusFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
+  properties: { menuSource: String, post: Object, viewer: Object, detail: Boolean, likeMotion: Boolean, profilePosts: Boolean, pinned: Boolean, showPin: Boolean, homeFeed: Boolean, campusFeed: Boolean, feedVideoEnabled: Boolean, followPreview: Object, sevenLinePreview: Boolean, newsTranslation: Object },
   data: { expanded: false, sevenLineOverflow: null, imageIndex: 0, imageFiles: [], mediaItems: [], galleryWidth: 100, galleryHeight: 441, mediaOverflows: false, singleBadge: '', photoFrames: [], mediaStrip: false, photoStrip: false, likeMotionClass: '', replyMotionClass: '', bookmarkMotionClass: '', feedVideo: null, mediaPreviewOpening: false, avatarPulsing: false, morePulsing: false,
     bookmarkSparks: [
-      { angle: 0, color: '#4775fa', accent: '#38bdf8' },
-      { angle: 45, color: '#6366f1', accent: '#fbbf24' },
-      { angle: 90, color: '#38bdf8', accent: '#818cf8' },
-      { angle: 135, color: '#4775fa', accent: '#34d399' },
-      { angle: 180, color: '#60a5fa', accent: '#fbbf24' },
-      { angle: 225, color: '#818cf8', accent: '#38bdf8' },
-      { angle: 270, color: '#22d3ee', accent: '#4775fa' },
-      { angle: 315, color: '#6366f1', accent: '#93c5fd' },
+      { angle: 0, color: '#0088FF', accent: '#0088FF' },
+      { angle: 45, color: '#0088FF', accent: '#fbbf24' },
+      { angle: 90, color: '#0088FF', accent: '#0088FF' },
+      { angle: 135, color: '#0088FF', accent: '#34d399' },
+      { angle: 180, color: '#0088FF', accent: '#fbbf24' },
+      { angle: 225, color: '#0088FF', accent: '#0088FF' },
+      { angle: 270, color: '#0088FF', accent: '#0088FF' },
+      { angle: 315, color: '#0088FF', accent: '#0088FF' },
     ],
     likeParticleRays: [
-      { angle: 0, color: '#b39ad4', accent: '#94c8d1' }, { angle: 51.4, color: '#ad83b3', accent: '#c1a4bf' },
+      { angle: 0, color: '#b39ad4', accent: '#0088FF' }, { angle: 51.4, color: '#ad83b3', accent: '#c1a4bf' },
       { angle: 102.9, color: '#a9d2a2', accent: '#86c6bd' }, { angle: 154.3, color: '#d4b275', accent: '#aec58e' },
-      { angle: 205.7, color: '#9173ac', accent: '#c49ac7' }, { angle: 257.1, color: '#89bcca', accent: '#99d8be' },
-      { angle: 308.6, color: '#95d3ab', accent: '#b4c9e5' },
+      { angle: 205.7, color: '#9173ac', accent: '#c49ac7' }, { angle: 257.1, color: '#0088FF', accent: '#99d8be' },
+      { angle: 308.6, color: '#95d3ab', accent: '#0088FF' },
     ],
   },
   lifetimes: {
@@ -464,7 +464,7 @@ Component({
       const id = this.data.post._id, profilePosts = this.data.profilePosts === true;
       if (!this.data.morePulsing) this.setData({ morePulsing: true });
       const measure = this._moreMeasure = {};
-      this.createSelectorQuery().select('.post-more').boundingClientRect(anchor => {
+      this.createSelectorQuery().select('.post-more-box').boundingClientRect(anchor => {
         if (this._moreMeasure !== measure) return;
         this._moreMeasure = null;
         if (!this._unloaded && !this._pageHidden && this.data.post._id === id && anchor) this.triggerEvent('more', { id, profilePosts, anchor });

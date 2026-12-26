@@ -5,7 +5,7 @@
     <view class="tab-dock-scale {{compact ? 'is-compact' : ''}} {{dockScrollMotion ? 'dock-scroll-motion' : ''}} {{dockHandoff ? (indicatorAnimating ? (indicatorVariant ? 'dock-grow-a' : 'dock-grow-b') : 'dock-handoff') : ''}}"
       style="--tab-dock-from: {{dockScaleFrom}}; --tab-dock-delay: {{indicatorDelay}}ms; {{dockGlassStyle}} {{labBackdropStyle}}">
       <view class="tab-bar nav-glass {{!webglActive && glassPress === 'tabs' ? 'is-glass-pressed' : ''}} {{dockPressExpanded ? 'lab-dock-pressed' : ''}} {{dockTracksLens ? 'lab-dock-lift' : ''}}"
-        style="--lab-press-scale:{{dockLiftScale}}; --lab-press-rise:{{dockPressRiseMs}}ms; --lab-press-release:{{dockPressReleaseMs}}ms;">
+        style="--lab-press-transform:{{dockTransform}};">
         <view class="nav-glass-surface dock-glass-surface dock-glass-outline dock-glass-rim" style="{{backdropClipStyle}}" aria-hidden="true"></view>
         <canvas wx:if="{{canvasMounted}}" id="dock-webgl" type="webgl" aria-hidden="true"
           class="lab-gl-canvas {{webglActive ? 'lab-gl-visible' : ''}}" />

@@ -57,6 +57,7 @@ test('校园动态业务状态菜单只给作者，确认后原位更新关联�
   await choosePostMenu(f.page, 'campus-status');
   assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.key), ['pending', 'resolved']);
   assert.equal(f.page.data.postPopover.selectedKey, 'pending');
+  assert.equal(f.page.data.postPopover.top, postMenuAnchor.top + 7.25);
   await choosePostMenu(f.page, 'resolved');
   await saving;
   assert.equal(f.page.data.posts[0].campusBusiness.current.label, '已解决');
@@ -401,6 +402,7 @@ test('别人的动态提供举报而非删除，选择原因并确认后真实�
   assert.deepEqual(Array.from(f.page.data.postPopover.options, item => item.label), ['减少推荐', '举报动态']);
   await choosePostMenu(f.page, 'report');
   assert.equal(f.page.data.postPopover.label, '举报原因');
+  assert.equal(f.page.data.postPopover.top, postMenuAnchor.top + 7.25);
   await choosePostMenu(f.page, 'abuse');
   f.modals[0].success({ confirm: true }); await pending;
   assert.deepEqual(f.reports, [{ id: post._id, reason: 'abuse' }]); assert.equal(f.deleted.length, 0);
@@ -457,5 +459,18 @@ test('引用蓝色状态只更新对应字段，三类列表同步且未确认�
   assert.match(template, /post\.quoted \? '-active' : ''/);
   const normal = fs.readFileSync(path.join(__dirname, '../miniprogram/images/post-actions/quote.svg'), 'utf8');
   const active = fs.readFileSync(path.join(__dirname, '../miniprogram/images/post-actions/quote-active.svg'), 'utf8');
-  assert.equal(active.trim(), normal.replace('#536471', '#4775FA').trim());
+  assert.equal(active.trim(), normal.replace('#536471', '#0088FF').trim());
+});
+
+test('动态更多菜单贴齐第一笔上沿，保留图标中心和屏幕边界', async () => {
+  const { page } = fixture();
+  for (const [top, size] of [[120.5, 17], [300, 20.4], [640, 17]]) {
+    const anchor = { left: 330, width: size, top, bottom: top + size, height: size };
+    const pending = page.managePost({ detail: { ...event.detail, anchor } });
+    const menu = page.data.postPopover;
+    assert.equal(menu.top, Math.min(top + size / 3 - .75, 667 - menu.height - 12));
+    assert.ok(Math.abs(menu.top + menu.originY - (top + size / 2)) < .001);
+    page.closePostPopover(true);
+    await pending;
+  }
 });

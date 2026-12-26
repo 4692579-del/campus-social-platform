@@ -56,7 +56,7 @@
           </block>
           <view class="post-header-actions">
             <view class="post-header-slot"><slot name="header-actions"></slot></view>
-            <button class="post-more" catchtap="more" aria-label="动态更多操作" hover-start-time="0" hover-stay-time="70"><image class="post-more-icon {{morePulsing ? 'is-pulsing' : ''}}" src="/images/interface/menu-two.svg" mode="aspectFit" bindanimationend="finishMorePulse" /></button>
+            <button class="post-more {{menuSource === 'more' || menuSource === 'more-back' ? (menuSource === 'more-back' ? 'menu-source-back' : 'menu-source-away') : ''}}" catchtap="more" aria-label="动态更多操作" hover-start-time="0" hover-stay-time="70"><view class="post-more-box"><image class="post-more-icon {{morePulsing ? 'is-pulsing' : ''}}" src="/images/interface/menu-two.svg" mode="aspectFit" bindanimationend="finishMorePulse" /></view></button>
           </view>
         </view>
         <slot wx:if="{{detail && post.contentType === 'news'}}" name="news-translation"></slot>

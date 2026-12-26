@@ -15,7 +15,7 @@
 }
 .history-cover { position: relative; overflow: hidden; background: #e8eef7; }
 .history-cover-image { display: block; width: 100%; height: 100%; }
-.history-cover.is-text { display: flex; align-items: center; background: #eaf1ff; }
+.history-cover.is-text { display: flex; align-items: center; background: rgba(0, 136, 255, 0.08); }
 .history-column:nth-child(2) .history-cover.is-text { background: #e9f4f7; }
 .history-text-cover { padding: 18rpx 24rpx; color: #171b20; font-size: 28rpx; line-height: 44rpx; }
 .history-text-cover text, .history-card-title { display: -webkit-box; overflow: hidden; word-break: break-word; -webkit-box-orient: vertical; }

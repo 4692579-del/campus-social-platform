@@ -44,7 +44,7 @@ Component({
   properties: { initialQuote: Object, quoteOwnerId: String, initialEdit: Object, editOwnerId: String, initialMedia: Object, initialCampus: Boolean, initialCategory: String, draftId: String, draftOwnerId: String, largeTopCorners: Boolean },
   data: { entryFinished: false, editorReady: false, user: null, editingPostId: '', content: '', nativeContent: '', images: [], mediaGalleryWidth: 100, mediaGalleryHeight: 441, mediaOverflows: false, mediaFrames: [], mediaViewItems: [], mediaStripLeaving: false, mediaLimitError: '', count: 0, remainingCount: 150, countWarning: false, countProgress: 0, limitHintVisible: false, canPublish: false, publishing: false, publishingVideo: false, savingDraft: false, choosingImages: false, uploadDone: 0, uploadTotal: 0, error: '',
     optimizing: false, canOptimize: false, canUndoOptimization: false, optimizeError: '', noticeOrder: [], optimizeHelpUsed: false, optimizeHelpVisible: false,
-    viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, settingsRowHeight: 89, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
+    viewportHeight: 812, sheetTop: 104, settingsMaxHeight: 692, eventHeight: 250, settingsRowHeight: 89, keyboardHeight: 0, keyboardMotionMs: KEYBOARD_MOTION_MS, editorFocused: false, editorFocusRequested: false, closing: false,
     panel: '', settingsMenuClosing: false, settingsSheetClosing: false, settingsCustomized: false, exitConfirmVisible: false, replyAudience: 'anyone', viewAudience: 'anyone', declaration: 'none',
     menuGlassStyle: '',
     ...initialDestination, campusSections, campusBusinessDraft: {}, campusBusinessSetupRequired: false,
@@ -113,7 +113,7 @@ Component({
       this.closeOptimizeHelp();
       this.flushMediaMotion();
       this.flushPollMotion();
-      if (this.data.panel === 'settings' || this.data.panel === 'destination' || this.data.settingsSheetClosing) this.finishPanelClose();
+      if (this.data.panel === 'settings' || this.data.panel === 'destination' || this.data.panel === 'event' || this.data.settingsSheetClosing) this.finishPanelClose();
       this.setData({ keyboardHeight: 0, editorFocused: false, editorFocusRequested: false });
     },
     show() {
@@ -158,7 +158,8 @@ Component({
         // 104rpx 标题、46rpx 分组间隔、140rpx 操作区，另留 12rpx 取整余量。
         const chromeRpx = 104 + 46 + 140 + 12;
         const settingsRowHeight = Math.min(89, Math.max(40, Math.floor(((settingsMaxHeight - 42) * 750 / width - chromeRpx) / 8)));
-        const next = { viewportHeight: height, sheetTop: top, settingsMaxHeight, settingsRowHeight };
+        const eventHeight = Math.min(250, Math.max(96, settingsMaxHeight - width * 244 / 750));
+        const next = { viewportHeight: height, sheetTop: top, settingsMaxHeight, settingsRowHeight, eventHeight };
         const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => this.data[key] !== value));
         if (Object.keys(patch).length) this.setData(patch);
       } catch (error) { /* 旧设备保留默认安全位置。 */ }
@@ -847,8 +848,10 @@ Component({
     openPanel(event) {
       if (this.busy() || this._pageHidden || this.data.settingsSheetClosing || this.data.exitConfirmVisible) return;
       const panel = event.currentTarget.dataset.panel;
-      if (!['settings', 'options', 'declaration', 'destination'].includes(panel)) return;
+      if (!['settings', 'options', 'declaration', 'destination', 'event'].includes(panel)) return;
       const activePanel = this.data.panel;
+      const { field } = event.currentTarget.dataset;
+      if (activePanel === 'event' || (panel === 'event' && (activePanel || !this.canPickEvent(field)))) return;
       if (activePanel === 'destination') {
         if (panel === activePanel) this.dismissPopover();
         return;
@@ -866,10 +869,16 @@ Component({
       }
       if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
       const patch = { panel, keyboardHeight: 0, editorFocused: false, editorFocusRequested: false, pollFocusedKey: '' };
+      if (panel === 'event') {
+        patch.menuGlassStyle = readGlassMaterial(wx);
+        patch.eventField = field;
+        patch.eventTitle = event.currentTarget.dataset.title;
+        patch.eventDate = field.endsWith('Date');
+      }
       if (panel === 'settings' || panel === 'destination') {
         patch.menuGlassStyle = readGlassMaterial(wx);
         const unit = (this._layoutWidth || 375) / 750;
-        const [width, height, originX, originY] = (panel === 'settings' ? [284, 162, 24, 206] : [232, 214, 178, -33])
+        const [width, height, originX, originY] = (panel === 'settings' ? [284, 162, 24, 148] : [232, 214, 178, 21])
           .map(value => value * unit);
         patch.menuSurface = popoverSurface(wx, { width, height, originX, originY }, { height: 48 * unit });
         this._menuStartedAt = Date.now();
@@ -877,7 +886,7 @@ Component({
       this.showPanel(patch);
     },
     showPanel(patch) {
-      if (!['options', 'declaration'].includes(patch.panel)) return this.setData(patch);
+      if (!['options', 'declaration', 'event'].includes(patch.panel)) return this.setData(patch);
       this.setData({ ...patch, settingsReady: false }, () => {
         if (!this._unloaded && this.data.panel === patch.panel && !this.data.settingsSheetClosing) this.setData({ settingsReady: true });
       });
@@ -961,12 +970,27 @@ Component({
       if (patch.campusSection || patch.campusStrip) this.setData(patch);
       if (!this._campusCenters || this._campusOptionsMeasure) this.measureCampusOptions(true);
     },
+    canPickEvent(field) {
+      return !this.busy() && !this._pageHidden && !this.data.exitConfirmVisible &&
+        (!this.data.editingPostId || this.data.campusBusinessSetupRequired) &&
+        this.data.publishScope === 'campus' && this.canSaveDestination() &&
+        this.data.campusSection === 'events' && ['startDate', 'startTime', 'endDate', 'endTime'].includes(field);
+    },
+    completePanel() {
+      if (this.data.settingsSheetClosing) return;
+      if (this.data.panel === 'event') {
+        const field = this.data.eventField;
+        const next = this.selectComponent('#event-wheel')?.confirm();
+        if (!next || !this.canPickEvent(field)) return;
+        this.applyEventValue(field, next);
+      }
+      this.closePanel();
+    },
     setCampusBusinessField(event) {
-      if (this.busy() || this._pageHidden || this.data.panel || this.data.exitConfirmVisible || this.data.editingPostId && !this.data.campusBusinessSetupRequired ||
-        this.data.publishScope !== 'campus' || !this.canSaveDestination()) return;
       const { field } = event.currentTarget.dataset;
-      if (this.data.campusSection !== 'events' || !['startDate', 'startTime', 'endDate', 'endTime'].includes(field)) return;
-      const next = event.detail.value;
+      if (!this.data.panel && this.canPickEvent(field)) this.applyEventValue(field, event.detail.value);
+    },
+    applyEventValue(field, next) {
       if (next === this.data.campusBusinessDraft[field]) return;
       this._requestId = token();
       const draft = { ...this.data.campusBusinessDraft, [field]: next };
@@ -1002,7 +1026,7 @@ Component({
         this.dismissPopover();
         return;
       }
-      if (this.data.panel !== 'options' && this.data.panel !== 'declaration') return;
+      if (!['options', 'declaration', 'event'].includes(this.data.panel)) return;
       this.animateSettingsClose({ settingsSheetClosing: true }, SETTINGS_SHEET_CLOSE_MS, () => this.finishPanelClose());
     },
     finishPanelClose() {

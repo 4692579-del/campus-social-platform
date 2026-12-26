@@ -82,7 +82,7 @@
   flex-shrink: 0;
   font-size: 24rpx;
   font-weight: 700;
-  color: #4775fa;
+  color: var(--theme-blue, #0088FF);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -96,7 +96,7 @@
 .pub-bar-fill {
   height: 100%;
   border-radius: 999rpx;
-  background: linear-gradient(90deg, #4775fa 0%, #6f96ff 100%);
+  background: var(--theme-blue, #0088FF);
   transition: width 240ms ease;
 }
 .pub-bar-actions {
@@ -116,7 +116,7 @@
   padding: 0 22rpx;
   border: 0;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #fff;
   font-size: 23rpx;
   font-weight: 600;

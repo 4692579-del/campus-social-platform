@@ -2,7 +2,7 @@
 
 page { height:100%; overflow:hidden; background:#fff; }
 .search-entry-page { height:100%; }
-.search-entry-cancel { flex:0 0 72rpx; margin-left:14rpx; color:#4775fa; font-size:28rpx; font-weight:600; line-height:1; }
+.search-entry-cancel { flex:0 0 72rpx; margin-left:14rpx; color:var(--theme-blue, #0088FF); font-size:28rpx; font-weight:600; line-height:1; }
 .search-entry-history { flex:1; min-height:0; height:0; width:calc(100% - 56rpx); margin:20rpx 28rpx 0; }
 .search-history-heading { margin:12rpx 0 8rpx; color:#737d8b; font-size:24rpx; }
 .search-history-row { position:relative; height:84rpx; overflow:hidden; touch-action:pan-y; }

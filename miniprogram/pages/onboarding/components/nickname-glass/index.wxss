@@ -1,5 +1,3 @@
-@import "../../../../custom-tab-bar/nav-glass.wxss";
-
 :host { display: block; }
 
 .nickname-glass {
@@ -8,29 +6,14 @@
   height: var(--ob-field-height, 98rpx);
 }
 
-.nickname-backdrop {
+.nickname-backdrop, .nickname-tint {
   position: absolute;
-  inset: 0;
-  border-radius: 999rpx;
+  background: #fff;
   pointer-events: none;
 }
-
-.nickname-tint,
-.nickname-canvas {
-  position: absolute;
-  pointer-events: none;
-}
-
-.nickname-tint { background: rgba(250,250,255,var(--dock-material-fallback-opacity,.95)); }
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .nickname-tint {
-    background: transparent;
-    -webkit-backdrop-filter: var(--nickname-filter);
-    backdrop-filter: var(--nickname-filter);
-  }
-}
-.nickname-canvas { opacity: 0; }
-.nickname-canvas.is-painted { opacity: 1; }
+.nickname-backdrop { inset: 0; border-radius: 26px; }
+/* Retain the original Canvas frame clock without compositing a rim over the input. */
+.nickname-clock { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .nickname-editor {
   position: absolute;
@@ -62,3 +45,8 @@ button.nickname-clear[disabled] {
 button.nickname-clear::after { border: 0; }
 button.nickname-clear[disabled] { pointer-events: none; }
 .nickname-clear-icon { position: relative; width: 18px; height: 18px; }
+
+@supports not (clip-path: polygon(0 0,100% 0,0 100%)) {
+  .nickname-tint { background: transparent; }
+  .nickname-glass, button.nickname-clear, button.nickname-clear[disabled] { background: #fff; border-radius: 26px; }
+}

@@ -161,4 +161,20 @@ function prepareMenuEdges(api, page) {
   return () => { cancelled = true; clearTimeout(timer); };
 }
 
-module.exports = { menuMotion, circleMenuMotion, menuMaterial, prepareMenuEdges, OPEN_MS, RETURN_MS };
+// The trigger sits 16px after the 70rpx back button at 34rpx.
+function navMenuLayout(api, {navTop,navButtonHeight,navHeight,windowWidth}, fullHeight){
+  const info=api.getWindowInfo();
+  const screen=windowWidth || info.windowWidth || 375;
+  const unit=screen/750, diameter=70*unit;
+  const x=139*unit+16, y=(navTop ?? navHeight-40)+(navButtonHeight || 32)/2;
+  let right=screen-12;
+  try{right=Math.min(right,(api.getMenuButtonBoundingClientRect().left || screen)-8);}catch(_){/* Older clients. */}
+  const width=Math.min(250,Math.max(190,right-12),screen-24);
+  const left=Math.max(12,Math.min(x-diameter/2-8,right-width));
+  const top=Math.max(info.statusBarHeight || 0,y-diameter/2);
+  const available=(info.windowHeight || 667)-top-16;
+  const height=Math.min(fullHeight,Math.max(120,available));
+  return {width,height,left,top,originX:x-left,originY:y-top,diameter,dotScale:width/diameter,compact:width<234,scroll:height<fullHeight};
+}
+
+module.exports = { navMenuLayout, menuMotion, circleMenuMotion, menuMaterial, prepareMenuEdges, OPEN_MS, RETURN_MS };

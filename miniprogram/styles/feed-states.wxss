@@ -3,7 +3,7 @@
 .empty-caption { margin-top: 18rpx; font-size: 27rpx; line-height: 1.7; color: #98a1ad; }
 .feed-error { display: flex; align-items: center; gap: 20rpx; margin: 24rpx 32rpx; padding: 20rpx; border-radius: 16rpx; background: #fff4f1; color: #a44130; font-size: 25rpx; }
 .feed-error text { flex: 1; }
-.feed-error button { flex-shrink: 0; margin: 0; padding: 0 8rpx; background: transparent; color: #4775fa; font-size: 25rpx; line-height: 1.8; }
+.feed-error button { flex-shrink: 0; margin: 0; padding: 0 8rpx; background: transparent; color: var(--theme-blue, #0088FF); font-size: 25rpx; line-height: 1.8; }
 .feed-end { padding: 32rpx; text-align: center; color: #a5adb7; font-size: 24rpx; }
 .feed-end.is-loading { display: flex; align-items: center; justify-content: center; gap: 10rpx; }
 .feed-skeleton { display: flex; gap: 18rpx; padding: 24rpx 32rpx 22rpx; border-bottom: 1rpx solid rgba(15, 20, 25, 0.07); }

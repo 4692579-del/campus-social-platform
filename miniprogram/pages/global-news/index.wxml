@@ -21,7 +21,7 @@
     </block>
     <block wx:else>
       <square-post wx:for="{{posts}}" wx:key="_id" post="{{item}}" viewer="{{user}}" like-motion="{{true}}" seven-line-preview="{{true}}"
-        bind:open="openPost" bind:author="viewAuthorProfile" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" />
+        bind:open="openPost" bind:author="viewAuthorProfile" bind:reply="openComments" bind:react="reactPost" bind:more="managePost" menu-source="{{postPopover.sourceId === item._id ? (postPopover.closing ? 'more-back' : 'more') : ''}}" />
       <view wx:if="{{!posts.length && !feedError && !feedHasMore}}" class="feed-empty"><view class="empty-heading">暂时没有新闻</view><view class="empty-caption">下拉刷新看看最新动态</view></view>
       <view wx:if="{{feedMoreLoading}}" class="feed-end is-loading"><loading-spinner tone="muted" size="{{24}}" /><text>正在加载</text></view>
       <view wx:elif="{{posts.length && !feedHasMore && !feedError}}" class="feed-end">已经看到这里了</view>

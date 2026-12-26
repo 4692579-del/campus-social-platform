@@ -1,12 +1,9 @@
 const { defaultClock } = require('../../../../utils/liquid-glass-lens');
-const { readBlur } = require('../../../../utils/dock-blur');
-const { glassMaterialStyle } = require('../../../../utils/dock-transparency');
-const { settingsForBlur } = require('../../../../custom-tab-bar/glass-settings');
+const { CARD_RADIUS, cardClip } = require('../profile-card');
 const { PopupMotion } = require('./popup-motion');
 const { createPopupRenderer } = require('./popup-renderer');
 
 const PANEL_GAP = 12;
-const PANEL_RADIUS = 24;
 // The website demo reveals four rows, including its disabled final row.
 const REFERENCE_OPTION_COUNT = 4;
 const CANVAS_PAD = 28;
@@ -22,7 +19,7 @@ Component({
   },
 
   data: {
-    selectedLabel: '', glassStyle: '', expanded: false, mounted: false, interactive: false,
+    selectedLabel: '', triggerClip: '', panelClip: '', expanded: false, mounted: false, interactive: false,
     triggerGlassStyle: '', panelGlassStyle: '', glassWeight: 1,
     webgl: false, panelDrawn: false, canvasVisible: false, canvasStyle: '', panelGapStyle: `--glass-select-panel-gap:${PANEL_GAP}px;`, swayStyle: '', optionStyles: [],
   },
@@ -41,7 +38,6 @@ Component({
     attached() {
       this._motion = new PopupMotion(REFERENCE_OPTION_COUNT);
       this._pageVisible = true;
-      this.syncMaterial();
     },
     ready() { this.prepare(); },
     detached() {
@@ -55,7 +51,6 @@ Component({
   pageLifetimes: {
     show() {
       this._pageVisible = true;
-      this.syncMaterial();
       this._renderer?.invalidate();
       if (this._motion) wx.nextTick(() => this.prepare());
     },
@@ -71,13 +66,6 @@ Component({
 
   methods: {
     available() { return !this._detached && this._pageVisible && !this.data.disabled; },
-
-    syncMaterial() {
-      const blur = readBlur(wx);
-      this._material = settingsForBlur(blur);
-      const glassStyle = glassMaterialStyle(blur);
-      if (glassStyle !== this.data.glassStyle) this.setData({ glassStyle });
-    },
 
     prepare() {
       if (!this.available()) return;
@@ -102,11 +90,13 @@ Component({
         const dpr = pixelRatio || 1;
         this._layout = {
           width: trigger.width, triggerHeight: trigger.height, triggerY: CANVAS_PAD,
-          direction: 1, panelY: panelTop + CANVAS_PAD, panelHeight, panelRadius: PANEL_RADIUS, pad: CANVAS_PAD,
+          direction: 1, panelY: panelTop + CANVAS_PAD, panelHeight, panelRadius: CARD_RADIUS, pad: CANVAS_PAD,
           canvasWidth, canvasHeight, bufferWidth: Math.round(canvasWidth * dpr), bufferHeight: Math.round(canvasHeight * dpr),
         };
         this.attachRenderer(canvas?.node);
         this.setData({
+          triggerClip: 'clip-path:' + cardClip(trigger.width, trigger.height) + ';',
+          panelClip: 'clip-path:' + cardClip(trigger.width, panelHeight) + ';',
           canvasStyle: `left:${-CANVAS_PAD}px;top:${-CANVAS_PAD}px;width:${canvasWidth}px;height:${canvasHeight}px;`,
         }, () => {
           if (!this.available() || epoch !== this._epoch) return;
@@ -242,8 +232,9 @@ Component({
       const glassWeight = blob ? Math.round(shape.cardWeight * 255) / 255 : 1;
       canvasVisible = Boolean(canvasVisible && (glassWeight < 1 || shape.light));
       shape.glassWeight = glassWeight;
-      if (canvasVisible && !this._renderer.draw(layout.bufferWidth, layout.bufferHeight, {
-        layout, shape, material: this._material,
+      // Replace the last bridge frame even if hiding the canvas takes another paint.
+      if ((canvasVisible || this.data.canvasVisible) && !this._renderer.draw(layout.bufferWidth, layout.bufferHeight, {
+        layout, shape, material: { whiteCard: true },
       }).ok) {
         this._rendererNeedsRebuild = true;
         return false;
@@ -257,7 +248,9 @@ Component({
         if (Math.abs(dy) < .001 && Math.abs(sx - 1) < .00001 && Math.abs(sy - 1) < .00001) return '';
         return `transform:translateY(${dy.toFixed(3)}px) scale(${sx.toFixed(5)},${sy.toFixed(5)});`;
       };
-      const triggerGlassStyle = glassWeight ? transform(body, layout.triggerY, layout.triggerHeight) : '';
+      // Keep the trigger opaque while the independently composited WebGL
+      // layer switches from the bridge to a transparent highlight.
+      const triggerGlassStyle = transform(body, layout.triggerY, layout.triggerHeight);
       const panelGlassStyle = parted ? transform(blob, layout.panelY, layout.panelHeight) : '';
       if (triggerGlassStyle !== this.data.triggerGlassStyle) patch.triggerGlassStyle = triggerGlassStyle;
       if (panelGlassStyle !== this.data.panelGlassStyle) patch.panelGlassStyle = panelGlassStyle;

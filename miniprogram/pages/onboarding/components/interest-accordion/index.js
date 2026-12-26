@@ -1,7 +1,6 @@
 const { readGlassMaterial } = require('../../../../utils/dock-transparency');
-const { readBlur } = require('../../../../utils/dock-blur');
-const { regularGlass, backdrop } = require('../../../../utils/regular-glass/material');
-const { PILL_RADIUS, createPill, aimPill, advancePill, pillLight } = require('./pill-motion');
+const { createPill, aimPill, advancePill, pillLight } = require('./pill-motion');
+const { listCardClip } = require('../profile-card');
 
 const ARROWS_HALF_HEIGHT = 46;
 const CAPSULE_ENTER_DELAYS = [171, 343, 529, 729, 943];
@@ -22,18 +21,22 @@ Component({
     resetToClosed: false,
     glassStyle: '',
     arrowsStyle: '',
-    groupHasSelection: [],
+    groupCounts: [],
+    countOwners: [],
+    routes: {},
     enterDelays: CAPSULE_ENTER_DELAYS,
     pillStyles: [],
-    glassSizes: [],
+    listCardClip,
   },
 
   observers: {
     'groups, selected'(groups, selected) {
-      const groupHasSelection = groups.map(group => group.items.some(item => Boolean(selected[item.id])));
-      if (groupHasSelection.length !== this.data.groupHasSelection.length ||
-          groupHasSelection.some((value, index) => value !== this.data.groupHasSelection[index])) {
-        this.setData({ groupHasSelection });
+      const picked = groups.map(group => group.items.filter(item => selected[item.id]));
+      const groupCounts = picked.map(items => items.length);
+      const countOwners = picked.map(items => items[0]?.id || '');
+      if (groupCounts.length !== this.data.groupCounts.length ||
+          groupCounts.some((count, i) => count !== this.data.groupCounts[i] || countOwners[i] !== this.data.countOwners[i])) {
+        this.setData({ groupCounts, countOwners });
       }
     },
     'active, leaving'(active, leaving) {
@@ -78,8 +81,6 @@ Component({
     available() { return this._visible && this.data.active; },
 
     syncGlassStyle() {
-      this._blur = readBlur(wx);
-      this._dpr = wx.getWindowInfo?.().pixelRatio || 2;
       const glassStyle = readGlassMaterial(wx);
       if (glassStyle !== this.data.glassStyle) this.setData({ glassStyle });
     },
@@ -100,7 +101,8 @@ Component({
       query.select('.interest-accordion').boundingClientRect();
       query.selectAll('.interest-heading').boundingClientRect();
       query.selectAll('.interest-panel').boundingClientRect();
-      query.exec(([stage, triggers, panels] = []) => {
+      query.selectAll('.chip-slot').boundingClientRect();
+      query.exec(([stage, triggers, panels, slots] = []) => {
         if (this._measurement !== request || !this.available()) return;
         if (stage?.height > 0 && this.data.openIndex < 0 && this._arrowsTop == null) {
           this._arrowsTop = Math.max(0, stage.height / 2 - ARROWS_HALF_HEIGHT);
@@ -110,19 +112,29 @@ Component({
         const count = this.data.groups.length;
         if (triggers?.length !== count || panels?.length !== count) return;
         if (!triggers.every(rect => rect.width && rect.height) || !panels.every(rect => rect.width && rect.height)) return;
+        // Slots never transform. Measure once in panel coordinates, independent of scroll and pill motion.
+        if (slots?.length) {
+          const routes = {};
+          for (const slot of slots) {
+            const i = Number(slot.dataset.groupIndex);
+            const panel = panels[i];
+            if (!panel || !slot.width || !slot.height) continue;
+            // The external 20px badge starts 2px past the right edge and 6px above the pill.
+            const dx = triggers[i].width + 12 - (slot.left - panel.left + slot.width / 2);
+            const dy = 4 - (slot.top - panel.top + slot.height / 2);
+            const dot = 20 / slot.height;
+            routes[slot.dataset.id] = '--dx:' + dx.toFixed(2) + 'px;--dy:' + dy.toFixed(2) +
+              'px;--dot:' + dot.toFixed(4) + ';--squeeze:' + (20 / slot.width).toFixed(4) + ';';
+          }
+          if (Object.keys(routes).some(id => routes[id] !== this.data.routes[id])) this.setData({ routes });
+        }
         if (this._pills?.length === count && this._pills.every(({ closed, open }, index) =>
           Math.abs(closed.width - triggers[index].width) < 0.2 && Math.abs(closed.height - triggers[index].height) < 0.2 &&
           Math.abs(open.width - panels[index].width) < 0.2 && Math.abs(open.height - panels[index].height) < 0.2)) return;
         this.stopFrame();
         this._pills = triggers.map((rect, index) => createPill(rect, panels[index], index === this.data.openIndex));
         this._styles = this._pills.map(pill => this.pillStyle(pill));
-        // Both surfaces are measured once at their own layout size. Never
-        // remeasure a changing box or reuse a 56px pill as a full card.
-        const glassSizes = this._pills.map(({ closed, open }) => ({
-          closed: 'width:' + closed.width + 'px;height:' + closed.height + 'px;',
-          open: 'width:' + open.width + 'px;height:' + open.height + 'px;',
-        }));
-        this.setData({ pillStyles: this._styles, glassSizes });
+        this.setData({ pillStyles: this._styles });
         if (this._pendingIndex != null) {
           const index = this._pendingIndex;
           this._pendingIndex = null;
@@ -133,20 +145,17 @@ Component({
 
     pillStyle(pill) {
       const width = pill.width.x, height = pill.height.x;
-      // Cross-fading scaled endpoint textures draws two incompatible rims.
-      // Use the shared elastic edge at the current size until the endpoint.
-      let surface = pill.expanded ? '--card-visibility:visible;--capsule-visibility:hidden;' : '';
-      if (pill.moving) {
-        const g = regularGlass(width, height, this._dpr || 2, this._blur, PILL_RADIUS);
-        const { filter, bleedFilter, weight } = backdrop(g);
-        surface = '--capsule-visibility:hidden;--morph-visibility:visible;' +
-          '--morph-shadow:' + g.shadow * Math.SQRT2 + 'px;--morph-alpha:' + g.opacity +
-          ';--morph-rim:' + g.rim + 'px;--morph-rim-alpha:' + (-g.bias * (3 - 2 * .92)) +
-          ';--morph-filter:' + filter + ';--morph-bleed:' + bleedFilter + ';--morph-weight:' + weight + ';';
-      }
+      // Derive the reversible flight from the card's actual size, without a second timer.
+      const span = pill.open.height - pill.closed.height;
+      const folded = span ? Math.max(0, Math.min(1, (pill.open.height - height) / span)) : Number(!pill.expanded);
+      const smooth = x => x * x * (3 - 2 * x);
+      const shrink = smooth(Math.min(1, folded / .34));
+      const merge = smooth(Math.max(0, (folded - .90) / .10));
       const light = pill.lit && pillLight(pill);
       const glow = light ? .12 * (1 - Math.exp(-light.intensity)) : 0;
-      return 'width:' + width.toFixed(2) + 'px;height:' + height.toFixed(2) + 'px;' + surface +
+      return 'width:' + width.toFixed(2) + 'px;height:' + height.toFixed(2) + 'px;' +
+        '--flight-ready:visible;--fly-x:' + folded.toFixed(5) + ';--fly-y:' + (folded * (1.45 - .45 * folded)).toFixed(5) +
+        ';--shrink:' + shrink.toFixed(5) + ';--merge:' + merge.toFixed(5) + ';' +
         '--reach:' + (light?.radius || 1).toFixed(2) + 'px;--glow:' + glow.toFixed(4) + ';';
     },
 
@@ -219,7 +228,7 @@ Component({
       this.stop();
       if (this.data.openIndex < 0 && !this.data.pillStyles.length) return;
       this._arrowsTop = null;
-      this.setData({ openIndex: -1, resetToClosed: true, pillStyles: [], glassSizes: [] });
+      this.setData({ openIndex: -1, resetToClosed: true, pillStyles: [] });
     },
 
     stop() {

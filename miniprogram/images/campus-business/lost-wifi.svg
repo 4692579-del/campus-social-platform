@@ -27,8 +27,8 @@ SOFTWARE.
 -->
   <style>
     circle { fill: none; stroke-width: 6px; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-100deg); transform-origin: center; }
-    .back { stroke: #b1cce1; }
-    .front { stroke: #537fa3; }
+    .back { stroke: #B0DAFF; }
+    .front { stroke: #0088FF; }
     .outer circle { stroke-dasharray: 62.75 188.25; }
     .outer .back { animation: campus-wifi-circle-outer 1.8s ease infinite 0.3s; }
     .outer .front { animation: campus-wifi-circle-outer 1.8s ease infinite 0.15s; }

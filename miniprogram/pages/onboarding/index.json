@@ -8,9 +8,9 @@
   "disableScroll": true,
   "usingComponents": {
     "interest-accordion": "./components/interest-accordion/index",
-    "liquid-glass-field": "./components/liquid-glass-field/index",
     "nickname-glass": "./components/nickname-glass/index",
     "liquid-glass-select": "./components/liquid-glass-select/index",
+    "follow-surface": "./components/follow-surface/index",
     "follow-button": "/components/follow-button/index"
   }
 }

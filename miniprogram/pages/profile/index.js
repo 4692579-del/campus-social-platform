@@ -939,28 +939,28 @@ Page({
     this.resetProfilePull();
     this.stopProfileVideo();
     const selector = `.content-tab-${menu.tab}`;
-    const [anchor, indicator, icon, label] = await new Promise(resolve => {
+    const [anchor, icon, label] = await new Promise(resolve => {
       const query = this.createSelectorQuery();
       query.select(selector + ' .tab-dropdown-chevron').boundingClientRect();
-      query.select('.content-tab-indicator').boundingClientRect();
       query.select(selector + ' .content-tab-icon').boundingClientRect();
       query.select(selector + ' .content-tab-label').boundingClientRect();
       query.exec(result => resolve(result || []));
     });
     if (this._profileTabMenuMeasure !== ticket) return;
     this._profileTabMenuMeasure = null;
-    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(indicator?.bottom)) return;
+    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(label?.top)) return;
     const parts = [anchor, icon, label].filter(part => part?.width > 0);
     const center = (Math.min(...parts.map(part => part.left)) + Math.max(...parts.map(part => part.left + part.width))) / 2;
     const choice = await this.openPostPopover(anchor, menu.options, menu.label, {
       kind, centered: true, selectedKey: this.data[menu.field],
-      placement: { center, bottom: indicator.bottom, originY: (anchor.top + anchor.bottom) / 2, widthScale: 2 / 3 },
+      placement: { center, labelTop: label.top, widthScale: 2 / 3 },
     });
     if (!choice || !current() || choice === this.data[menu.field]) return;
     return this[menu.select](choice);
   },
   selectProfileScope(event) {
-    const { tab, scope } = event.currentTarget.dataset;
+    const { tab } = event.currentTarget.dataset;
+    const scope = event.detail.key;
     const field = profileScopeFields[tab];
     const user = userService.getCachedUser();
     if (!field || tab !== this.data.selectedContent || (scope !== 'square' && scope !== 'campus') ||
@@ -1369,7 +1369,7 @@ Page({
         const confirm = await showGlassModal(this, {
           title: label,
           content: blocked ? '取消拉黑后可以查看对方内容。' : '拉黑会取消关注，并隐藏对方的主页内容和广场动态。',
-          confirmText: blocked ? '取消拉黑' : '拉黑', confirmColor: blocked ? '#4775fa' : '#d84a4a',
+          confirmText: blocked ? '取消拉黑' : '拉黑', confirmColor: blocked ? '#0088FF' : '#d84a4a',
         });
         if (!confirm.confirm || !active() || blocked !== this.data.profileBlocked) return;
         this.cancelPublicReads();
@@ -1394,7 +1394,7 @@ Page({
       if (!reason || !active()) return;
       const confirm = await showGlassModal(this, {
         title: '举报用户', content: `举报原因：${reason.label}。提交后将交由管理员处理。`,
-        confirmText: '提交举报', confirmColor: '#4775fa',
+        confirmText: '提交举报', confirmColor: '#0088FF',
       });
       if (!confirm.confirm || !active()) return;
       const result = await square.reportUser(accountId, reason.key);

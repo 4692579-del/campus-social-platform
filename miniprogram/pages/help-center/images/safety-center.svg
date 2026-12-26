@@ -2,9 +2,9 @@
   <defs>
     <!-- 主体海洋蓝渐变 -->
     <linearGradient id="bgBlueSec" x1="20" y1="14" x2="94" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#58CBFF"/>
-      <stop offset="55%" stop-color="#279DFF"/>
-      <stop offset="100%" stop-color="#147BFF"/>
+      <stop offset="0%" stop-color="#0088FF"/>
+      <stop offset="55%" stop-color="#0088FF"/>
+      <stop offset="100%" stop-color="#0088FF"/>
     </linearGradient>
     <!-- 盾牌顶部高光 -->
     <linearGradient id="topGlowBlueSec" x1="26" y1="18" x2="66" y2="62" gradientUnits="userSpaceOnUse">
@@ -13,15 +13,15 @@
     </linearGradient>
     <!-- 前景磨砂玻璃小盾牌渐变 -->
     <linearGradient id="glassBlueSec" x1="66" y1="60" x2="112" y2="110" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E6F7FF" stop-opacity="0.93"/>
-      <stop offset="52%" stop-color="#9BE0FF" stop-opacity="0.80"/>
-      <stop offset="100%" stop-color="#62C4FF" stop-opacity="0.72"/>
+      <stop offset="0%" stop-color="#E6F3FF" stop-opacity="0.93"/>
+      <stop offset="52%" stop-color="#9CD1FF" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#61B5FF" stop-opacity="0.72"/>
     </linearGradient>
     <!-- 磨砂玻璃边缘描边 -->
     <linearGradient id="glassBorderBlueSec" x1="66" y1="60" x2="112" y2="110" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
-      <stop offset="55%" stop-color="#C8EEFF" stop-opacity="0.78"/>
-      <stop offset="100%" stop-color="#55BFFF" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#C7E5FF" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#54AFFF" stop-opacity="0.65"/>
     </linearGradient>
     <!-- 玻璃内光泽 -->
     <linearGradient id="glassSheenBlueSec" x1="70" y1="64" x2="96" y2="90" gradientUnits="userSpaceOnUse">
@@ -30,7 +30,7 @@
     </linearGradient>
     <!-- 前景投影 -->
     <filter id="glassShadowBlueSec" x="50" y="48" width="76" height="76" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feDropShadow dx="-2" dy="4" stdDeviation="4.5" flood-color="#0C52B5" flood-opacity="0.26"/>
+      <feDropShadow dx="-2" dy="4" stdDeviation="4.5" flood-color="#0088FF" flood-opacity="0.26"/>
     </filter>
   </defs>
 

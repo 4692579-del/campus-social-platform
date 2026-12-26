@@ -13,6 +13,8 @@
   overflow: visible;
 }
 
+.hgt-root.is-compact { height: 60rpx; }
+
 /* Native glass samples the feed. Only the canvas projects the rim when active. */
 .hgt-material { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .hgt-root.is-webgl-active .hgt-material { --glass-edge-display: none; }

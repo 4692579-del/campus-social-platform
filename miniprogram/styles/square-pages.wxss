@@ -6,4 +6,4 @@ page { background: #fff; }
 .square-page button::after { border: 0; }
 .square-notice { padding: 24rpx 32rpx; color: #536471; font-size: 26rpx; line-height: 1.7; text-align: center; }
 .square-page .inline-error { margin: 24rpx 32rpx; padding: 20rpx 24rpx; border-radius: 16rpx; background: #fff4f1; color: #a44130; font-size: 26rpx; line-height: 1.6; }
-.square-page .retry-link { display: inline-flex; margin: 12rpx 0 0; padding: 0; background: transparent; color: #4775fa; font-size: 26rpx; line-height: 1.6; }
+.square-page .retry-link { display: inline-flex; margin: 12rpx 0 0; padding: 0; background: transparent; color: var(--theme-blue, #0088FF); font-size: 26rpx; line-height: 1.6; }

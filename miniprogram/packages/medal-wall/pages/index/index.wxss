@@ -78,7 +78,7 @@ page {
   height: 54rpx;
   line-height: 54rpx;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #fff;
   font-size: 24rpx;
 }
@@ -182,7 +182,7 @@ page {
   transform: translateX(-50%);
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #fff;
   font-size: 20rpx;
   font-weight: 600;
@@ -357,7 +357,7 @@ page {
   padding: 0 48rpx;
   border: 0;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #fff;
   font-size: 29rpx;
   font-weight: 600;
@@ -377,7 +377,7 @@ page {
 
 .medal-equip-btn[disabled] {
   opacity: 0.6;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #fff;
 }
 

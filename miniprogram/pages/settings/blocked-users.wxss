@@ -31,6 +31,6 @@
   font-size: 26rpx;
   text-align: center;
 }
-.blocked-users-action { min-width: 0; margin: 0; padding: 0 24rpx; color: #4775fa; background: #fff; }
+.blocked-users-action { min-width: 0; margin: 0; padding: 0 24rpx; color: var(--theme-blue, #0088FF); background: #fff; }
 .blocked-users-action::after { border: 0; }
 .blocked-users-more { display: block; margin: 24rpx auto 0; }

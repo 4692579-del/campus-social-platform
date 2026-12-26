@@ -1,7 +1,7 @@
 const GRID = 0.82;
-const SCATTER_MS = 510;
-const GATHER_MS = 650;
-const DURATION = SCATTER_MS + GATHER_MS;
+// Shared timing for compact buttons and the onboarding rail.
+const TEMPO = 1.6;
+const DURATION = 1160 * TEMPO;
 
 // 附件勾图标的路径，沿用 1024 × 1024 视口。
 function fillCheck(ctx) {
@@ -57,20 +57,125 @@ function prepareSand(width, height) {
   // 从左到右配对，保持沙粒的流向连贯。
   sources.sort((a, b) => a.x - b.x || a.y - b.y);
   targets.sort((a, b) => a.x - b.x || a.y - b.y);
-  const count = Math.max(sources.length, targets.length);
-  return Array.from({ length: count }, (_, index) => {
-    const source = sources[Math.floor(index * sources.length / count)];
-    const target = targets[Math.floor(index * targets.length / count)];
-    const drift = 3 + Math.random() * 9;
+  return prepareSweep(width, height, sources, targets);
+}
+
+// A single diagonal front releases the strokes, then draws the check
+// left to right. Keep the intact portions as vectors at the device DPR.
+const SWEEP_START = 45;
+const SWEEP_MS = 340;
+const INK_START = 610;
+const INK_MS = 420;
+const PARTICLE_INK = '#000000';
+
+function prepareSweep(width, height, sources, targets) {
+  const cx = width / 2, cy = height / 2;
+  const size = width * 36 / 104;
+  let seed = 47;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const count = Math.min(240, sources.length);
+  const particles = Array.from({ length: count }, (_, i) => {
+    const source = sources[Math.floor(i * sources.length / count)];
+    const target = targets[Math.floor(i * targets.length / count)];
+    const start = SWEEP_START + SWEEP_MS * ((source.x - cx + .22 * (source.y - cy)) / (width * .6) + .5);
+    const end = INK_START + INK_MS * ((target.x - cx) / size + .5);
+    const side = source.y < cy ? -1 : 1;
+    const phase = random();
     return {
-      source, target,
-      spreadX: Math.max(3, Math.min(width - 3, source.x + (source.x < width / 2 ? -drift : drift))),
-      spreadY: 3 + Math.random() * (height - 6),
-      delay: Math.random() * 62 + source.x / width * 35,
-      size: 0.46 + Math.random() * 0.31,
-      bend: (Math.random() - 0.5) * 8,
+      source, target, start, end, side, phase,
+      radius: width * (.095 + .115 * random()),
+      lift: Math.min(height * (.21 + .15 * phase),
+        cy - 1.6 - Math.max(0, (source.y - cy) * side, (target.y - cy) * side)),
+      weight: .45 + .65 * random(),
+      opacity: .72 + .28 * random(),
+      spark: i % 13 === 0,
     };
   });
+  return { particles, size };
+}
+
+function paintSweep(ctx, width, height, { particles, size }, elapsed) {
+  const cx = width / 2, cy = height / 2;
+  if (elapsed < SWEEP_START + SWEEP_MS) {
+    const edge = cx + .6 * width * ((elapsed - SWEEP_START) / SWEEP_MS - .5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(edge + .22 * cy, 0);
+    ctx.lineTo(width, 0);
+    ctx.lineTo(width, height);
+    ctx.lineTo(edge - .22 * cy, height);
+    ctx.closePath();
+    ctx.clip();
+    const light = ctx.createLinearGradient(edge, cy, edge + width * .15, cy + width * .033);
+    light.addColorStop(0, 'rgba(0,0,0,.32)');
+    light.addColorStop(.35, 'rgba(0,0,0,.72)');
+    light.addColorStop(1, '#171b20');
+    ctx.fillStyle = light;
+    ctx.font = '600 ' + (width * 25 / 104) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('关注', cx, cy);
+    ctx.restore();
+  }
+
+  const ink = clamp((elapsed - INK_START) / INK_MS);
+  if (ink > 0) {
+    ctx.save();
+    ctx.translate(cx - size / 2, cy - size / 2);
+    ctx.scale(size / 1024, size / 1024);
+    ctx.beginPath();
+    ctx.rect(0, 0, 1024 * ink, 1024);
+    ctx.clip();
+    const edge = 1024 * (elapsed - INK_START) / INK_MS;
+    const light = ctx.createLinearGradient(edge - 265, 0, edge, 0);
+    light.addColorStop(0, '#272636');
+    light.addColorStop(.72, 'rgba(0,0,0,.72)');
+    light.addColorStop(1, 'rgba(0,0,0,.32)');
+    ctx.fillStyle = light;
+    fillCheck(ctx);
+    ctx.restore();
+  }
+
+  for (const p of particles) {
+    if (elapsed < p.start || elapsed >= p.end) continue;
+    const t = (elapsed - p.start) / (p.end - p.start);
+    const u = t * t * (3 - 2 * t);
+    const arc = Math.sin(Math.PI * t);
+    const angle = Math.PI * (1.45 * t - .28 + .36 * p.phase);
+    const x = p.source.x + (p.target.x - p.source.x) * u + p.side * p.radius * arc * Math.cos(angle);
+    const y = p.source.y + (p.target.y - p.source.y) * u + p.side * arc * p.lift;
+    if (p.spark && t > .08 && t < .9) {
+      // A short tangent follows only the brightest grains, independent of FPS.
+      const du = 6 * t * (1 - t);
+      const da = Math.PI * Math.cos(Math.PI * t);
+      const dx = (p.target.x - p.source.x) * du +
+        p.side * p.radius * (da * Math.cos(angle) - 1.45 * Math.PI * arc * Math.sin(angle));
+      const dy = (p.target.y - p.source.y) * du + p.side * da * p.lift;
+      ctx.globalAlpha = .36 * arc;
+      ctx.strokeStyle = PARTICLE_INK;
+      ctx.lineWidth = width / 90;
+      ctx.beginPath();
+      ctx.moveTo(x - dx * .055, y - dy * .055);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    const shine = p.spark ? Math.max(0, 1 - Math.abs(t - .22 - p.phase * .52) * 9) : 0;
+    const r = width / 104 * (p.weight * (1 - .26 * arc) + shine);
+    ctx.globalAlpha = p.opacity * (.55 + .45 * p.source.alpha) * (1 - .32 * arc);
+    ctx.fillStyle = PARTICLE_INK;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+    if (shine > 0) {
+      ctx.globalAlpha = shine * .85;
+      ctx.fillRect(x - r * 1.9, y - .25, r * 3.8, .5);
+      ctx.fillRect(x - .25, y - r * 1.9, .5, r * 3.8);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 function clamp(value) {
@@ -79,24 +184,7 @@ function clamp(value) {
 
 function paintSand(ctx, width, height, grains, elapsed) {
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#111318';
-  for (const grain of grains) {
-    const { source, target, spreadX, spreadY, delay } = grain;
-    const scatter = 1 - (1 - clamp((elapsed - delay) / (SCATTER_MS + 65))) ** 2;
-    const progress = clamp((elapsed - SCATTER_MS - delay * 0.65) / (GATHER_MS - 65));
-    const gather = progress * progress * (3 - 2 * progress);
-    const x = source.x + (spreadX - source.x) * scatter;
-    const y = source.y + (spreadY - source.y) * scatter;
-    const size = GRID + (grain.size - GRID) * scatter + (GRID - grain.size) * gather;
-    const alpha = source.alpha + (target.alpha - source.alpha) * gather;
-    ctx.globalAlpha = alpha * (1 - 0.18 * scatter * (1 - gather));
-    ctx.fillRect(
-      x + (target.x - x) * gather - size / 2,
-      y + (target.y - y) * gather + Math.sin(gather * Math.PI) * grain.bend - size / 2,
-      size, size,
-    );
-  }
-  ctx.globalAlpha = 1;
+  paintSweep(ctx, width, height, grains, elapsed / TEMPO);
 }
 
 module.exports = { DURATION, prepareSand, paintSand };

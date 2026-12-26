@@ -44,7 +44,7 @@
   margin: 0;
   padding: 0;
   border-radius: 999rpx;
-  background: #4775fa;
+  background: var(--theme-blue, #0088FF);
   color: #fff;
   font-size: 30rpx;
   font-weight: 600;
@@ -53,7 +53,7 @@
 
 .wechat-binding-confirm::after { border: 0; }
 
-.wechat-binding-confirm.wechat-binding-confirm-pressed { background: #3d67e1; }
+.wechat-binding-confirm.wechat-binding-confirm-pressed { opacity: .84; background: var(--theme-blue, #0088FF); }
 
 .settings-secondary .settings-group {
   overflow: visible;

@@ -97,11 +97,7 @@
     <template is="dock-glass-surface" data="{{sheet: true}}" />
     <view class="quote-options-body">
       <view class="bottom-sheet-handle is-at-top" aria-hidden="true"></view>
-      <view class="quote-options-title has-close">可见范围</view>
-      <view class="quote-options-close" bindtap="closeStoryVisibility" aria-role="button"
-        aria-label="关闭可见范围" hover-class="quote-options-close-pressed" hover-start-time="0" hover-stay-time="70">
-        <image src="/images/interface/x.svg" mode="aspectFit" aria-hidden="true" />
-      </view>
+      <view class="quote-options-title">可见范围</view>
       <view class="quote-options-group" aria-role="radiogroup" aria-label="可见范围时长">
         <button wx:for="{{storyVisibilityOptions}}" wx:key="hours" class="quote-option" data-hours="{{item.hours}}"
           bindtap="chooseStoryVisibility" hover-class="quote-option-pressed" aria-role="radio" aria-checked="{{storyVisibilityHours === item.hours}}" hover-start-time="0" hover-stay-time="70">

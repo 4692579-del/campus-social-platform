@@ -85,4 +85,4 @@ function backdrop(g) {
   return { filter, bleedFilter, weight: .5 * g.t * luma(sample(gray(.8))) ** 4 };
 }
 
-module.exports = { sat, mix, regularGlass, blurRadius, faceColor, backdrop };
+module.exports = { EXTENT, sat, mix, regularGlass, blurRadius, faceColor, backdrop };

@@ -477,7 +477,7 @@ test('动态卡片可进入详情，详情内不重复导航；原地展开和�
   const anchor = { left: 340, top: 160, width: 24, bottom: 184 };
   const component = { ...definition.methods, data: { post: { _id: id }, expanded: false }, setData(value) { Object.assign(this.data, value); }, triggerEvent(name, detail) { events.push({ name, detail }); },
     createSelectorQuery() {
-      return { select(selector) { assert.equal(selector, '.post-more'); return this; },
+      return { select(selector) { assert.equal(selector, '.post-more-box'); return this; },
         boundingClientRect(callback) { return { exec() { callback(anchor); } }; } };
     },
   };

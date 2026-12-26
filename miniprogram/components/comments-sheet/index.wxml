@@ -39,20 +39,20 @@
 <wxs module="sheetDrag" src="./drag.wxs" />
 <view class="comments-layer {{embedded ? 'is-embedded' : ''}} {{nativeTextareaMetrics ? 'has-native-textarea-metrics' : ''}} {{closing ? 'is-closing' : ''}} {{embedded || sheetReady ? '' : 'sheet-preparing'}}"
   style="top: {{embedded ? topOffset : 0}}px; height: {{embedded ? 'auto' : viewportHeight + 'px'}}; --keyboard-motion-duration: {{keyboardMotionMs}}ms;">
-  <view wx:if="{{!embedded}}" class="comments-mask" bindtap="close" catchtouchmove="stopEvent"></view>
+  <view wx:if="{{!embedded}}" class="comments-mask" bindtap="close" aria-role="button" aria-label="关闭回复面板" catchtouchmove="stopEvent"></view>
   <view class="comments-panel {{dragging ? 'is-dragging' : ''}} {{embedded ? 'is-embedded' : ''}} {{largeTopCorners && !embedded ? 'sheet-large-top-corners' : ''}}"
     style="top: {{embedded ? 0 : (keyboardHeight ? keyboardTop : sheetTop) + dismissOffset}}px; bottom: {{-dismissOffset}}px; --comments-exit-distance: {{viewportHeight - (keyboardHeight ? keyboardTop : sheetTop) - dismissOffset}}px;"
     id="comment-motion" bindtransitionend="finishSheetClose" aria-role="{{embedded ? 'region' : 'dialog'}}" aria-label="动态评论" aria-hidden="{{closing}}">
     <view wx:if="{{!embedded}}" class="comments-grabber" prop="{{ {height: viewportHeight, rest: sheetTop, top: keyboardHeight ? keyboardTop : sheetTop, offset: dismissOffset, expanded: expandedStop, closing: closing, dragging: dragging, dismiss: swipeDismiss && !sending && !choosingImages} }}" change:prop="{{sheetDrag.sync}}"
       catchtouchstart="{{sheetDrag.start}}" catchtouchmove="{{sheetDrag.move}}" catchtouchend="{{sheetDrag.end}}" catchtouchcancel="{{sheetDrag.cancel}}" aria-label="{{swipeDismiss ? '上下拖动可切换评论区高度，下拉可收起评论区' : '上下拖动可切换评论区高度'}}"><view class="bottom-sheet-handle" aria-hidden="true"></view></view>
-    <view wx:if="{{!embedded}}" class="comments-header"><text>回复</text><view wx:if="{{!swipeDismiss}}" class="comments-header-actions"><button bindtap="toggleExpanded" aria-label="{{expanded ? '缩小回复面板' : '展开回复面板'}}" aria-expanded="{{expanded}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/{{expanded ? 'minimize' : 'maximize'}}.svg" mode="aspectFit" /></button><button bindtap="close" disabled="{{sending || choosingImages}}" aria-label="关闭回复面板" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/x.svg" mode="aspectFit" /></button></view></view>
+    <view wx:if="{{!embedded}}" class="comments-header"><text>回复</text><view wx:if="{{!swipeDismiss}}" class="comments-header-actions"><button bindtap="toggleExpanded" aria-label="{{expanded ? '缩小回复面板' : '展开回复面板'}}" aria-expanded="{{expanded}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/{{expanded ? 'minimize' : 'maximize'}}.svg" mode="aspectFit" /></button></view></view>
     <view class="comments-body">
       <scroll-view class="comments-list" scroll-y scroll-into-view="{{scrollIntoView}}" scroll-with-animation bindscrolltolower="loadMore" lower-threshold="100">
         <block wx:if="{{embedded}}">
           <slot name="post"></slot>
           <view class="embedded-comments-title">
-            <button class="reply-sort-trigger" hover-class="none" bindtap="openReplySort" aria-label="{{replySort === 'hot' ? '最热，选择回复排序' : '最新，选择回复排序'}}" aria-expanded="{{replySortExpanded}}">
-              <text>{{replySort === 'hot' ? '最热' : '最新'}}</text>
+            <button class="reply-sort-trigger {{replySortExpanded || replySortClosing ? (replySortClosing ? 'menu-source-back' : 'menu-source-away') : ''}}" hover-class="none" bindtap="openReplySort" aria-label="{{replySort === 'hot' ? '最热，选择回复排序' : '最新，选择回复排序'}}" aria-expanded="{{replySortExpanded}}">
+              <text class="reply-sort-label">{{replySort === 'hot' ? '最热' : '最新'}}</text>
               <image class="tab-dropdown-chevron {{replySortExpanded ? 'expanded' : ''}}" src="/images/interface/chevron-down-muted.svg" mode="aspectFit" aria-hidden="true" />
             </button>
           </view>
@@ -104,7 +104,7 @@
               </view>
               <button class="composer-tool composer-emoji {{emojiOpen ? 'is-active' : ''}}" catchtap="toggleEmoji" disabled="{{sending || choosingImages}}" aria-label="表情" aria-expanded="{{emojiOpen}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-sticker.svg" mode="aspectFit" /></button>
               <view class="composer-tool composer-gif" aria-label="GIF，暂未开放" catchtap="stopEvent"><image src="/images/interface/comment-gif.svg" mode="aspectFit" /></view>
-              <view class="comment-counter-slot"><view class="comment-counter-divider"></view><view class="comment-progress-anchor"><view wx:if="{{limitHintVisible}}" class="comment-limit-hint" aria-role="alert">已达到输入上限</view><view class="comment-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#4775fa'}} 0deg, {{countWarning ? '#e44646' : '#4775fa'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，上限' + commentLimit + '字'}}"><view><text>{{countWarning ? remainingCount : ''}}</text></view></view></view></view>
+              <view class="comment-counter-slot"><view class="comment-counter-divider"></view><view class="comment-progress-anchor"><view wx:if="{{limitHintVisible}}" class="comment-limit-hint" aria-role="alert">已达到输入上限</view><view class="comment-progress {{countWarning ? 'is-warning' : ''}}" style="background-image: conic-gradient({{countWarning ? '#e44646' : '#0088FF'}} 0deg, {{countWarning ? '#e44646' : '#0088FF'}} {{countProgress}}deg, #dce0e5 {{countProgress}}deg, #dce0e5 360deg);" aria-role="progressbar" aria-label="{{'剩余可输入' + remainingCount + '字，上限' + commentLimit + '字'}}"><view><text>{{countWarning ? remainingCount : ''}}</text></view></view></view></view>
             </view>
             <button class="composer-tool composer-keyboard-dismiss" catchtap="dismissKeyboard" disabled="{{!inputFocused}}" aria-label="收起键盘" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/comment-keyboard-dismiss.svg" mode="aspectFit" /></button>
           </view>

@@ -347,7 +347,7 @@ test('热搜点击进入现有站内动态搜索并移除作者限定，不打�
   const query=queryTools.fromOptions({query:f.routes[0].split('?query=')[1]});assert.equal(query.accountId,'');assert.equal(query.keyword,'仅用于自动测试的词条0');
 });
 
-test('探索平台菜单在蓝条下方居中且右边对齐卡片，隐藏后丢弃迟到测量', async () => {
+test('探索平台菜单与文字顶边对齐且右边对齐卡片，隐藏后丢弃迟到测量', async () => {
   const f = pageFixture();
   f.page.onShow();
   const markup = fs.readFileSync('miniprogram/pages/search/panel.wxml', 'utf8');
@@ -355,13 +355,13 @@ test('探索平台菜单在蓝条下方居中且右边对齐卡片，隐藏后�
   assert.match(markup, /class="board-tab-icon-slot tab-reveal"[^>]*><image class="board-tab-icon tab-reveal-content" src="\/images\/search-tabs\/{{index === hotBoardIndex \? 'explore' : index === 0 \? 'hotboard' : 'campus'}}\.svg"/);
   let measure;
   const anchor = { ...postMenuAnchor, left:315, right:326.5, width:11.5 };
-  const text = { left:300, right:313, width:13 };
+  const text = { left:300, right:313, width:13, top:163.5 };
   const tab = { left:246, width:117 };
-  const indicator = { bottom:196, right:322 };
+
   const viewport = { right:375 };
   const panel = { right:410 };
   const card = { right:396, width:347 };
-  const bounds = [anchor, tab, indicator, viewport, panel, card];
+  const bounds = [anchor, tab, text, viewport, panel, card];
   f.page.createSelectorQuery = () => ({
     selectors: [],
     select(selector) { this.selectors.push(selector); return this; },
@@ -385,7 +385,7 @@ test('探索平台菜单在蓝条下方居中且右边对齐卡片，隐藏后�
   assert.equal(f.page.data.postPopover.originX + f.page.data.postPopover.left, 306.125);
   assert.equal(f.page.data.postPopover.left + f.page.data.postPopover.width / 2, 306.125);
   assert.equal(f.page.data.postPopover.left + f.page.data.postPopover.width, 361);
-  assert.equal(f.page.data.postPopover.top, indicator.bottom + 6);
+  assert.equal(f.page.data.postPopover.top, text.top);
   assert.deepEqual(Array.from(f.page.data.postPopover.options, item => item.key), ['weibo', 'zhihu', 'bilibili', 'baidu']);
   for (const { key, icon } of f.page.data.postPopover.options) {
     assert.equal(icon, `platform-${key}`);

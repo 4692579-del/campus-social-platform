@@ -302,6 +302,31 @@ function createTabsHarness(options = {}) {
   };
 }
 
+test('个人主页两段滑块按左距定位，吸顶后仍能点按和拖动，离场释放画布', () => {
+  const h = createTabsHarness({ glassTrack: false, rect: { left: 391, top: 520, width: 172, height: 30 } });
+  const { comp } = h;
+  Object.assign(comp.data, { compact: true, leftRpx: 32, tabs: HOME_TABS.slice(0, 2) });
+  h.mount();
+  assert.equal(comp.data.trackLeft, 16);
+  assert.equal(comp.data.webglActive, true);
+  const point = clientX => ({ identifier: 1, clientX, clientY: 110 });
+  const gesture = (index, start, end) => {
+    comp.onTabTouchStart({ currentTarget: { dataset: { index } }, touches: [point(start)] });
+    comp.onTabTouchEnd({ touches: [], changedTouches: [point(end)] });
+  };
+  gesture(0, 55, 130);
+  assert.equal(comp.data.activeKey, 'campus');
+  comp.setProps({ active: false });
+  assert.equal(comp._glCanvas, null);
+  assert.equal(comp.data.webglActive, false);
+  h.replaceCanvasMock();
+  comp.setProps({ active: true });
+  assert.equal(comp.data.webglActive, true);
+  gesture(0, 55, 55);
+  assert.equal(comp.data.activeKey, 'square');
+  h.detach();
+});
+
 test('顶部轨道填满原有 74rpx，WebGL 和回退胶囊四周各留 6rpx', () => {
   const css = fs.readFileSync(path.join(__dirname, '../miniprogram/components/home-glass-tabs/index.wxss'), 'utf8');
   assert.match(css, /\.hgt-root\s*\{[^}]*height: 74rpx;/);
@@ -328,10 +353,14 @@ test('顶部轨道填满原有 74rpx，WebGL 和回退胶囊四周各留 6rpx', 
   }
 });
 
-test('仅首页启用玻璃，轨道边缘进入位移采样，静止和拖动沿用同一文字图集', () => {
+test('首页和消息页共用默认浅灰轨道，保留拖动折射和文字图集', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '../miniprogram', file), 'utf8');
-  assert.match(read('pages/home/panel.wxml'), /<home-glass-tabs[^>]*glass-track="{{true}}"/);
-  assert.doesNotMatch(read('pages/inbox/panel.wxml'), /glass-track/);
+  for (const page of ['home', 'inbox']) {
+    const tabs = read('pages/' + page + '/panel.wxml').match(/<home-glass-tabs[^>]*>/);
+    assert.ok(tabs, page);
+    assert.doesNotMatch(tabs[0], /glass-track/);
+  }
+  assert.match(read('components/home-glass-tabs/index.js'), /glassTrack: \{ type: Boolean, value: false \}/);
   assert.match(read('components/home-glass-tabs/index.wxml'), /<regular-glass wx:if="{{glassTrack}}"[^>]*fixed pill/);
   const homeCss = read('pages/home/panel.wxss');
   assert.match(homeCss, /\.home-header\s*\{[^}]*background: #fff;/);

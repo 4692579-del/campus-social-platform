@@ -101,7 +101,7 @@ function optics(g, x, y, pitch, out, i) {
 
 function raster(g, width, height) {
   const w = g.atlas || g.width, h = g.atlas || g.height;
-  const dx = (w + 2 * g.pad) / width, dy = (h + 2 * g.pad) / height;
+  const dx = (w + 2 * g.pad) / width, dy = (h + 2 * (g.padY ?? g.pad)) / height;
   // Inverse of the nine-slice mapping, matching uExpand in the WebGL pass.
   const expand = (p, delta) => p + Math.min(1, Math.max(-1, p / g.span)) * delta / 2;
   const bytes = new Uint8Array(width * height * 4);

@@ -1,0 +1,17 @@
+/* Keep the measured trigger in layout. Only its own pixels leave the scene. */
+.menu-source-away { animation: menu-source-out 64ms linear both; }
+.menu-source-back { animation: menu-source-in 320ms linear both; }
+@keyframes menu-source-out {
+  0% { opacity: 1; filter: blur(0); }
+  52% { opacity: .34; filter: blur(.8px); }
+  100% { opacity: 0; filter: blur(2px); }
+}
+@keyframes menu-source-in {
+  0%, 55% { opacity: 0; filter: blur(2px); clip-path: inset(0 0 0 78% round 50%); }
+  68% { opacity: .48; filter: blur(1.2px); clip-path: inset(0 0 0 40% round 30%); }
+  84% { opacity: 1; filter: blur(0); clip-path: inset(-12% -8% -12% -8% round 0); }
+  100% { opacity: 1; filter: none; clip-path: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-source-away, .menu-source-back { animation: none; opacity: 0; }
+}

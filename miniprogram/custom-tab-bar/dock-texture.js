@@ -5,23 +5,8 @@ const CELL = 192;
 const ATLAS = '/images/tab-bar/tab-icons.png';
 const INSET_RPX = 10;
 const ICON_RPX = 44;
-const EDGE_WIDTH = .65;
-// Inset white box shadows and the masked border in custom-tab-bar/index.wxss.
-const HIGHLIGHT_BLUR = .85;
-const TOP_HIGHLIGHT = { offset: .85, opacity: .94 };
-const BOTTOM_HIGHLIGHT = { offset: -.85, opacity: .88 };
-const SIDE_STOPS = [[0, .155], [8, .125], [20, .078], [36, .028], [52, 0]];
-const EDGE_STOPS = [[0, .042], [.5, .05], [1, .068]];
-const INSET_SHADOW_COLOR = [18, 28, 48];
-// Horizontal offset, vertical offset, blur, spread and opacity.
-const INSET_SHADOWS = [
-  [0, 8, 12, -4, .034],
-  [0, -3, 6, -2, .016],
-  [6, 0, 10, -4, .024],
-  [-6, 0, 10, -4, .024],
-];
-const SUBPIXEL_OFFSETS = [-.375, -.125, .125, .375];
-const COVERAGE_SAMPLES = SUBPIXEL_OFFSETS.length ** 2;
+const { regularGlass } = require('../utils/regular-glass/material');
+const { raster } = require('../utils/regular-glass/field');
 const MAX_CACHED_TEXTURES = 6; // 2 layouts (e.g. main dock + preview) × 3 layers.
 
 let sharedAtlas = null;
@@ -72,107 +57,22 @@ function loadDockTexture(api = typeof wx !== 'undefined' ? wx : null) {
   return promise;
 }
 
-function gradientAt(stops, position) {
-  for (let i = 1; i < stops.length; i++) {
-    const [end, endAlpha] = stops[i];
-    if (position <= end) {
-      const [start, startAlpha] = stops[i - 1];
-      return startAlpha + (endAlpha - startAlpha) * (Math.max(position, start) - start) / (end - start);
-    }
-  }
-  return stops[stops.length - 1][1];
-}
-
-function blurCoverage(coverage, width, height, step, horizontal) {
-  // CSS box-shadow blur radius corresponds to a Gaussian with half that sigma.
-  const sigma = HIGHLIGHT_BLUR / (2 * step);
-  const radius = Math.ceil(3 * sigma);
-  const weights = Array.from({ length: 2 * radius + 1 },
-    (_, i) => Math.exp(-.5 * ((i - radius) / sigma) ** 2));
-  const total = weights.reduce((sum, value) => sum + value, 0);
-  const blurred = new Float32Array(coverage.length);
-  const stride = horizontal ? 1 : width;
-  const extent = horizontal ? width : height;
-  for (let row = 0; row < height; row++) {
-    for (let column = 0; column < width; column++) {
-      const i = row * width + column;
-      const position = horizontal ? column : row;
-      const min = Math.max(-radius, -position);
-      const max = Math.min(radius, extent - 1 - position);
-      let value = 0;
-      for (let offset = min; offset <= max; offset++) {
-        value += coverage[i + offset * stride] * weights[offset + radius];
-      }
-      blurred[i] = value / total;
-    }
-  }
-  return blurred;
-}
-
+// Use the same Regular Glass light field as menus. Only its premultiplied
+// rim and shadows go into GL. The live page stays in the native view.
 function buildOutlineTexture(width, height, scene) {
-  const { layoutWidth: w, layoutHeight: h, rpx, padX, padY } = scene;
-  const dx = scene.canvasWidth / width, dy = scene.canvasHeight / height;
-  const radius = h / 2, halfW = w / 2, halfLine = halfW - radius;
-  const reach = Math.hypot(dx, dy) / 2;
-  const coverage = new Float32Array(width * height);
-  const edgeCoverage = new Float32Array(width * height);
-  const insetAt = (x, y) => radius - Math.hypot(Math.max(0, Math.abs(x - halfW) - halfLine), y - radius);
-  const sideAlpha = Array.from({ length: width }, (_, column) => {
-    const x = (column + .5) * dx - padX;
-    return gradientAt(SIDE_STOPS, Math.min(x, w - x) / rpx);
-  });
-  for (let row = 0; row < height; row++) {
-    const y = (row + .5) * dy - padY;
-    if (y < -reach || y > h + reach) continue;
-    for (let column = 0; column < width; column++) {
-      const x = (column + .5) * dx - padX;
-      const inset = insetAt(x, y);
-      const i = row * width + column;
-      if (inset < -reach) continue;
-      if (inset > EDGE_WIDTH + reach) {
-        coverage[i] = 1;
-        continue;
-      }
-      let inside = 0, edge = 0;
-      for (const oy of SUBPIXEL_OFFSETS) {
-        for (const ox of SUBPIXEL_OFFSETS) {
-          const sample = insetAt(x + ox * dx, y + oy * dy);
-          if (sample < 0) continue;
-          inside++;
-          if (sample < EDGE_WIDTH) edge++;
-        }
-      }
-      coverage[i] = inside / COVERAGE_SAMPLES;
-      edgeCoverage[i] = edge / COVERAGE_SAMPLES;
+  const { layoutWidth: w, layoutHeight: h, canvasWidth, padX, padY } = scene;
+  const glass = regularGlass(w, h, width / canvasWidth, undefined, Infinity);
+  const bytes = raster({ ...glass, pad: padX, padY }, width, height);
+  const rows = new Uint32Array(bytes.buffer);
+  for (let y = 0; y < (height >> 1); y++) {
+    let a = y * width, b = (height - 1 - y) * width;
+    for (let x = 0; x < width; x++, a++, b++) {
+      const value = rows[a];
+      rows[a] = rows[b];
+      rows[b] = value;
     }
   }
-
-  const blurred = blurCoverage(blurCoverage(coverage, width, height, dx, true), width, height, dy, false);
-  const sampleShadow = (column, row, { offset, opacity }) => {
-    const source = row - offset / dy;
-    const first = Math.floor(source), fraction = source - first;
-    const a = blurred[first * width + column] ?? 0;
-    const b = blurred[(first + 1) * width + column] ?? 0;
-    return opacity * (1 - (a * (1 - fraction) + b * fraction));
-  };
-  const pixels = new Uint8Array(width * height * 4);
-  for (let row = 0; row < height; row++) {
-    const vertical = gradientAt(EDGE_STOPS, ((row + .5) * dy - padY) / h);
-    for (let column = 0; column < width; column++) {
-      const source = row * width + column;
-      if (!coverage[source]) continue;
-      const top = sampleShadow(column, row, TOP_HIGHLIGHT);
-      const bottom = sampleShadow(column, row, BOTTOM_HIGHLIGHT);
-      const dark = (1 - (1 - vertical) * (1 - sideAlpha[column])) * edgeCoverage[source];
-      // Clip the inset shadows at the capsule edge and put the border above them,
-      // like the formal dock. Store bottom-up premultiplied RGBA for WebGL.
-      const white = (1 - (1 - top) * (1 - bottom)) * (coverage[source] - dark);
-      const i = ((height - 1 - row) * width + column) * 4;
-      pixels[i] = pixels[i + 1] = pixels[i + 2] = Math.round(255 * white);
-      pixels[i + 3] = Math.round(255 * (dark + white));
-    }
-  }
-  return pixels;
+  return bytes;
 }
 
 function computeDockLayerPixels(atlas, width, height, scene, layer, api) {
@@ -246,5 +146,4 @@ function clearDockTextureCache() {
 
 module.exports = {
   ATLAS, loadDockTexture, getCachedDockAtlas, buildDockTexture, clearDockTextureCache,
-  SIDE_STOPS, EDGE_STOPS, INSET_SHADOW_COLOR, INSET_SHADOWS,
 };

@@ -39,16 +39,16 @@ function renderMail(type, { code = '', nickname = '' } = {}) {
     ? '验证码自发送成功起 5 分钟内有效，仅限本次操作使用。请勿向他人透露验证码。如非本人操作，请忽略此邮件。'
     : '如非本人操作，请从微信进入萃 Cui，查看「账号与安全」或联系帮助中心。';
   const greeting = nickname ? `${Array.from(String(nickname)).slice(0, 20).join('')}，你好。` : '';
-  const codeBlock = !verifiedCode ? '' : `<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" bgcolor="#EDF2FF" style="padding:18px 8px;border-radius:14px;color:#234CBF;font:bold 32px/1.4 monospace;letter-spacing:5px">${verifiedCode}</td></tr></table>`;
+  const codeBlock = !verifiedCode ? '' : `<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" bgcolor="#EDF7FF" style="padding:18px 8px;border-radius:14px;color:#0088FF;font:bold 32px/1.4 monospace;letter-spacing:5px">${verifiedCode}</td></tr></table>`;
   return {
     subject: `【萃 Cui】${title}`,
     text: [greeting, title, description, verifiedCode, hint, '此邮件由萃 Cui 安全中心自动发送，请勿直接回复。'].filter(Boolean).join('\n\n'),
     html: `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#F2F2F6;color:#171B20;font-family:PingFang SC,Microsoft YaHei,sans-serif">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#F2F2F6"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#FFFFFF" style="max-width:540px;border-radius:22px;border-top:4px solid #4775FA">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#FFFFFF" style="max-width:540px;border-radius:22px;border-top:4px solid #0088FF">
 <tr><td style="padding:24px 22px 28px"><img src="cid:cui-wordmark" alt="萃 Cui" width="64" height="33" style="display:block;margin-bottom:12px;border:0">
-<p style="margin:0 0 16px;color:#345BCB;font-size:14px">萃 Cui 安全中心</p>
+<p style="margin:0 0 16px;color:#0088FF;font-size:14px">萃 Cui 安全中心</p>
 <h1 style="margin:0 0 14px;font-size:24px;line-height:1.4">${title}</h1>
 ${greeting ? `<p style="margin:0 0 10px;font-size:15px">${escapeHtml(greeting)}</p>` : ''}
 <p style="margin:0 0 18px;font-size:15px;line-height:1.7">${description}</p>
