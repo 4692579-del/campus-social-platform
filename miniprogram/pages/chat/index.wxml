@@ -2,13 +2,63 @@
 <wxs module="streamTouch" src="./stream-touch.wxs"/>
 <wxs module="badge" src="../../utils/official-badge.wxs"/>
 <view class="page" style="{{glassStyle}}">
-  <image class="chat-wallpaper" src="/pages/chat/cui-chat-wallpaper.svg" mode="aspectFill" aria-hidden="true"/>
   <view class="top-haze" style="height:calc({{navHeight}}px + 38rpx)" aria-hidden="true"/>
-  <view class="chat-controls" style="top:{{navTop}}px;height:{{navButtonHeight}}px;{{glassStyle}}">
+  <view class="chat-controls {{settings?'has-menu':''}}" style="top:{{navTop}}px;height:{{navButtonHeight}}px;{{glassStyle}}">
     <navigation-back class="back" bind:back="back"/>
-    <view wx:if="{{ready}}" class="dots nav-glass {{settings?'is-source':''}}" aria-expanded="{{!!settings}}" bindtap="settings" hover-class="is-glass-pressed" hover-stay-time="70" aria-role="button" aria-label="会话菜单" hover-start-time="0">
-      <regular-glass fixed pill size-rpx="{{70}}" class="nav-glass-surface" aria-hidden="true" />
-      <view class="dot" aria-hidden="true"/>
+    <view wx:if="{{ready}}" class="ob-menu-host circle-layer {{settings ? (settingsClosing ? 'ob-merging' : 'ob-opening') : ''}} {{settingsInterrupted && settingsClosing ? 'ob-interrupted' : ''}}"
+      style="{{settingsBox.material}}{{settingsPaint}}{{settingsMenuPaint}}">
+      <view style="{{settingsMotion}}">
+        <view wx:if="{{settings}}" class="ob-menu-dismiss" catchtap="dismiss" catchtouchmove="noop" aria-role="button" aria-label="关闭会话菜单"/>
+        <view class="ob-body" aria-hidden="true">
+          <view class="ob-body-face"/>
+          <view class="ob-body-bleed"/>
+          <view class="ob-body-edge"/>
+          <view class="ob-body-optics">
+            <view class="ob-body-tile ob-tile-tl"/>
+            <view class="ob-body-tile ob-tile-top"/>
+            <view class="ob-body-tile ob-tile-tr"/>
+            <view class="ob-body-tile ob-tile-right"/>
+            <view class="ob-body-tile ob-tile-br"/>
+            <view class="ob-body-tile ob-tile-bottom"/>
+            <view class="ob-body-tile ob-tile-bl"/>
+            <view class="ob-body-tile ob-tile-left"/>
+          </view>
+        </view>
+        <view id="chat-menu-motion" class="ob-flow ob-face" aria-hidden="true" bindanimationstart="settingsAnimation" bindanimationend="settingsAnimation"/>
+        <view class="ob-flow ob-rim" aria-hidden="true"/>
+        <view class="ob-source" aria-hidden="true">
+          <view class="ob-optics"/>
+        </view>
+        <view class="dots nav-glass" aria-expanded="{{!!settings}}" catchtap="settings" hover-class="none" aria-role="button" aria-label="会话菜单">
+          <view class="dot" aria-hidden="true"/>
+        </view>
+        <view wx:if="{{settings}}" class="ob-flow ob-option-clip {{settingsBox.compact?'is-compact':''}}" role="dialog" aria-modal="true" aria-label="会话菜单">
+          <view class="ob-menu-actions">
+            <scroll-view class="ob-menu-scroll" scroll-y="{{settingsBox.scroll}}" enhanced show-scrollbar="{{false}}">
+              <view class="ob-menu-ink">
+                <view class="quote-options-group conversation-group">
+                  <button class="quote-option" bindtap="profile" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/user.svg" mode="aspectFit" aria-hidden="true"/><text>查看主页</text></button>
+                </view>
+                <view class="quote-options-group conversation-group">
+                  <view class="quote-option">
+                    <image class="conversation-icon" src="/images/interface/pin.svg" mode="aspectFit" aria-hidden="true"/><text>置顶会话</text>
+                    <liquid-glass-switch class="chat-switch" checked="{{!!meta.pinned}}" initialized="{{ready}}" blocked="{{saving.pinned || settingsClosing}}" aria-label="置顶会话" data-field="pinned" bind:change="toggleOption"/>
+                  </view>
+                  <view class="quote-option">
+                    <image class="conversation-icon" src="/images/interface/bell.svg" mode="aspectFit" aria-hidden="true"/><text>消息免打扰</text>
+                    <liquid-glass-switch class="chat-switch" checked="{{!!meta.muted}}" initialized="{{ready}}" blocked="{{saving.muted || settingsClosing}}" aria-label="消息免打扰" data-field="muted" bind:change="toggleOption"/>
+                  </view>
+                  <button class="quote-option" bindtap="openSearch" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><image class="conversation-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true"/><text>查找聊天记录</text></button>
+                </view>
+                <view class="quote-options-group conversation-group">
+                  <button class="quote-option red" data-field="clear" bindtap="option" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true"/><text>清空我的聊天记录</text></button>
+                  <button class="quote-option red" data-field="block" bindtap="option" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><view class="conversation-block" aria-hidden="true"></view><text>{{meta.blocked==='DM_BLOCKED_BY_SELF'?'解除拉黑':'拉黑'}}</text></button>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
+        </view>
+      </view>
     </view>
     <view wx:if="{{meta.peer.nickname}}" class="title {{titleLate?'title-late':''}}" bindtap="profile" hover-class="tap-dim" hover-stay-time="70" aria-role="button" hover-start-time="0">
       <text class="nickname">{{meta.peer.nickname}}</text>
@@ -153,38 +203,147 @@
     </view>
   </view>
 </view>
-<view wx:if="{{settings}}" class="post-popover-layer circle-layer {{settingsClosing?'is-closing':''}}" style="{{glassStyle}}">
-  <view class="post-popover-backdrop" catchtap="dismiss" catchtouchmove="noop" aria-role="button" aria-label="关闭会话菜单"/>
-  <view class="circle-frame"
-    style="left:{{settingsBox.left}}px;top:{{settingsBox.top}}px;width:{{settingsBox.width}}px;height:{{settingsBox.height}}px;--dot-scale:{{settingsBox.dotScale}};{{settingsMotion}}">
-    <view class="circle-glass" style="{{settingsMaterial}}" aria-hidden="true">
-      <regular-glass class="post-regular-glass" closing="{{settingsClosing}}" interrupted="{{settingsClosing && settingsInterrupted}}"/>
+<view wx:if="{{searchOpen || searchClosing}}" class="chat-search-layer {{searchClosing ? 'is-closing' : ''}} {{searchReady ? 'is-ready' : ''}}" style="{{glassStyle}}--search-card-clip:{{searchCardClip}};--search-photo-clip:{{searchPhotoClip}};" catchtouchmove="noop">
+  <view class="chat-search-backdrop" bindtap="closeSearch" aria-hidden="true"/>
+  <view class="chat-search-shell" role="dialog" aria-modal="true" aria-label="查找聊天记录">
+    <view class="chat-search-nav" style="padding-top:{{navTop}}px;height:{{navButtonHeight}}px">
+      <navigation-back class="chat-search-back" label="关闭查找" bind:back="closeSearch"/>
+      <text class="chat-search-title">查找聊天记录</text>
     </view>
-    <view id="chat-menu-motion" class="circle-menu {{settingsBox.compact?'is-compact':''}}" role="dialog" aria-modal="true" aria-label="会话菜单"
-      bindanimationstart="settingsAnimation" bindanimationend="settingsAnimation">
-      <view class="circle-clip">
-        <scroll-view class="circle-items" scroll-y="{{settingsBox.scroll}}" enhanced show-scrollbar="{{false}}">
-          <view class="quote-options-group conversation-group">
-            <button class="quote-option" bindtap="profile" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/user.svg" mode="aspectFit" aria-hidden="true"/><text>查看主页</text></button>
+    <view class="chat-search-controls">
+      <view class="chat-search-bar nav-glass">
+        <regular-glass fixed pill resize-key="chat-search-bar" class="nav-glass-surface" aria-hidden="true"/>
+        <image class="chat-search-bar-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true"/>
+        <input class="chat-search-input" value="{{searchQuery}}" focus="{{searchFocused}}" maxlength="50" confirm-type="search"
+          placeholder="搜索与 {{meta.peer.nickname || '对方'}} 的聊天记录" placeholder-class="chat-search-placeholder"
+          bindinput="onSearchInput" bindconfirm="onSearchConfirm" bindfocus="onSearchFocus" bindblur="onSearchBlur"/>
+        <view class="chat-search-clear {{searchQuery ? 'is-visible' : ''}}" catchtap="clearSearchInput" hover-class="tap-scale" hover-stay-time="70" aria-role="button" aria-label="清空搜索词" aria-hidden="{{!searchQuery}}">×</view>
+      </view>
+      <view class="chat-search-tabs nav-glass" role="tablist" aria-label="消息类型筛选">
+        <regular-glass fixed pill resize-key="chat-search-tabs" class="nav-glass-surface" aria-hidden="true"/>
+        <view class="chat-search-tab-track">
+          <view class="chat-search-tab-thumb" style="transform:translate3d({{searchTabIndex * 100}}%,0,0)" aria-hidden="true"/>
+          <view wx:for="{{searchTabs}}" wx:key="key" class="chat-search-tab {{searchFilter === item.key ? 'is-active' : ''}}"
+            data-filter="{{item.key}}" bindtap="setSearchFilter" role="tab" aria-selected="{{searchFilter === item.key}}"
+            hover-class="chat-search-tab-pressed" hover-start-time="0" hover-stay-time="70">
+            <text>{{item.label}}</text>
           </view>
-          <view class="quote-options-group conversation-group">
-            <view class="quote-option">
-              <image class="conversation-icon" src="/images/interface/pin.svg" mode="aspectFit" aria-hidden="true"/><text>置顶会话</text>
-              <liquid-glass-switch class="chat-switch" checked="{{!!meta.pinned}}" initialized="{{ready}}" blocked="{{saving.pinned || settingsClosing}}" aria-label="置顶会话" data-field="pinned" bind:change="toggleOption"/>
+        </view>
+      </view>
+    </view>
+    <view class="chat-search-sheet">
+      <template is="dock-glass-surface" data="{{sheet: true, resizeKey: searchSheetKey}}"/>
+      <view class="chat-search-sheet-body">
+        <view wx:if="{{searchQueryTrimmed || searchFilter === 'image'}}" class="chat-search-toolbar">
+          <text class="chat-search-summary">{{searchSummary}}</text>
+          <view class="chat-search-senders" role="radiogroup" aria-label="发送人筛选">
+            <view wx:for="{{searchSenders}}" wx:key="key" class="chat-search-sender {{searchSender === item.key ? 'is-active' : ''}}"
+              data-sender="{{item.key}}" bindtap="setSearchSender" role="radio" aria-checked="{{searchSender === item.key}}"
+              hover-class="tap-dim" hover-start-time="0" hover-stay-time="70">
+              <text>{{item.label}}</text>
             </view>
-            <view class="quote-option">
-              <image class="conversation-icon" src="/images/interface/bell.svg" mode="aspectFit" aria-hidden="true"/><text>消息免打扰</text>
-              <liquid-glass-switch class="chat-switch" checked="{{!!meta.muted}}" initialized="{{ready}}" blocked="{{saving.muted || settingsClosing}}" aria-label="消息免打扰" data-field="muted" bind:change="toggleOption"/>
-            </view>
-            <button class="quote-option" disabled="{{true}}" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true"/><view class="conversation-search"><text>查找聊天记录</text><text class="coming-soon">暂未开放</text></view></button>
           </view>
-          <view class="quote-options-group conversation-group">
-            <button class="quote-option red" data-field="clear" bindtap="option" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true"/><text>清空我的聊天记录</text></button>
-            <button class="quote-option red" data-field="block" bindtap="option" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70"><view class="conversation-block" aria-hidden="true"></view><text>{{meta.blocked==='DM_BLOCKED_BY_SELF'?'解除拉黑':'拉黑'}}</text></button>
+        </view>
+        <view wx:if="{{searchNotice}}" class="chat-search-notice">{{searchNotice}}</view>
+        <scroll-view class="chat-search-scroll" scroll-y enhanced show-scrollbar="{{false}}" lower-threshold="120" bindscrolltolower="loadMoreSearch">
+          <view wx:if="{{!searchQueryTrimmed && searchFilter !== 'image'}}" class="chat-search-discover">
+            <view wx:if="{{searchHistory.length}}" class="chat-search-section">
+              <view class="chat-search-section-head">
+                <text class="chat-search-section-title">最近搜索</text>
+                <text class="chat-search-section-action" bindtap="clearSearchHistory" hover-class="tap-dim" hover-start-time="0" hover-stay-time="70">清空</text>
+              </view>
+              <view class="chat-search-chips">
+                <view wx:for="{{searchHistory}}" wx:key="*this" class="chat-search-chip" data-keyword="{{item}}" bindtap="pickSearchHistory" hover-class="chat-search-chip-pressed" hover-start-time="0" hover-stay-time="70">
+                  <text>{{item}}</text>
+                </view>
+              </view>
+            </view>
+            <view class="chat-search-section">
+              <view class="chat-search-section-head">
+                <text class="chat-search-section-title">快速查找</text>
+              </view>
+              <view class="chat-search-quick-card">
+                <view class="chat-search-quick-row" data-filter="image" bindtap="quickSearchAction" hover-class="chat-search-card-pressed" hover-start-time="0" hover-stay-time="70">
+                  <view class="chat-search-quick-body">
+                    <text class="chat-search-quick-title">浏览会话图片</text>
+                    <text class="chat-search-quick-sub">按时间网格查看本会话可见图片</text>
+                  </view>
+                  <text class="chat-search-chevron">›</text>
+                </view>
+                <view class="chat-search-quick-row" data-sender="mine" bindtap="quickSearchAction" hover-class="chat-search-card-pressed" hover-start-time="0" hover-stay-time="70">
+                  <view class="chat-search-quick-body">
+                    <text class="chat-search-quick-title">只看我发送的</text>
+                    <text class="chat-search-quick-sub">筛选由自己发出的文字或图片</text>
+                  </view>
+                  <text class="chat-search-chevron">›</text>
+                </view>
+                <view class="chat-search-quick-row" data-sender="peer" bindtap="quickSearchAction" hover-class="chat-search-card-pressed" hover-start-time="0" hover-stay-time="70">
+                  <view class="chat-search-quick-body">
+                    <text class="chat-search-quick-title">只看{{meta.peer.nickname || '对方'}}发送的</text>
+                    <text class="chat-search-quick-sub">快速定位对方说过的内容</text>
+                  </view>
+                  <text class="chat-search-chevron">›</text>
+                </view>
+              </view>
+            </view>
+          </view>
+          <view wx:elif="{{searchLoading && !searchResults.length}}" class="chat-search-state">
+            <loading-spinner tone="muted" size="{{34}}"/>
+            <text class="chat-search-state-text">正在查找聊天记录</text>
+          </view>
+          <view wx:elif="{{searchError && !searchResults.length}}" class="chat-search-state">
+            <text class="chat-search-state-text is-error">{{searchError}}</text>
+            <view class="chat-search-retry nav-glass" bindtap="retrySearch" hover-class="is-glass-pressed" hover-start-time="0" hover-stay-time="70" aria-role="button">
+              <regular-glass fixed pill resize-key="chat-search-retry" class="nav-glass-surface" aria-hidden="true"/>
+              <text class="chat-search-retry-label">重新查找</text>
+            </view>
+          </view>
+          <view wx:elif="{{searchFilter === 'image' && searchResults.length}}" class="chat-search-photo-grid">
+            <view wx:for="{{searchResults}}" wx:key="seq" class="chat-search-photo" data-seq="{{item.seq}}" bindtap="tapSearchResult" hover-class="photo-pressed" hover-start-time="20" hover-stay-time="80" aria-role="button" aria-label="定位图片消息">
+              <image wx:if="{{item.url}}" class="chat-search-photo-img" src="{{item.url}}" mode="aspectFill"/>
+              <view wx:else class="chat-search-photo-fallback">图片</view>
+              <view class="chat-search-photo-meta">
+                <text>{{item.photoDate}}</text>
+              </view>
+            </view>
+          </view>
+          <view wx:elif="{{searchResults.length}}" class="chat-search-list">
+            <view wx:for="{{searchResults}}" wx:key="seq" class="chat-search-card" data-seq="{{item.seq}}" bindtap="tapSearchResult" hover-class="chat-search-card-pressed" hover-start-time="20" hover-stay-time="80" aria-role="button">
+              <cached-photo class="avatar-outline chat-search-avatar" src="{{item.avatar}}" mode="aspectFill"/>
+              <view class="chat-search-card-body">
+                <view class="chat-search-card-head">
+                  <text class="chat-search-card-name">{{item.senderName}}</text>
+                  <text class="chat-search-card-time">{{item.timeText}}</text>
+                </view>
+                <view class="chat-search-card-snippet">
+                  <text wx:for="{{item.segments}}" wx:for-item="seg" wx:for-index="segIndex" wx:key="segIndex" class="{{seg.hit ? 'is-hit' : ''}}">{{seg.text}}</text>
+                </view>
+              </view>
+              <text class="chat-search-chevron">›</text>
+            </view>
+          </view>
+          <view wx:else class="chat-search-state">
+            <image class="chat-search-empty-icon" src="/images/interface/search.svg" mode="aspectFit" aria-hidden="true"/>
+            <text class="chat-search-state-text">{{searchFilter === 'image' ? '暂无可见的图片记录' : '未找到与“' + searchQueryTrimmed + '”相关的记录'}}</text>
+            <text wx:if="{{searchSender !== 'all'}}" class="chat-search-state-sub">当前已按发送人筛选，可切换为“全部”</text>
+          </view>
+          <view wx:if="{{searchResults.length}}" class="chat-search-footer">
+            <view wx:if="{{searchLoadingMore}}" class="chat-search-more-loading">
+              <loading-spinner tone="muted" size="{{24}}"/>
+              <text>正在查找更早记录</text>
+            </view>
+            <view wx:elif="{{searchError}}" class="chat-search-more-btn nav-glass" bindtap="loadMoreSearch" hover-class="is-glass-pressed" hover-start-time="0" hover-stay-time="70">
+              <regular-glass fixed pill resize-key="chat-search-more" class="nav-glass-surface" aria-hidden="true"/>
+              <text class="chat-search-more-label">{{searchError}} · 点击重试</text>
+            </view>
+            <view wx:elif="{{searchHasMore}}" class="chat-search-more-btn nav-glass" bindtap="loadMoreSearch" hover-class="is-glass-pressed" hover-start-time="0" hover-stay-time="70">
+              <regular-glass fixed pill resize-key="chat-search-more" class="nav-glass-surface" aria-hidden="true"/>
+              <text class="chat-search-more-label">继续查找更早记录</text>
+            </view>
+            <text wx:else class="chat-search-end">已显示全部匹配记录</text>
           </view>
         </scroll-view>
       </view>
-      <view class="dot circle-dot" aria-hidden="true"/>
     </view>
   </view>
 </view>

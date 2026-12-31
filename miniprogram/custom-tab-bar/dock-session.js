@@ -36,7 +36,9 @@ function createDockSession(clock = defaultClock) {
     const { center, rest, inset, slot } = metrics;
     if (!layout.reduced) motion.move(center(tracking.tab) + dx);
     const hit = Math.floor((finger - inset) / slot);
-    if (hit === layout.publishSlot) tracking.highlight = selected;
+    if (layout.metricKey) {
+      tracking.highlight = Math.max(0, Math.min(layout.items.length - 1, hit));
+    } else if (hit === layout.publishSlot) tracking.highlight = selected;
     else if (Math.abs(finger - center(selected)) < rest.w / 2) tracking.highlight = selected;
     else if (hit >= 0 && hit <= layout.items.length) {
       tracking.highlight = hit - Number(hit > layout.publishSlot);

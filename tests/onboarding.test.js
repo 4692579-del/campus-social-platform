@@ -1001,7 +1001,94 @@ test('关注和取关先更新按钮，继续只提交最终变化，失败保�
   assert.equal(page.data.step, 3);
 });
 
-test('引导三点菜单沿用私信原点、材质和中途收回，清除仅影响当前步骤', async () => {
+test('引导玻璃的首尾、连接弧与中断帧连续，展开遵循连续圆角流线轮廓，窄屏避开微信胶囊', () => {
+  const { layout, paint, menuPaint, build, DURATION, MENU_RADIUS } = require('../miniprogram/utils/nav-menu-motion');
+  const { regularGlass } = require('../miniprogram/utils/regular-glass/material');
+  const { distance } = require('../miniprogram/utils/regular-glass/field');
+  const css = fs.readFileSync('miniprogram/styles/nav-menu-motion.wxss', 'utf8');
+  const points = (style, index, key = 'p') => style.split('--' + key + index + ':')[1].split(';')[0].split(/[ ,]/).map(parseFloat);
+  const markup = fs.readFileSync('miniprogram/pages/onboarding/index.wxml', 'utf8');
+  assert.ok(markup.includes('class="ob-flow ob-face"'));
+  assert.ok(markup.includes('{{settingsMenuPaint}}'));
+  for (const cls of ['ob-body-face', 'ob-body-bleed', 'ob-body-edge', 'ob-body-optics']) {
+    assert.ok(markup.includes('class="' + cls + '"'), cls);
+  }
+  assert.match(css, /backdrop-filter: var\(--transfer\)/);
+  assert.match(css, /clip-path: var\(--menu-contour, none\)/);
+  assert.match(css, /background-image: var\(--edge-image, none\)/);
+  assert.match(css, /background-image: var\(--menu-edge-image, none\)/);
+  const { menuMaterial } = require('../miniprogram/utils/post-menu-motion');
+  for (const name of ['ob-unfold', 'ob-merge']) {
+    const keys = css.split('@keyframes ' + name + ' {')[1].split('\n}')[0];
+    assert.equal(keys.match(/clip-path:/g).length, 16);
+    assert.doesNotMatch(keys, /opacity|filter|transform/);
+    assert.ok(css.includes(name + ' ' + DURATION + 'ms linear both'));
+  }
+  for (const windowWidth of [320, 375, 390, 430]) {
+    const box = layout({ getWindowInfo: () => ({ windowWidth, windowHeight: 760, statusBarHeight: 44 }),
+      getMenuButtonBoundingClientRect: () => ({ left: windowWidth - 98 }) }, { navTop: 48, navButtonHeight: 32 });
+    assert.ok(box.left + box.width <= windowWidth - 106);
+    assert.equal(box.width, 180);
+    const motion = build(box);
+    const close = motion.close(DURATION);
+    const api = { getWindowInfo: () => ({ pixelRatio: 3 }), arrayBufferToBase64: buf => Buffer.from(buf).toString('base64') };
+    const d = 70 * windowWidth / 750;
+    assert.equal(paint(api, box), menuMaterial(api, { width: d, height: d, radius: Infinity }));
+    const expanded = menuPaint(api, box);
+    assert.equal(expanded, menuMaterial(api, { width: box.width, height: box.height, radius: MENU_RADIUS }).replace(/(^|;)--/g, '$1--menu-'));
+    assert.ok(expanded.includes('--menu-contour:polygon(') && expanded.includes('--menu-edge-ready:1;'));
+    assert.doesNotMatch(expanded, /(^|;)--(?!menu-)/);
+    assert.deepEqual(points(motion.idle, 0, 'b'), [0, 0, 0, 0]);
+    assert.deepEqual(points(motion.idle, 0), points(motion.open, 0));
+    assert.deepEqual(points(motion.open, 15), points(close, 0));
+    assert.deepEqual(points(close, 15), points(motion.idle, 0));
+    const [top, right, bottom, left] = points(close, 0, 'b');
+    assert.ok(Math.abs(box.diameter - left - right - box.width) < .02);
+    assert.ok(Math.abs(box.diameter - top - bottom - box.height) < .02);
+    const gMenu = regularGlass(box.width, box.height, 3, 8, MENU_RADIUS);
+    const settled = points(motion.open, 15);
+    const cx = 32 + box.width / 2, cy = 32 + box.height / 2;
+    let maxCircDiff = 0;
+    for (let j = 0; j < settled.length; j += 2) {
+      const lx = Math.abs(settled[j] - cx), ly = Math.abs(settled[j + 1] - cy);
+      assert.ok(Math.abs(distance(gMenu, lx, ly)) < .02);
+      const dx = lx - box.width / 2 + MENU_RADIUS, dy = ly - box.height / 2 + MENU_RADIUS;
+      const dCirc = Math.abs(Math.hypot(Math.max(0, dx), Math.max(0, dy)) + Math.min(0, Math.max(dx, dy)) - MENU_RADIUS);
+      maxCircDiff = Math.max(maxCircDiff, dCirc);
+    }
+    assert.ok(maxCircDiff > .4, '展开轮廓应与普通圆形大圆角存在连续曲率流线差异');
+    assert.equal(points(motion.idle, 0, 'm')[0], 0);
+    assert.equal(points(motion.open, 15, 'm')[0], 1);
+    assert.equal(points(close, 0, 'm')[0], 1);
+    assert.equal(points(close, 15, 'm')[0], 0);
+    for (const style of [motion.open, close]) {
+      for (let i = 0; i <= 15; i++) {
+        const coords = points(style, i);
+        assert.equal(coords.length, 144);
+        assert.ok(coords.every(Number.isFinite));
+        const [t, r, b, l] = points(style, i, 'b');
+        assert.ok(t + b < d && l + r < d);
+        assert.ok(points(style, i, 'o')[0] + points(style, i, 'm')[0] <= 1 + 1e-6);
+      }
+    }
+    // A plain rounded rectangle is convex. Both joins must turn inward.
+    for (const coords of [points(motion.open, 4), points(close, 5)]) {
+      const v = coords.concat(coords.slice(0,4));
+      const turns = [];
+      for (let j=0; j<coords.length; j+=2) {
+        turns.push((v[j+2]-v[j])*(v[j+5]-v[j+3]) - (v[j+3]-v[j+1])*(v[j+4]-v[j+2]));
+      }
+      assert.ok(Math.min(...turns)<-1 && Math.max(...turns)>1);
+    }
+    const partial = motion.close(150);
+    const a = points(motion.open, 4), b = points(motion.open, 5);
+    assert.ok(points(partial, 0).every((v, i) => Math.abs(v - (a[i] + b[i]) / 2) < .11));
+    assert.deepEqual(points(partial, 15), points(motion.idle, 0));
+    assert.equal(points(partial, 0, 'm')[0], 0);
+  }
+});
+
+test('引导航钮与两项菜单共用连续玻璃，支持中途收回，清除仅影响当前步骤', async () => {
   const env = createRuntime({ previousPage: { route: 'pages/login/index' } });
   const pending = env.userServiceMock.stageLogin({ _id: 'menu', accountId: '12345678', avatarFileID: 'old-avatar' });
   env.userServiceMock.requestOnboarding = async (_, action, data) => {
@@ -1021,24 +1108,27 @@ test('引导三点菜单沿用私信原点、材质和中途收回，清除仅�
   toggle(added.accountId);
   page.openPageMenu();
   const box = page.data.settingsBox;
+  assert.equal(box.width, 180);
   assert.equal(box.height, 120);
   assert.ok(Math.abs(box.left + box.originX - (139 * 390 / 750 + 16)) < .001);
   assert.equal(box.top + box.originY, 64);
   assert.ok(box.left + box.width <= 288);
-  assert.match(page.data.settingsMaterial, /--transfer:blur/);
-  const origin = page.data.settingsMotion.match(/--in0:([^;]+)/)[1];
-  page.pageMenuAnimation({ type: 'animationstart', target: { id: 'ob-menu-motion' }, detail: { animationName: 'menu-eject' } });
+  assert.doesNotMatch(box.material, /--transfer|--bleed|--edge/);
+  const origin = page.data.settingsMotion.match(/--p0:([^;]+)/)[1];
+  page.pageMenuAnimation({ type: 'animationstart', target: { id: 'ob-menu-motion' }, detail: { animationName: 'ob-unfold' } });
   page.clearCurrentStep();
   assert.ok(page.data.settingsClosing && page.data.settingsInterrupted);
-  assert.ok(page.data.settingsMotion.includes('--out-end:' + origin + ';'));
+  assert.ok(page.data.settingsMotion.includes('--p15:' + origin + ';'));
+  assert.equal(page.data.settingsBox.material, box.material);
   assert.deepEqual([...page.data.followedIds], [existing.accountId]);
   assert.equal(page.data.followedCount, 1);
   assert.equal(page.data.recommendations[0].followed, true);
   assert.equal(page.data.recommendations[1].followed, false);
   page.menuReturnToLogin();
   assert.equal(env.userServiceMock.getOnboardingLogin(), pending);
-  page.pageMenuAnimation({ type: 'animationend', target: { id: 'ob-menu-motion' }, detail: { animationName: 'menu-absorb' } });
+  page.pageMenuAnimation({ type: 'animationend', target: { id: 'ob-menu-motion' }, detail: { animationName: 'ob-merge' } });
   assert.equal(page.data.settings, false);
+  assert.ok(page.data.settingsMotion.includes('--p0:' + origin + ';'));
   page.setData({ step: 1, interestError: '错误' });
   page.openPageMenu();
   page.clearCurrentStep();
@@ -1069,6 +1159,17 @@ test('引导三点菜单沿用私信原点、材质和中途收回，清除仅�
   assert.deepEqual(env.calls, [['hideKeyboard'], ['navigateBack']]);
   assert.equal(env.userServiceMock.getOnboardingLogin(), null);
   assert.equal(env.userServiceMock.getCachedUser(), null);
+});
+
+test('准备好了吗欢迎页不提供更多操作，迟到点击也不会打开菜单', async () => {
+  const env = createRuntime({ previousPage: { route: 'pages/login/index' } });
+  env.userServiceMock.stageLogin({ _id: 'welcome', accountId: '12345678' });
+  const page = env.loadPage('miniprogram/pages/onboarding/index.js');
+  await page.onLoad({ mode: 'production' });
+  assert.equal(page.data.step, -1);
+  assert.equal(page.data.ready, true);
+  page.openPageMenu();
+  assert.equal(page.data.settings, false);
 });
 
 test('引导菜单保护固定资料、离页收回，预览也能直接跳到微信登录页', async () => {
@@ -1291,6 +1392,10 @@ test('入驻页 UI 结构、零重排标签、浅色外观与全部图标资源�
   assert.match(wxml, /class="ob-progress \{\{step < 0 \? 'is-hidden' : ''\}\} \{\{completeMorphActive \? 'is-morphed' : ''\}\}"/);
   assert.match(wxml, /class="ob-welcome-stage \{\{welcomeExiting \? 'is-exiting' :/);
   assert.match(wxml, /class="ob-title ob-welcome-title"[^>]*>准备好了吗？<\/text>/);
+  assert.match(wxml, /wx:if="\{\{ready && step >= 0\}\}" class="ob-menu-host [^"]*"[\s\S]*?class="dots nav-glass"[^>]*catchtap="openPageMenu"/);
+  assert.equal(wxml.match(/class="dot"/g).length, 1);
+  assert.equal(wxml.match(/class="quote-option[ "]/g).length, 2);
+  assert.doesNotMatch(wxml, /circle-dot|is-source|settingsMaterial/);
   assert.match(wxml, /class="ob-subtitle ob-welcome-subtitle">我们将引导你完成基本信息的设置。<\/text>/);
   assert.match(wxss, /@import "\.\.\/\.\.\/styles\/xiaocui-icon\.wxss";/);
   assert.match(wxss, /\.ob-progress\.is-hidden\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;/);

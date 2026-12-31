@@ -225,7 +225,7 @@ function call(action, params = {}) {
     });
   }
   if(action==='markChatRead') return updateState(id,{unreadCount:0},()=>request(action,params),params.seq);
-  if(['listChatMessages','getOrCreateDmConversation','sendChatMessage'].includes(action)){
+  if(['listChatMessages','searchChatMessages','getOrCreateDmConversation','sendChatMessage'].includes(action)){
     const waiting=[...changes].filter(c=>c.id===id && ((action!=='sendChatMessage' && c.patch.clear) || 'blocked' in c.patch));
     if(waiting.length) return Promise.allSettled(waiting.map(c=>c.task)).then(()=>{
       if(key!==session()) throw new Error('登录状态已变更');
@@ -247,7 +247,7 @@ function call(action, params = {}) {
     return task;
   }
   // A reopened page must not read the old server row during a recall or deletion.
-  if (action==='listChatMessages' && removals.has(id)) {
+  if ((action==='listChatMessages' || action==='searchChatMessages') && removals.has(id)) {
     return Promise.allSettled(Array.from(removals.get(id).values(),write=>write.task)).then(()=>{
       if (key!==session()) throw new Error('登录状态已变更');
       return call(action,params);

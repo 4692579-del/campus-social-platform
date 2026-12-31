@@ -1,0 +1,10 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "创作者空间",
+  "disableScroll": true,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "home-glass-tabs": "/components/home-glass-tabs/index",
+    "metric-dock": "/custom-tab-bar/index"
+  }
+}

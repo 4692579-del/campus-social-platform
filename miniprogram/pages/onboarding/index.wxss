@@ -1,4 +1,5 @@
 @import "../../styles/nav-menu.wxss";
+@import "../../styles/nav-menu-motion.wxss";
 @import "../../styles/xiaocui-icon.wxss";
 
 /* 萃 Cui 新用户入驻引导 */
@@ -121,6 +122,11 @@ page {
   color: #15191d;
   justify-content: flex-start;
   padding-left: 34rpx;
+}
+
+.ob-menu-host .conversation-group .quote-option {
+  padding: 0 23px;
+  gap: 10px;
 }
 
 .ob-interest-back {

@@ -38,7 +38,9 @@ button::after { border: 0; }
 .compose-destination .compose-scope.is-locked { display: block; color: #8d949d; }
 .compose-scope[disabled] { opacity: .55; }
 .compose-body.has-destination-menu { overflow: visible; }
-.compose-destination-menu { top: 0; right: 0; width: 232rpx; height: 214rpx; transform-origin: calc(100% - 54rpx) 21rpx; }
+/* 给箭头、两侧间距和向右展开的菜单预留空间。 */
+.compose-destination .compose-nickname { max-width: calc(100% - 42rpx - 232rpx); }
+.compose-destination-menu { top: 0; left: calc(50% - 54rpx); width: 232rpx; height: 214rpx; transform-origin: 54rpx 21rpx; }
 .compose-destination-heading { display: flex; align-items: center; height: 52rpx; padding: 0 18rpx; color: #687580; font-size: 24rpx; font-weight: 600; }
 .compose-editor { position: relative; flex: 1 1 0; min-height: 0; margin: -22rpx 0 0 92rpx; }
 /* 原生编辑框独立于附件滚动区域；53rpx提供首帧占位，随后由auto-height接管，避免默认大高度闪现。 */
@@ -189,10 +191,10 @@ button::after { border: 0; }
 .compose-settings-layer .settings-backdrop { background: rgba(0, 0, 0, var(--glass-scrim)); }
 .compose-settings-anchor { position: relative; flex-shrink: 0; }
 .compose-settings-anchor.is-open { z-index: 11; }
+.post-options.menu-source-back { --menu-return-unit: -1px; }
 .compose-settings-menu {
-  /* The pivot remains at the center of the toolbar's 48rpx icon. */
-  left: 0; bottom: calc(50% - 14rpx); width: 284rpx; height: 162rpx;
-  transform-origin: 24rpx calc(100% - 14rpx);
+  left: calc(50% - 108rpx); bottom: calc(50% - 14rpx); width: 284rpx; height: 162rpx;
+  transform-origin: 108rpx calc(100% - 14rpx);
 }
 .compose-settings {
   display: flex; flex-direction: column; padding: 0 28rpx; box-sizing: border-box;

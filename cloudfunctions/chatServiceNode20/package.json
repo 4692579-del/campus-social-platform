@@ -1,1 +1,8 @@
-{"name":"chat-service-node20","version":"1.0.0","main":"index.js","engines":{"node":">=20"},"dependencies":{"wx-server-sdk":"~2.4.0"}}
+{
+  "name": "chat-service-node20",
+  "version": "1.0.0",
+  "main": "index.js",
+  "engines": { "node": ">=20" },
+  "dependencies": { "wx-server-sdk": "~2.4.0" },
+  "overrides": { "sax": "1.6.1" }
+}

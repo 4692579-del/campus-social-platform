@@ -86,7 +86,7 @@ function computeDockLayerPixels(atlas, width, height, scene, layer, api) {
   ctx.translate(scene.padX, scene.padY);
   const inset = INSET_RPX * rpx;
   const iconSize = ICON_RPX * rpx;
-  const slotWidth = (layoutWidth - 2 * inset) / (items.length + 1);
+  const slotWidth = (layoutWidth - 2 * inset) / (items.length + Number(!scene.metricKey));
   const centerAt = slot => inset + (slot + .5) * slotWidth;
   const paintIcon = (name, slot) => {
     const cell = ICONS.indexOf(name);
@@ -94,10 +94,47 @@ function computeDockLayerPixels(atlas, width, height, scene, layer, api) {
     ctx.drawImage(atlas, cell * CELL, 0, CELL, CELL,
       centerAt(slot) - iconSize / 2, (layoutHeight - iconSize) / 2, iconSize, iconSize);
   };
-  items.forEach(({ icon }, index) => {
-    paintIcon(layer === 'active' ? icon + '-active' : icon, index < publishSlot ? index : index + 1);
-  });
-  paintIcon('plus', publishSlot);
+  if (scene.metricKey) {
+    // Draw both rows into the same optical plane. The shader samples the
+    // active atlas at displaced coordinates, even between two columns.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = layer === 'active' ? '#0088FF' : '#59616d';
+    const font = ' -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    items.forEach(({ label, value, vector }, index) => {
+      const x = centerAt(index);
+      if (vector) {
+        ctx.save();
+        ctx.translate(x-iconSize/2,layoutHeight/2-40*rpx);
+        ctx.scale(iconSize/vector.size,iconSize/vector.size);
+        ctx.translate(-vector.origin,-vector.origin);
+        ctx.fillStyle = ctx.strokeStyle = '#0088FF';
+        ctx.lineJoin = 'round';
+        const solid = layer === 'active';
+        const paths = solid ? vector.solid : vector.paths;
+        for (const [i,path] of paths.entries()) {
+          if (solid && vector.cutout && i===1) ctx.globalCompositeOperation='destination-out';
+          ctx.beginPath();
+          for (const [op,...args] of path) ctx[op](...args);
+          ctx.fill();
+          if (vector.stroke) { ctx.lineWidth=vector.stroke; ctx.stroke(); }
+        }
+        ctx.restore();
+        ctx.font = '600 ' + (24*rpx) + 'px' + font;
+        ctx.fillText(label,x,layoutHeight/2+24*rpx);
+        return;
+      }
+      ctx.font = '500 ' + (24*rpx) + 'px' + font;
+      ctx.fillText(label, x, layoutHeight/2 - 24*rpx);
+      ctx.font = '600 ' + (40*rpx) + 'px' + font;
+      ctx.fillText(String(value), x, layoutHeight/2 + 17*rpx, slotWidth*.81);
+    });
+  } else {
+    items.forEach(({ icon }, index) => {
+      paintIcon(layer === 'active' ? icon + '-active' : icon, index < publishSlot ? index : index + 1);
+    });
+    paintIcon('plus', publishSlot);
+  }
 
   // Canvas2D readback is top-down and straight alpha. GL expects a bottom-up premultiplied texture.
   const rgba = ctx.getImageData(0, 0, width, height).data;
@@ -116,6 +153,8 @@ function computeDockLayerPixels(atlas, width, height, scene, layer, api) {
 }
 
 function buildDockTexture(atlas, width, height, scene, layer, api) {
+  // Per-account numbers live only in this component's GL textures.
+  if (scene.metricKey && layer !== 'outline') return computeDockLayerPixels(atlas, width, height, scene, layer, api);
   const iconsKey = (scene.items || []).map(item => item.icon).join(',');
   const cacheKey = [
     width, height, scene.canvasWidth, scene.canvasHeight,

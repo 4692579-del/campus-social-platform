@@ -16,6 +16,7 @@
     { "root": "pages/edit-profile", "pages": ["index"] },
     { "root": "pages/account-about", "pages": ["index"] },
     { "root": "pages/history", "pages": ["index"] },
+    { "root": "pages/creator", "pages": ["index"] },
     { "root": "pages/bookmark-folder", "pages": ["index"] },
     { "root": "pages/search-results", "pages": ["index"] },
     { "root": "pages/global-news", "pages": ["index"] },

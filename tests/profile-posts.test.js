@@ -21,11 +21,10 @@ function measureProfileMenu(page) {
     scrollOffset() { return this; },
     exec(callback) {
       if (!callback) return;
-      if (!this.selectors[0].endsWith(' .tab-dropdown-chevron')) { callback([]); return; }
+      if (!this.selectors[0].endsWith(' .content-tab-label')) { callback([]); return; }
       const left = this.selectors[0].startsWith('.content-tab-album ') ? 281.25 :
         this.selectors[0].startsWith('.content-tab-reposts ') ? 187.5 : 0;
-      callback([{ left: left + 64, top: 183, bottom: 195, width: 12 },
-        { left: left + 17, width: 20 }, { left: left + 43, width: 16, top: 180.5 }]);
+      callback([{ left: left + 43, width: 16, top: 180.5, bottom: 197.5 }]);
     },
   });
 }
@@ -280,6 +279,7 @@ test('个人主页视频复用第四项位置，播放和动态详情分开，�
   const firstMenu = f.page.selectContent(event('album'));
   await Promise.resolve();
   assert.equal(f.page.data.postPopover.kind, 'media');
+  assert.equal(f.page.data.postPopover.left + f.page.data.postPopover.originX, 281.25 + 51);
   assert.equal(f.page.data.postPopover.selectedKey, 'album');
   assert.equal(f.page.data.postPopover.secondaryOptions, undefined);
   assert.deepEqual(Array.from(f.page.data.postPopover.options, option => option.label), ['相册', '视频']);
@@ -353,6 +353,8 @@ test('引用菜单仅切换类型，板块胶囊独立切换，换账号清除�
   await Promise.resolve();
   assert.equal(page.data.postPopover.centered, true);
   assert.equal(page.data.postPopover.top, 180.5);
+  assert.equal(page.data.postPopover.left + page.data.postPopover.originX, 187.5 + 51);
+  assert.ok(Math.abs(page.data.postPopover.originX - page.data.postPopover.width / 2) < .001);
   assert.equal(page.data.postPopover.selectedKey, 'quotes');
   assert.equal(page.data.postPopover.secondaryOptions, undefined);
   assert.deepEqual(Array.from(page.data.postPopover.options, option => option.label), ['引用', '转发']);

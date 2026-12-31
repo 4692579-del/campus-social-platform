@@ -236,6 +236,7 @@ function createTabsHarness(options = {}) {
     setProps(patch) {
       const prev = { ...this.data };
       Object.assign(this.data, patch);
+      if ('tabs' in patch) definition.observers.tabs.call(this);
       if ('activeIndex' in patch && patch.activeIndex !== prev.activeIndex) {
         definition.observers.activeIndex.call(this, patch.activeIndex);
       }
@@ -301,6 +302,26 @@ function createTabsHarness(options = {}) {
     detach: () => definition.lifetimes.detached.call(comp),
   };
 }
+
+test('创作指标数值更新时保留拖动，仅在内容变化时更新折射图集', () => {
+  const h = createTabsHarness({ glassTrack: false });
+  const { comp } = h;
+  const tabs = n => ['发布', '互动', '获赞'].map((key, i) => ({
+    key, label: key + ' ' + (n + i), dynamic: true,
+  }));
+  Object.assign(comp.data, { tabs: tabs(30), activeKey: '发布', leftRpx: 34 });
+  h.mount();
+  comp.onTabTouchStart({ currentTarget: { dataset: { index: 0 } },
+    touches: [{ clientX: 65, clientY: 110, identifier: 1 }] });
+  const held = comp._glassTouch;
+  assert.ok(held);
+  comp.setProps({ tabs: tabs(32) });
+  assert.equal(comp._glassTouch, held);
+  assert.equal(h.glMock.texUploadCount, 4);
+  comp.setProps({ tabs: tabs(32) });
+  assert.equal(h.glMock.texUploadCount, 4);
+  h.detach();
+});
 
 test('个人主页两段滑块按左距定位，吸顶后仍能点按和拖动，离场释放画布', () => {
   const h = createTabsHarness({ glassTrack: false, rect: { left: 391, top: 520, width: 172, height: 30 } });

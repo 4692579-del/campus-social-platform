@@ -167,9 +167,13 @@ test('已访问面板使用可反向的位移和透明度过渡，大列表按�
   assert.equal((markup.match(/<[\w-]+-panel wx:if="{{visited\[\d\]}}"/g) || []).length, 4);
   assert.doesNotMatch(markup, /<view[^>]*wx:if="{{visited/);
   assert.match(css, /prefers-reduced-motion[\s\S]*transition: none !important/);
-  for (const [file, count] of [['home/panel', 1], ['search/panel', 3], ['search-results/index', 3], ['history/index', 4]]) {
+  for (const [file, count] of [['home/panel', 1], ['creator/index', 1], ['search/panel', 3], ['search-results/index', 3], ['history/index', 4]]) {
     const path = 'miniprogram/pages/' + file;
-    const styles = fs.readFileSync(path + '.wxss', 'utf8');
+    let styles = fs.readFileSync(path + '.wxss', 'utf8');
+    if (count === 1) {
+      assert.ok(styles.includes('@import "../../styles/home-panels.wxss"'));
+      styles += fs.readFileSync('miniprogram/styles/home-panels.wxss','utf8');
+    }
     assert.match(fs.readFileSync(path + '.wxml', 'utf8'), /--track-x:.*100/);
     assert.match(styles, /left: var\(--track-x\)/);
     const distance = count === 1 ? 'var(--track-x)' : 'calc(var(--track-x) / ' + count + ')';

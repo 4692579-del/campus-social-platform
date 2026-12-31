@@ -1,4 +1,5 @@
 @import "../../styles/feed-states.wxss";
+@import "../../styles/home-panels.wxss";
 @import "../../styles/account-menu.wxss";
 @import "../../styles/official-badge.wxss";
 @import "../../styles/account-avatar.wxss";
@@ -31,13 +32,11 @@ page { background: #fff; }
 /* 滚动节点的位置、高度及头部留白固定，收起标题栏不会额外推移正在拖动的内容。 */
 .home-panels-viewport { position: absolute; left: 0; top: var(--home-safe-top); width: 100%; height: 100%; min-height: 0; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .home-header { transition: none; } }
-.home-panels { position: relative; display: flex; width: 100%; height: 100%; left: var(--track-x); transition: left .26s cubic-bezier(.22, .86, .36, 1); }
 @supports (transform: translateX(1%)) {
-  .home-panels { left: 0; transform: translateX(var(--track-x)); transition-property: transform; }
   .home-page { transition-property: transform; }
   .home-shell.menu-open .home-page { left: 0; transform: translateX(66.666667vw); }
 }
-@media (prefers-reduced-motion: reduce) { .home-page, .home-panels { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .home-page { transition: none; } }
 .home-feed { flex: 0 0 100%; width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .home-refresh-space { width: 100%; height: 72px; background: #fff; pointer-events: none; }
 .home-page .empty-publish { display: inline-flex; align-items: center; justify-content: center; height: 72rpx; margin: 34rpx 0 0; padding: 0 32rpx; border: 0; border-radius: 18rpx; background: var(--theme-blue, #0088FF); color: #fff; font-size: 28rpx; font-weight: 600; line-height: 1; }

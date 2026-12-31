@@ -12,45 +12,108 @@
 .post-popover.has-motion { transition: none; }
 .post-popover.has-motion .post-popover-surface {
   border-radius: var(--radius, 32px);
-  animation: menu-eject 500ms linear backwards;
+  animation: var(--menu-entry, menu-eject) 500ms linear backwards;
 }
-/* The text keeps its aspect ratio inside the stretching shell. No content filters. */
+/* Keep the text proportional until it dissolves, independently of the glass. */
 .post-popover.has-motion .post-popover-items {
   overflow: hidden; border-radius: inherit; animation: none;
 }
 .post-popover.has-motion .post-popover-content {
-  animation: menu-content-in 500ms linear backwards;
+  animation: var(--menu-text, menu-content-in) 500ms linear backwards;
+}
+/* Only the two rows crossing the curved rim stretch. Leave the centre
+   readable and freeze a partial stretch if dismissal interrupts entry. */
+.post-popover-content > .post-popover-option:first-child,
+.post-popover-content > .post-popover-option:last-child {
+  animation: var(--menu-stretch, none) 250ms linear backwards;
+  animation-play-state: var(--row-play, running);
+}
+@keyframes menu-stretch {
+  0%, 44% { transform: none; }
+  60% { transform: scale(1.012,1.13); }
+  73% { transform: scale(1.027,1.34); }
+  80% { transform: scale(1.018,1.24); }
+  93% { transform: scale(1,1.035); }
+  100% { transform: none; }
 }
 .post-popover.has-motion.is-closing {
+  --row-play: paused;
   transform: scale(0); opacity: 1; animation: menu-absorb 320ms linear both;
+  --menu-fade: menu-dissolve 320ms linear both;
+  --menu-rim-fade: menu-rim-dissolve 148ms cubic-bezier(.32,0,.54,1) 60ms forwards;
 }
 .post-popover.has-motion.is-closing .post-popover-surface {
-  animation: menu-eject 500ms linear backwards paused, menu-round-out 320ms linear both;
+  animation: var(--menu-entry, menu-eject) 500ms linear backwards paused, menu-round-out 320ms linear both;
 }
 .post-popover.has-motion.is-closing .post-popover-secondary-clip { opacity: 0; transition: opacity 100ms; }
 .post-popover.has-motion.is-closing .post-popover-items {
   animation: menu-hide-content 320ms linear both;
 }
 .post-popover.has-motion.is-closing .post-popover-content {
-  animation: menu-content-in 500ms linear backwards paused, menu-content-out 320ms linear both;
+  animation: var(--menu-text, menu-content-in) 500ms linear backwards paused, menu-content-out 320ms linear both;
 }
 /* A partly opened shell is already round. Keep its current radius and
    aspect correction as the parent contracts, fading only the outer clip. */
 .post-popover.has-motion.is-closing .post-popover-surface.was-interrupted {
-  animation: menu-eject 500ms linear backwards paused, menu-return-ball 220ms linear both;
+  animation: var(--menu-entry, menu-eject) 500ms linear backwards paused, menu-return-ball 220ms linear both;
 }
 .post-popover.has-motion.is-closing .was-interrupted .post-popover-content {
-  animation: menu-content-in 500ms linear backwards paused;
+  animation: var(--menu-text, menu-content-in) 500ms linear backwards paused;
 }
 @keyframes menu-return-ball {
   100% { border-radius: 50%; }
 }
 @keyframes menu-hide-content {
-  0% { opacity: 1; }
-  10% { opacity: .84; }
-  20% { opacity: .48; }
-  30% { opacity: .14; }
-  40%, 100% { opacity: 0; }
+  0% { opacity: 1; filter: blur(0); }
+  10% { opacity: .68; filter: blur(.8px); }
+  20% { opacity: .27; filter: blur(1.6px); }
+  30%, 100% { opacity: 0; filter: blur(2px); }
+}
+@keyframes menu-unfold {
+  0% { transform: var(--in0); border-radius: var(--in0r); }
+  3.4% { transform: var(--in1); border-radius: var(--in1r); }
+  6.6% { transform: var(--in2); border-radius: var(--in2r); }
+  10% { transform: var(--in3); border-radius: var(--in3r); }
+  13.4% { transform: var(--in4); border-radius: var(--in4r); }
+  16.6% { transform: var(--in5); border-radius: var(--in5r); }
+  20% { transform: var(--in6); border-radius: var(--in6r); }
+  23.4% { transform: var(--in7); border-radius: var(--in7r); }
+  26.6% { transform: var(--in8); border-radius: var(--in8r); }
+  30% { transform: var(--in9); border-radius: var(--in9r); }
+  33.4% { transform: var(--in10); border-radius: var(--in10r); }
+  36.6% { transform: var(--in11); border-radius: var(--in11r); }
+  40% { transform: var(--in12); border-radius: var(--in12r); }
+  46.6% { transform: var(--in13); border-radius: var(--in13r); }
+  53.4% { transform: var(--in14); border-radius: var(--in14r); }
+  60% { transform: var(--in15); border-radius: var(--in15r); }
+  66.6% { transform: var(--in16); border-radius: var(--in16r); }
+  73.4% { transform: var(--in17); border-radius: var(--in17r); }
+  80% { transform: var(--in18); border-radius: var(--in18r); }
+  90% { transform: var(--in19); border-radius: var(--in19r); }
+  100% { transform: none; border-radius: var(--radius, 32px); }
+}
+@keyframes menu-ink {
+  0% { transform: var(--in0ink); opacity: 0; filter: blur(3px); }
+  3.4% { transform: var(--in1ink); }
+  6.6% { transform: var(--in2ink); }
+  10% { transform: var(--in3ink); opacity: 0; filter: blur(3px); }
+  13.4% { transform: var(--in4ink); opacity: 0.025; filter: blur(2.8px); }
+  16.6% { transform: var(--in5ink); opacity: 0.09; filter: blur(2.6px); }
+  20% { transform: var(--in6ink); opacity: 0.19; filter: blur(2.3px); }
+  23.4% { transform: var(--in7ink); opacity: 0.29; filter: blur(2px); }
+  26.6% { transform: var(--in8ink); opacity: 0.4; filter: blur(1.65px); }
+  30% { transform: var(--in9ink); opacity: 0.5; filter: blur(1.3px); }
+  33.4% { transform: var(--in10ink); opacity: 0.61; filter: blur(1px); }
+  36.6% { transform: var(--in11ink); opacity: 0.71; filter: blur(0.74px); }
+  40% { transform: var(--in12ink); opacity: 0.8; filter: blur(0.5px); }
+  46.6% { transform: var(--in13ink); opacity: 0.93; filter: blur(0.21px); }
+  53.4% { transform: var(--in14ink); opacity: 1; filter: blur(0px); }
+  60% { transform: var(--in15ink); }
+  66.6% { transform: var(--in16ink); }
+  73.4% { transform: var(--in17ink); }
+  80% { transform: var(--in18ink); }
+  90% { transform: var(--in19ink); }
+  100% { transform: none; opacity: 1; filter: none; }
 }
 @keyframes menu-eject {
   0% { transform: var(--in0); border-radius: var(--in0r); }
@@ -200,6 +263,8 @@
   width: 1rpx; background: #d3d8df; pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
+  .post-popover-content > .post-popover-option:first-child,
+  .post-popover-content > .post-popover-option:last-child { animation: none; }
   .post-popover.has-motion .post-popover-surface, .post-popover.has-motion.is-closing,
   .post-popover.has-motion.is-closing .post-popover-surface, .post-popover.has-motion .post-popover-items,
   .post-popover.has-motion.is-closing .post-popover-items, .post-popover.has-motion .post-popover-content,

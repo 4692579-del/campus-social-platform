@@ -11,11 +11,11 @@ const glowOut = Spring.fromResponse(.5, 1);
 const glowTrack = Spring.fromResponse(.15, 1);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-function dockMetrics({ layoutWidth: width, layoutHeight: height, items, rpx, publishSlot }) {
+function dockMetrics({ layoutWidth: width, layoutHeight: height, items, rpx, publishSlot, metricKey }) {
   // Preserve the five equal Cui touch cells and icon centres. The rest inset
   // is 4pt on every side, just as in TabBar::layoutSubviews.
   const inset = 10 * rpx;
-  const slot = (width - 2 * inset) / (items.length + 1);
+  const slot = (width - 2 * inset) / (items.length + Number(!metricKey));
   const rest = { w: slot + 2 * (inset - 4), h: height - 8 };
   const raised = { w: rest.w + 16, h: rest.h + 16 };
   const center = index => inset + slot * (.5 + index + Number(index >= publishSlot));

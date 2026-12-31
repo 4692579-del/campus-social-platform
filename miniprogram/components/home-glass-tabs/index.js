@@ -49,9 +49,11 @@ Component({
       const previous = this._lensLayout.tabs;
       if (previous.length === this.data.tabs.length &&
           previous.every((t, i) => t.key === this.data.tabs[i].key && t.label === this.data.tabs[i].label)) return;
-      this.cancelTouchPress();
+      const updatingValues = previous.length === this.data.tabs.length &&
+        previous.every((t, i) => t.dynamic && t.key === this.data.tabs[i].key);
+      if (!updatingValues) this.cancelTouchPress();
       this._lensLayout = { ...this._lensLayout, tabs: this.data.tabs };
-      this.session().reset(this._lensLayout, this.data.activeIndex);
+      if (!updatingValues) this.session().reset(this._lensLayout, this.data.activeIndex);
       this._glCanvas?.invalidate();
       this.refreshLensFrame(true);
     },

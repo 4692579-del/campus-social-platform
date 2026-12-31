@@ -27,7 +27,7 @@ const {
 } = require('../../utils/poll');
 const publishQueue = require('../../services/publish-queue');
 const POLL_MOTION_MS = 240;
-const { popoverSurface, CLOSE_DURATION: SETTINGS_MENU_CLOSE_MS } = require('../../utils/post-popover');
+const { popoverSurface, SOURCE_RETURN_MS: SETTINGS_MENU_CLOSE_MS } = require('../../utils/post-popover');
 const SETTINGS_SHEET_CLOSE_MS = 260;
 const KEYBOARD_MOTION_MS = 250;
 const KEYBOARD_RESIZE_GRACE_MS = 400;
@@ -878,7 +878,7 @@ Component({
       if (panel === 'settings' || panel === 'destination') {
         patch.menuGlassStyle = readGlassMaterial(wx);
         const unit = (this._layoutWidth || 375) / 750;
-        const [width, height, originX, originY] = (panel === 'settings' ? [284, 162, 24, 148] : [232, 214, 178, 21])
+        const [width, height, originX, originY] = (panel === 'settings' ? [284, 162, 108, 148] : [232, 214, 54, 21])
           .map(value => value * unit);
         patch.menuSurface = popoverSurface(wx, { width, height, originX, originY }, { height: 48 * unit });
         this._menuStartedAt = Date.now();

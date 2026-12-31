@@ -294,7 +294,7 @@ test('无效入口不发云端请求；原生返回只执行一次并提前恢�
   assert.deepEqual(direct.routes, ['back', '/pages/home/index']);
 });
 
-test('回复排序与文字顶边对齐，动画中心仍在箭头，靠近屏幕底部时完整可见', async () => {
+test('回复排序与文字顶边对齐，从入口中心展开，靠近屏幕底部时完整可见', async () => {
   const f = fixture();
   await f.start();
   const { page } = f;
@@ -306,6 +306,7 @@ test('回复排序与文字顶边对齐，动画中心仍在箭头，靠近屏�
     } });
     const menu = page.data.postPopover;
     assert.equal(menu.kind, 'reply-sort');
+    assert.equal(menu.left + menu.originX, 51);
     if (top < 1000) assert.equal(menu.top, top);
     else assert.ok(menu.top < 1000);
     assert.equal(menu.top + menu.originY, top + 9);

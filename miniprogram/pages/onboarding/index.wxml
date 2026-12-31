@@ -9,9 +9,50 @@
       <view wx:else class="ob-nav-side is-left" style="width: {{navSideWidth}}px;">
         <navigation-back disabled="{{finishing || step === 3 || avatarChoosing}}" bind:back="onBackTap"
           label="{{step === -1 ? (preview ? '返回开发者工具' : '返回登录页') : '返回上一步'}}" />
-        <view wx:if="{{ready}}" class="dots nav-glass {{settings?'is-source':''}}" aria-expanded="{{!!settings}}" catchtap="openPageMenu" style="{{glassStyle}}" hover-class="is-glass-pressed" hover-stay-time="70" aria-role="button" aria-label="更多操作" hover-start-time="0">
-          <regular-glass fixed pill size-rpx="{{70}}" class="nav-glass-surface" aria-hidden="true" />
-          <view class="dot" aria-hidden="true"/>
+        <view wx:if="{{ready && step >= 0}}" class="ob-menu-host circle-layer {{settings ? (settingsClosing ? 'ob-merging' : 'ob-opening') : ''}} {{settingsInterrupted && settingsClosing ? 'ob-interrupted' : ''}}"
+          style="{{glassStyle}}{{settingsBox.material}}{{settingsPaint}}{{settingsMenuPaint}}">
+          <view style="{{settingsMotion}}">
+            <view wx:if="{{settings}}" class="ob-menu-dismiss" catchtap="dismissPageMenu" catchtouchmove="stopMenuScroll" aria-role="button" aria-label="关闭更多操作"/>
+            <view class="ob-body" aria-hidden="true">
+              <view class="ob-body-face"/>
+              <view class="ob-body-bleed"/>
+              <view class="ob-body-edge"/>
+              <view class="ob-body-optics">
+                <view class="ob-body-tile ob-tile-tl"/>
+                <view class="ob-body-tile ob-tile-top"/>
+                <view class="ob-body-tile ob-tile-tr"/>
+                <view class="ob-body-tile ob-tile-right"/>
+                <view class="ob-body-tile ob-tile-br"/>
+                <view class="ob-body-tile ob-tile-bottom"/>
+                <view class="ob-body-tile ob-tile-bl"/>
+                <view class="ob-body-tile ob-tile-left"/>
+              </view>
+            </view>
+            <view id="ob-menu-motion" class="ob-flow ob-face" aria-hidden="true" bindanimationstart="pageMenuAnimation" bindanimationend="pageMenuAnimation"/>
+            <view class="ob-flow ob-rim" aria-hidden="true"/>
+            <view class="ob-source" aria-hidden="true">
+              <view class="ob-optics"/>
+            </view>
+            <view class="dots nav-glass" aria-expanded="{{!!settings}}" catchtap="openPageMenu" hover-class="none" aria-role="button" aria-label="更多操作">
+              <view class="dot" aria-hidden="true"/>
+            </view>
+            <view wx:if="{{settings}}" class="ob-flow ob-option-clip" role="dialog" aria-modal="true" aria-label="更多操作">
+              <view class="ob-menu-actions" catchtouchmove="stopMenuScroll">
+                <view class="ob-menu-ink">
+                  <view class="quote-options-group conversation-group">
+                    <button class="quote-option red" catchtap="clearCurrentStep" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70">
+                      <image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true"/><text>清除本页内容</text>
+                    </button>
+                  </view>
+                  <view class="quote-options-group conversation-group">
+                    <button class="quote-option" catchtap="menuReturnToLogin" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70">
+                      <image src="./return-login.svg" mode="aspectFit" aria-hidden="true"/><text>返回登录页</text>
+                    </button>
+                  </view>
+                </view>
+              </view>
+            </view>
+          </view>
         </view>
       </view>
 
@@ -347,32 +388,5 @@
       class="ob-sweep-canvas {{completeSweepMode === '2d' ? 'is-visible' : ''}}"></canvas>
   </block>
   <canvas wx:if="{{avatarChoosing}}" id="avatar-export-canvas" class="ob-avatar-export" type="2d" aria-hidden="true" />
-</view>
-<view wx:if="{{settings}}" class="post-popover-layer circle-layer {{settingsClosing?'is-closing':''}}" style="{{glassStyle}}">
-  <view class="post-popover-backdrop" catchtap="dismissPageMenu" catchtouchmove="stopMenuScroll" aria-role="button" aria-label="关闭更多操作"/>
-  <view class="circle-frame"
-    style="left:{{settingsBox.left}}px;top:{{settingsBox.top}}px;width:{{settingsBox.width}}px;height:{{settingsBox.height}}px;--dot-scale:{{settingsBox.dotScale}};{{settingsMotion}}">
-    <view class="circle-glass" style="{{settingsMaterial}}" aria-hidden="true">
-      <regular-glass class="post-regular-glass" closing="{{settingsClosing}}" interrupted="{{settingsClosing && settingsInterrupted}}"/>
-    </view>
-    <view id="ob-menu-motion" class="circle-menu {{settingsBox.compact?'is-compact':''}}" role="dialog" aria-modal="true" aria-label="更多操作"
-      bindanimationstart="pageMenuAnimation" bindanimationend="pageMenuAnimation">
-      <view class="circle-clip">
-        <scroll-view class="circle-items" scroll-y="{{settingsBox.scroll}}" enhanced show-scrollbar="{{false}}">
-          <view class="quote-options-group conversation-group">
-            <button class="quote-option {{step >= 0 ? 'red' : ''}}" disabled="{{step < 0}}" catchtap="clearCurrentStep" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70">
-              <image src="/images/interface/trash-red.svg" mode="aspectFit" aria-hidden="true"/><text>清除本页内容</text>
-            </button>
-          </view>
-          <view class="quote-options-group conversation-group">
-            <button class="quote-option" catchtap="menuReturnToLogin" hover-class="quote-option-pressed" hover-start-time="0" hover-stay-time="70">
-              <image src="./return-login.svg" mode="aspectFit" aria-hidden="true"/><text>返回登录页</text>
-            </button>
-          </view>
-        </scroll-view>
-      </view>
-      <view class="dot circle-dot" aria-hidden="true"/>
-    </view>
-  </view>
 </view>
 <glass-toast id="glass-toast" />

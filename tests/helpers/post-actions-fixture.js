@@ -24,7 +24,8 @@ function applyPageData(data, values) {
 }
 const postMenuAnchor = { left: 340, top: 160, width: 24, bottom: 184 };
 function choosePostMenu(page, action, kind = 'post') {
-  const delay = page.data.postPopover?.motion ? require('../../miniprogram/utils/post-menu-motion').RETURN_MS : 200;
+  const { CLOSE_DURATION, SOURCE_RETURN_MS } = require('../../miniprogram/utils/post-popover');
+  const delay = page.data.postPopover?.circle ? CLOSE_DURATION : SOURCE_RETURN_MS;
   page.onPostPopoverSelect({ currentTarget: { dataset: { kind, action } } });
   return new Promise(resolve => setTimeout(resolve, delay + 20));
 }

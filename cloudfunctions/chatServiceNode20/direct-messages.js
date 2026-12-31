@@ -54,7 +54,7 @@ async function directMessages(db,e,me,opt) {
   const uid = me._id;
   if (!['dm','market','errand'].includes(channel)) fail('INVALID_ACTION');
   if (action === 'listChatConversations' && Number.isSafeInteger(offset) && offset>=0) return inbox(db,uid,channel,offset,active,e.known);
-  if (channel !== 'dm' || !['getOrCreateDmConversation','listChatMessages','sendChatMessage','markChatRead',
+  if (channel !== 'dm' || !['getOrCreateDmConversation','listChatMessages','searchChatMessages','sendChatMessage','markChatRead',
     'updateChatConversationState','recallChatMessage','deleteChatMessage'].includes(action)) fail('INVALID_ACTION');
   if (typeof accountId !== 'string' || !/^[1-9]\d{7}$/.test(accountId)) fail('DM_UNAVAILABLE');
   const peer = (await db.collection('users').where({accountId}).limit(1).get()).data[0];
@@ -102,6 +102,63 @@ async function directMessages(db,e,me,opt) {
     return {...meta,items,reset:!incremental && !e.beforeSeq,more:data.length===30,
       before:data.length ? Math.min(...data.map(m=>m.seq)) : 0,
       after:incremental && data.length===30 ? data[data.length-1].seq : c.seq};
+  }
+  if (action === 'searchChatMessages') {
+    const {meta,c,s} = await context(db);
+    const filter = e.filter === undefined ? 'all' : e.filter;
+    const sender = e.sender === undefined ? 'all' : e.sender;
+    const beforeSeq = e.beforeSeq === undefined ? c.seq + 1 : e.beforeSeq;
+    const limit = e.limit === undefined ? 20 : e.limit;
+    if (!['all','text','image'].includes(filter) || !['all','mine','peer'].includes(sender) ||
+      !Number.isSafeInteger(beforeSeq) || beforeSeq < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 30) {
+      fail('INVALID_MESSAGE');
+    }
+    const rawQuery = typeof e.query === 'string' ? e.query.trim() : '';
+    if (Array.from(rawQuery).length > 50) fail('INVALID_MESSAGE');
+    if (filter !== 'image' && !rawQuery) {
+      return { items: [], hasMore: false, nextBeforeSeq: 0, version: meta.version };
+    }
+    const needle = rawQuery.toLowerCase();
+    const floor = s.clearedBeforeSeq;
+    let cursor = Math.min(c.seq + 1, beforeSeq);
+    const matched = [];
+    let exhausted = cursor <= floor + 1;
+    for (let batch = 0; batch < 10 && !exhausted && matched.length <= limit; batch++) {
+      const seq = db.command.gt(floor).and(db.command.lt(cursor));
+      const {data} = await db.collection(M).where({conversationId:id,channel,seq}).orderBy('seq','desc').limit(100).get();
+      if (!data.length) { exhausted = true; break; }
+      for (const m of data) {
+        if (m.seq < cursor) cursor = m.seq;
+        if (!visible(m,s) || m.recalled) continue;
+        if (sender === 'mine' && m.senderId !== uid) continue;
+        if (sender === 'peer' && m.senderId !== pid) continue;
+        if (filter === 'image') {
+          if (m.type !== 'image') continue;
+        } else if (m.type !== 'text' || !String(m.content || '').toLowerCase().includes(needle)) {
+          continue;
+        }
+        matched.push(m);
+        if (matched.length > limit) break;
+      }
+      if (data.length < 100 && matched.length <= limit) exhausted = true;
+      if (cursor <= floor + 1) exhausted = true;
+    }
+    const hasMore = matched.length > limit || !exhausted;
+    const pageRows = matched.slice(0, limit);
+    const nextBeforeSeq = matched.length > limit
+      ? pageRows[pageRows.length - 1].seq
+      : (hasMore ? cursor : 0);
+    const ids = pageRows.map(m => m.imageFileID).filter(Boolean);
+    const urls = ids.length ? await opt.getPrivateMediaUrls(ids) : {};
+    const items = pageRows.map(m => ({
+      seq: m.seq,
+      type: m.type,
+      content: m.content || '',
+      createdAt: m.createdAt,
+      mine: m.senderId === uid,
+      url: urls[m.imageFileID] || '',
+    }));
+    return { items, hasMore, nextBeforeSeq, version: meta.version };
   }
   const sending = action === 'sendChatMessage';
   const {clientMsgId,type,content='',replyTo=0} = e;

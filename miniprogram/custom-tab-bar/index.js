@@ -13,6 +13,9 @@ const TAP_SUPPRESSION_MS = 450;
 
 Component({
   properties: {
+    metrics: { type: Array, value: [] },
+    inline: Boolean,
+    metricIndex: { type: Number, value: 0 },
     initialIndex: { type: Number, value: -1 },
     previewBlur: { type: Number, value: -1, observer: 'updatePreviewBlur' },
   },
@@ -57,6 +60,9 @@ Component({
     ],
   },
   observers: {
+    'metrics, metricIndex'() {
+      if (this._metricMode && !this._indicatorDetached) this.syncMetrics();
+    },
     sheetCoversDock(covered) {
       if (covered && (this._glassTouch || this._lensRun || this._clipCommit)) this.resetDockMotion();
     },
@@ -78,6 +84,15 @@ Component({
   lifetimes: {
     attached() {
       this._glassSettings = GLASS_DEFAULTS;
+      if (this.data.metrics?.length) {
+        this._metricMode = true;
+        this._indicatorVisible = true;
+        this._session = createDockSession();
+        this.syncMetrics();
+        this.updateGlassStyle(readBlur(wx));
+        this._stopObservingBlur = observeBlur(value => this.updateGlassStyle(value));
+        return;
+      }
       if (this.data.previewBlur >= 0) {
         this._session = createDockSession();
         this.setData({ selected: 0 });
@@ -125,6 +140,27 @@ Component({
     },
   },
   methods: {
+    syncMetrics() {
+      const { metrics, metricIndex:index, selected } = this.data;
+      if (!metrics[index]) return;
+      const key = JSON.stringify(metrics.map(({label,value,icon})=>[label,value,icon]));
+      const changed = this._dockAtlas !== key;
+      if (!changed && index === selected) return;
+      this._dockAtlas = key;
+      const patch = { selected:index, indicatorPosition:index*100 };
+      if (changed) {
+        const items = metrics.map(m => ({ ...m, path:m.label }));
+        // The sentinel after the last cell leaves no gap for the publish button.
+        Object.assign(patch, { items, publishSlot:items.length, dockSlotCount:items.length });
+        // Keep the layout identity so a data refresh cannot reset a live drag.
+        if (this._lensLayout) Object.assign(this._lensLayout, { items, atlas:key, metricKey:key });
+      }
+      if (this._lensLayout && index !== selected) {
+        this.session().select(this._lensLayout, selected, index);
+      }
+      this.setData(patch);
+      if (this._lensLayout) this.refreshLensFrame(true);
+    },
     clock() {
       return this.session().clock();
     },
@@ -260,6 +296,7 @@ Component({
         if (resize || !this._lensLayout) {
           this._lensLayout = {
             atlas: this._dockAtlas,
+            metricKey: this._metricMode ? this._dockAtlas : undefined,
             buffer,
             reduced: ['0.001s', '1ms'].includes(barBox.animationDuration) || !this._glCanvas.canAnimate,
             layoutWidth,
@@ -397,6 +434,15 @@ Component({
       const layout = this._lensLayout;
       const lifted = !!(this.data.items[tab] && this.data.selected >= 0 && this.data.webglActive && this.canDrawLens());
       const touch = this._glassTouch = { identifier, clientX, clientY, tab, lifted };
+      if (this._metricMode && !lifted) {
+        const query = this.createSelectorQuery();
+        query.select('.tab-items').boundingClientRect(rect => {
+          if (this._glassTouch !== touch || !rect?.width) return;
+          touch.slot = rect.width / this.data.items.length;
+          touch.left = rect.left;
+        });
+        query.exec();
+      }
       patchState(this, {
         glassPress: glass, glassPressedIndex: tab,
         dockPressExpanded: tab >= 0 && !lifted,
@@ -438,6 +484,15 @@ Component({
       const touch = event.touches && event.touches.length === 1 && event.touches[0];
       if (!touch || touch.identifier !== start.identifier) return this.cancelGlassPress();
       if (start.lifted) return this.moveLens(start, touch);
+      if (this._metricMode && !start.slot) return;
+      if (start.slot && Math.abs(touch.clientY - start.clientY) < 32) {
+        if (Math.abs(touch.clientX - start.clientX) >= 4) start.dragged = true;
+        if (start.dragged) {
+          const index = Math.max(0, Math.min(this.data.items.length-1, Math.floor((touch.clientX-start.left)/start.slot)));
+          patchState(this, { indicatorPosition:index*100 });
+        }
+        return;
+      }
       if (Math.abs(touch.clientY - start.clientY) > 12 || Math.abs(touch.clientX - start.clientX) > 12) {
         this.cancelGlassPress();
       }
@@ -445,7 +500,14 @@ Component({
     releaseGlass(event) {
       const start = this._glassTouch;
       if (!start || (event.touches || []).some(touch => touch.identifier === start.identifier)) return;
-      if (!start.lifted) return this.clearGlassPress();
+      if (!start.lifted) {
+        if (start.slot && start.dragged) {
+          this._ignoreDockTapUntil = this.clock() + TAP_SUPPRESSION_MS;
+          const index = this.data.indicatorPosition/100;
+          if (index !== this.data.selected) this.triggerEvent('tabselect', { index });
+        }
+        return this.clearGlassPress();
+      }
       const last = event.changedTouches?.find(touch => touch.identifier === start.identifier);
       if (last) this.moveLens(start, last);
       const blocked = this.data.authBlocked || this.data.commentsOpen || this.data.composerOpen ||
@@ -458,6 +520,7 @@ Component({
       this.requestLensFrame();
     },
     cancelGlassPress() {
+      if (this._glassTouch?.slot) patchState(this, { indicatorPosition:this.data.selected*100 });
       if (this._glassTouch) this._ignoreDockTapUntil = this.clock() + TAP_SUPPRESSION_MS;
       if (this._glassTouch?.lifted) {
         this.session().finish(true);

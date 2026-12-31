@@ -2,7 +2,7 @@ const users = require('../services/user');
 const square = require('../services/square');
 const { postPreview, token } = require('./post-view');
 const publishQueue = require('../services/publish-queue');
-const { CLOSE_DURATION, popoverLayout, popoverSurface, circleMenuMotion } = require('./post-popover');
+const { CLOSE_DURATION, SOURCE_RETURN_MS, popoverLayout, popoverSurface, circleMenuMotion } = require('./post-popover');
 const { prepareMenuEdges } = require('./post-menu-motion');
 const { showGlassModal } = require('./glass-dialog');
 const { readGlassMaterial } = require('./dock-transparency');
@@ -490,7 +490,7 @@ module.exports = {
     secondaryOptions, secondarySelectedKey = '', secondaryOpen = false, onPrimarySelect, ...layoutOptions } = {}) {
     if (this._postPopover) return Promise.resolve('');
     const layout = popoverLayout(wx, anchor, Math.max(options.length, secondaryOptions?.length || 0), {
-      alignRight: true, ...layoutOptions, expandRight: Boolean(secondaryOptions?.length), secondaryOpen,
+      ...layoutOptions, expandRight: Boolean(secondaryOptions?.length), secondaryOpen,
     });
     return new Promise(resolve => {
       const pending = this._postPopover = { resolve, closing: false, onPrimarySelect, anchor };
@@ -513,8 +513,8 @@ module.exports = {
     };
     if (immediate) { finish(''); return; }
     pending.closing = true;
-    const duration = CLOSE_DURATION;
     const menu = this.data.postPopover;
+    const duration = menu?.motion && !menu.circle ? SOURCE_RETURN_MS : CLOSE_DURATION;
     const elapsed = pending.startedAt == null ? 0 : Date.now() - pending.startedAt;
     const patch = { 'postPopover.closing': true };
     if (menu?.motion && elapsed < (menu.circle ? 300 : 240)) patch['postPopover.interrupted'] = true;

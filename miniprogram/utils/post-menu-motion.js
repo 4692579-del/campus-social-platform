@@ -31,15 +31,72 @@ const opening = samples(eject, OPEN_MS, 5 / 60);
 const closing = samples(absorb, RETURN_MS, 5 / 60);
 const round = x => Math.round(x * 10000) / 10000;
 
-function menuMotion({ width, height, originX, originY }, anchor) {
+function remaining(phase, start, end) {
+  const t = Math.max(0, Math.min(1, (phase - start) / (end - start)));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+// Normalized from repeated openings in the 29.97 fps reference. Interleave
+// the early observations at 60 Hz, then sample the much slower settling tail.
+// Time (ms), width, centre travel, blend from round to final aspect,
+// corner relaxation, apparent text size. Times match menu-unfold / menu-ink.
+const unfold = [
+  [0,   0,     0,     0,    0,    0],
+  [17,  .055,  .037,  .02,  0,    0],
+  [33,  .105,  .136,  .05,  0,    0],
+  [50,  .19,   .313,  .1,   0,    0],
+  [67,  .298,  .54,   .19,  0,    .65],
+  [83,  .405,  .757,  .28,  0,    .81],
+  [100, .504,  .94,   .38,  0,    .92],
+  [117, .616,  1.09,  .5,   0,    .99],
+  [133, .713,  1.22,  .59,  0,    1.04],
+  [150, .794,  1.294, .73,  .02,  1.075],
+  [167, .86,   1.32,  .848, .1,   1.095],
+  [183, .915,  1.307, .916, .28,  1.1],
+  [200, .958,  1.267, .974, .49,  1.096],
+  [233, 1.006, 1.168, 1,    .82,  1.07],
+  [267, 1.023, 1.087, 1,    .97,  1.043],
+  [300, 1.025, 1.04,  1,    1,    1.022],
+  [333, 1.02,  1.009, 1,    1,    1.009],
+  [367, 1.013, .994,  1,    1,    1.002],
+  [400, 1.007, .989,  1,    1,    1],
+  [450, 1.002, .995,  1,    1,    1],
+];
+
+function menuMotion({ width, height, originX, originY, vertical = true }, anchor) {
   const pivot = anchor.bottom - anchor.top || anchor.height || anchor.width || 24;
   const start = pivot * .5 / Math.max(width, height);
   const lift = width > 3 * height ? height * .28 : 80 * Math.max(.5, Math.min(1, (height - 60) / 140));
   const kick = originY > height / 2 ? -lift : lift;
   const radius = Math.min(32, width / 2, height / 2);
+  const offset = originX - width / 2;
+  const edge = vertical && Math.abs(offset) > .01;
+  const free = Math.max(0, width / 2 - Math.abs(offset));
+  const edgeShift = scale => Math.sign(offset) * Math.min(Math.abs(offset) * scale, (free + 8) * (1 - scale));
+  function unfoldFrame([ms, size, travel, aspect, relax, ink], i) {
+    // Keep the vertical lead at a screen edge without delaying the whole
+    // expansion. At 167ms all placements share the same measured width.
+    const lead = edge ? Math.min(1, Math.abs(offset) * 3 / width) * remaining(ms, 50, 167) : 0;
+    const seed = Math.min(start, .09);
+    const sx = seed + (1 - seed) * Math.max(0, (size - .04) / .96) * (1 - .55 * lead);
+    const h = width + (height - width) * aspect;
+    const sy = sx * h / height;
+    const r = Math.min(width, h) / 2 * (1 - relax) + radius * relax;
+    const x = edge ? edgeShift(sx) : offset * (sx - travel);
+    const y = (originY - height / 2) * (sy - travel);
+    // Reveal near-full-size, proportional rows through the moving clip.
+    // Bound the inverse scale while the ink is still completely hidden.
+    const zoom = ink ? Math.min(3.5, ink / sx) : 1;
+    const name = '--in' + i;
+    return name + ':translate3d(' + round(x) + 'px,' + round(y) + 'px,0) scale(' + round(sx) + ',' + round(sy) + ');'
+      + name + 'r:' + round(r) + 'px / ' + round(r * height / h) + 'px;'
+      + name + 'ink:scale(' + round(zoom) + ',' + round(zoom * height / h) + ');';
+  }
   function frame([p, push, delayed], returning, i) {
     const progress = returning ? 1 - p : p;
-    const sx = start + (1 - start) * progress;
+    // Edge menus narrow before returning to their vertical axis.
+    const growth = edge && progress < 1 ? Math.pow(progress, 4) * (4 - 3 * progress) : progress;
+    const sx = start + (1 - start) * growth;
     // A one-row toolbar can be five times wider than it is tall.
     // Keep its ball within the row's vertical clearance while it unfurls.
     const naturalHeight = width + (height - width) * progress;
@@ -53,17 +110,27 @@ function menuMotion({ width, height, originX, originY }, anchor) {
       : width / 2 * (1 + p) + (radius - width) * delayed;
     const r = Math.max(0, Math.min(raw, width / 2, h / 2));
     const name = '--' + (returning ? 'out' : 'in') + i;
-    // Offset the size change around the trigger, keeping the spring's centre trajectory.
-    const x = (originX - width / 2) * (sx - progress);
-    const y = (originY - height / 2) * (sy - progress) + kick * push * sx;
-    // The trigger is transparent. Finish the last 64 ms inside its hit area.
-    const tail = returning ? Math.min(1, (STEPS - i) / 4) : 1;
-    return name + ':translate3d(' + round(x * tail) + 'px,' + round(y * tail) + 'px,0) scale('
-      + round(sx * tail) + ',' + round(sy * tail) + ');'
+    // Draw the centre into the pivot while the rim flattens into the label.
+    const phase = returning ? i / STEPS : 0;
+    const tail = remaining(phase, .25, 1);
+    const flatten = tail * tail;
+    // Meet the soft first strokes before the trigger comes into focus.
+    const approach = remaining(phase, edge ? .26 : .16, .56);
+    const travel = progress * approach;
+    // Hold the centre on the trigger for as long as the scaled panel fits.
+    // Near the edge use up to 8px of the 12px gutter, then expand inward.
+    const scaleX = sx * tail;
+    const x = edge ? edgeShift(scaleX) : offset * (sx - travel) * tail;
+    const y = (originY - height / 2) * (sy - travel) + kick * push * (start + (1 - start) * progress) * approach;
+    return name + ':translate3d(' + round(x) + 'px,' + round(y * flatten) + 'px,0) scale('
+      + round(scaleX) + ',' + round(sy * flatten) + ');'
       + name + 'r:' + round(r) + 'px / ' + round(r * height / h) + 'px;'
       + name + 'y:' + round(height / h) + ';';
   }
-  return opening.map((sample, i) => frame(sample, false, i) + frame(closing[i], true, i)).join('');
+  const entry = vertical ? '--menu-entry:menu-unfold;--menu-text:menu-ink;--menu-form:menu-form 500ms linear backwards;'
+    + '--menu-rim-in:menu-rim-in;--menu-stretch:menu-stretch;--menu-cut:menu-cut 208ms ease-out both;' : '';
+  return entry + opening.map((sample, i) =>
+    (vertical ? unfoldFrame(unfold[i], i) : frame(sample, false, i)) + frame(closing[i], true, i)).join('');
 }
 
 // A visible circular source must keep its full diameter at both ends.
@@ -162,14 +229,14 @@ function prepareMenuEdges(api, page) {
 }
 
 // The trigger sits 16px after the 70rpx back button at 34rpx.
-function navMenuLayout(api, {navTop,navButtonHeight,navHeight,windowWidth}, fullHeight){
+function navMenuLayout(api, {navTop,navButtonHeight,navHeight,windowWidth}, fullHeight, preferredWidth = 250){
   const info=api.getWindowInfo();
   const screen=windowWidth || info.windowWidth || 375;
   const unit=screen/750, diameter=70*unit;
   const x=139*unit+16, y=(navTop ?? navHeight-40)+(navButtonHeight || 32)/2;
   let right=screen-12;
   try{right=Math.min(right,(api.getMenuButtonBoundingClientRect().left || screen)-8);}catch(_){/* Older clients. */}
-  const width=Math.min(250,Math.max(190,right-12),screen-24);
+  const width=Math.min(preferredWidth,Math.max(190,right-12),screen-24);
   const left=Math.max(12,Math.min(x-diameter/2-8,right-width));
   const top=Math.max(info.statusBarHeight || 0,y-diameter/2);
   const available=(info.windowHeight || 667)-top-16;

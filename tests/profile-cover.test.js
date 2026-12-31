@@ -134,16 +134,24 @@ test('尚未开发的侧栏菜单只提示，不导航、不退出；未知菜�
   const f = pageFixture();
   f.page.applyUser(ordinary);
   f.page.openMenu();
-  for (const key of ['add', 'friends', 'history', 'creator', 'settings', 'help', 'unknown']) {
+  for (const key of ['add', 'friends', 'history', 'settings', 'help', 'unknown']) {
     f.page.selectMenuItem({ currentTarget: { dataset: { key } } });
   }
-  // “添加”已删除，与未知菜单一样忽略；其余五个未开放入口保留提示。
-  assert.equal(f.toasts.length, 5);
+  assert.equal(f.toasts.length, 4);
   assert.ok(f.toasts.every(item => /后续开放/.test(item.title)));
   assert.equal(f.routes.length, 0);
   assert.equal(f.requests.length, 0);
   assert.equal(f.page.data.menuOpen, true);
   assert.equal(f.page.data.user._id, ordinary._id);
+});
+
+test('本人主页的创作者空间直接导航，保持侧栏直到离页', () => {
+  const f = pageFixture();
+  f.page.applyUser(ordinary);
+  f.page.openMenu();
+  f.page.selectMenuItem({ currentTarget: { dataset: { key: 'creator' } } });
+  assert.deepEqual(f.routes, ['/pages/creator/index']);
+  assert.equal(f.page.data.menuOpen, true);
 });
 
 test('菜单认证入口对学生打开现有认证页；未登录被登录面板阻止，管理员显示对应提示', () => {

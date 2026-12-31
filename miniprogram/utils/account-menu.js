@@ -83,6 +83,11 @@ function accountMenuRoutes(api, users, notify = options => getApp().showGlassToa
       if (item.key === 'settings') { this.navigateFromMenu('/pages/settings/index', '设置页面打开失败，请重试'); return; }
       if (item.key === 'help') { this.navigateFromMenu('/pages/help-center/index', '帮助中心打开失败，请重试'); return; }
       if (item.key === 'profile') { this.openProfile(); return; }
+      if (item.key === 'creator') {
+        if (!this.data.user) { this.closeMenu(); this.openMenu(); return; }
+        this.navigateFromMenu('/pages/creator/index', '创作者空间打开失败，请重试');
+        return;
+      }
       if (item.key === 'history') {
         if (!this.data.user) { this.closeMenu(); this.openMenu(); return; }
         this.navigateFromMenu('/pages/history/index', '历史页面打开失败，请重试');

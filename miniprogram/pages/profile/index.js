@@ -887,6 +887,13 @@ Page({
   selectMenuItem(event) {
     if (this.interactionBlocked()) return;
     const item = [...this.data.menuItems, ...this.data.utilityMenuItems].find(entry => entry.key === event.currentTarget.dataset.key);
+    if (item?.key === 'creator' && this.data.user && !this.data.isVisitor) {
+      if (this._openingCreator) return;
+      this._openingCreator = true;
+      wx.navigateTo({ url: '/pages/creator/index', complete: () => { this._openingCreator = false; },
+        fail: () => getApp().showGlassToast({ title: '创作者空间打开失败，请重试' }) });
+      return;
+    }
     if (item && item.key === 'xiaocui') { wx.navigateTo({ url: '/pages/xiaocui-about/index' }); return; }
     if (item && item.key === 'certification') {
       if (!this.data.user) { getApp().showGlassToast({ title: '请先登录后进行认证' }); return; }
@@ -939,21 +946,17 @@ Page({
     this.resetProfilePull();
     this.stopProfileVideo();
     const selector = `.content-tab-${menu.tab}`;
-    const [anchor, icon, label] = await new Promise(resolve => {
+    const [label] = await new Promise(resolve => {
       const query = this.createSelectorQuery();
-      query.select(selector + ' .tab-dropdown-chevron').boundingClientRect();
-      query.select(selector + ' .content-tab-icon').boundingClientRect();
       query.select(selector + ' .content-tab-label').boundingClientRect();
       query.exec(result => resolve(result || []));
     });
     if (this._profileTabMenuMeasure !== ticket) return;
     this._profileTabMenuMeasure = null;
-    if (!current() || this.data.postPopover || !anchor?.width || !Number.isFinite(label?.top)) return;
-    const parts = [anchor, icon, label].filter(part => part?.width > 0);
-    const center = (Math.min(...parts.map(part => part.left)) + Math.max(...parts.map(part => part.left + part.width))) / 2;
-    const choice = await this.openPostPopover(anchor, menu.options, menu.label, {
+    if (!current() || this.data.postPopover || !label?.width || !Number.isFinite(label.top)) return;
+    const choice = await this.openPostPopover(label, menu.options, menu.label, {
       kind, centered: true, selectedKey: this.data[menu.field],
-      placement: { center, labelTop: label.top, widthScale: 2 / 3 },
+      placement: { labelTop: label.top, widthScale: 2 / 3 },
     });
     if (!choice || !current() || choice === this.data[menu.field]) return;
     return this[menu.select](choice);

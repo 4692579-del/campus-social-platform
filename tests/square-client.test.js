@@ -258,6 +258,32 @@ function client(handler, clock = Date) {
   return { service: context.module.exports, users, calls, login(value = user) { current = { ...value }; version++; } };
 }
 
+test('创作者空间仅允许本人按当前认证学校汇总全部校园作品',async()=>{
+  let revoked=false;
+  const f=client(data=>{
+    if (revoked) return {result:{success:false,code:'CAMPUS_SCHOOL_REQUIRED',message:'认证失效'}};
+    assert.equal(data.action,'listSquarePosts');
+    assert.equal(data.mine,true);
+    assert.equal(data.schoolId,'school-a');
+    assert.equal(data.postType,'all');
+    return {result:{success:true,square:{mine:true,postType:'all',scope:'campus',hasMore:false,nextOffset:1,
+      items:[post({scope:'campus',isOwn:true})]}}};
+  });
+  const read=()=>f.service.listPublicContent('','all',{scope:'campus'});
+  await assert.rejects(read(),{code:'CAMPUS_SCHOOL_REQUIRED'});
+  f.login({...user,role:'student',certificationStatus:'approved',schoolId:'school-a'});
+  assert.equal((await read()).items.length,1);
+  await assert.rejects(f.service.listPublicContent('12345678','all',{scope:'campus'}));
+  assert.equal(f.calls.length,1);
+  revoked=true;
+  await assert.rejects(f.service.listPublicContent('','all',{scope:'campus',force:true}),{code:'CAMPUS_SCHOOL_REQUIRED'});
+  assert.equal(f.service.cachedPublicContent('','all','campus'),null);
+  revoked=false;
+  await read();
+  f.users.getCachedUser().schoolId='school-b';
+  assert.equal(f.service.cachedPublicContent('','all','campus'),null);
+});
+
 test('校园动态只进校园会话缓存，媒体续签复用地址，换学校丢弃在途结果', async () => {
   const student = { ...user, role: 'student', certificationStatus: 'approved', schoolId: 'school-a' };
   const id = 'p_' + 'c'.repeat(40), path = '/campus-media/alice/' + id + '/0-image.jpg';

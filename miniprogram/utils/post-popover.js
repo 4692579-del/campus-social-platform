@@ -1,12 +1,14 @@
 const { readGlassMaterial } = require('./dock-transparency');
 
 const { menuMotion, circleMenuMotion, menuMaterial, RETURN_MS: CLOSE_DURATION } = require('./post-menu-motion');
+// The glass finishes first. Keep the original label mounted through its settling motion.
+const SOURCE_RETURN_MS = 534;
 
 function popoverSurface(api, layout, anchor) {
   return { motion: menuMotion(layout, anchor), material: menuMaterial(api, layout) };
 }
 
-function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alignRight = false, origin, placement, expandRight = false, secondaryOpen = false } = {}) {
+function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, origin, placement, expandRight = false, secondaryOpen = false } = {}) {
   let windowHeight = 667;
   try {
     const info = api.getWindowInfo();
@@ -40,18 +42,18 @@ function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alig
       material: menuMaterial(api, box), glassStyle: readGlassMaterial(api) };
   }
   const edgeOffset = origin === 'avatar' ? diameter * Math.SQRT1_2 / 2 : 0;
+  const axis = placement?.centerX ?? placement?.center ?? centerX + edgeOffset;
   const alignedLeft = Number.isFinite(placement?.right) ? placement.right - openWidth :
-    Number.isFinite(placement?.center) ? placement.center - openWidth / 2 :
-    alignRight ? anchor.left + anchorWidth - openWidth : anchor.left;
+    origin === 'avatar' ? anchor.left : (placement?.center ?? axis) - openWidth / 2;
   const left = Math.max(12, Math.min(alignedLeft, windowWidth - openWidth - 12));
   const below = (placement?.bottom ?? anchor.bottom) + 6, above = anchorTop - height - 6;
   const preferAbove = below + height > windowHeight - 12 && above >= safeTop;
-  // Use the unanimated caption's line box, independently of the arrow pivot.
+  // Keep the panel on the caption's line while its pivot follows the visible trigger.
   const lastTop = windowHeight - height - 12;
   const top = Number.isFinite(placement?.labelTop)
     ? Math.max(safeTop, Math.min(placement.labelTop, lastTop))
     : placement && !placement.constrainToViewport ? below : Math.max(safeTop, Math.min(preferAbove ? above : below, lastTop));
-  const originX = (placement?.centerX ?? centerX + edgeOffset) - left;
+  const originX = axis - left;
   const originY = (placement?.originY ?? placement?.bottom ?? centerY + edgeOffset) - top;
   const startScaleX = diameter * .44 / openWidth;
   const startScaleY = diameter * .44 / height;
@@ -59,8 +61,8 @@ function popoverLayout(api, anchor, rows, { windowWidth = 375, safeTop = 0, alig
   const startShiftY = (originY - height / 2) * startScaleY;
   return { width, height, left, top, originX, originY, startScaleX, startScaleY, startShiftX, startShiftY,
     ...(expandRight ? { expandedWidth: Math.min(width * 2, windowWidth - left - 12) } : {}),
-    ...popoverSurface(api, { width: openWidth, height, originX, originY }, anchor),
+    ...popoverSurface(api, { width: openWidth, height, originX, originY, vertical: !origin }, anchor),
     glassStyle: readGlassMaterial(api) };
 }
 
-module.exports = { CLOSE_DURATION, circleMenuMotion, popoverLayout, popoverSurface };
+module.exports = { CLOSE_DURATION, SOURCE_RETURN_MS, circleMenuMotion, popoverLayout, popoverSurface };

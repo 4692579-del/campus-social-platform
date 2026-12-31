@@ -85,6 +85,8 @@ function buildTextTexture(texWidth, texHeight, scene, layer, api) {
 
 function buildTabsTexture(width, height, scene, layer, api) {
   const [texWidth, texHeight] = textTextureSize(width, height, scene);
+  // Account-specific values stay in the current WebGL instance only.
+  if (scene.tabs?.some(tab => tab.dynamic)) return buildTextTexture(texWidth, texHeight, scene, layer, api);
   const labelsKey = (scene.tabs || []).map(tab => tab.label).join('|');
   const cacheKey = [
     texWidth, texHeight, scene.layoutWidth, scene.layoutHeight, scene.rpx, labelsKey, layer,

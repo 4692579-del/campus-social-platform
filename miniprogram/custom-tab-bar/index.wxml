@@ -1,5 +1,5 @@
 <import src="./nav-glass.wxml" />
-<view class="tab-bar-viewport {{previewBlur >= 0 ? 'is-preview' : ''}} {{sheetCoversDock ? 'is-dock-covered' : authBlocked || commentsOpen || composerOpen ? 'is-dock-hidden' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}"
+<view class="tab-bar-viewport {{metrics.length ? 'metric-mode' : ''}} {{inline ? 'metric-inline' : ''}} {{previewBlur >= 0 ? 'is-preview' : ''}} {{sheetCoversDock ? 'is-dock-covered' : authBlocked || commentsOpen || composerOpen ? 'is-dock-hidden' : ''}} {{menuOpen ? 'menu-open' : ''}} {{menuInstant ? 'menu-instant' : ''}}"
   aria-hidden="{{previewBlur >= 0 || sheetCoversDock || authBlocked || commentsOpen || composerOpen}}">
   <view class="tab-dock {{webglActive ? 'lab-texture-mode' : ''}}">
     <view class="tab-dock-scale {{compact ? 'is-compact' : ''}} {{dockScrollMotion ? 'dock-scroll-motion' : ''}} {{dockHandoff ? (indicatorAnimating ? (indicatorVariant ? 'dock-grow-a' : 'dock-grow-b') : 'dock-handoff') : ''}}"
@@ -27,9 +27,16 @@
               <image class="tab-icon compose-icon" src="/images/tab-bar/plus.svg" mode="aspectFit" />
             </button>
             <button class="tab-item {{selected === index ? 'is-selected' : ''}}"
-              data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
+              data-index="{{index}}" data-glass="tabs" bindtap="switchTab" aria-label="{{metrics.length && !item.vector ? item.label + item.value : item.label}}" aria-role="button" aria-selected="{{selected === index}}" hover-class="none"
               bindtouchstart="pressGlass" bindtouchmove="moveGlassPress" bindtouchend="releaseGlass" bindtouchcancel="cancelGlassPress">
-              <text wx:if="{{index === 1 && chatUnread}}" class="chat-count">{{chatUnread > 99 ? '99+' : chatUnread}}</text><view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view>
+              <view wx:if="{{metrics.length}}" class="metric-text">
+                <view wx:if="{{item.vector}}" class="metric-icon">
+                  <image class="tab-icon-idle" src="{{item.icon}}" mode="aspectFit"/>
+                  <image class="tab-icon-active" src="{{item.activeIcon}}" mode="aspectFit"/>
+                </view>
+                <text>{{item.label}}</text><text wx:if="{{!item.vector}}" class="metric-value">{{item.value}}</text>
+              </view>
+              <block wx:else><text wx:if="{{index === 1 && chatUnread}}" class="chat-count">{{chatUnread > 99 ? '99+' : chatUnread}}</text><view class="tab-icon-capsule"><image class="tab-icon tab-icon-idle" src="/images/tab-bar/{{item.icon}}.svg" mode="aspectFit" /><image class="tab-icon tab-icon-active" src="/images/tab-bar/{{item.icon}}-active.svg" mode="aspectFit" /></view></block>
             </button>
           </block>
         </view>

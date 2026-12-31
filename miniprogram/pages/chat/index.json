@@ -1,5 +1,6 @@
 {
   "navigationStyle": "custom",
+  "backgroundColor": "#F2F2F6",
   "disableScroll": true,
   "usingComponents": {
     "liquid-glass-switch": "/components/liquid-glass-switch/index"

@@ -56,15 +56,44 @@
 }
 /* Both layers exist on entry. The radius spring reaches the menu contour
    around 300ms, well before the 500ms position spring finishes. */
-.edge { animation: pivot-edge 500ms linear backwards; }
+.face { animation: var(--menu-form, none); }
+.bleed { --face-peak: var(--weight, 0); }
+.edge { animation: var(--menu-rim-in, pivot-edge) 500ms linear backwards; }
 .optics { animation: menu-edge 500ms linear backwards; }
-.returning .edge { animation: pivot-return 60ms linear both; }
+/* Fade the sampling layers themselves. Opacity on their parent would
+   isolate the backdrop. Only text/icon popovers opt into these animations. */
+.returning .face { animation: var(--menu-fade, none); }
+.returning .edge { animation: pivot-return 60ms linear both, var(--menu-rim-fade, none); }
 .returning .optics { animation: edge-return 60ms linear both; }
-.interrupted .edge { animation: none; opacity: 1; }
+/* The implicit start of the second animation takes the paused layer's
+   actual opacity, even when a tap cancels an almost invisible lens. */
+.interrupted .face {
+  animation: var(--menu-form, none), var(--menu-cut, var(--menu-fade, none));
+  animation-play-state: paused, running;
+}
+.interrupted .edge {
+  animation: var(--menu-rim-in, none) 500ms linear backwards paused, var(--menu-cut, var(--menu-rim-fade, none));
+  opacity: 1;
+}
+@keyframes menu-cut {
+  to { opacity: 0; }
+}
 .interrupted .face, .interrupted .edge, .interrupted .edge::after {
   border-radius: var(--motion-radius, inherit);
 }
 .interrupted .optics { animation: none; opacity: 0; }
+@keyframes menu-dissolve {
+  0%, 10% { opacity: var(--face-peak, 1); }
+  25% { opacity: calc(var(--face-peak, 1) * .76); }
+  40% { opacity: calc(var(--face-peak, 1) * .4); }
+  50% { opacity: calc(var(--face-peak, 1) * .16); }
+  60% { opacity: calc(var(--face-peak, 1) * .035); }
+  65%, 100% { opacity: 0; }
+}
+@keyframes menu-rim-dissolve {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 @keyframes pivot-return {
   from { opacity: calc(1 - var(--edge-ready, 0)); }
   to { opacity: 1; }
@@ -74,7 +103,24 @@
   to { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .edge, .optics, .returning .edge, .returning .optics { animation: none; }
+  .face, .edge, .optics, .returning .face, .returning .edge, .returning .optics { animation: none; }
+}
+/* The first trace is a transparent lens. The rim comes into focus before
+   the static edge texture takes over at the settled curvature. */
+@keyframes menu-form {
+  0% { opacity: 0; }
+  10% { opacity: calc(var(--face-peak, 1) * .12); }
+  20% { opacity: calc(var(--face-peak, 1) * .54); }
+  33.4% { opacity: calc(var(--face-peak, 1) * .9); }
+  46.6%, 100% { opacity: var(--face-peak, 1); }
+}
+@keyframes menu-rim-in {
+  0%, 6.6% { opacity: 0; }
+  13.4% { opacity: .12; }
+  20% { opacity: .44; }
+  30% { opacity: .83; }
+  40%, 48% { opacity: 1; }
+  62%, 100% { opacity: calc(1 - var(--edge-ready, 0)); }
 }
 @keyframes pivot-edge {
   0%, 48% { opacity: 1; }

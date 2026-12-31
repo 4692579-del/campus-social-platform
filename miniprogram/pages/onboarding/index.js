@@ -17,7 +17,7 @@ const { createOnboardingAdapter, MIN_FOLLOW_COUNT } = require('./onboarding-serv
 const { isDeveloperToolsEnabled } = require('../../utils/developer-tools');
 const { nav } = require('../../utils/post-view');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
-const { navMenuLayout, circleMenuMotion, menuMaterial, RETURN_MS } = require('../../utils/post-menu-motion');
+const pageMenu = require('../../utils/nav-menu-motion');
 const { openTab } = require('../../shell/navigation');
 const users = require('../../services/user');
 const publishQueue = require('../../services/publish-queue');
@@ -339,6 +339,15 @@ Page({
       );
       const completeCanvasHeight = Math.ceil(this.data.navHeight + avatarDiameterPx + 36);
       const patch = {};
+      if (!this.data.settings && (!this._menuGeometry || windowWidth !== this._menuWidth)) {
+        const box = pageMenu.layout(wx, { ...this.data, windowWidth });
+        this._menuGeometry = pageMenu.build(box);
+        this._menuWidth = windowWidth;
+        patch.settingsBox = box;
+        patch.settingsPaint = pageMenu.paint(wx, box);
+        patch.settingsMenuPaint = pageMenu.menuPaint(wx, box);
+        patch.settingsMotion = this._menuGeometry.idle;
+      }
       if (navSideWidth !== this.data.navSideWidth) patch.navSideWidth = navSideWidth;
       if (completeCanvasHeight !== this.data.completeCanvasHeight) patch.completeCanvasHeight = completeCanvasHeight;
       if (Object.keys(patch).length) this.setData(patch);
@@ -827,18 +836,14 @@ Page({
 
   openPageMenu() {
     const { ready, settings, step, finishing, submitting, avatarChoosing, welcomeExiting } = this.data;
-    if (!ready || settings || step === 3 || finishing || submitting || avatarChoosing || welcomeExiting ||
+    if (!ready || settings || !this._menuGeometry || step === WELCOME_STEP_INDEX || step === 3 || finishing || submitting || avatarChoosing || welcomeExiting ||
         this._interestEditor || this._transitionLocked || this._returningToLogin || this._unloaded || this._completeHidden) return;
     this._openingFollow = null;
     this.closeGenderSelect();
     this.dismissKeyboard();
-    const box = navMenuLayout(wx, this.data, 2 * 44 + 16 + 2 * 8);
-    const settingsMaterial = menuMaterial(wx, box);
+    const settingsMotion = this._menuGeometry.open;
     this._menuStart = Date.now();
-    this.setData({
-      settings: true, settingsClosing: false, settingsInterrupted: false,
-      settingsBox: box, settingsMaterial, settingsMotion: circleMenuMotion(box),
-    });
+    this.setData({ settings: true, settingsClosing: false, settingsMotion });
   },
 
   stopMenuScroll() {},
@@ -846,8 +851,8 @@ Page({
   pageMenuAnimation(event) {
     if (event.target.id !== 'ob-menu-motion' || !this.data.settings || this._unloaded) return;
     if (event.type === 'animationstart') {
-      if (event.detail.animationName === 'menu-eject' && !this.data.settingsClosing) this._menuStart = Date.now();
-    } else if (event.detail.animationName === 'menu-absorb' && this.data.settingsClosing) {
+      if (event.detail.animationName === 'ob-unfold' && !this.data.settingsClosing) this._menuStart = Date.now();
+    } else if (event.detail.animationName === 'ob-merge' && this.data.settingsClosing) {
       this.finishPageMenu();
     }
   },
@@ -857,17 +862,17 @@ Page({
     const elapsed = Date.now() - this._menuStart;
     this.setData({
       settingsClosing: true, settingsInterrupted: elapsed < 300,
-      settingsMotion: circleMenuMotion(this.data.settingsBox, elapsed),
+      settingsMotion: this._menuGeometry.close(elapsed),
     });
     const timer = this._menuTimer = setTimeout(() => {
       if (this._menuTimer === timer && !this._unloaded) this.finishPageMenu();
-    }, RETURN_MS + 80);
+    }, pageMenu.DURATION + 80);
   },
 
   finishPageMenu() {
     clearTimeout(this._menuTimer);
     this._menuTimer = null;
-    if (this.data.settings) this.setData({ settings: false, settingsClosing: false, settingsMotion: '', settingsMaterial: '' });
+    if (this.data.settings) this.setData({ settings: false, settingsClosing: false, settingsMotion: this._menuGeometry.idle });
   },
 
   menuActionAvailable() {

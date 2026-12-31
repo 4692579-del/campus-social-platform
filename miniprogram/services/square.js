@@ -1365,7 +1365,10 @@ function cachedPublicContent(accountId, kind, scope = 'square') {
 function listPublicContent(accountId, kind, { force = false, offset = 0, scope = 'square' } = {}) {
   session();
   const campus = scope === 'campus', mine = campus && !accountId;
-  if (!mine && !/^[1-9][0-9]{7}$/.test(accountId || '') || !['posts', 'quotes', 'reposts', 'album'].includes(kind)) return Promise.reject(new Error('个人主页参数不正确'));
+  const ownCampusAll = mine && kind === 'all';
+  if ((!mine && !/^[1-9][0-9]{7}$/.test(accountId || '')) || (!ownCampusAll && !['posts', 'quotes', 'reposts', 'album'].includes(kind))) return Promise.reject(new Error('个人主页参数不正确'));
+  const school = ownCampusAll && campusBookmarkSchool();
+  if (ownCampusAll && !school) return Promise.reject(Object.assign(new Error('校园圈仅对已认证学生开放'), { code: 'CAMPUS_SCHOOL_REQUIRED' }));
   const key = campus ? 'campus:' + accountId + ':' + kind : accountId + ':' + kind, cached = publicContent.get(key);
   if (!force && !offset && cached && Date.now() - cached.time < TTL) return Promise.resolve(cachedPublicContent(accountId, kind, scope));
   return readDisplay(campus ? '' : 'public:' + key, `public:${key}:${offset}:${publicEpoch.get(accountId) || 0}`, async () => {
@@ -1373,8 +1376,14 @@ function listPublicContent(accountId, kind, { force = false, offset = 0, scope =
     let result;
     try { result = await call(kind === 'album' ? 'listSquareAlbum' : 'listSquarePosts', { ...(mine ? kind === 'album' ? {} : { mine: true } : { profileAccountId: accountId }), offset, ...(campus ? { scope, schoolId: campusBookmarkSchool() } : {}),
       ...(kind !== 'album' ? { postType: kind } : {}) }, true); }
-    catch (error) { if (epoch === (publicEpoch.get(accountId) || 0) && error.code === 'PROFILE_NOT_FOUND') clearPublicAccount(accountId); throw error; }
+    catch (error) {
+      if (ownCampusAll && ['CAMPUS_SCHOOL_REQUIRED','CAMPUS_SCHOOL_CHANGED','UNAUTHENTICATED','SECURITY_REAUTH_REQUIRED'].includes(error.code)) publicContent.delete(key);
+      if (epoch === (publicEpoch.get(accountId) || 0) && error.code === 'PROFILE_NOT_FOUND') clearPublicAccount(accountId);
+      throw error;
+    }
     if (epoch !== (publicEpoch.get(accountId) || 0)) throw Object.assign(new Error('个人主页状态已变化'), { code: 'PROFILE_CHANGED' });
+    if (ownCampusAll && school !== campusBookmarkSchool()) throw Object.assign(new Error('学校认证已变更'), { code: 'CAMPUS_SCHOOL_CHANGED' });
+    if (ownCampusAll && (result.mine !== true || result.postType !== 'all')) throw new Error('校园圈创作数据来源不正确');
     if ((!mine && result.profileAccountId !== accountId) || (result.scope === 'campus') !== campus || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean' || !Number.isSafeInteger(result.nextOffset)) throw new Error('个人主页服务需要更新，请部署 userService');
     if (removalVersion !== removals || campus && version !== campusFeedRevision) throw Object.assign(new Error('动态已更新，请刷新后重试'), { code: 'PROFILE_CHANGED' });
     if (campus) for (const row of result.items) {

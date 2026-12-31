@@ -187,3 +187,60 @@ test('列表请求合并，迟到回包和草稿不会串入下一账号',async(
   assert.equal(chat.cached(),null);
   assert.notEqual(chat.draft('dm_a'),key);
 });
+test('查找聊天记录按关键词、发送人、图片分页检索，严格遵守撤回、单方删除与清空水位',async()=>{
+  const {edge,send,run}=fixture();
+  edge(A,B,{active:true});edge(B,A,{active:true});
+  const image=Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9','hex').toString('base64');
+  await send(A,{content:'图书馆三楼见 Hello'}); // seq 1
+  await send(B,{content:'hello 好的我带电脑'}); // seq 2
+  await send(A,{type:'image',content:'',image}); // seq 3
+  await send(B,{content:'今天图书馆人多吗'}); // seq 4
+  await send(A,{content:'这条稍后撤回 图书馆'}); // seq 5
+  await send(A,{content:'下午两点去图书馆'}); // seq 6
+  await send(B,{type:'image',content:'',image}); // seq 7
+  await run(A,'recallChatMessage',{seq:5});
+  await run(A,'deleteChatMessage',{seq:1});
+
+  const search=(id,args)=>run(id,'searchChatMessages',args);
+  // 大小写不敏感、分页无重复无漏项、排除撤回与本人已删
+  const p1=await search(A,{query:'图书馆',limit:1});
+  assert.equal(p1.success,true);
+  assert.deepEqual(p1.items.map(x=>x.seq),[6]);
+  assert.equal(p1.hasMore,true);
+  assert.equal(p1.nextBeforeSeq,6);
+  const p2=await search(A,{query:'图书馆',limit:2,beforeSeq:p1.nextBeforeSeq});
+  assert.deepEqual(p2.items.map(x=>x.seq),[4]);
+  assert.equal(p2.hasMore,false);
+
+  // 对方仍可见本人单方删除的 seq 1，但不可见已撤回的 seq 5
+  const peerHits=await search(B,{query:'图书馆'});
+  assert.deepEqual(peerHits.items.map(x=>x.seq),[6,4,1]);
+
+  // 发送人筛选 & 大小写不敏感
+  assert.deepEqual((await search(B,{query:'HELLO',sender:'mine'})).items.map(x=>x.seq),[2]);
+  assert.deepEqual((await search(B,{query:'HELLO',sender:'peer'})).items.map(x=>x.seq),[1]);
+
+  // 图片检索返回短期签名且支持发送人筛选，不暴露私有 fileID
+  const photos=await search(A,{filter:'image'});
+  assert.deepEqual(photos.items.map(x=>x.seq),[7,3]);
+  assert.ok(photos.items.every(x=>x.url==='signed'));
+  assert.ok(!JSON.stringify(photos).includes('cloud://'));
+  assert.deepEqual((await search(A,{filter:'image',sender:'mine'})).items.map(x=>x.seq),[3]);
+
+  // 清空后本人不可再搜到水位以下记录，但新消息可搜；对方仍可搜旧记录
+  await run(A,'updateChatConversationState',{clear:true});
+  assert.deepEqual((await search(A,{query:'图书馆'})).items,[]);
+  assert.deepEqual((await search(A,{filter:'image'})).items,[]);
+  assert.deepEqual((await search(B,{query:'图书馆'})).items.map(x=>x.seq),[6,4,1]);
+  await send(B,{content:'清空后的图书馆新消息'}); // seq 8
+  assert.deepEqual((await search(A,{query:'图书馆'})).items.map(x=>x.seq),[8]);
+
+  // 拉黑后仍可检索可见历史，非法参数和超长关键词被拒，第三人查不到双方记录
+  edge(B,A,{blocked:true});
+  assert.deepEqual((await search(A,{query:'图书馆'})).items.map(x=>x.seq),[8]);
+  assert.deepEqual((await search(D,{query:'图书馆'})).items,[]);
+  assert.equal((await search(A,{query:'a'.repeat(51)})).code,'INVALID_MESSAGE');
+  assert.equal((await search(A,{filter:'video',query:'a'})).code,'INVALID_MESSAGE');
+  assert.equal((await search(A,{sender:'other',query:'a'})).code,'INVALID_MESSAGE');
+  assert.deepEqual((await search(A,{query:'   '})).items,[]);
+});

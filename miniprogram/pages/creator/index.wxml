@@ -1,0 +1,68 @@
+<template name="creator-panel">
+<view class="space">
+  <view class="heading">{{scope === 'campus' ? '校园圈创作' : '动态广场创作'}}
+    <loading-spinner wx:if="{{loading && stats}}" size="{{24}}" tone="muted"/>
+  </view>
+  <home-glass-tabs wx:if="{{stats}}" tabs="{{stats.metricTabs}}" left-rpx="{{34}}"
+    active-key="{{stats.metricTabs[metric].key}}" active-index="{{metric}}" bind:change="changeMetric" />
+  <view wx:if="{{error}}" class="notice" bindtap="retry">{{error}}<text>重新加载</text></view>
+  <view wx:if="{{loading && !stats}}" class="empty"><loading-spinner tone="muted" size="{{30}}"/>正在整理创作数据</view>
+  <block wx:if="{{stats}}">
+    <view wx:if="{{pageLimit}}" class="notice">已达服务端分页上限，仅统计已加载的 {{stats.count}} 条</view>
+    <view wx:elif="{{stats.limited}}" class="notice" bindtap="more">仅统计已加载的 {{stats.count}} 条<text>{{loading ? '加载中' : '加载更多'}}</text></view>
+    <view wx:if="{{!stats.count && !stats.limited}}" class="empty">
+      <image src="/images/interface/menu-creator.svg" mode="aspectFit"/>
+      <text>{{custom ? '这段时间没有发布' : '还没有发布'}}{{scope === 'campus' ? '校园圈' : '广场'}}动态</text>
+    </view>
+    <block wx:else>
+      <view class="readout"><text>{{stats.bars[stats.selected].date}} {{metric ? '发布的动态' : '发布量'}}</text><text class="blue">{{metric ? stats.metrics[metric].label : ''}} {{stats.bars[stats.selected].value}}{{metric ? ' 次' : ' 条'}}</text></view>
+      <view class="plot">
+        <view wx:for="{{[3,2,1,0]}}" wx:key="*this" class="grid" style="bottom:{{item*100/3}}%"><text>{{stats.scale/3*item}}</text></view>
+        <view wx:for="{{stats.bars}}" wx:key="date" class="column {{stats.selected===index?'focus':''}}" data-index="{{index}}" bindtap="selectDay" aria-label="{{item.date}} {{stats.metrics[metric].label}} {{item.value}}">
+          <view class="bar {{item.value?'':'zero'}}" style="height:{{item.height}}%"></view>
+          <text wx:if="{{item.tick}}" class="tick">{{item.tick}}</text>
+        </view>
+      </view>
+      <view class="note">{{stats.limited ? '当前仅统计已加载的动态' : custom ? '按所选发布日期统计' : '统计全部时间内已发布的动态'}}，含引用和转发。趋势按{{stats.unit}}展示，互动为累计收到的点赞、评论、收藏和引用总数。</view>
+      <view class="section">
+        <view class="heading">互动构成<text class="sub">共 {{stats.interactions}} 次</text></view>
+        <view wx:if="{{stats.interactions}}" class="stack"><view wx:for="{{stats.parts}}" wx:key="label" class="tone{{index}}" style="flex:{{item.value}}"></view></view>
+        <view wx:for="{{stats.parts}}" wx:key="label" class="part">
+          <view class="dot tone{{index}}"></view>{{item.label}}<text class="count">{{item.value}}</text><text class="share">{{stats.interactions ? item.percent+'%' : '—'}}</text>
+        </view>
+      </view>
+      <view wx:if="{{stats.ranked.length}}" class="section">
+        <view class="heading">互动排行<text class="sub">互动次数</text></view>
+        <view wx:for="{{stats.ranked}}" wx:key="id" class="row" hover-class="cui-press" data-id="{{item.id}}" bindtap="openPost" aria-role="button">
+          <text class="rank">{{index+1}}</text>
+          <view class="work"><view class="title">{{item.title}}</view><view class="track"><view style="width:{{item.width}}%"></view></view></view>
+          <text class="score">{{item.score}}</text><image src="/images/interface/chevron-right-muted.svg"/>
+        </view>
+      </view>
+    </block>
+  </block>
+</view>
+</template>
+<navigation-header title="创作者空间" bind:back="back" />
+<view class="dates">
+  <view class="range">
+    <view class="date-pill" style="transform: translateX({{dateIndex * 100}}%);" aria-hidden="true"></view>
+    <picker mode="date" value="{{startDate || endDate || today}}" end="{{endDate || today}}" data-field="startDate" bindchange="changeDate">
+      <view class="date {{dateIndex===0?'chosen':''}}" aria-label="开始日期">{{startDate || '开始日期'}}</view>
+    </picker>
+    <picker mode="date" value="{{endDate || today}}" start="{{startDate || '1900-01-01'}}" end="{{today}}" data-field="endDate" bindchange="changeDate">
+      <view class="date {{dateIndex===1?'chosen':''}}" aria-label="结束日期">{{endDate || '结束日期'}}</view>
+    </picker>
+    <view class="reset date {{dateIndex===2?'chosen':''}}" aria-role="button" hover-class="cui-press" bindtap="allTime">全部时间</view>
+  </view>
+</view>
+<view class="viewport">
+  <view class="home-panels" style="--track-x: {{scope === 'square' ? 0 : -100}}%;">
+    <scroll-view wx:for="{{scopes}}" wx:key="key" class="panel" scroll-y="{{scope === item.key}}" enhanced show-scrollbar="{{false}}"
+      aria-hidden="{{scope !== item.key}}" refresher-enabled="{{scope === item.key}}" refresher-triggered="{{scope === item.key && refreshing}}" bindrefresherrefresh="onPullDownRefresh">
+      <template is="creator-panel" data="{{scope:item.key, stats:scope===item.key ? stats : previous.stats, metric:scope===item.key ? metric : previous.metric, loading:scope===item.key && loading, error:scope===item.key ? error : previous.error, pageLimit:scope===item.key && pageLimit, custom:startDate || endDate}}" />
+    </scroll-view>
+  </view>
+</view>
+<metric-dock metrics="{{scopes}}" metric-index="{{scope === 'square' ? 0 : 1}}" bind:tabselect="chooseScope" />
+<glass-toast id="glass-toast" />

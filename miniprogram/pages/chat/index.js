@@ -1,9 +1,23 @@
 const chat = require('../../services/chat');
+const users = require('../../services/user');
 const { readTabLayout } = require('../../utils/tab-page-layout');
 const { readGlassMaterial } = require('../../utils/dock-transparency');
 const { CLOSE_DURATION, popoverLayout } = require('../../utils/post-popover');
-const { navMenuLayout, circleMenuMotion, menuMaterial, RETURN_MS } = require('../../utils/post-menu-motion');
+const navMenu = require('../../utils/nav-menu-motion');
+const { listCardClip = '', photoCardClip = '' } = require('../../utils/continuous-card') || {};
+const chatSearch = require('./chat-search') || {};
 const { showGlassModal } = require('../../utils/glass-dialog');
+const CHAT_MENU_HEIGHT = 6 * 44 + 2 * 16 + 2 * 8;
+const SEARCH_TABS = [
+  { key: 'all', label: '全部' },
+  { key: 'text', label: '文字' },
+  { key: 'image', label: '图片' },
+];
+const SEARCH_SENDERS = [
+  { key: 'all', label: '全部' },
+  { key: 'mine', label: '我' },
+  { key: 'peer', label: '对方' },
+];
 const messageActions=[
   {key:'copy',label:'复制',icon:'copy'},
   {key:'reply',label:'回复',icon:'reply'},
@@ -31,7 +45,7 @@ function messageMenu(rect,foot,navHeight,mine,recallable,type){
   const x=mine?rect.right-36*unit:rect.left+36*unit;
   const y=edge+shift;
   const anchor={left:x-32*unit,width:64*unit,top:y-32*unit,bottom:y+32*unit};
-  const layout=popoverLayout(wx,anchor,1,{placement:{
+  const layout=popoverLayout(wx,anchor,1,{origin:'message',placement:{
     width,center:mine?rect.right-width/2:rect.left+width/2,
     bottom:top-6,centerX:x,originY:y
   }});
@@ -91,7 +105,7 @@ function grouped(rows, entering) {
 }
 function toast(title){getApp().showGlassToast({title:title||'网络异常，请重试',icon:'none'});}
 Page({
-  data:{rows:[],anchor:'',sendScroll:false,stackFloor:0,stackScroll:'',glassStyle:'',canSend:false,native:'',inputLines:1,keyboard:0,keyboardSpace:0,keyboardOpen:false,keyboardDuration:250,safeBottom:0,focusRequested:false,ready:false,reply:null,closingReply:null,meta:{},saving:{},selected:null,textSelection:null,closingTextSelection:null,flashVersion:0,newBelow:false,newBelowCount:0,lastBanner:'正在加载消息',loadingOlder:false},
+  data:{rows:[],anchor:'',sendScroll:false,stackFloor:0,stackScroll:'',glassStyle:'',canSend:false,native:'',inputLines:1,keyboard:0,keyboardSpace:0,keyboardOpen:false,keyboardDuration:250,safeBottom:0,focusRequested:false,ready:false,reply:null,closingReply:null,meta:{},saving:{},selected:null,textSelection:null,closingTextSelection:null,flashVersion:0,newBelow:false,newBelowCount:0,lastBanner:'正在加载消息',loadingOlder:false,searchOpen:false,searchClosing:false,searchReady:false,searchFocused:false,searchQuery:'',searchQueryTrimmed:'',searchFilter:'all',searchTabIndex:0,searchSender:'all',searchTabs:SEARCH_TABS,searchSenders:SEARCH_SENDERS,searchResults:[],searchHistory:[],searchLoading:false,searchLoadingMore:false,searchHasMore:false,searchError:'',searchNotice:'',searchSummary:'',searchSheetKey:'',searchCardClip:listCardClip,searchPhotoClip:photoCardClip},
   onLoad({accountId}){
     this.id=accountId;
     this.owner=chat.session();
@@ -108,6 +122,7 @@ Page({
     this.height=windowInfo.windowHeight;
     this.safeBottom=readSafeBottom(windowInfo);
     const initial={...readTabLayout(wx),glassStyle:readGlassMaterial(wx),safeBottom:this.safeBottom};
+    Object.assign(initial,this.ensureMenuGeometry(initial,windowInfo));
     try{
       const device=wx.getDeviceInfo?.() || wx.getSystemInfoSync?.();
       initial.nativeTextareaMetrics=['ios','android','ohos','harmony'].includes(String(device?.platform).toLowerCase());
@@ -203,13 +218,21 @@ Page({
     clearTimeout(this.replyTimer);
     clearTimeout(this.settingsTimer);
     this.settingsLayout=null;
+    clearTimeout(this.searchDebounceTimer);
+    clearTimeout(this.searchCloseTimer);
+    this.searchTicket=null;
     clearTimeout(this.textSelectionTimer);
     clearTimeout(this.keyboardSpaceTimer);
     clearTimeout(this.keyboardRetryTimer);
     clearTimeout(this.keyboardJitterTimer);
     clearTimeout(this.blurResetTimer);
     clearTimeout(this.anchorTimer);
-    this.setData({keyboard:0,keyboardSpace:0,keyboardOpen:false,focusRequested:false,sendScroll:false,anchor:'',selected:null,textSelection:null,closingTextSelection:null,settings:false,settingsClosing:false,highlight:0,closingReply:null,loadingAction:'',loadingOlder:false,stackFloor:0,stackScroll:''});
+    this.setData({keyboard:0,keyboardSpace:0,keyboardOpen:false,focusRequested:false,sendScroll:false,anchor:'',selected:null,textSelection:null,closingTextSelection:null,settings:false,settingsClosing:false,settingsInterrupted:false,...(this.menuGeometry?{settingsMotion:this.menuGeometry.idle}:{}),searchOpen:false,searchClosing:false,searchReady:false,searchFocused:false,searchLoading:false,searchLoadingMore:false,highlight:0,closingReply:null,loadingAction:'',loadingOlder:false,stackFloor:0,stackScroll:''});
+  },
+  onResize(){
+    if(this.data.settings) this.finishSettings(true);
+    const patch=this.ensureMenuGeometry();
+    if(Object.keys(patch).length) this.setData(patch);
   },
   onUnload(){this.unloaded=true;this.endObserver?.disconnect();this.onHide();},
   back(){wx.navigateBack();},
@@ -415,7 +438,7 @@ Page({
       if(!this.data.ready) Object.assign(patch,this.restoreDraft(meta),{ready:true,reveal:true});
       if(reset && this.version!==meta.version){
         if(!items.some(row=>row.seq===this.data.reply?.seq && !row.recalled)) patch.reply=null;
-        Object.assign(patch,{settings:false,settingsClosing:false,selected:null});
+        Object.assign(patch,{settings:false,settingsClosing:false,settingsInterrupted:false,...(this.menuGeometry?{settingsMotion:this.menuGeometry.idle}:{}),selected:null});
       }
       if(this.data.error || JSON.stringify(this.data.meta)!==JSON.stringify(meta)) Object.assign(patch,{meta,error:''});
       const anchor=this.messages[0]?.seq;
@@ -443,7 +466,7 @@ Page({
           this.messages.push(...incoming);
           for(let i=0;i<incoming.length;i++) patch['rows['+(start+i)+']']=tail[i+(start?1:0)];
           if(incoming.some(m=>m.mine)) Object.assign(patch,this.deliveryState());
-          if(this.readingHistory || this.data.selected || this.measuringMenu || this.data.textSelection){
+          if(this.readingHistory || this.data.selected || this.measuringMenu || this.data.textSelection || this.data.searchOpen){
             this.setData({...patch,newBelow:true,newBelowCount:(this.data.newBelowCount||0)+incoming.length});
           }else this.renderRows(patch,'send');
         }else if(ackOnly){
@@ -476,7 +499,10 @@ Page({
         if(e.code==='DM_UNAVAILABLE'){
           this.messages=[];
           this.after=undefined;
-          this.setData({rows:[],ready:false,meta:{},native:'',canSend:false,reply:null,selected:null,textSelection:null,settings:false,settingsClosing:false});
+          clearTimeout(this.searchDebounceTimer);
+          clearTimeout(this.searchCloseTimer);
+          this.searchTicket=null;
+          this.setData({rows:[],ready:false,meta:{},native:'',canSend:false,reply:null,selected:null,textSelection:null,settings:false,settingsClosing:false,settingsInterrupted:false,...(this.menuGeometry?{settingsMotion:this.menuGeometry.idle}:{}),searchOpen:false,searchClosing:false,searchReady:false,searchFocused:false,searchLoading:false,searchLoadingMore:false});
         }
         const message=e.message||'连接失败，点击重试';
         this.setData({error:message,lastBanner:message});
@@ -505,41 +531,289 @@ Page({
     if(this.data.settings && this.data.settingsClosing) return;
     wx.navigateTo({url:'/pages/profile/index?accountId='+this.id});
   },
+  ensureMenuGeometry(layoutData=this.data,info){
+    if(typeof navMenu?.layout!=='function') return {};
+    const win=info || wx.getWindowInfo();
+    const key=[win.windowWidth,win.windowHeight,layoutData.navTop,layoutData.navButtonHeight].join('x');
+    if(this.menuGeometry && this.menuLayoutKey===key) return {};
+    const box=navMenu.layout(wx,layoutData,CHAT_MENU_HEIGHT,250);
+    this.menuBox=box;
+    this.menuGeometry=navMenu.build(box);
+    this.menuLayoutKey=key;
+    return {
+      settingsBox:box,
+      settingsPaint:navMenu.paint(wx,box),
+      settingsMenuPaint:navMenu.menuPaint(wx,box),
+      settingsMotion:this.menuGeometry.idle,
+    };
+  },
   settings(){
     if(!this.current() || !this.data.ready || this.data.settings || this.data.selected || this.changingConversation) return;
     clearTimeout(this.settingsTimer);
-    const layout=this.settingsLayout=navMenuLayout(wx,this.data,6*44+12+2*16+2*8);
-    const settingsMaterial=menuMaterial(wx,layout);
+    const patch=this.ensureMenuGeometry();
+    const layout=this.settingsLayout=this.menuBox;
     this.settingsStart=Date.now();
-    this.setData({settingsMaterial,settings:true,settingsClosing:false,focusRequested:false,
-      settingsBox:layout,settingsMotion:circleMenuMotion(layout)});
+    this.setData({...patch,settings:true,settingsClosing:false,settingsInterrupted:false,focusRequested:false,
+      settingsBox:layout,settingsMotion:this.menuGeometry.open});
     wx.hideKeyboard({fail:()=>{}});
   },
   settingsAnimation(event){
     if(event.target.id!=='chat-menu-motion') return;
     if(event.type==='animationstart'){
-      if(event.detail.animationName==='menu-eject' && !this.data.settingsClosing) this.settingsStart=Date.now();
+      if(event.detail.animationName==='ob-unfold' && !this.data.settingsClosing) this.settingsStart=Date.now();
       return;
     }
-    if(event.detail.animationName==='menu-absorb') return this.finishSettings();
-    if(event.detail.animationName!=='menu-eject') return;
+    if(event.detail.animationName==='ob-merge' && this.data.settingsClosing) return this.finishSettings();
+    if(event.detail.animationName!=='ob-unfold') return;
     if(!this.data.settings || this.data.settingsClosing) return;
     for(const control of this.selectAllComponents('.chat-switch')) control.measure();
   },
   dismiss(){
-    if(!this.data.settings || this.data.settingsClosing) return;
+    if(!this.data.settings || this.data.settingsClosing || !this.menuGeometry) return;
     const layout=this.settingsLayout;
     const elapsed=Date.now()-this.settingsStart;
-    this.setData({settingsClosing:true,settingsInterrupted:elapsed<300,settingsMotion:circleMenuMotion(layout,elapsed)});
+    this.setData({settingsClosing:true,settingsInterrupted:elapsed<300,settingsMotion:this.menuGeometry.close(elapsed)});
     this.settingsTimer=setTimeout(()=>{
       if(this.settingsLayout===layout) this.finishSettings();
-    },RETURN_MS+80);
+    },navMenu.DURATION+80);
   },
-  finishSettings(){
-    if(!this.data.settingsClosing) return;
+  finishSettings(force=false){
+    if(!force && !this.data.settingsClosing) return;
     clearTimeout(this.settingsTimer);
     this.settingsLayout=null;
-    this.setData({settings:false,settingsClosing:false,settingsMotion:'',settingsMaterial:''});
+    this.setData({settings:false,settingsClosing:false,settingsInterrupted:false,
+      settingsMotion:this.menuGeometry?this.menuGeometry.idle:''});
+  },
+  searchHistoryKey(){
+    const cid=this.data.meta?.conversationId || this.id;
+    return cid && typeof chat.draft==='function' ? chat.draft('search:'+cid) : '';
+  },
+  openSearch(){
+    if(!this.current() || !this.data.ready || this.changingConversation || this.data.searchOpen) return;
+    if(this.data.settings && !this.data.settingsClosing) this.dismiss();
+    if(this.data.selected || this.measuringMenu) this.closeMenu();
+    if(this.data.textSelection) this.closeTextSelection(true);
+    clearTimeout(this.searchDebounceTimer);
+    clearTimeout(this.searchCloseTimer);
+    this.searchTicket=null;
+    this.searchCursor=0;
+    const history=chatSearch.readSearchHistory ? chatSearch.readSearchHistory(this.searchHistoryKey(),wx) : [];
+    const sheetKey=String((this.searchSheetRev=(this.searchSheetRev||0)+1));
+    wx.hideKeyboard?.({fail:()=>{}});
+    this.setData({
+      searchOpen:true,searchClosing:false,searchReady:false,searchFocused:false,focusRequested:false,
+      searchQuery:'',searchQueryTrimmed:'',searchFilter:'all',searchTabIndex:0,searchSender:'all',
+      searchResults:[],searchHistory:history,searchLoading:false,searchLoadingMore:false,
+      searchHasMore:false,searchError:'',searchNotice:'',searchSummary:'',searchSheetKey:sheetKey,
+    },()=>{
+      if(this.current() && this.data.searchOpen) this.setData({searchReady:true,searchFocused:true});
+    });
+  },
+  closeSearch(instant=false){
+    clearTimeout(this.searchDebounceTimer);
+    clearTimeout(this.searchCloseTimer);
+    this.searchTicket=null;
+    if(!this.data.searchOpen && !this.data.searchClosing) return;
+    if(instant===true || !this.current()){
+      this.setData({searchOpen:false,searchClosing:false,searchReady:false,searchFocused:false,searchLoading:false,searchLoadingMore:false});
+      return;
+    }
+    wx.hideKeyboard?.({fail:()=>{}});
+    this.setData({searchOpen:false,searchClosing:true,searchReady:false,searchFocused:false,searchLoading:false,searchLoadingMore:false});
+    const timer=this.searchCloseTimer=setTimeout(()=>{
+      if(this.searchCloseTimer===timer && this.data.searchClosing) this.setData({searchClosing:false});
+    },230);
+  },
+  onSearchFocus(){
+    if(this.data.searchOpen && !this.data.searchFocused) this.setData({searchFocused:true});
+  },
+  onSearchBlur(){
+    if(this.data.searchFocused) this.setData({searchFocused:false});
+  },
+  onSearchInput(e){
+    if(!this.data.searchOpen) return;
+    const raw=typeof e?.detail?.value==='string'?e.detail.value:'';
+    const limited=Array.from(raw).slice(0,chatSearch.MAX_QUERY_LENGTH||50).join('');
+    const trimmed=chatSearch.trimQuery?chatSearch.trimQuery(limited):limited.trim();
+    clearTimeout(this.searchDebounceTimer);
+    const patch={searchQuery:limited,searchQueryTrimmed:trimmed,searchError:'',searchNotice:''};
+    if(!trimmed && this.data.searchFilter!=='image'){
+      this.searchTicket=null;
+      this.searchCursor=0;
+      Object.assign(patch,{searchResults:[],searchLoading:false,searchLoadingMore:false,searchHasMore:false,searchSummary:''});
+      this.setData(patch);
+      return limited;
+    }
+    this.setData(patch);
+    this.searchDebounceTimer=setTimeout(()=>{
+      if(this.current() && this.data.searchOpen) this.runChatSearch();
+    },220);
+    return limited;
+  },
+  onSearchConfirm(){
+    if(!this.data.searchOpen) return;
+    clearTimeout(this.searchDebounceTimer);
+    const trimmed=this.data.searchQueryTrimmed;
+    if(trimmed && chatSearch.saveSearchHistory){
+      this.setData({searchHistory:chatSearch.saveSearchHistory(this.searchHistoryKey(),trimmed,wx)});
+    }
+    if(trimmed || this.data.searchFilter==='image') this.runChatSearch();
+  },
+  clearSearchInput(){
+    if(!this.data.searchOpen) return;
+    clearTimeout(this.searchDebounceTimer);
+    if(this.data.searchFilter==='image'){
+      this.setData({searchQuery:'',searchQueryTrimmed:''});
+      return;
+    }
+    this.searchTicket=null;
+    this.searchCursor=0;
+    this.setData({
+      searchQuery:'',searchQueryTrimmed:'',searchResults:[],searchLoading:false,searchLoadingMore:false,
+      searchHasMore:false,searchError:'',searchNotice:'',searchSummary:'',searchFocused:true,
+    });
+  },
+  setSearchFilter(e){
+    const filter=e?.currentTarget?.dataset?.filter;
+    const tabIndex=SEARCH_TABS.findIndex(item=>item.key===filter);
+    if(tabIndex<0 || !this.data.searchOpen || filter===this.data.searchFilter) return;
+    clearTimeout(this.searchDebounceTimer);
+    this.searchTicket=null;
+    this.searchCursor=0;
+    const patch={
+      searchFilter:filter,searchTabIndex:tabIndex,searchResults:[],searchHasMore:false,
+      searchError:'',searchNotice:'',searchLoading:false,searchLoadingMore:false,searchSummary:'',
+    };
+    if(filter==='image'){
+      patch.searchFocused=false;
+      wx.hideKeyboard?.({fail:()=>{}});
+    }
+    this.setData(patch,()=>{
+      if(!this.current() || !this.data.searchOpen) return;
+      if(filter==='image' || this.data.searchQueryTrimmed) this.runChatSearch();
+    });
+  },
+  setSearchSender(e){
+    const sender=e?.currentTarget?.dataset?.sender;
+    if(!['all','mine','peer'].includes(sender) || !this.data.searchOpen || sender===this.data.searchSender) return;
+    clearTimeout(this.searchDebounceTimer);
+    this.searchTicket=null;
+    this.searchCursor=0;
+    this.setData({searchSender:sender,searchResults:[],searchHasMore:false,searchError:'',searchNotice:'',searchSummary:''},()=>{
+      if(!this.current() || !this.data.searchOpen) return;
+      if(this.data.searchFilter==='image' || this.data.searchQueryTrimmed) this.runChatSearch();
+    });
+  },
+  pickSearchHistory(e){
+    const keyword=e?.currentTarget?.dataset?.keyword;
+    const trimmed=chatSearch.trimQuery?chatSearch.trimQuery(keyword):String(keyword||'').trim();
+    if(!trimmed || !this.data.searchOpen) return;
+    clearTimeout(this.searchDebounceTimer);
+    const history=chatSearch.saveSearchHistory?chatSearch.saveSearchHistory(this.searchHistoryKey(),trimmed,wx):this.data.searchHistory;
+    const patch={searchQuery:trimmed,searchQueryTrimmed:trimmed,searchHistory:history,searchFocused:false};
+    if(this.data.searchFilter==='image'){patch.searchFilter='all';patch.searchTabIndex=0;}
+    wx.hideKeyboard?.({fail:()=>{}});
+    this.setData(patch,()=>{if(this.current() && this.data.searchOpen) this.runChatSearch();});
+  },
+  clearSearchHistory(){
+    if(!this.data.searchOpen) return;
+    const history=chatSearch.clearSearchHistory?chatSearch.clearSearchHistory(this.searchHistoryKey(),wx):[];
+    this.setData({searchHistory:history});
+  },
+  quickSearchAction(e){
+    if(!this.data.searchOpen) return;
+    const {filter,sender}=e?.currentTarget?.dataset || {};
+    if(filter==='image'){
+      this.setSearchFilter({currentTarget:{dataset:{filter:'image'}}});
+      return;
+    }
+    if(['mine','peer'].includes(sender)){
+      this.setData({searchSender:sender,searchFocused:true});
+    }
+  },
+  retrySearch(){
+    if(this.data.searchOpen) this.runChatSearch();
+  },
+  loadMoreSearch(){
+    if(!this.data.searchOpen || !this.data.searchHasMore || this.data.searchLoading || this.data.searchLoadingMore || !this.searchCursor) return;
+    this.runChatSearch({append:true});
+  },
+  formatSearchSummary(count,hasMore,filter){
+    const unit=filter==='image'?'张图片':'条记录';
+    if(!count) return filter==='image'?'暂无图片':'未找到匹配记录';
+    return (hasMore?'已找到 ':'找到 ')+count+(hasMore?'+ ':' ')+unit;
+  },
+  async runChatSearch({append=false}={}){
+    if(!this.current() || !this.data.searchOpen) return;
+    const filter=this.data.searchFilter;
+    const sender=this.data.searchSender;
+    const query=this.data.searchQueryTrimmed;
+    if(filter!=='image' && !query) return;
+    const limit=filter==='image'?24:20;
+    const beforeSeq=append?this.searchCursor:undefined;
+    const owner=this.owner;
+    const ticket=this.searchTicket={};
+    const active=()=>this.current() && !this.unloaded && this.owner===owner && this.data.searchOpen && this.searchTicket===ticket;
+    const myAvatar=users.getCachedUser?.()?.avatarFileID || '';
+    const format=list=>list.map(item=>chatSearch.formatResultRow(item,{query,peer:this.data.meta.peer,myAvatar}));
+    if(append){
+      this.setData({searchLoadingMore:true,searchError:''});
+    }else{
+      this.searchCursor=0;
+      const localPreview=filter!=='image' && chatSearch.searchLocalMessages
+        ? chatSearch.searchLocalMessages(this.messages,{query,filter,sender,removals:this.removals}) : [];
+      this.setData({
+        searchLoading:true,searchLoadingMore:false,searchError:'',searchNotice:'',
+        ...(localPreview.length?{searchResults:format(localPreview),searchSummary:'正在查找全部记录…'}:{searchResults:[],searchSummary:'正在查找…'}),
+      });
+    }
+    try{
+      const result=await this.call('searchChatMessages',{
+        query:filter==='image'?'':query,filter,sender,limit,
+        ...(beforeSeq!==undefined?{beforeSeq}:{}),
+      });
+      if(!active()) return;
+      const incoming=format(Array.isArray(result?.items)?result.items:[]);
+      const merged=append
+        ? [...this.data.searchResults,...incoming.filter(row=>!this.data.searchResults.some(x=>x.seq===row.seq))]
+        : incoming;
+      const hasMore=!!result?.hasMore && Number.isSafeInteger(result?.nextBeforeSeq) && result.nextBeforeSeq>0;
+      this.searchCursor=hasMore?result.nextBeforeSeq:0;
+      const patch={
+        searchResults:merged,searchHasMore:hasMore,searchLoading:false,searchLoadingMore:false,
+        searchError:'',searchNotice:'',searchSummary:this.formatSearchSummary(merged.length,hasMore,filter),
+      };
+      if(!append && query && merged.length && chatSearch.saveSearchHistory){
+        patch.searchHistory=chatSearch.saveSearchHistory(this.searchHistoryKey(),query,wx);
+      }
+      this.setData(patch);
+    }catch(err){
+      if(!active()) return;
+      if(!append && err?.code==='INVALID_ACTION' && chatSearch.searchLocalMessages){
+        const fallback=format(chatSearch.searchLocalMessages(this.messages,{query,filter,sender,removals:this.removals}));
+        this.searchCursor=0;
+        this.setData({
+          searchResults:fallback,searchHasMore:false,searchLoading:false,searchLoadingMore:false,
+          searchError:'',searchNotice:'云端搜索服务待更新，当前仅展示已加载记录',
+          searchSummary:this.formatSearchSummary(fallback.length,false,filter),
+        });
+        return;
+      }
+      this.setData({
+        searchLoading:false,searchLoadingMore:false,
+        searchError:err?.message || '查找失败，请重试',
+        ...(!append && !this.data.searchResults.length?{searchSummary:'查找失败'}:{}),
+      });
+    }
+  },
+  tapSearchResult(e){
+    const seq=Number(e?.currentTarget?.dataset?.seq);
+    if(!Number.isSafeInteger(seq) || seq<=0 || !this.current()) return;
+    if(this.data.searchQueryTrimmed && chatSearch.saveSearchHistory){
+      this.setData({searchHistory:chatSearch.saveSearchHistory(this.searchHistoryKey(),this.data.searchQueryTrimmed,wx)});
+    }
+    this.closeSearch();
+    return this.locate({currentTarget:{dataset:{seq}}});
   },
   noop(){},
   async toggleOption(e){
@@ -686,7 +960,7 @@ Page({
   },
   focusComposer(e){
     if(e?.target?.id==='chat-input') return;
-    if(!this.current() || !this.data.ready || this.data.meta.blocked || this.data.settings || this.data.textSelection) return;
+    if(!this.current() || !this.data.ready || this.data.meta.blocked || this.data.settings || this.data.textSelection || this.data.searchOpen || this.data.searchClosing) return;
     if(Date.now()-(this.touchedTextareaAt||0)<400 || this.inputFocused || this.data.keyboardOpen || this.data.focusRequested) return;
     this.scrollTicket=null;
     clearTimeout(this.anchorTimer);
@@ -940,7 +1214,7 @@ Page({
     if(this.data.selected || this.measuringMenu) return this.closeMenu();
     const seq=e.currentTarget.dataset.seq;
     const m=this.messages.find(x=>x.seq===seq);
-    if(!this.current() || !m || m.recalled || this.removals?.has(seq) || this.data.settings || this.data.textSelection) return;
+    if(!this.current() || !m || m.recalled || this.removals?.has(seq) || this.data.settings || this.data.textSelection || this.data.searchOpen || this.data.searchClosing) return;
     const ticket=this.measuringMenu={};
     const query=this.createSelectorQuery();
     query.select('#bubble'+seq).boundingClientRect();
@@ -1136,7 +1410,7 @@ Page({
     if(this.current() && !this.removals.size) this.sync();
   },
   async locate(e){
-    const seq=e.currentTarget.dataset.seq;
+    const seq=Number(e.currentTarget.dataset.seq);
     if(!this.current() || this.loadingTicket) return;
     if(this.more && this.before>seq){
       const ticket=this.loadingTicket={};

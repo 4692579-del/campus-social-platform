@@ -220,6 +220,14 @@ test('校园主页列表、统计、置顶、媒体、搜索和浏览记录使�
   assert.equal((await pin(post._id, true)).success, true);
   assert.equal((await pin(quoted._id, true)).code, 'INVALID_POST');
   const profile = { profileAccountId: alice.accountId, postType: 'posts' };
+  const creator = { ...scope, mine:true, postType:'all' };
+  const own = (await f.call('listSquarePosts', creator)).square;
+  assert.equal(own.mine,true);
+  assert.equal(own.postType,'all');
+  assert.deepEqual(own.items.map(row=>row._id).sort(),[post._id,quoted._id].sort());
+  assert.deepEqual((await f.call('listSquarePosts',creator,f.bob)).square.items,[]);
+  assert.equal((await f.call('listSquarePosts',creator,f.outsider)).code,'CAMPUS_SCHOOL_CHANGED');
+  assert.equal((await f.call('listSquarePosts',creator,f.unverified)).code,'CAMPUS_SCHOOL_REQUIRED');
   assert.equal((await f.call('listSquarePosts', profile, f.bob)).square.pinnedPostId, publicPost._id);
   const sameSchool = await f.call('listSquarePosts', { ...profile, ...scope }, f.bob);
   assert.equal(sameSchool.square.pinnedPostId, post._id);

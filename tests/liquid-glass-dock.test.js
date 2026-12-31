@@ -388,6 +388,81 @@ function createDockHarness(options = {}) {
 
 const layout = { layoutWidth: 335, layoutHeight: 52, items: Array(4), rpx: .5, publishSlot: 2 };
 
+test('创作者底栏镜片内使用实心图标并镂空笑脸，镜片外保持轮廓', () => {
+  const items = require('../miniprogram/pages/creator/vectors').map((vector, i) => ({ vector, label: String(i) }));
+  const scene = { layoutWidth: 275, layoutHeight: 60, canvasWidth: 307, canvasHeight: 92,
+    padX: 16, padY: 16, rpx: .5, items, publishSlot: 2, metricKey: 'scopes' };
+  function draw(layer) {
+    let contours = 0;
+    const ctx = {
+      scale() {}, translate() {}, save() {}, restore() {}, beginPath() {}, moveTo() { contours++; },
+      lineTo() {}, bezierCurveTo() {}, closePath() {}, fill() {
+        if (this.globalCompositeOperation === 'destination-out') this.cutout = true;
+      },
+      stroke() {}, fillText() {}, getImageData: () => ({ data: new Uint8ClampedArray(307 * 92 * 4) }),
+    };
+    dockTexture.buildDockTexture(true, 307, 92, scene, layer, {
+      createOffscreenCanvas: () => ({ getContext: () => ctx }),
+    });
+    return [contours, !!ctx.cutout];
+  }
+  assert.deepEqual(draw('idle'), [10, false]);
+  assert.deepEqual(draw('active'), [6, true]);
+});
+
+test('创作者三格使用底栏镜片，实时更新两套文字纹理，拖动与刷新互不打断', t => {
+  const h = createDockHarness(), inst = h.mountBar(), bar = inst.bar;
+  const text = [], events = [];
+  const old = global.wx;
+  t.after(() => {
+    inst.detach();
+    if (old === undefined) delete global.wx;
+    else global.wx = old;
+  });
+  global.wx = { createOffscreenCanvas({width,height}) {
+    return { getContext:()=>({
+      scale(){}, translate(){},
+      fillText(value,x,y){ text.push([value,x,y,this.fillStyle]); },
+      getImageData:()=>({data:new Uint8ClampedArray(width*height*4)}),
+    }) };
+  } };
+  bar.data.metrics = ['发布','互动','获赞'].map((label,i)=>({label,value:[12,32,0][i]}));
+  bar.data.metricIndex = 0;
+  bar.triggerEvent = (name,{index}) => {
+    events.push([name,index]);
+    bar.data.metricIndex = index;
+    bar.syncMetrics();
+  };
+  inst.attach(); inst.ready();
+  assert.equal(bar.data.webglActive,true);
+  assert.equal(bar.data.dockSlotCount,3);
+  assert.deepEqual(text.slice(0,6).map(row=>row[0]),['发布','12','互动','32','获赞','0']);
+  assert.equal(text[3][1],167.5);
+  assert.equal(text[9][3],'#0088FF');
+  const touch = {identifier:1,clientX:80,clientY:742};
+  const currentTarget = {dataset:{glass:'tabs',index:0}};
+  bar.pressGlass({currentTarget,touches:[touch]});
+  const moved = {...touch,clientX:295};
+  bar.moveGlassPress({touches:[moved]});
+  h.advance(90); inst.glMock.flushFrame();
+  const pose = bar._displayedFrame;
+  assert.ok(pose.lens.lift>.4 && pose.center>100);
+  assert.equal(inst.glMock.texUploadCount,3);
+  bar.data.metrics[1].value=48;
+  bar.syncMetrics();
+  assert.equal(bar._displayedFrame.center,pose.center);
+  assert.equal(text.filter(row=>row[0]==='48').length,2);
+  bar.releaseGlass({touches:[],changedTouches:[moved]});
+  bar.switchTab({currentTarget});
+  assert.deepEqual(events,[['tabselect',2]]);
+  for(let i=0;i<120 && inst.glMock.rafQueue.size;i++) {h.advance(16);inst.glMock.flushFrame();}
+  assert.equal(bar.data.selected,2);
+  assert.ok(Math.abs(bar._displayedFrame.center-dockMotion.dockMetrics(bar._lensLayout).center(2))<.01);
+  assert.equal(text.length,24);
+  inst.hide();
+  assert.equal(inst.glMock.rafQueue.size,0);
+});
+
 test('Gallery 274×62 三格参考尺寸、抬升和触点弹簧适配五格底栏', () => {
   const ref = dockMotion.dockMetrics({ ...layout, layoutWidth: 274, layoutHeight: 62, items: Array(2), rpx: .8 });
   assert.deepEqual(ref.rest, { w: 94, h: 54 });

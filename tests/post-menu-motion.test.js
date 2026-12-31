@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { menuMotion, menuMaterial, prepareMenuEdges, OPEN_MS, RETURN_MS } = require('../miniprogram/utils/post-menu-motion');
-const { popoverLayout } = require('../miniprogram/utils/post-popover');
+const { popoverLayout, SOURCE_RETURN_MS } = require('../miniprogram/utils/post-popover');
 const { applyPageData, loadPostActions, postMenuAnchor } = require('./helpers/post-actions-fixture');
 
 const read = file => fs.readFileSync(path.resolve(__dirname, '../miniprogram', file), 'utf8');
@@ -38,11 +38,11 @@ test('UiUi AlertTransitionAnimator uses its 404 ms critical spring for scale and
 });
 
 test('menu transforms start at the trigger, follow both placement directions and never animate a filter', () => {
-  assert.ok(css.includes('menu-eject ' + OPEN_MS + 'ms linear'));
+  assert.ok(css.includes('var(--menu-entry, menu-eject) ' + OPEN_MS + 'ms linear'));
   assert.ok(css.includes('menu-absorb ' + RETURN_MS + 'ms linear'));
-  assert.match(css, /menu-eject 500ms linear backwards paused, menu-round-out/);
+  assert.match(css, /menu-eject\) 500ms linear backwards paused, menu-round-out/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*was-interrupted \.post-popover-content \{ animation: none/);
-  for (const name of ['menu-eject', 'menu-absorb']) {
+  for (const name of ['menu-eject', 'menu-unfold', 'menu-absorb']) {
     const frames = css.split('@keyframes ' + name + ' {')[1].split('\n}')[0];
     assert.equal(frames.match(/transform:/g).length, 21);
     assert.doesNotMatch(frames, /opacity|blur|filter|clip|shadow/);
@@ -50,7 +50,7 @@ test('menu transforms start at the trigger, follow both placement directions and
   for (const rows of [2, 3, 4, 5]) {
     for (const above of [true, false]) {
       const a = { ...postMenuAnchor, top: above ? 760 : 160, bottom: above ? 784 : 184 };
-      const layout = popoverLayout(api, a, rows, { alignRight: true });
+      const layout = popoverLayout(api, a, rows);
       const { originX, originY, width, height } = layout;
       const style = menuMotion(layout, a);
       const frames = [...style.matchAll(/--(in|out)(\d+):translate3d\(([-.\d]+)px,([-.\d]+)px,0\) scale\(([.\d]+),([.\d]+)\);/g)];
@@ -64,7 +64,8 @@ test('menu transforms start at the trigger, follow both placement directions and
       assert.equal(radii.length, 40);
       for (const [, direction, i, rx, ry] of radii) {
         const [, , scaleX, scaleY] = values[direction + i];
-        assert.ok(Math.abs(rx * scaleX - ry * scaleY) < .02);
+        if (direction === 'in' || i <= 5) assert.ok(Math.abs(rx * scaleX - ry * scaleY) < .02);
+        else assert.ok(rx * scaleX >= ry * scaleY - .02);
         assert.ok(rx <= width / 2 + .001 && ry <= height / 2 + .001);
         if (direction === 'in' && i === '0') {
           assert.equal(Number(rx), width / 2);
@@ -76,8 +77,71 @@ test('menu transforms start at the trigger, follow both placement directions and
       }
       assert.deepEqual(values.out0, [0, 0, 1, 1]);
       assert.equal(values.out3[1] < 0, above);
-      assert.ok(values.in11[2] > 1.02 && values.in11[2] < 1.03);
+      assert.ok(values.in15[2] > 1.02 && values.in15[2] < 1.03);
       assert.ok(values.out19[2] < sx && values.out19[3] < sy);
+      for (let i = 6; i < 20; i++) {
+        const [x, y, w, h] = values['out' + i];
+        const prev = values['out' + (i - 1)];
+        assert.ok(w < prev[2] && h < prev[3]);
+        if (i === 13) assert.ok(height * h < width * w * .55);
+        if (i >= 11) assert.ok(Math.hypot(x + (width / 2 - originX) * w, y + (height / 2 - originY) * h) < .1);
+      }
+    }
+  }
+});
+
+test('展开时玻璃先下探再回稳，文字接近原尺寸从弧边内显现', () => {
+  const times = name => [...css.split('@keyframes ' + name + ' {')[1].split('\n}')[0]
+    .matchAll(/([\d.]+)% \{ transform: var\(--in(\d+)/g)].map(([, pct, i], index) => {
+      assert.equal(Number(i), index);
+      return Math.round(pct * OPEN_MS / 100);
+    });
+  const clock = times('menu-unfold');
+  assert.deepEqual(clock, times('menu-ink'));
+  assert.equal(clock.length, 20);
+  assert.ok(clock.slice(1, 13).every((ms, i) => ms - clock[i] <= 17));
+  for (const direction of [1, -1]) {
+    const width = 143, height = 117, originY = direction > 0 ? 13 : height - 13;
+    const style = menuMotion({ width, height, originX: width / 2, originY }, { height: 17 });
+    assert.match(style, /--menu-entry:menu-unfold;--menu-text:menu-ink/);
+    const poses = [...style.matchAll(/--in(\d+):translate3d\(0px,([-.\d]+)px,0\) scale\(([.\d]+),([.\d]+)\)/g)];
+    const ink = [...style.matchAll(/--in\d+ink:scale\(([.\d]+),([.\d]+)\)/g)];
+    assert.equal(poses.length, clock.length);
+    assert.equal(ink.length, clock.length);
+    // Observed width and centre displacement normalized to the settled panel.
+    for (const [ms, scale, travel] of [[100,.504,.94], [133,.713,1.22], [167,.86,1.32],
+      [200,.958,1.267], [267,1.023,1.087], [300,1.025,1.04], [400,1.007,.989]]) {
+      const i = clock.indexOf(ms);
+      const [, , y, sx, sy] = poses[i];
+      assert.ok(Math.abs(sx - scale) < .015);
+      assert.ok(Math.abs(Number(y) / (height / 2 - originY) + Number(sy) - travel) < .001);
+      assert.ok(Math.abs(sx * ink[i][1] - sy * ink[i][2]) < .001);
+      assert.ok(sx * ink[i][1] > .9 && sx * ink[i][1] <= 1.101);
+    }
+  }
+});
+
+test('文字与两条杠菜单沿入口中线起落，靠边时玻璃只向屏内铺开', () => {
+  for (const left of [17, 179, 341]) {
+    for (const top of [180, 760]) {
+      const anchor = { left, width: 17, top, bottom: top + 17 };
+      const menu = popoverLayout(api, anchor, 3, { placement: { labelTop: top + 5 } });
+      const { width, height, originX, originY } = menu;
+      assert.equal(menu.left + originX, left + 8.5);
+      const frames = [...menu.motion.matchAll(/--(in|out)(\d+):translate3d\(([-.\d]+)px,([-.\d]+)px,0\) scale\(([.\d]+),([.\d]+)\)/g)];
+      assert.equal(frames.length, 40);
+      for (const [, direction, index, x, y, sx, sy] of frames) {
+        const dx = Number(x) + (width / 2 - originX) * sx;
+        const dy = Number(y) + (height / 2 - originY) * sy;
+        const center = left + 8.5 + dx;
+        assert.ok(center - width * sx / 2 >= 0 && center + width * sx / 2 <= 375);
+        if (left === 179 || (direction === 'in' ? index <= 4 : index >= 7)) {
+          assert.ok(Math.abs(dx) < .01, direction + index);
+        }
+        if (direction === 'in' && index === '4' || direction === 'out' && index === '7') {
+          assert.ok(top === 180 ? dy > 10 : dy < -10);
+        }
+      }
     }
   }
 });
@@ -97,7 +161,7 @@ test('first patch includes the entire glass surface and no timer changes it afte
   assert.match(menu.material, /--transfer:blur\(.*--rim:/);
   t.mock.timers.tick(100);
   page.closePostPopover(false, 'x');
-  t.mock.timers.tick(RETURN_MS - 1);
+  t.mock.timers.tick(SOURCE_RETURN_MS - 1);
   assert.equal(page.data.postPopover.closing, true);
   assert.equal(page.data.postPopover.sourceId, 'row-a');
   assert.equal(page.data.postPopover.interrupted, true);
@@ -153,12 +217,12 @@ test('all menu hosts inherit animated curvature, wide message bars stay within t
   for (const name of ['templates/post-popover', 'pages/chat/index', 'components/square-composer/index']) {
     const markup = read(name + '.wxml');
     const surfaces = markup.match(/<regular-glass [^>]*closing=[^>]*>/g) || [];
-    assert.equal(surfaces.length, name.includes('templates/') ? 1 : 2);
+    assert.equal(surfaces.length, name.includes('composer') ? 2 : 1);
     for (const tag of surfaces) assert.match(tag, /class="post-regular-glass"/, name);
   }
   for (const width of [160, 210, 260]) {
     const height = 45;
-    const style = menuMotion({ width, height, originX: width - 18, originY: -8 }, { height: 32 });
+    const style = menuMotion({ width, height, originX: width - 18, originY: -8, vertical: false }, { height: 32 });
     const frames = [...style.matchAll(/scale\(([.\d]+),([.\d]+)\)/g)];
     assert.equal(frames.length, 40);
     assert.ok(Math.abs(width * frames[0][1] - height * frames[0][2]) < .02);
@@ -169,13 +233,34 @@ test('all menu hosts inherit animated curvature, wide message bars stay within t
   assert.doesNotMatch(glass, /fields\(\{ size: true/);
 });
 
-test('菜单入口与原位置同寿命，文字箭头一起退场，收起后半段才恢复', () => {
+test('菜单入口恢复清晰后减速归位，动态设置复用同一动画并反向下沉', () => {
+  const composer = read('components/square-composer/index.wxss');
+  assert.match(composer, /\.post-options\.menu-source-back \{ --menu-return-unit: -1px; \}/);
   const source = read('styles/menu-source.wxss');
-  assert.match(source, /menu-source-out 64ms linear both/);
-  assert.ok(source.includes('menu-source-in ' + RETURN_MS + 'ms linear both'));
-  assert.match(source, /0%, 55% \{ opacity: 0/);
+  assert.match(source, /menu-source-out 100ms linear both/);
+  assert.equal(SOURCE_RETURN_MS, Math.round(16000 / 29.97));
+  assert.ok(source.includes('menu-source-in ' + SOURCE_RETURN_MS + 'ms linear both'));
+  const glass = read('components/regular-glass/index.wxss');
+  assert.match(css, /--menu-fade: menu-dissolve 320ms linear both/);
+  assert.match(css, /--menu-rim-fade: menu-rim-dissolve 148ms .* 60ms forwards/);
+  assert.match(glass, /65%, 100% \{ opacity: 0/);
+  assert.match(glass, /\.interrupted \.face \{[^}]*animation-play-state: paused, running/);
+  assert.match(glass, /\.interrupted \.edge \{[^}]*paused, var\(--menu-cut, var\(--menu-rim-fade, none\)\)/);
+  assert.match(source, /0%, 18.75% \{ opacity: 0/);
+  assert.match(source, /62.5% \{ opacity: 1; filter: blur\(0\)/);
+  const frames = [...source.matchAll(/([.\d]+)% \{ .*?translateY\(calc\(([-.\d]+) \* var\(--menu-return-unit, 1px\)\)\) scale\(([.\d]+),/g)];
+  assert.deepEqual(frames.map(f => Number(f[1])), Array.from({ length: 13 }, (_, i) => (i + 3) * 6.25));
+  const offsets = frames.slice(4).map(f => Number(f[2])).concat(0);
+  assert.equal(offsets[0], -9);
+  assert.ok(Math.abs(offsets.at(-2)) < .2);
+  assert.ok(frames.every(f => Number(f[3]) <= 1));
+  for (let i = 1; i < offsets.length; i++) {
+    assert.ok(offsets[i] > offsets[i - 1]);
+    if (i > 3) assert.ok(offsets[i] - offsets[i - 1] < offsets[i - 1] - offsets[i - 2]);
+  }
+  assert.match(source, /100% \{ opacity: 1; filter: none; transform: none/);
   assert.match(source, /prefers-reduced-motion: reduce/);
-  assert.doesNotMatch(source, /display:|position:|width:|height:|pointer-events:|transform:/);
+  assert.doesNotMatch(source, /display:|position:|width:|height:|pointer-events:|clip-path:/);
   for (const [file, classes] of [
     ['components/comments-sheet/index', ['reply-sort-trigger']],
     ['components/square-composer/index', ['compose-scope', 'post-options']],
